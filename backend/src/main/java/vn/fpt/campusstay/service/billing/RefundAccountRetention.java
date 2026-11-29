@@ -37,10 +37,13 @@ public class RefundAccountRetention implements CatchUpJob.Source {
     private final AuditLog audit;
     private final Clock clock;
     private final ScheduledJobs jobs;
+    /** The scheduler and the catch-up call {@link #run} from this bean, past its @Transactional proxy. */
+    private final org.springframework.transaction.support.TransactionTemplate tx;
 
     RefundAccountRetention(JdbcClient jdbc, RefundAccounts accounts, Parameters parameters, AuditLog audit, Clock clock,
-            ScheduledJobs jobs) {
+            ScheduledJobs jobs, org.springframework.transaction.PlatformTransactionManager txManager) {
         this.jobs = jobs;
+        this.tx = new org.springframework.transaction.support.TransactionTemplate(txManager);
         this.jdbc = jdbc;
         this.accounts = accounts;
         this.parameters = parameters;
@@ -68,12 +71,12 @@ public class RefundAccountRetention implements CatchUpJob.Source {
 
     @Scheduled(cron = "${campusstay.bil.refund-account-retention-cron:0 30 3 * * *}", zone = "Asia/Ho_Chi_Minh")
     void daily() {
-        jobs.runCounting("bil.refund-account-retention", this::run);
+        jobs.runCounting("bil.refund-account-retention", () -> tx.execute(s -> run()));
     }
 
     @Override
     public List<CatchUpJob> catchUpJobs() {
         return List.of(new CatchUpJob("bil.refund-account-retention", 120,
-                () -> jobs.runCounting("bil.refund-account-retention", this::run)));
+                () -> jobs.runCounting("bil.refund-account-retention", () -> tx.execute(s -> run()))));
     }
 }
