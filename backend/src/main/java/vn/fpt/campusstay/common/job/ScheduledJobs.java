@@ -85,6 +85,16 @@ public class ScheduledJobs {
         }
     }
 
+    /**
+     * Like {@link #run} for work that counts what it did (the demo clock's catch-up shows the counts).
+     *
+     * @return the count, or -1 when the run was skipped because another run holds the lock
+     */
+    public int runCounting(String job, java.util.function.IntSupplier work) {
+        int[] count = {0};
+        return run(job, () -> count[0] = work.getAsInt()) ? count[0] : -1;
+    }
+
     /** The last run of every job that ran, by name. */
     public List<LastRun> lastRuns() {
         Timestamp day = Timestamp.from(Instant.now(clock).minus(Duration.ofDays(1)));

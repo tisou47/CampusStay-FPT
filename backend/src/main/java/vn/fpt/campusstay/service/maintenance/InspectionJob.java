@@ -1,5 +1,8 @@
 package vn.fpt.campusstay.service.maintenance;
 
+import java.util.List;
+
+import vn.fpt.campusstay.common.job.CatchUpJob;
 import vn.fpt.campusstay.common.job.ScheduledJobs;
 
 import org.slf4j.Logger;
@@ -12,7 +15,7 @@ import org.springframework.stereotype.Component;
  * Maintenance Requests the students never confirmed close (BE-OPS-15).
  */
 @Component
-class InspectionJob {
+class InspectionJob implements CatchUpJob.Source {
 
     private static final Logger log = LoggerFactory.getLogger(InspectionJob.class);
 
@@ -29,15 +32,23 @@ class InspectionJob {
 
     @Scheduled(cron = "${campusstay.mnt.inspection-cron:0 0 6 * * *}", zone = "Asia/Ho_Chi_Minh")
     void run() {
-        jobs.run("mnt.inspection", () -> {
-            int started = schedules.startDue();
-            if (started > 0) {
-                log.info("{} inspection runs started", started);
-            }
-            int closed = maintenance.closeResolved();
-            if (closed > 0) {
-                log.info("{} resolved Maintenance Requests closed automatically", closed);
-            }
-        });
+        jobs.runCounting("mnt.inspection", this::inspect);
+    }
+
+    @Override
+    public List<CatchUpJob> catchUpJobs() {
+        return List.of(new CatchUpJob("mnt.inspection", 100, () -> jobs.runCounting("mnt.inspection", this::inspect)));
+    }
+
+    private int inspect() {
+        int started = schedules.startDue();
+        if (started > 0) {
+            log.info("{} inspection runs started", started);
+        }
+        int closed = maintenance.closeResolved();
+        if (closed > 0) {
+            log.info("{} resolved Maintenance Requests closed automatically", closed);
+        }
+        return started + closed;
     }
 }

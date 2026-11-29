@@ -888,6 +888,8 @@ Keep each damage note under 300 characters. ⟶ Mỗi ghi chú hư hỏng không
 The file has more than 5,000 Room codes. ⟶ Tệp có hơn 5.000 mã phòng.
 The file has no Room codes below its header line. ⟶ Tệp không có mã phòng nào dưới dòng tiêu đề.
 Choose stage 0, A, B, C, D or E. ⟶ Hãy chọn giai đoạn 0, A, B, C, D hoặc E.
+Type TUA to confirm. ⟶ Gõ TUA để xác nhận.
+Choose a milestone that has not passed. ⟶ Chọn một mốc chưa qua.
 Type RESET to confirm. ⟶ Hãy gõ RESET để xác nhận.
 The demo tools are off on this server. ⟶ Công cụ demo đang tắt trên máy chủ này.
 The demo accounts of the base data are missing. Load the base data (db/seed) first. ⟶ Thiếu các tài khoản demo của dữ liệu nền. Hãy nạp dữ liệu nền (db/seed) trước.

@@ -1,5 +1,8 @@
 package vn.fpt.campusstay.service.billing;
 
+import java.util.List;
+
+import vn.fpt.campusstay.common.job.CatchUpJob;
 import vn.fpt.campusstay.common.job.ScheduledJobs;
 
 import org.slf4j.Logger;
@@ -9,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 /** Hourly: opens this month's meter periods and reminds Staff of months not closed ({@link MeterReminders}). */
 @Component
-class MeterReminderJob {
+class MeterReminderJob implements CatchUpJob.Source {
 
     private static final Logger log = LoggerFactory.getLogger(MeterReminderJob.class);
 
@@ -25,11 +28,19 @@ class MeterReminderJob {
     @Scheduled(fixedDelayString = "${campusstay.bil.meter-interval:1h}",
             initialDelayString = "${campusstay.bil.meter-interval:1h}")
     void run() {
-        jobs.run("bil.meter-reminder", () -> {
-            int late = reminders.run();
-            if (late > 0) {
-                log.info("{} meter periods not closed: Staff reminded", late);
-            }
-        });
+        jobs.runCounting("bil.meter-reminder", this::remind);
+    }
+
+    @Override
+    public List<CatchUpJob> catchUpJobs() {
+        return List.of(new CatchUpJob("bil.meter-reminder", 80, () -> jobs.runCounting("bil.meter-reminder", this::remind)));
+    }
+
+    private int remind() {
+        int late = reminders.run();
+        if (late > 0) {
+            log.info("{} meter periods not closed: Staff reminded", late);
+        }
+        return late;
     }
 }

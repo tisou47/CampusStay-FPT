@@ -44,6 +44,12 @@ class SecurityConfigCorsTest {
     }
 
     /** TC-AUTH-035 (negative): other origins are refused, and a blank setting keeps CORS closed. */
+    /** The web app reads the demo clock's offset from another origin (spec "demo clock" §5.4). */
+    @Test
+    void exposesDemoOffset() {
+        assertThat(cors("https://campusstay-fpt-ten.vercel.app").getExposedHeaders()).contains("X-Demo-Offset");
+    }
+
     @Test
     void refusesOtherOriginsAndBlankSetting() {
         assertThat(cors("https://campusstay-fpt-ten.vercel.app").checkOrigin("https://evil.example")).isNull();

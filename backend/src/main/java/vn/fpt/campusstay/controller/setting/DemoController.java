@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import vn.fpt.campusstay.service.setting.DemoClockService;
 import vn.fpt.campusstay.service.setting.DemoResetService;
 
 /** Admin › System › Reset demo data (demo servers only, {@code DEMO_TOOLS=true}). */
@@ -23,10 +24,15 @@ class DemoController {
     record ResetRequest(@Size(max = 5) String stage, @Size(max = 20) String confirm) {
     }
 
-    private final DemoResetService demo;
+    record ClockRequest(@Size(max = 40) String to, @Size(max = 20) String confirm) {
+    }
 
-    DemoController(DemoResetService demo) {
+    private final DemoResetService demo;
+    private final DemoClockService clock;
+
+    DemoController(DemoResetService demo, DemoClockService clock) {
         this.demo = demo;
+        this.clock = clock;
     }
 
     @GetMapping("/admin/demo")
@@ -42,6 +48,18 @@ class DemoController {
                 .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.name()).build().toString())
                 .body(file.bytes());
+    }
+
+    /** The demo clock: real time, demo time and the milestones of the published Terms. */
+    @GetMapping("/admin/demo/clock")
+    DemoClockService.Status clock() {
+        return clock.status();
+    }
+
+    /** Moves the demo clock forward to a milestone ({@code <termId>:<column>}), {@code +1h} or {@code +1d}, then runs the jobs. */
+    @PostMapping("/admin/demo/clock")
+    DemoClockService.Jump jump(@RequestBody ClockRequest body) {
+        return clock.jump(body.to(), body.confirm());
     }
 
     @PostMapping("/admin/demo/reset")

@@ -40,6 +40,8 @@ class StaticRegressionIT {
                             inv.<Runnable>getArgument(1).run();
                             return true;
                         });
+                org.mockito.Mockito.when(lock.runCounting(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
+                        .thenAnswer(inv -> inv.<java.util.function.IntSupplier>getArgument(1).getAsInt());
             } else if (type.getSimpleName().equals("DoorCodeRelease")) {
                 release = deps[i];
             } else if (type.getSimpleName().equals("TerminationService")) {

@@ -1,5 +1,8 @@
 package vn.fpt.campusstay.service.assignment;
 
+import java.util.List;
+
+import vn.fpt.campusstay.common.job.CatchUpJob;
 import vn.fpt.campusstay.common.job.ScheduledJobs;
 
 import org.slf4j.Logger;
@@ -14,7 +17,7 @@ import org.springframework.stereotype.Component;
  * students are reminded before it. All idempotent.
  */
 @Component
-class ResidenceJobs {
+class ResidenceJobs implements CatchUpJob.Source {
 
     private static final Logger log = LoggerFactory.getLogger(ResidenceJobs.class);
 
@@ -39,49 +42,72 @@ class ResidenceJobs {
     @Scheduled(fixedDelayString = "${campusstay.asg.forfeit-interval:5m}",
             initialDelayString = "${campusstay.asg.forfeit-interval:5m}")
     void forfeit() {
-        jobs.run("asg.forfeit", () -> {
-            step("forfeit", () -> {
-                int n = forfeits.forfeitDue();
-                if (n > 0) {
-                    log.info("{} Allocations forfeited: Balance not paid by its deadline", n);
-                }
-            });
+        jobs.runCounting("asg.forfeit", this::forfeitDue);
+    }
+
+    @Override
+    public List<CatchUpJob> catchUpJobs() {
+        return List.of(new CatchUpJob("asg.forfeit", 40, () -> jobs.runCounting("asg.forfeit", this::forfeitDue)),
+                new CatchUpJob("asg.release", 50, () -> jobs.runCounting("asg.release", this::releaseDue)));
+    }
+
+    private int forfeitDue() {
+        return step("forfeit", () -> {
+            int n = forfeits.forfeitDue();
+            if (n > 0) {
+                log.info("{} Allocations forfeited: Balance not paid by its deadline", n);
+            }
+            return n;
         });
     }
 
     @Scheduled(fixedDelayString = "${campusstay.asg.release-interval:15m}",
             initialDelayString = "${campusstay.asg.release-interval:15m}")
     void release() {
-        jobs.run("asg.release", () -> {
-            step("door codes", () -> {
-                int released = release.releaseDue();
-                if (released > 0) {
-                    log.info("{} door codes released", released);
-                }
-            });
-            step("check-in inventories", () -> {
-                int closed = handovers.closeDue();
-                if (closed > 0) {
-                    log.info("{} check-in inventories closed by their deadline", closed);
-                }
-            });
-            step("inventory reminders", handovers::remind);
-            step("furniture claims", furniture::expireClaims);
-            step("terminations", () -> {
-                int overdue = terminations.markOverdue();
-                if (overdue > 0) {
-                    log.info("{} terminations overdue", overdue);
-                }
-            });
+        jobs.runCounting("asg.release", this::releaseDue);
+    }
+
+    private int releaseDue() {
+        int n = 0;
+        n += step("door codes", () -> {
+            int released = release.releaseDue();
+            if (released > 0) {
+                log.info("{} door codes released", released);
+            }
+            return released;
         });
+        n += step("check-in inventories", () -> {
+            int closed = handovers.closeDue();
+            if (closed > 0) {
+                log.info("{} check-in inventories closed by their deadline", closed);
+            }
+            return closed;
+        });
+        step("inventory reminders", () -> {
+            handovers.remind();
+            return 0;
+        });
+        step("furniture claims", () -> {
+            furniture.expireClaims();
+            return 0;
+        });
+        n += step("terminations", () -> {
+            int overdue = terminations.markOverdue();
+            if (overdue > 0) {
+                log.info("{} terminations overdue", overdue);
+            }
+            return overdue;
+        });
+        return n;
     }
 
     /** One failing step is logged and the next steps still run (BE-ASG-08); each step is its own transaction. */
-    private static void step(String name, Runnable work) {
+    private static int step(String name, java.util.function.IntSupplier work) {
         try {
-            work.run();
+            return work.getAsInt();
         } catch (RuntimeException e) {
             log.error("Residence job step '{}' failed", name, e);
+            return 0;
         }
     }
 }

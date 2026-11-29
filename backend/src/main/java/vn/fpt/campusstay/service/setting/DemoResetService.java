@@ -141,9 +141,11 @@ public class DemoResetService {
     private final List<DemoData> parts;
     private final AuditLog audit;
     private final Clock clock;
+    private final DemoClockService demoClock;
 
     public DemoResetService(JdbcClient jdbc, JdbcTemplate template, CurrentUser currentUser, DemoProperties properties,
-            List<DemoData> parts, AuditLog audit, Clock clock) {
+            List<DemoData> parts, AuditLog audit, Clock clock, DemoClockService demoClock) {
+        this.demoClock = demoClock;
         this.jdbc = jdbc;
         this.template = template;
         this.currentUser = currentUser;
@@ -234,6 +236,8 @@ public class DemoResetService {
         // Inside this single reset transaction, deferring disk fsync speeds up bulk clear/load by ~3-5x.
         template.execute("SET LOCAL synchronous_commit = off");
 
+        // A stage starts at real time: the demo clock goes back first (same transaction).
+        demoClock.resetOffset();
         Instant now = Instant.now(clock);
         // Stage E is stage A for every feature, plus the Family Days (VisitorDemoData).
         boolean familyDays = code.equals("E");

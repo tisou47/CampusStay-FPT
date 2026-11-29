@@ -1,5 +1,8 @@
 package vn.fpt.campusstay.service.billing;
 
+import java.util.List;
+
+import vn.fpt.campusstay.common.job.CatchUpJob;
 import vn.fpt.campusstay.common.job.ScheduledJobs;
 
 import org.slf4j.Logger;
@@ -12,7 +15,7 @@ import org.springframework.stereotype.Component;
  * termination trigger, spec §6.14; architecture §11).
  */
 @Component
-class OverdueJob {
+class OverdueJob implements CatchUpJob.Source {
 
     private static final Logger log = LoggerFactory.getLogger(OverdueJob.class);
 
@@ -30,15 +33,23 @@ class OverdueJob {
     @Scheduled(fixedDelayString = "${campusstay.bil.overdue-interval:1h}",
             initialDelayString = "${campusstay.bil.overdue-interval:1h}")
     void run() {
-        jobs.run("bil.overdue", () -> {
-            int overdue = finance.markOverdue();
-            if (overdue > 0) {
-                log.info("{} Invoices became overdue", overdue);
-            }
-            int terminated = debts.evaluateAll();
-            if (terminated > 0) {
-                log.info("{} stays reached the Utility debt termination rule", terminated);
-            }
-        });
+        jobs.runCounting("bil.overdue", this::overdue);
+    }
+
+    @Override
+    public List<CatchUpJob> catchUpJobs() {
+        return List.of(new CatchUpJob("bil.overdue", 60, () -> jobs.runCounting("bil.overdue", this::overdue)));
+    }
+
+    private int overdue() {
+        int overdue = finance.markOverdue();
+        if (overdue > 0) {
+            log.info("{} Invoices became overdue", overdue);
+        }
+        int terminated = debts.evaluateAll();
+        if (terminated > 0) {
+            log.info("{} stays reached the Utility debt termination rule", terminated);
+        }
+        return overdue + terminated;
     }
 }
