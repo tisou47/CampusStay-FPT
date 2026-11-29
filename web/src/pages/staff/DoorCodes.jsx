@@ -566,7 +566,7 @@ export default function DoorCodes() {
                   </Td>
                   <Td align="right">
                     {/* Three sized slots (show · drop · main action) so buttons stay aligned vertically across all rows without clipping. */}
-                    <div className="ml-auto grid w-fit grid-cols-[6.5rem_4.5rem_6.75rem] items-center gap-1.5">
+                    <div className="ml-auto grid w-fit grid-cols-[6.5rem_4.5rem_minmax(6.75rem,auto)] items-center gap-1.5">
                       <div>
                         {(r.status === 'Active' || r.proposed) && (
                           <Button block className="px-2" tip="Show the current code. Every view is written to the audit log." variant="text" size="sm" icon={Eye} iconSize={15} onClick={() => reveal.run(r.room)} disabled={reveal.pending}>

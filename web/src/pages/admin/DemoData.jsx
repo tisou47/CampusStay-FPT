@@ -52,10 +52,10 @@ export default function DemoData() {
             {t('Set DEMO_TOOLS=true in the server settings and restart the API to use them.')}
           </Alert>
         )}
-        <div className="grid shrink-0 grid-cols-5 gap-4">
-          <Card padding="lg" className="col-span-3 flex flex-col gap-4">
+        <div className="grid shrink-0 grid-cols-1 gap-4 lg:grid-cols-5">
+          <Card padding="lg" className="flex flex-col gap-4 lg:col-span-3">
             <h2 className="text-h3 font-semibold text-fg">{t('Choose a stage')}</h2>
-            <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={t('Stage')}>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label={t('Stage')}>
               {d.stages.map((s) => (
                 <button
                   key={s.code}
@@ -94,7 +94,7 @@ export default function DemoData() {
               {t('Every business record is replaced, for every user. The reset is written to the audit log.')}
             </p>
           </Card>
-          <Card padding="lg" className="col-span-2 flex flex-col gap-3">
+          <Card padding="lg" className="flex flex-col gap-3 lg:col-span-2">
             <h2 className="text-h3 font-semibold text-fg">{t('Sample files')}</h2>
             <p className="text-sm text-fg-tertiary">{t('Made from the stage loaded now; download them again after a reset.')}</p>
             <ul className="flex flex-col divide-y divide-line">

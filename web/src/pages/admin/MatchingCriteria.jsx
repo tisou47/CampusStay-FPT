@@ -104,8 +104,8 @@ export default function MatchingCriteria() {
       }
     >
       {draft && (
-        <div className="flex min-h-0 flex-1 items-stretch gap-4">
-          <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto">
+        <div className="flex flex-col items-stretch gap-4 lg:min-h-0 lg:flex-1 lg:flex-row">
+          <div className="flex min-w-0 flex-col gap-4 lg:flex-1 lg:overflow-y-auto">
             <Card className="flex shrink-0 flex-col gap-2.5">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex flex-col gap-0.5">
@@ -169,7 +169,7 @@ export default function MatchingCriteria() {
               )}
             </Card>
           </div>
-          <div className="flex w-80 shrink-0 flex-col gap-4 overflow-y-auto xl:w-120">
+          <div className="flex shrink-0 flex-col gap-4 lg:w-80 lg:overflow-y-auto xl:w-120">
             <div className="flex shrink-0 flex-col gap-3 rounded-lg border border-line bg-subtle p-5">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-base font-medium text-fg">{t('Preview against the rules in use')}</p>

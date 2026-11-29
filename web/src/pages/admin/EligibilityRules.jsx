@@ -45,8 +45,8 @@ export default function EligibilityRules() {
     >
       {draft && (
         <>
-          <div className="flex min-h-0 flex-1 items-stretch gap-4">
-            <Card className="flex min-w-0 flex-1 flex-col gap-2.5 overflow-y-auto">
+          <div className="flex flex-col items-stretch gap-4 lg:min-h-0 lg:flex-1 lg:flex-row">
+            <Card className="flex min-w-0 flex-col gap-2.5 lg:flex-1 lg:overflow-y-auto">
               <h2 className="text-h3 font-semibold text-fg">{t('A student may apply when…')}</h2>
               <p className="text-sm text-fg-tertiary">
                 {t('Every check that is on must pass; they are checked again when the application is sent. Counted over {n} students of the directory.', { n: draft.students ?? 0 })}
@@ -78,7 +78,7 @@ export default function EligibilityRules() {
                 </div>
               ))}
             </Card>
-            <Card className="flex min-w-0 flex-1 flex-col gap-2.5 overflow-y-auto">
+            <Card className="flex min-w-0 flex-col gap-2.5 lg:flex-1 lg:overflow-y-auto">
               <div className="flex items-center justify-between">
                 <h2 className="text-h3 font-semibold text-fg">{t('Who is placed first when beds are short?')}</h2>
                 <Button icon={Plus} onClick={() => setAdding(true)}>
