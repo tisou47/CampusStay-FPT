@@ -106,7 +106,11 @@ public class DashboardService {
 
     // ---------------------------------------------------------------- Admin
 
-    public record TermInfo(String name, String statusLabel, LocalDate endsAt) {
+    /**
+     * {@code countdownTo} is the moment the status counts to (QA B14): the registration's opening while upcoming, its
+     * closing while open; null otherwise (the stay end, {@code endsAt}, is then the date that matters).
+     */
+    public record TermInfo(String name, String statusLabel, LocalDate endsAt, Instant countdownTo) {
     }
 
     public record NextTerm(String name, Instant registrationOpensAt) {
@@ -572,7 +576,8 @@ public class DashboardService {
         Optional<TermSummary> next = terms.publishedTerms().stream()
                 .filter(t -> t.stayStart() != null && term.stayEnd() != null && t.stayStart().isAfter(term.stayEnd()))
                 .min(Comparator.comparing(TermSummary::stayStart));
-        return new AdminDashboard(ReportScope.none(term) ? null : new TermInfo(term.name(), statusLabel(term), term.stayEnd()),
+        return new AdminDashboard(ReportScope.none(term) ? null : new TermInfo(term.name(), statusLabel(term), term.stayEnd(),
+                countdownTo(term)),
                 next.map(t -> new NextTerm(t.name(), t.registrationOpensAt())).orElse(null),
                 new AdminKpis(residents, beds, money[1], rate(money[1], money[0]), users.active(), users.students(),
                         users.staff(), users.managers(), allocated, money[0], money[2], money[3]),
@@ -621,6 +626,17 @@ public class DashboardService {
         String value = environment.getProperty(property);
         boolean set = value != null && !value.isBlank();
         return new Integration(name, set ? "Connected" : "Not set", set ? "success" : "warning");
+    }
+
+    private Instant countdownTo(TermSummary term) {
+        Instant now = Instant.now(clock);
+        if (term.registrationOpensAt() != null && now.isBefore(term.registrationOpensAt())) {
+            return term.registrationOpensAt();
+        }
+        if (term.registrationClosesAt() != null && now.isBefore(term.registrationClosesAt())) {
+            return term.registrationClosesAt();
+        }
+        return null;
     }
 
     private String statusLabel(TermSummary term) {

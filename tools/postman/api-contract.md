@@ -45,6 +45,7 @@ Applications have no `period` field: the length of a stay is the stay length (`s
 | PUT | `/auth/me/locale` | `{ locale: 'vi'\|'en' }` | `204`: the account's language for notifications, push and emails (A-15) |
 | POST | `/auth/password/set` | `{ newPassword }` — the first password of an account from Google sign-up | `204`; `409 PASSWORD_ALREADY_SET` (A-17) |
 | POST | `/auth/password/forgot` | `{ email }` | `204` always (does not reveal whether the email exists) |
+| POST | `/auth/password/check-link` | `{ token }` — the reset and set-password pages ask it when they open (QA B30); nothing is used | `204` while the link works, else `400 LINK_INVALID` |
 | POST | `/auth/password/reset` | `{ token, newPassword }` — used by both the reset and the set-password (invitation) page | `204`; every session of the user is signed out |
 | POST | `/auth/password/change` | `{ currentPassword, newPassword }` | `204`; the user's other sessions are signed out |
 | POST | `/devices` · `/devices/unregister` | Android only: `{ token, platform: 'android' }` after sign-in and on token refresh · `{ token }` before sign-out | `204`; notifications are then also pushed (C-25). A token held by another account that is still signed in on some device → `409 DEVICE_IN_USE` (BE-PLT-20): it moves only once its owner unregistered it or has no live session. |
@@ -180,6 +181,7 @@ Room changes, swaps and their errors: C-26; since v2 phase 6 they act on next-Te
 
 - `GET /applications?termId&block&q&status&roomTypeId&roomClassId&submittedWithin&page&pageSize` → `{ items: [{ id, studentName, studentCode, pair, roomTypeName, roomClassName, depositStatus, depositPaidAt, status }], total, counts: { [status]: number } }`. `status` may be a comma-separated list.
 - `GET /applications/{id}` (back-office view) → `{ id, status, termName, student: { name, studentCode, gender, cohort, major, hometown, phone, emergencyContact, syncedAt }, roomTypeName, roomClassName, surchargeRate, termPrice, roommate, eligibility: [{ title, passed }], deposit: { invoiceId, amount, method, paidAt, status } | null, activity: [{ text, at }] }`
+- `POST /applications/{id}/start-review` → the review detail (as `GET /applications/{id}`): a Manager takes a Submitted Application into review (Under Review, audited `APPLICATION_REVIEW_STARTED`); `GET /applications/{id}` only reads (QA B08); `409 NOT_SUBMITTED` once it is decided
 - `POST /applications/{id}/review` `{ decision: 'Approved'|'Rejected', note? }` (note required when rejecting) → `204`
 - `POST /applications/bulk-review` `{ ids, decision }` → `{ approved, skipped }`
 - `GET /payments?termId&block&q&type&status&method&date=today|7d|term&page&pageSize` → `{ items: [{ invoiceId, studentName, studentCode, type, typeLabel, amount, method, paidAt, dueAt, status, reference, transferContent, receipt: { name, size, url } | null }], total, summary: { collectedToday, collectedTodayCount (confirmed today by a Manager, whatever the claim time: BE-APP-BIL-10), awaitingConfirmation, unpaidDeposits, depositsPaid, depositsSubmitted } }`
@@ -192,7 +194,7 @@ Scope, review rules and errors: C-21; payment filters, summary and confirmation 
 ### Assignment
 
 - `GET /assignment-runs?termId&block` → `{ current: { id, kind, status, statusTone, stage (0–5), startedAt, finishedAt, startedBy, snapshot, input, proposed, conflicts, waitlisted, averageFit } | null, history: [{ id, kind, startedAt, startedBy, proposed, conflicts, waitlisted, status }], rules: { snapshot, groups: [{ title, items: [string] }] } }`
-- `POST /assignment-runs` `{ termId, dryRun }` → `{ id }`
+- `POST /assignment-runs` `{ termId, dryRun }` → `{ id }`; a final run with no Approved Application waiting for a Bed is refused with `409 NOTHING_TO_ASSIGN` (QA B09), a dry run still previews
 - `GET /assignment-runs/{runId}/proposal?block&view=conflicts|proposed|all&q&page&pageSize` → `{ run: { id, kind, status, statusTone, stage, startedAt, finishedAt, startedBy, snapshot, input, proposed, conflicts, waitlisted, averageFit }, editable, blocks: [{ block, total, conflicts, status: 'review'|'submitted'|'approved' }], waitlistedCount, items: [{ applicationId, studentName, studentCode, pair, preference, bed, fit, issue: { label, tone } | null, resolved, reason }], total, commitSummary: { students, balanceDueAt } }`. `block=waitlisted` lists waitlisted Applications.
 - `GET /assignment-runs/{runId}/conflicts/{applicationId}` → `{ applicationId, studentName, preference, bed, issue: { label, title, detail, tone }, options: [{ key, label, detail, recommended }] }`
 - `POST /assignment-runs/{runId}/conflicts/{applicationId}/resolve` `{ optionKey }` or `{ waitlist: true }` → `{ applicationId, bed, resolved, waitlisted }`
@@ -357,7 +359,7 @@ Student accounts, the student list and Staff accounts: A-19…A-21, C-39.
 
 ## Admin
 
-- `GET /dashboards/admin?termId` → `{ term: { name, statusLabel, endsAt }, nextTerm: { name, registrationOpensAt } | null, kpis: { residents, allocated, beds, invoiced, collected, outstanding, outstandingInvoices, collectionRate, activeUsers, students, staff, managers }, funnel: [{ label, value }], funnelNote, funnelOutside: { waitlisted, rejected, expired, continuing }, blocks: [{ block, gender, allocated, beds }], checks: [{ ok, text, link }], integrations: [{ name, status, tone }] }` (A-63)
+- `GET /dashboards/admin?termId` → `{ term: { name, statusLabel, endsAt, countdownTo } (countdownTo: the registration opening while upcoming, its closing while open, else null; QA B14), nextTerm: { name, registrationOpensAt } | null, kpis: { residents, allocated, beds, invoiced, collected, outstanding, outstandingInvoices, collectionRate, activeUsers, students, staff, managers }, funnel: [{ label, value }], funnelNote, funnelOutside: { waitlisted, rejected, expired, continuing }, blocks: [{ block, gender, allocated, beds }], checks: [{ ok, text, link }], integrations: [{ name, status, tone }] }` (A-63)
 - `POST /admin/terms/drafts { name, stayStart, stayEnd, requestId? }` → `{ id }` · `GET /admin/terms/{id}/wizard` → the wizard document · `PUT /admin/terms/{id}/wizard/{general|timeline|rooms|prices|rules|information}` (that step's values, `reasons`, `changeReason`) the Rooms step needs at least one Block in `blockIds` (an empty list is `400`, WEB-ADM-22) → `{ id }`; publishing fixes the Term's prices, Deposit, Utility Deposit and rules; `409 TERM_NOT_READY`, `PRICES_LOCKED`, `RULES_FIXED` (A-27, C-41)
 - `POST /term-requests/{id}/decision { status: 'In progress'|'Needs changes'|'Rejected', note }` → `204` (A-28)
 - `GET|PUT /admin/settings/{deadlines|refunds|stay}` → `{ group, title, appliesFrom, settings: [{ key, label, type, value, unit, min, max, usedIn }] }`; `PUT { values }` (A-31)

@@ -16,7 +16,15 @@ String t(String en, String vi) => isVietnamese() ? vi : en;
 String label(String? text) {
   if (text == null || text.isEmpty) return '';
   if (!isVietnamese()) return text;
-  return _labels[text] ?? text;
+  final known = _labels[text];
+  if (known != null) return known;
+  // API texts joined with " · " ("Balance · Spring 2027", "2-bed · Premium"): each part, like the web's tr().
+  if (text.contains(' · ')) return text.split(' · ').map(label).join(' · ');
+  final bed = RegExp(r'^(\d+)-bed$').firstMatch(text);
+  if (bed != null) return '${bed[1]} giường';
+  final block = RegExp(r'^(Reception, )?Block (\S+)$').firstMatch(text);
+  if (block != null) return '${block[1] != null ? 'Lễ tân, ' : ''}Tòa ${block[2]}';
+  return text;
 }
 
 const _labels = {
@@ -54,7 +62,15 @@ const _labels = {
   'Normal': 'Bình thường',
   'Urgent': 'Khẩn cấp',
   'Deposit': 'Tiền cọc',
-  'Balance': 'Tiền phòng',
+  'Balance': 'Tiền phòng còn lại',
+  'Utility Deposit (held until check-out)': 'Cọc điện nước (giữ đến khi trả phòng)',
+  'Next-Term fee': 'Phí học kỳ sau',
+  'Next-Term fee not paid': 'Chưa thanh toán phí học kỳ sau',
+  'End of stay': 'Kết thúc hợp đồng ở',
+  'Room change': 'Đổi phòng',
+  'Basic': 'Cơ bản',
+  'Standard': 'Tiêu chuẩn',
+  'Premium': 'Cao cấp',
   'Utility': 'Điện nước',
   'Room fee': 'Phí phòng',
   'Damage': 'Bồi thường',

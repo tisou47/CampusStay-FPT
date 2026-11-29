@@ -120,6 +120,11 @@ class ApplicationController {
                 submittedWithin), PageQuery.of(page, pageSize));
     }
 
+    @PostMapping("/applications/{id}/start-review")
+    ApplicationReviewService.ReviewDetail startReview(@PathVariable String id) {
+        return reviews.startReview(id);
+    }
+
     @PostMapping("/applications/{id}/review")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void review(@PathVariable String id, @Valid @RequestBody ReviewRequest body) {

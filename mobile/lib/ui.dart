@@ -275,7 +275,13 @@ String? timeLeft(String? iso, [DateTime? now]) {
 String? dueIn(String? iso, [DateTime? now]) {
   final at = iso == null ? null : DateTime.tryParse(iso);
   if (at == null) return null;
-  final d = (at.difference(now ?? DateTime.now()).inMilliseconds / 86400000).ceil();
+  // Calendar days on the campus clock (UTC+7), like the web's daysFromToday: 29 Nov 16:00 → 2 Dec 17:00 is 3 days.
+  DateTime campusDay(DateTime x) {
+    final c = x.toUtc().add(const Duration(hours: 7));
+    return DateTime.utc(c.year, c.month, c.day);
+  }
+
+  final d = campusDay(at).difference(campusDay(now ?? DateTime.now())).inDays;
   if (d < 0) return t('Overdue', 'Quá hạn');
   if (d == 0) return t('Due today', 'Hạn hôm nay');
   return d == 1 ? t('Due in 1 day', 'Còn 1 ngày') : t('Due in $d days', 'Còn $d ngày');

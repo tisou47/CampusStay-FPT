@@ -95,7 +95,8 @@ export function useMutation(fn, options = {}) {
     try {
       const result = await call(...args)
       setState({ pending: false, error: null })
-      if (invalidates.length) invalidate(...invalidates)
+      // A change that touched data also changes the menu counts (QA B17): read the work summary again at once.
+      if (invalidates.length) invalidate(...invalidates, 'work-summary')
       onSuccess?.(result, ...args)
       return result
     } catch (error) {

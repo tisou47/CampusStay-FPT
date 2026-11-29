@@ -432,7 +432,7 @@ function MilestoneList({ timeline }) {
     .filter((g) => g.items.length)
   if (!groups.length) return <p className="text-sm text-fg-tertiary">{t('No milestone proposed.')}</p>
   return (
-    <div className="grid grid-cols-2 gap-x-8 gap-y-4">
+    <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
       {groups.map((g) => (
         <div key={g.title} className="flex min-w-0 flex-col gap-1">
           <span className="text-sm font-medium text-fg-tertiary">{t(g.title)}</span>
@@ -589,7 +589,7 @@ function RequestDetail({ id, onEdit }) {
         </Alert>
       )}
 
-      <div className="grid grid-cols-[1.3fr_0.8fr_0.9fr_1.2fr] gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1.3fr_0.8fr_0.9fr_1.2fr]">
         <Fact icon={CalendarRange} label="Stay" value={formatDateRange(r.stayStart, r.stayEnd)} />
         <Fact icon={Building} label="Blocks" value={r.blocks?.length ? r.blocks.map((b) => t('Block {code}', { code: b })).join(', ') : t('Every block')} />
         <Fact icon={Bed} label="Places" value={totalPlaces ? formatNumber(totalPlaces) : t('Not proposed')} />
@@ -615,7 +615,7 @@ function RequestDetail({ id, onEdit }) {
         <MilestoneList timeline={r.timeline} />
       </Section>
 
-      <div className="grid grid-cols-2 gap-x-8">
+      <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
         <Section title="Places">
           {r.places?.length ? (
             <ul className="flex flex-col divide-y divide-line">

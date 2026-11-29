@@ -275,6 +275,7 @@ This Block is with the Manager; it cannot change now. ⟶ Tòa này đang chờ 
 Resolve the {0} conflict in Block {1} before you submit it. ⟶ Hãy xử lý {0} xung đột ở Tòa {1} trước khi chốt.
 Resolve the {0} conflicts in Block {1} before you submit it. ⟶ Hãy xử lý {0} xung đột ở Tòa {1} trước khi chốt.
 Blocks of {0} are already committed. Finish that run before starting a new one. ⟶ Một số tòa của {0} đã được chốt. Hãy hoàn tất lượt đó trước khi chạy lượt mới.
+No approved application of {0} is waiting for a Bed. Approve applications first, then run the assignment. ⟶ Không còn đơn đã duyệt nào của {0} chờ xếp giường. Hãy duyệt đơn trước rồi mới chạy xếp phòng.
 Tell Staff what to change. ⟶ Hãy ghi rõ cần thay đổi gì.
 Choose a run. ⟶ Hãy chọn lượt xếp phòng.
 
@@ -1201,3 +1202,4 @@ Write what you checked and decided. ⟶ Hãy ghi bạn đã kiểm tra gì và q
 Keep the answer under 500 characters. ⟶ Câu trả lời tối đa 500 ký tự.
 The student has no disagreement to answer. ⟶ Sinh viên không có ý kiến không đồng ý nào cần trả lời.
 Staff are checking your disagreement; agree once they answer. ⟶ Nhân viên đang xem lại ý kiến của bạn; hãy đồng ý sau khi nhân viên trả lời.
+Only a submitted application can be taken into review. ⟶ Chỉ đơn đã nộp mới có thể đưa vào xét duyệt.

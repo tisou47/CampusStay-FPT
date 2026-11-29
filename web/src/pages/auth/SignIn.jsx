@@ -26,6 +26,9 @@ function DividerLine() {
   )
 }
 
+/** Something@something.domain: enough to catch a typo such as abc@@gmail before asking the API (QA B31). */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 export default function SignIn() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -75,6 +78,7 @@ export default function SignIn() {
     const address = email.trim()
     const errors = {}
     if (!address) errors.email = t('Enter your email.')
+    else if (!EMAIL.test(address)) errors.email = t('Enter a valid email.')
     if (!password) errors.password = t('Enter your password.')
     setFieldErrors(errors)
     if (Object.keys(errors).length) return

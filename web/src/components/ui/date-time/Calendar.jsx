@@ -48,6 +48,12 @@ export function Calendar({ value, rules, onPick }) {
   const start = value || (dayAllowed(now, rules) ? now : rules?.minDate && now < rules.minDate.slice(0, 10) ? rules.minDate.slice(0, 10) : now)
   const [month, setMonth] = useState(() => firstOfMonth(start))
   const [focus, setFocus] = useState(start)
+  // A day typed in the field while the calendar is open moves it to that month (QA B37).
+  useEffect(() => {
+    if (!value) return
+    setMonth(firstOfMonth(value))
+    setFocus(value)
+  }, [value])
   const grid = useRef(null)
 
   const days = monthGrid(month)

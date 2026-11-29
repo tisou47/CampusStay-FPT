@@ -38,10 +38,10 @@ export function MobileAppBar() {
   const { unread } = useNotifications()
   const [changingPassword, setChangingPassword] = useState(false)
   return (
-    <header data-band className="z-30 flex h-16 shrink-0 items-center gap-4 border-b border-band-line bg-band px-4 lg:hidden">
+    <header data-band className="z-30 flex h-16 shrink-0 items-center gap-2 border-b border-band-line bg-band px-4 lg:hidden">
       <ChangePasswordDialog open={changingPassword} onClose={() => setChangingPassword(false)} />
       {bar?.back && (
-        <Link to={bar.back} aria-label={t('Back')} className="-ml-1 rounded-md p-1 text-band-fg hover:bg-band-hover">
+        <Link to={bar.back} aria-label={t('Back')} className="-ml-2.5 flex size-11 shrink-0 items-center justify-center rounded-md text-band-fg hover:bg-band-hover">
           <ArrowLeft size={24} aria-hidden="true" />
         </Link>
       )}
@@ -49,15 +49,15 @@ export function MobileAppBar() {
       <Link
         to="/student/notifications"
         aria-label={unread ? t('Notifications, {n} unread', { n: unread }) : t('Notifications')}
-        className="relative size-6 shrink-0 text-band-fg"
+        className="relative flex size-11 shrink-0 items-center justify-center text-band-fg"
       >
         <Bell size={24} aria-hidden="true" />
-        {unread > 0 && <span aria-hidden="true" className="absolute top-0 left-4 size-2.5 rounded-full border-[1.5px] border-surface bg-error" />}
+        {unread > 0 && <span aria-hidden="true" className="absolute top-2.5 left-6 size-2.5 rounded-full border-[1.5px] border-surface bg-error" />}
       </Link>
       <Popover
         width={240}
         trigger={({ toggle, props }) => (
-          <button type="button" onClick={toggle} aria-label={t('Account')} className="shrink-0 rounded-full" {...props}>
+          <button type="button" onClick={toggle} aria-label={t('Account')} className="-mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-full" {...props}>
             <Avatar name={user?.name} />
           </button>
         )}

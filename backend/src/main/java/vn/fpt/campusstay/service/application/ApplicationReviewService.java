@@ -197,15 +197,27 @@ public class ApplicationReviewService {
 
     // ---------------------------------------------------------------- back-office view
 
-    /** Opening a Submitted Application starts its review (the student sees "Under Review"). */
+    /**
+     * A Manager starts the review of a Submitted Application (the student sees "Under Review"). Opening it only reads
+     * (QA B08: looking at an Application must not change it); a second start is answered with the same detail.
+     */
     @Transactional
-    public ReviewDetail detail(String idOrCode) {
+    public ReviewDetail startReview(String idOrCode) {
         AuthenticatedUser user = currentUser.require(Permission.REVIEW_APPLICATIONS);
         ApplicationStore.Application app = inScope(idOrCode);
         if (applications.transition(app.id(), Set.of("SUBMITTED"), "UNDER_REVIEW")) {
             applications.event(app.id(), "UNDER_REVIEW", "Under review by the dormitory office", null, user.userId());
-            app = applications.find(app.id(), false).orElseThrow();
+            audit.record("APPLICATION_REVIEW_STARTED", AuditLog.Tone.INFO, "Application", app.id(), app.code(), null);
+        } else if (!app.status().equals("UNDER_REVIEW")) {
+            throw ApiException.conflict("NOT_SUBMITTED", "Only a submitted application can be taken into review.");
         }
+        return detail(idOrCode);
+    }
+
+    @Transactional(readOnly = true)
+    public ReviewDetail detail(String idOrCode) {
+        currentUser.require(Permission.REVIEW_APPLICATIONS);
+        ApplicationStore.Application app = inScope(idOrCode);
         TermSummary term = terms.findPublished(app.termId()).orElseThrow();
         UserDirectory.StudentProfile profile = users.studentProfile(app.studentId()).orElse(null);
         Map<String, String> contact = json.readValue(app.contact(), new TypeReference<Map<String, String>>() {

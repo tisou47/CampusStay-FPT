@@ -76,7 +76,7 @@ class FamilyDaysScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SubPage(
-      title: t('Family Days', 'Ngày gia đình'),
+      title: t('Family Days', 'Ngày thăm thân'),
       body: Loader<Json>(
         fetch: () => Api.get('/students/me/family-days'),
         builder: (context, d, reload) {
@@ -86,22 +86,22 @@ class FamilyDaysScreen extends StatelessWidget {
               Text(
                 t(
                   'Invite your family to visit you in the common area of your Block.',
-                  'Mời gia đình đến thăm bạn tại khu vực chung của Block.',
+                  'Mời gia đình đến thăm bạn tại khu vực chung của tòa.',
                 ),
                 style: const TextStyle(color: Tokens.fgSecondary),
               ),
               if (items.isEmpty)
                 EmptyState(
                   icon: Icons.family_restroom,
-                  title: t('No Family Day yet', 'Chưa có Ngày gia đình nào'),
+                  title: t('No Family Day yet', 'Chưa có Ngày thăm thân nào'),
                   body: d['resident'] == false
                       ? t(
                           'Family Days are for students who live in the dormitory.',
-                          'Ngày gia đình dành cho sinh viên đang ở KTX.',
+                          'Ngày thăm thân dành cho sinh viên đang ở KTX.',
                         )
                       : t(
                           'When a Manager plans one for your Block, you will be told.',
-                          'Khi Quản lý lên kế hoạch cho Block của bạn, bạn sẽ được thông báo.',
+                          'Khi Quản lý lên kế hoạch cho tòa của bạn, bạn sẽ được thông báo.',
                         ),
                 )
               else ...[
@@ -152,7 +152,7 @@ String dateOf(String? iso) {
 
 String get _rule => t(
   'Guests stay in the common area of the Block. They may not enter the Rooms or stay overnight.',
-  'Khách ở khu vực chung của Block, không được vào phòng ở hoặc ở lại qua đêm.',
+  'Khách ở khu vực chung của tòa, không được vào phòng ở hoặc ở lại qua đêm.',
 );
 
 /// A Family Day (web SCR-VIS-05): the student registers their guests for one time slot (approved at once; each guest
@@ -167,7 +167,7 @@ class FamilyDayScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final path = '/students/me/family-days/${Uri.encodeComponent(id)}';
     return SubPage(
-      title: t('Family Day', 'Ngày gia đình'),
+      title: t('Family Day', 'Ngày thăm thân'),
       body: Loader<Json>(
         fetch: () => Api.get(path),
         builder: (context, d, reload) {

@@ -412,7 +412,9 @@ export default function StaffDashboard() {
         }
       : me.data.shiftToday
         ? { tone: 'neutral', text: t('Shift today {span}', { span: me.data.shiftToday }) }
-        : { tone: 'neutral', text: t('No shift today') }
+        : me.data.onDuty
+          ? { tone: 'neutral', text: t('Signed in · no shift today') }
+          : { tone: 'neutral', text: t('No shift today') }
 
   const nowMin = c.h * 60 + c.min
   const blockName = oneBlock ? t('Block {code}', { code: oneBlock }) : null

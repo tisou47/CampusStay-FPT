@@ -2,7 +2,6 @@ package vn.fpt.campusstay.service.assignment;
 
 import java.sql.Timestamp;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -75,7 +74,7 @@ class JdbcRound2Placements implements Round2Placements {
         applications.allocated(applicationId, bed.roomCode(), bed.bedLabel());
         Optional<Billing.IssuedInvoice> balance = billing.issueBalance(new Billing.BalanceRequest(app.termId(),
                 app.studentId(), applicationId, app.code(), allocationId, bed.buildingId(), bed.roomCode(), termPrice,
-                app.depositAmount(), now.plus(Duration.ofDays(fees.balanceDays()))));
+                app.depositAmount(), AssignmentService.balanceDueAt(term, now, fees.balanceDays())));
         events.publishEvent(new AllocationCreated(allocationId, app.studentId(), term.name(), bed.roomCode(),
                 bed.bedLabel(), balance.map(Billing.IssuedInvoice::dueAt).orElse(null)));
         return balance.map(Billing.IssuedInvoice::code);

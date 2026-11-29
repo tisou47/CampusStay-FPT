@@ -80,6 +80,24 @@ public class PasswordService {
         issue(user, ActionTokenEntity.Purpose.INVITE, props.inviteTokenTtl(), Instant.now(clock));
     }
 
+    /**
+     * Checks a reset or invitation link without using it, so the page can say at once that it no longer works. Reads
+     * only; a locked-out client is refused like at the reset (the token itself is 256 bits, not guessable).
+     */
+    @Transactional(readOnly = true)
+    public void checkLink(String rawToken) {
+        limiter.checkAllowed(AuthRateLimiter.Bucket.PASSWORD_RESET, RequestInfo.ip());
+        Instant now = Instant.now(clock);
+        boolean usable = tokens.findByTokenHash(Tokens.sha256Hex(rawToken))
+                .filter(t -> t.usableAt(now))
+                .flatMap(t -> users.findById(t.getUserId()))
+                .filter(u -> u.getStatus() != UserEntity.Status.DISABLED)
+                .isPresent();
+        if (!usable) {
+            throw ApiException.badRequest("LINK_INVALID", "This link is invalid or has expired. Request a new one.");
+        }
+    }
+
     /** Sets a new password from a reset or invitation link, then signs the user out everywhere. */
     @Transactional
     public void resetWithToken(String rawToken, String newPassword) {

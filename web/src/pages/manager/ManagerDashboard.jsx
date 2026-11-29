@@ -395,7 +395,7 @@ export default function ManagerDashboard() {
           tip={k ? t('Rate of maintenance requests resolved on time (≤ {n} hours) in the last 30 days. Does not include open overdue requests.', { n: k.slaHours ?? 24 }) : null}
           value={k?.slaRate != null ? formatPercent(k.slaRate, 0) : '—'}
           valueTone={k?.slaRate != null ? (slaOk ? 'success' : 'warning') : undefined}
-          note={k ? t('Last 30 days · target {p}', { p: formatPercent(k.slaTarget, 0) }) : null}
+          note={!k ? null : k.slaRate == null ? t('No data for the last 30 days') : t('Last 30 days · target {p}', { p: formatPercent(k.slaTarget, 0) })}
         >
           {k?.slaRate != null && (
             <div className="relative mt-1">

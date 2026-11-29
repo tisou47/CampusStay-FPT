@@ -97,7 +97,7 @@ function CopyValue({ value, display, className }) {
         type="button"
         onClick={() => copy(value)}
         aria-label={t('Copy {value}', { value })}
-        className="-my-1 rounded-md p-1 text-fg-secondary transition-colors hover:bg-subtle hover:text-fg-brand"
+        className="-my-2 flex size-10 shrink-0 items-center justify-center rounded-md text-fg-secondary transition-colors hover:bg-subtle hover:text-fg-brand lg:-my-1 lg:size-7"
       >
         <Copy size={15} aria-hidden="true" />
       </button>
@@ -425,7 +425,7 @@ function Payment({ data, reload }) {
                     {reference.trim() && (
                       <div className="flex items-center justify-between">
                         <span className="text-fg-secondary">{t('Bank reference')}:</span>
-                        <span className="font-mono font-medium text-fg">{reference.trim()}</span>
+                        <span className="font-mono font-medium break-all text-fg">{reference.trim()}</span>
                       </div>
                     )}
                   </div>
@@ -467,7 +467,7 @@ function Payment({ data, reload }) {
                 'Total',
                 <span className="text-lg font-semibold text-fg-brand tabular">{formatVnd(invoice.amount)}</span>,
               ],
-              ...(claim?.reference ? [['Bank reference', <span className="font-mono">{claim.reference}</span>]] : []),
+              ...(claim?.reference ? [['Bank reference', <span className="font-mono break-all">{claim.reference}</span>]] : []),
             ]}
           />
         </Card>

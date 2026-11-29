@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { PHOTO_ACCEPT, PHOTO_MAX_MB, photoProblem } from '@/lib/uploads'
 import { useNavigate } from 'react-router'
-import { Check, Upload, X } from 'lucide-react'
+import { Check, KeyRound, Upload, X } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
 import { useToast } from '@/app/toast'
@@ -9,6 +9,7 @@ import { allowLeave, useUnsavedChanges } from '@/app/unsaved'
 import { Button } from '@/components/ui/Button'
 import { Checkbox, Radio } from '@/components/ui/Choice'
 import { Alert, Card, StepIndicator } from '@/components/ui/Display'
+import { EmptyBlock } from '@/components/ui/States'
 import { Field, Input, Select, StaticField, Textarea } from '@/components/ui/Field'
 import { StudentPage } from './shared'
 import { useMyAllocation } from './swap'
@@ -81,6 +82,19 @@ export default function NewMaintenanceRequest() {
     setTouched(true)
     if (!form.title.trim() || !form.description.trim() || !form.category) return
     submit.run()
+  }
+
+  // A student who has not moved in yet cannot report a problem (the API refuses it): say so before the form (QA B29).
+  if (a && !a.residentSince) {
+    return (
+      <StudentPage breadcrumb={[{ label: 'Requests', to: '/student/requests' }, { label: 'New maintenance request' }]} title="New maintenance request">
+        <Card padding="lg">
+          <EmptyBlock icon={KeyRound} title="You can report a problem once you have checked in to your Room." action={<Button to="/student/room">View My room</Button>}>
+            Maintenance requests are for the room you live in.
+          </EmptyBlock>
+        </Card>
+      </StudentPage>
+    )
   }
 
   return (

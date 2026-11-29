@@ -64,7 +64,7 @@ export default function ApplyRoom() {
       <Card padding="lg" className="flex shrink-0 flex-col gap-3">
         <div className="flex flex-col gap-0.5">
           <h2 className="text-h3 font-semibold text-fg">{t('Room tier')}</h2>
-          <p className="text-base text-fg-secondary">{t('Each room of a class has the furniture listed. The surcharge is added to the room type price.')}</p>
+          <p className="text-base text-fg-secondary">{t('Each room of a class has the furniture listed. The price is set for each room type and tier of the term.')}</p>
         </div>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-stretch lg:gap-4" role="radiogroup" aria-label={t('Room tier')}>
           {roomClasses.map((c) => {
@@ -76,7 +76,7 @@ export default function ApplyRoom() {
                 value={c.id}
                 selected={draft.roomClassId === c.id}
                 onSelect={(v) => setDraft({ roomClassId: v })}
-                title={`${c.name}  +${Math.round((c.surchargeRate ?? 0) * 100)}%`}
+                title={c.name}
                 price={price != null ? formatVnd(price) : 'Choose a Room Type'}
                 lines={(c.furniture ?? []).map((l) => `${l.quantity} × ${typeName(l)}`)}
               />
