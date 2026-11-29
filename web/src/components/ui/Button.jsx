@@ -15,7 +15,7 @@ const variants = {
 }
 
 const sizes = {
-  sm: 'h-7 gap-1.5 px-3',
+  sm: 'h-9 gap-1.5 px-3 lg:h-7',
   md: 'h-10 gap-2 px-4 lg:h-8',
   lg: 'h-10 gap-2 px-5',
 }

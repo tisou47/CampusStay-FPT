@@ -97,7 +97,7 @@ function CopyValue({ value, display, className }) {
         type="button"
         onClick={() => copy(value)}
         aria-label={t('Copy {value}', { value })}
-        className="-my-1 rounded-md p-1 text-fg-secondary transition-colors hover:bg-subtle hover:text-fg-brand"
+        className="-my-2 flex size-10 shrink-0 items-center justify-center rounded-md text-fg-secondary transition-colors hover:bg-subtle hover:text-fg-brand lg:-my-1 lg:size-7"
       >
         <Copy size={15} aria-hidden="true" />
       </button>

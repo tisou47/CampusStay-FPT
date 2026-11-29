@@ -2600,7 +2600,7 @@ export default {
   "Reassign or offer a temporary bed": "Giao lại hoặc bố trí giường tạm",
   "Nothing past its time limit": "Không có yêu cầu quá hạn",
   "Last 30 days · target {p}": "30 ngày qua · mục tiêu {p}",
-  "No request resolved in the last 30 days": "Chưa có yêu cầu nào xử lý xong trong 30 ngày qua",
+  "No data for the last 30 days": "Chưa có dữ liệu 30 ngày qua",
   "Maintenance on time": "Bảo trì đúng hạn",
   "Target": "Mục tiêu",
   "{n} free of {total}": "Còn {n} / {total} chỗ",

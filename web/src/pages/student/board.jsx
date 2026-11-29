@@ -235,7 +235,7 @@ export function BoardPanel({ className }) {
                 aria-selected={category === c}
                 onClick={() => setCategory(c)}
                 className={cx(
-                  'rounded-full border px-3 py-1 text-sm font-medium transition-colors',
+                  'h-9 rounded-full border px-3 text-sm font-medium transition-colors lg:h-auto lg:py-1',
                   category === c ? 'border-primary bg-primary-subtle text-fg-brand' : 'border-line text-fg-secondary hover:border-line-strong hover:text-fg',
                 )}
               >
