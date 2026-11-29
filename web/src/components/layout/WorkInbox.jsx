@@ -17,7 +17,7 @@ import { formatNumber, formatRelative } from '@/lib/format'
 const KEY = 'work-summary'
 
 /** What each kind of work is, in the words of the list (the kinds of GET /work/summary). */
-const KINDS = {
+export const KINDS = {
   maintenance: 'Maintenance Requests assigned to you',
   'maintenance-unassigned': 'Maintenance Requests nobody has taken',
   inspection: 'Inspections assigned to you',
