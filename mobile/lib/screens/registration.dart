@@ -1063,7 +1063,7 @@ class _RegistrationStepsState extends State<RegistrationSteps> {
     final core = all.where((r) => r.key != 'termStarts').take(4).toList();
     final steps = core.isNotEmpty ? core : all.take(4).toList();
     if (steps.isEmpty) return const SizedBox.shrink();
-    final now = DateTime.now();
+    final now = serverNow();
     final current = steps.indexWhere((r) => (r.end ?? r.start).isAfter(now));
     final active = current == -1 ? steps.length - 1 : current;
     final picked = _picked ?? active;

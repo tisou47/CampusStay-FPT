@@ -108,6 +108,7 @@ class HomeScreen extends StatelessWidget {
 
         return Cards(
           children: [
+            const DemoClockBar(),
             if (invitation != null)
               LinkBar(
                 icon: Icons.group_add_outlined,
@@ -242,7 +243,7 @@ class HomeScreen extends StatelessWidget {
         title: term != null
             ? t('Registration for ${term.text('name')} is closed', 'Đăng ký ${term.text('name')} đã đóng')
             : t('Registration is not open yet', 'Đợt đăng ký chưa mở'),
-        deadline: closes != null && DateTime.tryParse(closes)?.isBefore(DateTime.now()) == true
+        deadline: closes != null && DateTime.tryParse(closes)?.isBefore(serverNow()) == true
             ? t('Closed on ${day(closes)}', 'Đã đóng ngày ${day(closes)}')
             : null,
         body: t('The next period is announced on the dormitory board.', 'Đợt tiếp theo sẽ có trên bảng tin KTX.'),

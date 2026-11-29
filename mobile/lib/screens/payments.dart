@@ -907,7 +907,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
     final paid = invoice.str('status') == 'Paid';
     final waiting = _waiting;
     final expiresAt = DateTime.tryParse(qr?.text('expiresAt') ?? '');
-    final left = expiresAt?.difference(DateTime.now()).inSeconds;
+    final left = expiresAt?.difference(serverNow()).inSeconds;
     final expired = !paid && qr != null && left != null && left <= 0;
     final mmss = left == null || left <= 0
         ? null
@@ -1332,7 +1332,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
   static String _leftText(String? iso) {
     final at = DateTime.tryParse(iso ?? '');
     if (at == null) return '';
-    final ms = at.difference(DateTime.now()).inMilliseconds;
+    final ms = at.difference(serverNow()).inMilliseconds;
     if (ms <= 0) return t(' · overdue', ' · quá hạn');
     final hours = ms ~/ 3600000;
     return hours >= 48

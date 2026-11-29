@@ -236,6 +236,8 @@ class Api {
 
   /// The JSON of an answer, or its error as an [ApiException] (a `401` signs out).
   static Map<String, dynamic> _read(http.Response response) {
+    // Every answer says how far the demo clock runs ahead (no header: real time).
+    setDemoOffset(int.tryParse(response.headers['x-demo-offset'] ?? '') ?? 0);
     Map<String, dynamic> json = {};
     final text = utf8.decode(response.bodyBytes, allowMalformed: true);
     if (text.trim().isNotEmpty) {
