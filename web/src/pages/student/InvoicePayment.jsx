@@ -425,7 +425,7 @@ function Payment({ data, reload }) {
                     {reference.trim() && (
                       <div className="flex items-center justify-between">
                         <span className="text-fg-secondary">{t('Bank reference')}:</span>
-                        <span className="font-mono font-medium text-fg">{reference.trim()}</span>
+                        <span className="font-mono font-medium break-all text-fg">{reference.trim()}</span>
                       </div>
                     )}
                   </div>
@@ -467,7 +467,7 @@ function Payment({ data, reload }) {
                 'Total',
                 <span className="text-lg font-semibold text-fg-brand tabular">{formatVnd(invoice.amount)}</span>,
               ],
-              ...(claim?.reference ? [['Bank reference', <span className="font-mono">{claim.reference}</span>]] : []),
+              ...(claim?.reference ? [['Bank reference', <span className="font-mono break-all">{claim.reference}</span>]] : []),
             ]}
           />
         </Card>

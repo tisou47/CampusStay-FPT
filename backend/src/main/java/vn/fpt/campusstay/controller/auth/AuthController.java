@@ -50,7 +50,11 @@ class AuthController {
     record SignInResponse(String token, UserView user) {
     }
 
-    record ForgotPasswordRequest(@NotBlank(message = "Enter your email.") @Email @Size(max = 254) String email) {
+    record ForgotPasswordRequest(@NotBlank(message = "Enter your email.") @Email(message = "Enter a valid email.") @Size(max = 254) String email) {
+    }
+
+    /** The token of a reset or invitation link, sent in the body so it never lands in a URL log. */
+    record LinkRequest(@NotBlank @Size(max = 100) String token) {
     }
 
     record ResetPasswordRequest(@NotBlank @Size(max = 100) String token,
@@ -127,6 +131,13 @@ class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void forgot(@Valid @RequestBody ForgotPasswordRequest body) {
         passwords.requestReset(body.email());
+    }
+
+    /** Whether a reset or invitation link still works, before the form is shown (QA B30): 204, or 400 LINK_INVALID. */
+    @PostMapping("/password/check-link")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void checkLink(@Valid @RequestBody LinkRequest body) {
+        passwords.checkLink(body.token());
     }
 
     @PostMapping("/password/reset")

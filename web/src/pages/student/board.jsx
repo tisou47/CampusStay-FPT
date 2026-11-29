@@ -6,7 +6,7 @@ import { useMutation, useQuery } from '@/api/hooks'
 import { Card } from '@/components/ui/Display'
 import { Tag } from '@/components/ui/Tag'
 import { cx } from '@/lib/cx'
-import { formatDate, formatRelative } from '@/lib/format'
+import { daysFromToday, formatDate, formatRelative } from '@/lib/format'
 import { categoryTone } from '@/pages/common/Announcements'
 import { showValue } from '@/pages/registration/shared'
 import { scheduleRows } from './schedule'
@@ -21,14 +21,14 @@ import { t, tr } from '@/i18n'
 
 const periodTone = { Open: 'success', 'Opens soon': 'info', Closed: 'neutral' }
 
-/** "3 days" / "5 hours" until the moment, days rounded up like Student Home's next step; null once it passed. */
+/** "3 days" / "5 hours" until the moment, in calendar days on the campus clock like Student Home's next step; null once it passed. */
 export function timeLeft(iso) {
   if (!iso) return null
   const ms = new Date(iso) - new Date()
   if (ms <= 0) return null
   const hours = Math.ceil(ms / 3_600_000)
-  if (hours < 24) return t(hours === 1 ? '{n} hour' : '{n} hours', { n: hours })
-  const days = Math.ceil(ms / 86_400_000)
+  const days = daysFromToday(iso)
+  if (hours < 24 || days < 1) return t(hours === 1 ? '{n} hour' : '{n} hours', { n: hours })
   return t(days === 1 ? '{n} day' : '{n} days', { n: days })
 }
 

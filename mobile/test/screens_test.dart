@@ -580,7 +580,7 @@ void main() {
     final next = find.widgetWithText(FilledButton, 'Continue');
     expect(tester.widget<FilledButton>(next).onPressed, isNull);
     await tester.tap(find.text('4-bed'));
-    await tester.tap(find.text('Standard  +0%'));
+    await tester.tap(find.text('Standard'));
     await tester.pumpAndSettle();
     expect(tester.widget<FilledButton>(next).onPressed, isNotNull);
     expect(find.textContaining('deposit 900,000 VND', findRichText: true), findsOneWidget);

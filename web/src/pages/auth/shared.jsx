@@ -18,7 +18,7 @@ export const textLinkClasses = 'text-base leading-5 font-semibold text-fg-link h
 /** Campus photo, FPT badge and the CampusStay title above the page's card. */
 export function AuthShell({ children }) {
   return (
-    <div className="relative isolate flex min-h-dvh flex-col items-center justify-center overflow-hidden px-4 py-10">
+    <div className="relative isolate flex min-h-dvh flex-col items-center justify-start overflow-hidden px-4 py-10 sm:pt-[12vh]">
       <img src={campusAerial} alt="" decoding="async" className="pointer-events-none absolute inset-0 -z-10 size-full max-w-none object-cover" />
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[rgba(10,15,26,0.72)]" />
       <div aria-hidden="true" className="absolute inset-x-0 top-0 h-1.25 bg-accent" />
@@ -74,7 +74,7 @@ export function LoginField({ label, error, helper, ...props }) {
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={error || helper ? `${id}-message` : undefined}
-          className="h-full min-w-0 flex-1 bg-transparent text-base leading-5 text-fg outline-none placeholder:text-fg-tertiary"
+          className="h-full min-w-0 flex-1 bg-transparent text-base leading-5 text-fg outline-none placeholder:text-fg-disabled"
           {...props}
           type={password && shown ? 'text' : props.type}
         />

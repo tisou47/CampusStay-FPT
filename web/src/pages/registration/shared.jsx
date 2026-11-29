@@ -246,8 +246,11 @@ export function ExcludedRoomsField({ label, helper, codes, onChange, disabled, e
       onError: () => setResult(null),
     },
   )
+  // Typed codes go through the same check as a file, so an unknown Room (Z-999) is named at once (QA B06).
   const add = () => {
-    onChange(mergeCodes(codes, typed.split(/[\s,;]+/).map((c) => c.trim().toUpperCase()).filter(Boolean)))
+    const typedCodes = typed.split(/[\s,;]+/).map((c) => c.trim().toUpperCase()).filter(Boolean)
+    if (!typedCodes.length) return
+    read.run(new File([`${t('Room code')}\n${typedCodes.join('\n')}\n`], 'typed.csv', { type: 'text/csv' }))
     setTyped('')
   }
   const template = () => {

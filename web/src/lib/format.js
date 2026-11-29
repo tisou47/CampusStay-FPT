@@ -235,7 +235,8 @@ export function formatTimeLeft(dueAt, now = new Date()) {
   if (dueAt == null || Number.isNaN(due)) return '—'
   const ms = due - new Date(now).getTime()
   if (ms < 0) return t('{time} overdue', { time: formatDuration(ms) })
-  const days = Math.floor(ms / DAY_MS)
+  // Whole calendar days on the campus clock, like every other countdown (QA B13): never 16 here and 17 there.
+  const days = daysFromToday(dueAt, now)
   if (days >= 2) return t('{n} days left', { n: days })
   return t('{time} left', { time: formatDuration(ms) })
 }

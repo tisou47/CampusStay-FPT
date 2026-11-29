@@ -46,6 +46,12 @@ function Review({ app }) {
     onError: (e) => notifyError(e, 'Could not save the decision'),
   })
 
+  // Opening an Application only reads it; the Manager takes it into review on purpose (QA B08).
+  const start = useMutation(() => api.applications.startReview(app.id), {
+    invalidates: ['applications', 'dashboard', 'work-summary'],
+    onError: (e) => notifyError(e, 'Could not start the review'),
+  })
+
   const decide = (decision) => {
     if (decision === 'Rejected' && !note.trim()) {
       setNoteError(t('Add a note before rejecting. The student sees this note.'))
@@ -65,12 +71,20 @@ function Review({ app }) {
         actions={
           <>
             <Button to={`${base}/applications`}>Back to queue</Button>
+            {app.status === 'Submitted' ? (
+              <Button tip="Take the application into review. The student then sees Under Review." variant="primary" icon={Check} onClick={() => start.run()} disabled={start.pending}>
+                {start.pending ? t('Starting…') : t('Start review')}
+              </Button>
+            ) : (
+              <>
             <Button tip="Reject the application. The student is notified." variant="danger" icon={X} onClick={() => decide('Rejected')} disabled={decided || review.pending}>
               Reject
             </Button>
             <Button tip="Approve the application. The assignment engine then proposes a room and bed for it." variant="primary" icon={Check} onClick={() => decide('Approved')} disabled={decided || review.pending}>
               Approve
             </Button>
+              </>
+            )}
           </>
         }
       />

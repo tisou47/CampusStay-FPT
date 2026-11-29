@@ -65,7 +65,7 @@ public class SecurityConfig {
                         // under a whole answer, and a proxy in front kept the chat waiting.
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/sign-in", "/auth/google", "/auth/password/forgot",
-                                "/auth/password/reset")
+                                "/auth/password/reset", "/auth/password/check-link")
                         .permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()

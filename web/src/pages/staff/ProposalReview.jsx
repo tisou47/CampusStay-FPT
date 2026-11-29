@@ -127,7 +127,7 @@ function BlockButton({ active, onClick, title, note, children }) {
       onClick={onClick}
       aria-pressed={active}
       className={cx(
-        'flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left transition-colors',
+        'flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-md px-2.5 py-2 text-left transition-colors',
         active ? 'bg-primary-subtle shadow-[inset_3px_0_0_var(--color-primary)]' : 'hover:bg-subtle',
       )}
     >
@@ -327,7 +327,7 @@ export default function ProposalReview() {
         </Card>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <h2 className="mr-2 text-h3 font-semibold whitespace-nowrap text-fg">
               {tab === 'waitlisted' ? t('Waitlisted') : tab ? t('Block {code}', { code: tab }) : ''}
               {activeBlock && <span className="ml-2 text-sm font-normal text-fg-tertiary">{t('{n} students', { n: formatNumber(activeBlock.total) })}</span>}
@@ -355,7 +355,7 @@ export default function ProposalReview() {
                 {activeBlock.conflicts ? t('Resolve {n} conflicts in Block {code} to commit it', { n: activeBlock.conflicts, code: tab }) : t('Block {code} is ready to commit', { code: tab })}
               </p>
             )}
-            <SearchInput wrapperClassName="w-60" aria-label={t('Search')} placeholder="Search student or bed" value={q} onChange={(e) => setQ(e.target.value)} />
+            <SearchInput wrapperClassName="w-60 shrink-0" aria-label={t('Search')} placeholder="Search student or bed" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
 
           {tab === 'waitlisted' ? (

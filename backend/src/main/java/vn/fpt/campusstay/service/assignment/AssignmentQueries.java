@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.NumberFormat;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -278,7 +277,9 @@ public class AssignmentQueries {
         Map<Long, String> names = users.displayNames(List.of(run.startedBy()));
         boolean editable = !run.kind().equals("DRY_RUN") && OPEN_RUN.contains(run.status());
         return new Proposal(summary(run, names, new LinkedHashMap<>()), editable, tabs, waitlisted,
-                rows, shown.size(), new CommitSummary(students, Instant.now(clock).plus(Duration.ofDays(fees.balanceDays()))));
+                rows, shown.size(), new CommitSummary(students,
+                AssignmentService.balanceDueAt(terms.findPublished(run.termId()).orElse(null), Instant.now(clock),
+                        fees.balanceDays())));
     }
 
     // ---------------------------------------------------------------- one conflict

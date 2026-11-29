@@ -221,7 +221,8 @@ export default function AdminDashboard() {
   const funnel = d?.funnel ?? []
   const first = funnel[0]?.value
   const end = funnel[funnel.length - 1]?.value
-  const daysLeft = d?.term?.endsAt ? daysFromToday(d.term.endsAt) : null
+  // Count to what the status is about (QA B14): registration opening or closing, else the end of the stay.
+  const daysLeft = d?.term?.countdownTo ? daysFromToday(d.term.countdownTo) : d?.term?.endsAt ? daysFromToday(d.term.endsAt) : null
 
   return (
     <>

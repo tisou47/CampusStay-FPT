@@ -19,6 +19,9 @@ public interface ActionTokenRepository extends JpaRepository<ActionTokenEntity, 
     @Query("select t from ActionTokenEntity t where t.tokenHash = :hash")
     Optional<ActionTokenEntity> findForUpdate(@Param("hash") String tokenHash);
 
+    /** Reads a link without locking it (the check before the form, QA B30). */
+    Optional<ActionTokenEntity> findByTokenHash(String tokenHash);
+
     @Query("""
             select count(t) from ActionTokenEntity t
             where t.userId = :userId and t.purpose = :purpose and t.createdAt > :since""")

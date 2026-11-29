@@ -12,6 +12,7 @@ import { StatusTag } from '@/components/ui/Tag'
 import { daysFromToday, formatDate, formatDateRange, formatDateTime, formatVnd, greeting as greet } from '@/lib/format'
 import { BoardPanel, PeriodStrip } from './board'
 import { NextAction, StatusCard, StatusList, StatusRow } from './shared'
+import { hasDraft } from './apply/wizard'
 import { t, tr } from '@/i18n'
 
 // SCR-HOME-01 Student Home (13:96) and SCR-HOME-01 Student Home · Allocated (39:1165). The next action comes first
@@ -90,7 +91,7 @@ function HomeContent({ home }) {
         deadline={left != null && left >= 0 ? t(left === 1 ? 'Registration closes in {n} day' : 'Registration closes in {n} days', { n: left }) : null}
         action={
           <Button tip="Available while the registration period of a term is open." variant="primary" to="/student/apply/term" disabled={!term?.registrationOpen}>
-            Start application
+            {hasDraft() ? t('Continue application') : t('Start application')}
           </Button>
         }
       >

@@ -30,6 +30,8 @@ export const api = {
     forgotPassword: (body) => http.post('/auth/password/forgot', body),
     /** { token, newPassword } from a reset or invitation link → 204; every session of the user is signed out. */
     resetPassword: (body) => http.post('/auth/password/reset', body),
+    /** { token } → 204 while a reset or invitation link works, else 400 LINK_INVALID (QA B30); nothing is used. */
+    checkLink: (body) => http.post('/auth/password/check-link', body),
     /** { newPassword } → 204: the first password of an account created by Google sign-up (ADR-26). */
     setFirstPassword: (body) => http.post('/auth/password/set', body),
     /** { currentPassword, newPassword } → 204; the user's other sessions are signed out. */
@@ -129,6 +131,8 @@ export const api = {
     list: g('/applications'),
     /** Staff decision on one Application: { decision: 'Approved'|'Rejected', note } (note required when rejecting). */
     review: (id, body) => http.post(`/applications/${id}/review`, body),
+    /** A Manager takes a Submitted Application into review (QA B08) → the review detail. */
+    startReview: (id) => http.post(`/applications/${id}/start-review`),
     /** Staff decision on several Applications: { ids, decision }. */
     bulkReview: (body) => http.post('/applications/bulk-review', body),
   },
