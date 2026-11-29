@@ -233,7 +233,7 @@ export function CheckInHeaderWidget({ checkIn }) {
             {checkIn.location && (
               <div className="flex items-center gap-2">
                 <MapPin size={14} aria-hidden="true" className="shrink-0 text-orange-200" />
-                <span>{t('Where')}: {checkIn.location}</span>
+                <span>{t('Where')}: {tr(checkIn.location)}</span>
               </div>
             )}
             <p className="border-t border-white/15 pt-1.5 text-white/85">
@@ -260,7 +260,7 @@ export function CheckInHeaderWidget({ checkIn }) {
           </div>
           {!done && checkIn.location && (
             <span className="truncate text-sm text-fg-secondary">
-              {checkIn.location} · {t('Bring your QR pass')}
+              {tr(checkIn.location)} · {t('Bring your QR pass')}
             </span>
           )}
         </div>

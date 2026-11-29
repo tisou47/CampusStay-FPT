@@ -5,6 +5,7 @@ import { Check, Upload, X } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
 import { useToast } from '@/app/toast'
+import { allowLeave, useUnsavedChanges } from '@/app/unsaved'
 import { Button } from '@/components/ui/Button'
 import { Checkbox, Radio } from '@/components/ui/Choice'
 import { Alert, Card, StepIndicator } from '@/components/ui/Display'
@@ -33,6 +34,8 @@ export default function NewMaintenanceRequest() {
   const [form, setForm] = useState({ category: '', location: '', furniture: '', title: '', description: '', urgency: 'Normal', entry: true })
   const [photos, setPhotos] = useState([]) // { file, url }
   const [touched, setTouched] = useState(false)
+  // Anything typed or a photo added asks before leaving the page or switching the language.
+  useUnsavedChanges(Boolean(form.category || form.location || form.furniture || form.title.trim() || form.description.trim() || photos.length))
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
   const titleError = touched && !form.title.trim() ? t('Enter a short title.') : undefined
   const descriptionError = touched && !form.description.trim() ? t('Describe the problem.') : undefined
@@ -67,6 +70,7 @@ export default function NewMaintenanceRequest() {
       invalidates: ['requests', 'home'],
       onSuccess: (result) => {
         notify({ title: 'Request submitted', message: t('{id} was sent to the maintenance staff.', { id: result?.id ?? t('Your request') }) })
+        allowLeave()
         navigate('/student/requests')
       },
       onError: () => {},
@@ -83,7 +87,7 @@ export default function NewMaintenanceRequest() {
     <StudentPage breadcrumb={[{ label: 'Requests', to: '/student/requests' }, { label: 'New maintenance request' }]} title="New maintenance request">
       <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1 lg:flex-row lg:items-stretch lg:gap-6">
         <Card padding="lg" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
-          <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1">
+          <div className="flex flex-col gap-4">
             {submit.error && (
               <Alert type="error" title="Could not submit the request">
                 {submit.error.message}
@@ -96,7 +100,7 @@ export default function NewMaintenanceRequest() {
             )}
             <Field label="Location" helper="Filled in from your allocation.">
               <StaticField size="lg" className="text-fg-disabled">
-                {a ? [t('{room} · Bed {bed}', { room: a.room, bed: a.bed }), tr(a.block), a.floor != null && t('Floor {n}', { n: a.floor })].filter(Boolean).join(' · ') : '—'}
+                {a ? [t('{room} · Bed {bed}', { room: a.room, bed: a.bed }), a.blockLabel ? tr(a.blockLabel) : t('Block {code}', { code: a.block }), a.floor != null && t('Floor {n}', { n: a.floor })].filter(Boolean).join(' · ') : '—'}
               </StaticField>
             </Field>
             <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
@@ -191,10 +195,10 @@ export default function NewMaintenanceRequest() {
           </div>
         </Card>
 
-        <div className="flex w-full shrink-0 flex-col gap-3 lg:w-90 lg:gap-4 lg:overflow-y-auto">
+        <div className="flex w-full shrink-0 flex-col gap-3 lg:w-90 lg:gap-4">
           <Alert type="error" title="Emergency?" className="shrink-0">
             {a?.block
-              ? t('For fire, flooding or electrical danger, go to the {block} desk on Floor 1 right away. Do not wait for this form.', { block: tr(a.block) })
+              ? t('For fire, flooding or electrical danger, go to the {block} desk on Floor 1 right away. Do not wait for this form.', { block: a.blockLabel ? tr(a.blockLabel) : t('Block {code}', { code: a.block }) })
               : t('For fire, flooding or electrical danger, go to the desk on Floor 1 right away. Do not wait for this form.')}
           </Alert>
           <Card padding="lg" className="flex shrink-0 flex-col gap-3">

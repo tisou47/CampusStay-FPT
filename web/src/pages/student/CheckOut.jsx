@@ -5,6 +5,7 @@ import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
 import { useSession } from '@/app/session'
 import { useToast } from '@/app/toast'
+import { useUnsavedChanges } from '@/app/unsaved'
 import { Button } from '@/components/ui/Button'
 import { Alert, Card, CardHeader } from '@/components/ui/Display'
 import { Field, Input, Select } from '@/components/ui/Field'
@@ -124,6 +125,8 @@ function Declaration({ items, levels, locked }) {
     const b = base[i.itemId]
     return a.condition !== b.condition || (a.condition !== 'Good' && a.note.trim() !== b.note)
   })
+  // A declared condition not saved yet asks before leaving the page or switching the language.
+  useUnsavedChanges(changed.length > 0 && !locked)
   const blocked = changed.filter((i) => answers[i.itemId].condition !== 'Good' && !i.reportedPhotos?.length)
   const save = useMutation(
     async () => {
@@ -230,6 +233,7 @@ function Meters({ data, locked }) {
   const [water, setWater] = useState(data?.water ?? '')
   const photos = data?.photos ?? []
   const dirty = String(electricity) !== String(data?.electricity ?? '') || String(water) !== String(data?.water ?? '')
+  useUnsavedChanges(dirty)
   const save = useMutation(() => api.checkOutFurniture.saveMeters({ electricity: Number(electricity), water: Number(water) }), {
     invalidates: ['check-out-furniture'],
     onSuccess: () => notify({ title: 'Meter readings saved' }),
@@ -346,7 +350,7 @@ export default function CheckOut() {
   const charges = useQuery(['check-out-furniture', 'mine'], ({ signal }) => api.checkOutFurniture.mine(undefined, { signal }))
   return (
     <StudentPage breadcrumb={[{ label: 'My room', to: '/student/room' }, { label: 'Check-out' }]} title="Check-out" width="max-w-5xl">
-      <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto [&>*]:shrink-0">
+      <div className="flex flex-col gap-4">
         <QueryState query={allocation} isEmpty={() => false}>
           {(a) =>
             !a?.allocation && !charges.data ? (

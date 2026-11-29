@@ -27,7 +27,8 @@ export function StudentPage({ breadcrumb, title, mobileTitle, phoneTop, badge, b
   useMobileBar(mobileTitle ?? title, back)
   const phoneHeader = (badge && badgeOnPhone) || actions
   return (
-    <StudentContainer className="flex flex-col pt-2 pb-4 lg:h-full lg:min-h-0 lg:py-4">
+    // The page grows with its content and the window scrolls (no card scrolls inside another on a computer, 29/11/2026).
+    <StudentContainer className="flex flex-col pt-2 pb-4 lg:py-4">
       <div className={cx('mx-auto flex w-full flex-col gap-3 lg:min-h-0 lg:flex-1 lg:gap-4', width, className)}>
         {phoneTop}
         <header className={cx('flex flex-col gap-3 lg:shrink-0 lg:flex-row lg:items-end lg:justify-between lg:gap-6', (headerless || !phoneHeader) && 'max-lg:sr-only', headerless && 'lg:sr-only')}>

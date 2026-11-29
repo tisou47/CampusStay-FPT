@@ -48,12 +48,19 @@ void useApi(Map<String, Object?> answers) {
   });
 }
 
+/// `flutter test --dart-define=NARROW=true` runs every screen on a small phone (320 dp) with text at 130 %, so a
+/// row that does not fit fails its test with a RenderFlex overflow.
+const _narrow = bool.fromEnvironment('NARROW');
+
 Future<void> show(WidgetTester tester, Widget screen) async {
-  tester.view.physicalSize = const Size(1080, 4000);
+  tester.view.physicalSize = Size(_narrow ? 320 * 2.6 : 1080, _narrow ? 9000 : 4000);
   tester.view.devicePixelRatio = 2.6;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
+      builder: _narrow
+          ? (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)), child: child!)
+          : null,
       theme: campusTheme(),
       scaffoldMessengerKey: messenger,
       home: screen is SubPage || screen is RegistrationPeriodScreen || screen is ApplyScreen
@@ -298,7 +305,7 @@ void main() {
     });
     await show(tester, const InvoiceScreen(id: 'INV-1'));
     expect(find.text('CS INV1'), findsOneWidget);
-    expect(find.text('OR TRANSFER MANUALLY'), findsOneWidget);
+    expect(find.text('Or transfer manually'), findsOneWidget);
     await tester.tap(find.text('I have transferred'));
     await tester.pumpAndSettle();
     // The student checks the amount and the transfer content before the claim is sent.
@@ -840,7 +847,7 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 900);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
-    final keyboardTop = (4000 - 900) / tester.view.devicePixelRatio;
+    final keyboardTop = (tester.view.physicalSize.height - 900) / tester.view.devicePixelRatio;
     expect(tester.getRect(find.byType(TextField)).bottom, lessThanOrEqualTo(keyboardTop));
   });
 

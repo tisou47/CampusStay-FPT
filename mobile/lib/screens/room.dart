@@ -502,9 +502,7 @@ class _FurnitureCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final list = items;
     if (list == null) {
-      return const Center(
-        child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
-      );
+      return const SkeletonList(cards: 2, padding: EdgeInsets.zero);
     }
     final reportable = list.where((i) => i.str('itemId') != null && i['reportable'] != false).toList();
     final reported = list.where((i) => i.str('reportedCondition') != null).toList();
@@ -670,21 +668,28 @@ class _FurnitureCard extends StatelessWidget {
             style: const TextStyle(color: Tokens.fgSecondary),
           )
         else
-          Column(
-            spacing: 10,
-            children: [
-              for (var i = 0; i < entries.length; i += 2)
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+          // Two tiles per row, one on a narrow phone (or large text) where a half-width tile cannot fit its name and count.
+          LayoutBuilder(
+            builder: (context, box) => box.maxWidth < 360
+                ? Column(spacing: 10, children: [for (final e in entries) tile(e)])
+                : Column(
                     spacing: 10,
                     children: [
-                      Expanded(child: tile(entries[i])),
-                      Expanded(child: i + 1 < entries.length ? tile(entries[i + 1]) : const SizedBox.shrink()),
+                      for (var i = 0; i < entries.length; i += 2)
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 10,
+                            children: [
+                              Expanded(child: tile(entries[i])),
+                              Expanded(
+                                child: i + 1 < entries.length ? tile(entries[i + 1]) : const SizedBox.shrink(),
+                              ),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
-                ),
-            ],
           ),
         Note(
           t(

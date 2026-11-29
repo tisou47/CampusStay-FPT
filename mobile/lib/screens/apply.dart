@@ -264,7 +264,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
                   ? Center(
                       child: ErrorBox(message: '$_error', retry: _load),
                     )
-                  : const Center(child: CircularProgressIndicator()))
+                  : const SkeletonList())
             : Cards(
                 children: [
                   Column(

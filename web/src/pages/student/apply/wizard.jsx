@@ -185,7 +185,7 @@ export function WizardLayout({ wizard, stepKey, actions, children }) {
       </div>
       <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1 lg:flex-row lg:items-stretch lg:gap-6">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1">
+          <div className="flex flex-col gap-4">
             {catalog.data === undefined && catalog.loading ? (
               <LoadingState />
             ) : catalog.data === undefined && catalog.error ? (
@@ -196,7 +196,7 @@ export function WizardLayout({ wizard, stepKey, actions, children }) {
           </div>
           <div className="shrink-0">{actions}</div>
         </div>
-        <aside className="w-full shrink-0 lg:w-90 lg:overflow-y-auto">
+        <aside className="w-full shrink-0 lg:w-90">
           <SelectionSummary wizard={wizard} />
         </aside>
       </div>
