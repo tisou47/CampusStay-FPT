@@ -192,10 +192,10 @@ public class DemoResetService {
                     WHERE a.term_id = (SELECT id FROM cfg_term WHERE status = 'PUBLISHED' ORDER BY stay_start DESC LIMIT 1)
                       AND a.status = 'ACTIVE' AND a.source = 'ASSIGNMENT' AND bl.code = 'A' AND r.code NOT LIKE 'A-9%'
                       AND s.student_code NOT IN (:reserved)
-                      AND EXISTS (SELECT 1 FROM cfg_term t WHERE t.id = a.term_id AND t.check_in_start <= current_date)
+                      AND EXISTS (SELECT 1 FROM cfg_term t WHERE t.id = a.term_id AND t.check_in_start <= :today)
                     ORDER BY r.code, s.student_code) x
                 ORDER BY x.room LIMIT 9
-                """).param("reserved", SCENARIO_CODES).query(String.class).list();
+                """).param("reserved", SCENARIO_CODES).param("today", java.sql.Date.valueOf(LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE)))).query(String.class).list();
         java.util.function.UnaryOperator<String> fill = text -> {
             String out = text;
             for (int i = 0; i < codes.size(); i++) {
