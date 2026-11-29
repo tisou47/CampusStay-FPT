@@ -258,7 +258,7 @@ class _RoomState extends State<_Room> {
     final pass = !resident ? a.str('pass') : null;
     final waiting = checkIn != null && checkIn.str('checkedInAt') == null;
     final where = waiting
-        ? joinDot([range(checkIn.str('start'), checkIn.str('end')), checkIn.str('deskHours'), checkIn.str('location')])
+        ? joinDot([range(checkIn.str('start'), checkIn.str('end')), checkIn.str('deskHours'), label(checkIn.str('location'))])
         : null;
     if (pass != null) {
       return Section(
@@ -292,7 +292,7 @@ class _RoomState extends State<_Room> {
         if (checkIn.str('deskHours') != null)
           InfoRow(icon: Icons.schedule, name: t('Desk hours', 'Giờ làm việc'), value: checkIn.text('deskHours')),
         if (checkIn.str('location') != null)
-          InfoRow(icon: Icons.place_outlined, name: t('Where', 'Địa điểm'), value: checkIn.text('location')),
+          InfoRow(icon: Icons.place_outlined, name: t('Where', 'Địa điểm'), value: label(checkIn.text('location'))),
       ],
     );
   }
@@ -376,7 +376,7 @@ class _RoomHero extends StatelessWidget {
                 if (term != null) Line(t('Term', 'Học kỳ'), term.text('name')),
                 if (term?.str('stayStart') != null)
                   Line(t('Stay', 'Thời gian ở'), range(term!.str('stayStart'), term.str('stayEnd'))),
-                Line(t('Block', 'Tòa'), or(a.str('blockLabel') ?? a.str('block'))),
+                Line(t('Block', 'Tòa'), or(a.str('block') ?? a.str('blockLabel'))),
                 Line(t('Floor', 'Tầng'), or(a.str('floor'))),
                 Line(t('Room type', 'Loại phòng'), or(a.str('roomTypeName'))),
                 Line(t('Room tier', 'Hạng phòng'), or(a.str('roomClassName'))),
@@ -384,7 +384,8 @@ class _RoomHero extends StatelessWidget {
                 Line(t('Allocated on', 'Ngày xếp phòng'), day(a.str('allocatedAt'))),
                 if (stay != null) ...[
                   Line(t('Stay length', 'Số kỳ đăng ký'), terms(stay.number('committedTerms'))),
-                  Line(t('Terms used', 'Số học kỳ đã ở'), '${stay.number('termsUsed') ?? 0}'),
+                  if (a.str('residentSince') != null)
+                    Line(t('Terms used', 'Số học kỳ đã ở'), '${stay.number('termsUsed') ?? 0}'),
                 ] else if (data.number('stayTerms') != null)
                   Line(t('Stay length', 'Số kỳ đăng ký'), terms(data.number('stayTerms'))),
                 if (a.str('residentSince') != null) Line(t('Resident since', 'Cư dân từ'), day(a.str('residentSince'))),
@@ -1040,7 +1041,7 @@ class _StayMilestones extends StatelessWidget {
     final resident = a.str('status') == 'Resident';
     final paid = balance?.str('status') == 'Paid';
     final checkedIn = checkIn?.str('checkedInAt') != null;
-    final block = label(a.str('blockLabel') ?? a.str('block'));
+    final block = a.str('block') ?? label(a.str('blockLabel'));
     final amount = money(balance?.number('amount'));
     return Section(
       title: t('Stay milestones & activity', 'Mốc sự kiện & hoạt động lưu trú'),

@@ -567,10 +567,17 @@ class InvoiceDetailScreen extends StatelessWidget {
   }
 
   Widget _lines(Json inv) {
+    final lines = inv.objects('lines');
+    // A Balance includes the Utility Deposit: its own line, so Deposit + Balance adds up to the Term price (as on the web).
+    final ud = lines.isEmpty ? (inv.number('utilityDeposit') ?? 0) : 0;
     return Section(
       title: label(inv.str('typeLabel')).isEmpty ? t('Invoice', 'Hoá đơn') : label(inv.str('typeLabel')),
       children: [
-        for (final l in inv.objects('lines')) Line(label(l.str('label')), money(l.number('amount'))),
+        for (final l in lines) Line(label(l.str('label')), money(l.number('amount'))),
+        if (ud > 0) ...[
+          Line(label(inv.str('typeLabel') ?? inv.str('title')), money((inv.number('amount') ?? 0) - ud)),
+          Line(label('Utility Deposit (held until check-out)'), money(ud)),
+        ],
         Line(t('Total', 'Tổng'), money(inv.number('amount')), strong: true),
       ],
     );

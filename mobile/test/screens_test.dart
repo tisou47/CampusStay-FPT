@@ -96,6 +96,9 @@ void main() {
       expect(timeLeft('2026-11-16T12:00:00Z', now), '3 days');
       expect(timeLeft('2026-11-12T12:00:00Z', now), isNull);
       expect(dueIn('2026-11-12T12:00:00Z', now), 'Overdue');
+      // calendar days on campus time, as the web counts them (not hours rounded up)
+      expect(dueIn('2026-11-16T10:00:00Z', DateTime.utc(2026, 11, 13, 9)), 'Due in 3 days');
+      expect(dueIn('2026-11-13T16:00:00Z', now), 'Due today');
       expect(
         countLines([
           {'name': 'Bed', 'quantity': 2},

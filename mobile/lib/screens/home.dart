@@ -119,7 +119,16 @@ class HomeScreen extends StatelessWidget {
                 note: t('Answer', 'Trả lời'),
                 onTap: () => open(const RoommateInvitationScreen()),
               ),
-            ?_next(home, open),
+            ?_next(
+              home,
+              open,
+              leaveBy: leaving && !checkedOut
+                  ? (stay?.obj('termination')?.str('moveOutBy') ??
+                        stay?.obj('nextTerm')?.obj('window')?.str('checkOutBy') ??
+                        stay?.obj('nextTerm')?.str('checkOutBy') ??
+                        '')
+                  : null,
+            ),
             FeatureSection(
               title: t('Notifications and applications', 'Thông báo và đơn đăng ký'),
               tiles: [
@@ -187,7 +196,7 @@ class HomeScreen extends StatelessWidget {
                 ),
                 FeatureTile(
                   icon: Icons.family_restroom_rounded,
-                  label: t('Family Days', 'Ngày gia đình'),
+                  label: t('Family Days', 'Ngày thăm thân'),
                   onTap: () => open(const FamilyDaysScreen()),
                 ),
               ],
@@ -220,7 +229,7 @@ class HomeScreen extends StatelessWidget {
 
   /// The one thing to do now (web `NextAction`): apply or pay, with its button; a status while the office works on the
   /// Application; nothing once the student has a Room and nothing to pay (My Room is a tab of its own).
-  Widget? _next(Json home, Future<void> Function(Widget) open) {
+  Widget? _next(Json home, Future<void> Function(Widget) open, {String? leaveBy}) {
     final stage = _stage(home);
     final term = home.obj('term');
     final app = home.obj('application');
@@ -291,6 +300,24 @@ class HomeScreen extends StatelessWidget {
         body: app == null
             ? null
             : joinDot([app.str('id'), label(app.str('roomTypeName')), label(app.str('roomClassName'))]),
+      );
+    }
+    // A resident who leaves at the end of the Term (no Bed next Term, or terminated): check-out is the next step (web Home).
+    if (leaveBy != null) {
+      return NextAction(
+        icon: Icons.logout_rounded,
+        title: t('Check-out period', 'Kỳ trả phòng'),
+        deadline: leaveBy.isEmpty
+            ? null
+            : t('Check out at the desk by ${day(leaveBy)}', 'Trả phòng tại quầy trước ${day(leaveBy)}'),
+        body: t(
+          'You do not continue next Term. Photograph every item and the meters, declare what is not Good, and submit before you check out at the desk.',
+          'Bạn không ở tiếp kỳ sau. Hãy chụp ảnh mọi món và công tơ, kê khai món không Tốt rồi nộp trước khi trả phòng tại quầy.',
+        ),
+        action: FilledButton(
+          onPressed: () => open(const CheckOutScreen()),
+          child: Text(t('Open check-out', 'Mở trả phòng')),
+        ),
       );
     }
     // A resident with nothing to pay: check-in dates while they matter, else nothing.
