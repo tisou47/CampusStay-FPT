@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 export 'ui.dart';
+import 'ui.dart' show SkeletonList;
 
 // ---------------------------------------------------------------- language (spec §11.6)
 
@@ -245,7 +246,7 @@ class _LoaderState<T> extends State<Loader<T>> {
       return RefreshIndicator(onRefresh: _reload, child: widget.builder(context, _data as T, _reload));
     }
     if (_error != null) return ErrorBox(message: '$_error', retry: _reload);
-    return const Center(child: CircularProgressIndicator());
+    return const SkeletonList();
   }
 }
 

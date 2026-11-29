@@ -99,7 +99,7 @@ class RefundAccountFields extends StatelessWidget {
     return ListenableBuilder(
       listenable: account,
       builder: (context, _) {
-        if (!account.loaded) return const Center(child: CircularProgressIndicator());
+        if (!account.loaded) return const SkeletonList(cards: 1, padding: EdgeInsets.zero);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 12,

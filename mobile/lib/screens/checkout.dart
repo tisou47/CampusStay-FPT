@@ -226,7 +226,7 @@ class _Period extends StatelessWidget {
                   ],
                 ),
               ),
-              Tag(tag, tone: tone),
+              Flexible(child: Tag(tag, tone: tone)),
             ],
           ),
           if (term?.str('stayEnd') != null)

@@ -354,20 +354,23 @@ class _Row extends StatelessWidget {
                 ],
               ),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              spacing: 4,
-              children: [
-                Text(
-                  amount,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: paid ? Tokens.fgSecondary : Tokens.fg,
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                spacing: 4,
+                children: [
+                  Text(
+                    amount,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: paid ? Tokens.fgSecondary : Tokens.fg,
+                    ),
                   ),
-                ),
-                tag,
-              ],
+                  tag,
+                ],
+              ),
             ),
           ],
         ),
@@ -887,7 +890,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
           ? Center(
               child: ErrorBox(message: '$_error', retry: _load),
             )
-          : const Center(child: CircularProgressIndicator());
+          : const SkeletonList();
     }
     final invoice = d.obj('invoice') ?? {};
     final qr = d.obj('qr');
@@ -1094,13 +1097,11 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
                     spacing: 6,
                     children: [
                       const Icon(Icons.apartment_outlined, size: 15, color: Tokens.fgTertiary),
-                      Text(
-                        t('Or transfer manually', 'Hoặc chuyển khoản thủ công').toUpperCase(),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.6,
-                          color: Tokens.fgTertiary,
+                      // Sentence case, free to wrap: no small upper-case tracked label (DESIGN.md).
+                      Flexible(
+                        child: Text(
+                          t('Or transfer manually', 'Hoặc chuyển khoản thủ công'),
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Tokens.fgSecondary),
                         ),
                       ),
                     ],

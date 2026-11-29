@@ -469,7 +469,7 @@ class Section extends StatelessWidget {
                   ],
                 ),
               ),
-              if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+              if (trailing != null) ...[const SizedBox(width: 8), Flexible(child: trailing!)],
             ],
           ),
           for (final child in children) Padding(padding: const EdgeInsets.only(top: 10), child: child),
@@ -839,7 +839,7 @@ class StatusRow extends StatelessWidget {
               ),
             ),
             if (trailing != null)
-              trailing!
+              Flexible(child: trailing!)
             else if (onTap != null)
               const Icon(Icons.chevron_right, color: Tokens.fgSecondary),
           ],
@@ -959,9 +959,12 @@ class OptionTile extends StatelessWidget {
                 ),
               ),
               if (trailing != null)
-                Text(
-                  trailing!,
-                  style: const TextStyle(fontWeight: FontWeight.w600, color: Tokens.fg),
+                Flexible(
+                  child: Text(
+                    trailing!,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(fontWeight: FontWeight.w600, color: Tokens.fg),
+                  ),
                 ),
             ],
           ),
@@ -1768,6 +1771,71 @@ class Segments extends StatelessWidget {
         selected: {value},
         onSelectionChanged: (s) => onChanged(s.first),
       ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- loading
+
+/// First load of data: grey bars shaped like the cards that are coming (the web's skeleton), never a spinner in the
+/// middle of the screen. Pulses softly; stays still when the phone asks for reduced motion.
+class SkeletonList extends StatefulWidget {
+  const SkeletonList({super.key, this.cards = 3, this.padding = const EdgeInsets.all(16)});
+
+  final int cards;
+  final EdgeInsets padding;
+
+  @override
+  State<SkeletonList> createState() => _SkeletonListState();
+}
+
+class _SkeletonListState extends State<SkeletonList> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
+    ..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  Widget _bar(double widthFactor, double height) => FractionallySizedBox(
+    alignment: Alignment.centerLeft,
+    widthFactor: widthFactor,
+    child: Container(
+      height: height,
+      decoration: BoxDecoration(color: Tokens.line, borderRadius: BorderRadius.circular(6)),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final body = ListView(
+      padding: widget.padding,
+      physics: const NeverScrollableScrollPhysics(),
+      children: [
+        for (var i = 0; i < widget.cards; i++)
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Tokens.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Tokens.line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 10,
+              children: [_bar(0.45, 16), _bar(0.9, 12), _bar(i.isEven ? 0.7 : 0.6, 12)],
+            ),
+          ),
+      ],
+    );
+    return Semantics(
+      label: t('Loading…', 'Đang tải…'),
+      liveRegion: true,
+      child: still ? body : FadeTransition(opacity: Tween(begin: 0.55, end: 1.0).animate(_pulse), child: body),
     );
   }
 }
