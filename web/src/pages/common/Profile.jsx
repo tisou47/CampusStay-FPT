@@ -49,7 +49,7 @@ import { RefundAccountCard, useRefundAccount } from '@/pages/student/refundAccou
 import { Chips, InfoGrid, Panel } from './profileParts'
 import { ContactPanel, EmergencyPanel, useContacts } from './profileContacts'
 import { StudentPage } from '@/pages/student/shared'
-import { t, tx } from '@/i18n'
+import { t, tr, tx } from '@/i18n'
 
 // My profile (review item R-20), for every role: opened from the avatar menu (student, top right and the phone App
 // Bar) and from the account block at the foot of the back-office menu. Only what the API returns is shown:
@@ -351,7 +351,7 @@ function StudentProfile({ user }) {
   const stay = stayCountdown(al?.term, a)
   const due = home.data?.invoices?.due
   const stats = [
-    a && { icon: Bed, value: a.room, label: t('Bed {bed}', { bed: a.bed }), note: a.blockLabel, tone: 'brand' },
+    a && { icon: Bed, value: a.room, label: t('Bed {bed}', { bed: a.bed }), note: tr(a.blockLabel), tone: 'brand' },
     stay && { icon: CalendarClock, value: stay.value, label: stay.label, note: stay.note, tone: 'info' },
     home.data && { icon: Receipt, value: due ?? 0, label: 'Invoices to pay', note: due ? t('Open payments') : t('All paid'), tone: due ? 'warning' : 'success' },
     home.data && { icon: Wrench, value: home.data.openRequests ?? 0, label: 'Open requests', tone: 'brand' },
@@ -374,7 +374,7 @@ function StudentProfile({ user }) {
   ]
 
   return (
-    <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pb-2">
+    <div className="flex flex-col gap-4 lg:pb-2">
       <TrailPill home="/student" />
       <Hero name={p?.name ?? user.name} status={status} subline={subline} stats={stats} />
       <PillTabs items={tabs} value={tab} onChange={setTab} />
@@ -411,7 +411,7 @@ function StudentProfile({ user }) {
                   )}
                 </QueryState>
               </Panel>
-              <ContactPanel address={a ? `${place}, ${a.blockLabel ?? t('Block {code}', { code: a.block })}` : null} />
+              <ContactPanel address={a ? `${place}, ${a.blockLabel ? tr(a.blockLabel) : t('Block {code}', { code: a.block })}` : null} />
               <Panel icon={Users} title="My data" description="Download what CampusStay holds about you, or ask for it to be erased (Decree 13/2023).">
                 <div className="flex justify-end">
                   <Button to="/student/my-data">{t('Open My data')}</Button>
@@ -431,7 +431,7 @@ function StudentProfile({ user }) {
                       <InfoGrid
                         items={[
                           { icon: Bed, label: 'Room and bed', value: place },
-                          { icon: Building, label: 'Block', value: a.blockLabel ? `${a.blockLabel}${a.floor != null ? ` · ${t('Floor {n}', { n: a.floor })}` : ''}` : null },
+                          { icon: Building, label: 'Block', value: a.blockLabel ? `${tr(a.blockLabel)}${a.floor != null ? ` · ${t('Floor {n}', { n: a.floor })}` : ''}` : null },
                           { icon: Home, label: 'Room', value: [a.roomTypeName && t(a.roomTypeName), a.roomClassName && t(a.roomClassName)].filter(Boolean).join(' · ') },
                           { icon: CalendarRange, label: 'Stay', value: al.term?.stayStart ? formatDateRange(al.term.stayStart, al.term.stayEnd) : null },
                           { icon: CalendarClock, label: 'Resident since', value: a.residentSince ? formatDate(a.residentSince) : null },

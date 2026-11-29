@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
 import { useToast } from '@/app/toast'
+import { allowLeave, useUnsavedChanges } from '@/app/unsaved'
 import { Button } from '@/components/ui/Button'
 import { Checkbox, Radio } from '@/components/ui/Choice'
 import { Alert, Card } from '@/components/ui/Display'
@@ -35,6 +36,7 @@ function Form({ opts }) {
   const [reason, setReason] = useState('')
   const [details, setDetails] = useState('')
   const [understood, setUnderstood] = useState(false)
+  useUnsavedChanges(Boolean(reason || details.trim() || understood))
 
   const targetType = kind === 'type' ? newType : cur.roomTypeId
   // A room change keeps the room tier: only Managers set a room's tier per term.
@@ -50,6 +52,7 @@ function Form({ opts }) {
       invalidates: ['requests', 'home', 'allocation'],
       onSuccess: (r) => {
         notify({ title: 'Room-change request submitted', message: t('{id} · it is approved only if a bed is free.', { id: r?.id ?? t('Your request') }) })
+        allowLeave()
         navigate('/student/requests?tab=room-changes')
       },
       onError: () => {},
@@ -59,7 +62,7 @@ function Form({ opts }) {
   return (
     <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1 lg:flex-row lg:items-stretch lg:gap-6">
       <Card padding="lg" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
-        <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1">
+        <div className="flex flex-col gap-4">
           {submit.error && (
             <Alert type="error" title="Could not submit the request">
               {submit.error.message}
@@ -119,7 +122,7 @@ function Form({ opts }) {
         </div>
       </Card>
 
-      <div className="flex w-full shrink-0 flex-col gap-3 lg:w-90 lg:gap-4 lg:overflow-y-auto">
+      <div className="flex w-full shrink-0 flex-col gap-3 lg:w-90 lg:gap-4">
         <Card padding="lg" className="flex shrink-0 flex-col gap-2.5">
           <h2 className="text-h3 font-semibold text-fg">{t('Next-term fee')}</h2>
           <div className="flex justify-between text-base">
