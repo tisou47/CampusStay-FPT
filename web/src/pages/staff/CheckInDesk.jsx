@@ -551,7 +551,7 @@ export default function CheckInDesk() {
         />
       </div>
 
-      <div className="flex min-h-[540px] flex-1 items-stretch gap-4">
+      <div className="flex min-h-[540px] flex-1 items-stretch gap-4 max-md:flex-col">
         {!search ? (
           <Card padding="none" className="flex min-w-0 flex-1 flex-col">
             <EmptyBlock icon={Search} title="Waiting for the next student">
@@ -585,7 +585,7 @@ export default function CheckInDesk() {
           </Card>
         )}
 
-        <div className="flex w-96 shrink-0 flex-col gap-3">
+        <div className="flex shrink-0 flex-col gap-3 md:w-96">
           <Card className="flex shrink-0 flex-col gap-2.5 p-4">
             <h2 className="text-h3 font-semibold text-fg">{t('Today')}{d0?.block ? ` · ${t('Block {code}', { code: d0.block })}` : ''}</h2>
             <QueryState query={today} compact>
