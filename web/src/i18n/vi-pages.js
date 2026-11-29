@@ -64,6 +64,7 @@ export default {
   "VietQR": "VietQR",
   "Manual transfer": "Chuyển khoản thủ công",
   "Good morning": "Chào buổi sáng",
+  "Good day": "Chào buổi trưa",
   "Good afternoon": "Chào buổi chiều",
   "Good evening": "Chào buổi tối",
   "Matched automatically": "Ghép tự động",
@@ -1566,7 +1567,7 @@ export default {
   "{n} overdue": "{n} quá hạn",
   "Maintenance Requests nobody has taken": "Yêu cầu bảo trì chưa ai nhận",
   "Check-out charges to decide": "Phí trả phòng chờ quyết định",
-  "Final reports": "Tổng hợp Report",
+  "Final reports": "Tổng hợp biên bản",
   "Room transfers": "Điều chuyển phòng",
   // #61 (student check-out and room pages)
   "Used by": "Phạm vi dùng",

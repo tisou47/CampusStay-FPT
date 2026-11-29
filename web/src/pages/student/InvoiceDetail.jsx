@@ -79,7 +79,7 @@ function Breakdown({ inv }) {
   const rounding = inv.amount - (b.subtotal ?? inv.amount)
   const residents = [...new Set(b.segments.map((s) => s.residents))]
   return (
-    <Card padding="lg" className="relative flex min-w-0 flex-1 flex-col gap-5 self-start">
+    <Card padding="lg" className="relative flex min-w-0 flex-1 flex-col gap-5 lg:self-start">
       <PaidStamp inv={inv} />
       <div className="flex flex-col gap-1">
         <h2 className="text-h3 font-semibold text-fg">{t('How your share is calculated')}</h2>
@@ -217,11 +217,15 @@ function Fact({ label, children }) {
 
 function Lines({ inv }) {
   // An invoice billed as one amount has no lines: it is shown as one line named after its type.
-  const lines = inv.lines?.length ? inv.lines : [{ label: inv.typeLabel || inv.title, amount: inv.amount }]
+  // A Balance includes the Utility Deposit: show it as its own line so the total adds up to the Term price.
+  const ud = inv.lines?.length ? 0 : inv.utilityDeposit || 0
+  const lines = inv.lines?.length
+    ? inv.lines
+    : [{ label: inv.typeLabel || inv.title, amount: inv.amount - ud }, ...(ud > 0 ? [{ label: 'Utility Deposit (held until check-out)', amount: ud }] : [])]
   const subtotal = lines.reduce((sum, l) => sum + l.amount, 0)
   const Glyph = inv.type === 'room' || /room|phòng/i.test(inv.typeLabel ?? '') ? BedDouble : ReceiptText
   return (
-    <Card padding="none" className="relative flex min-w-0 flex-1 flex-col self-start overflow-hidden">
+    <Card padding="none" className="relative flex min-w-0 flex-1 flex-col overflow-hidden lg:self-start">
       <PaidStamp inv={inv} />
       {/* The sheet's header: what this invoice is for. */}
       <div className="flex items-center gap-3 border-b border-line bg-brand-subtle/40 px-4 py-4 lg:px-6">
@@ -253,7 +257,7 @@ function Lines({ inv }) {
             {lines.map((l, i) => (
               <li key={`${l.label}-${i}`} className="flex items-baseline justify-between gap-4 border-t border-line px-4 py-3 text-base first:border-t-0">
                 <span className="text-fg">{tr(l.label)}</span>
-                <span className="text-fg tabular">{formatVnd(l.amount)}</span>
+                <span className="text-fg whitespace-nowrap tabular">{formatVnd(l.amount)}</span>
               </li>
             ))}
           </ul>

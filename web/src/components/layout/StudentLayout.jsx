@@ -148,7 +148,8 @@ export function StudentLayout() {
         <StudentTopBar />
         <MobileAppBar />
         <VerificationBanner />
-        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {/* pb: the last card and button scroll clear of the assistant's floating button */}
+        <main className={cx('flex min-h-0 flex-1 flex-col overflow-y-auto', user && 'pb-20')}>
           <Outlet />
         </main>
         <MobileBottomNav />

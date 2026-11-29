@@ -240,11 +240,12 @@ export function formatTimeLeft(dueAt, now = new Date()) {
   return t('{time} left', { time: formatDuration(ms) })
 }
 
-/** The greeting for the hour on the campus clock: morning 05:00–11:59, afternoon 12:00–17:59, evening otherwise. */
+/** The greeting for the hour on the campus clock: morning 05:00–10:59, noon 11:00–12:59 (Vietnamese "buổi trưa"), afternoon 13:00–17:59, evening otherwise. */
 export function greeting(now = new Date()) {
   const { h } = campusClock(now)
-  if (h >= 5 && h < 12) return t('Good morning')
-  if (h >= 12 && h < 18) return t('Good afternoon')
+  if (h >= 5 && h < 11) return t('Good morning')
+  if (h >= 11 && h < 13) return t('Good day')
+  if (h >= 13 && h < 18) return t('Good afternoon')
   return t('Good evening')
 }
 

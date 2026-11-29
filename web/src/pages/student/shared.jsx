@@ -93,11 +93,12 @@ export function StatusRow({ icon: Glyph, value, note, tag, below, to, onClick })
         <Glyph size={20} aria-hidden="true" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-base font-medium text-fg">{tx(value)}</span>
+        <span className="text-base font-medium text-pretty text-fg">{tx(value)}</span>
         {note && <span className="text-sm text-fg-secondary">{tx(note)}</span>}
+        {tag && <span className="flex pt-1">{tag}</span>}
         {below && <span className="flex flex-wrap items-center gap-2 pt-1">{below}</span>}
       </span>
-      {tag ?? ((to || onClick) && <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-fg-secondary" />)}
+      {(to || onClick) && <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-fg-secondary" />}
     </>
   )
   const classes = cx('flex gap-3 py-2.5 text-left', below ? 'items-start' : 'items-center')

@@ -8,7 +8,7 @@ import { InfoTip } from './Tooltip'
 // md = Middle 32 px (back office), lg = Large 40 px (student web). Label above, helper or error below.
 
 const sizes = {
-  md: 'h-8 text-base',
+  md: 'h-10 text-base lg:h-8',
   lg: 'h-10 text-lg',
 }
 
@@ -213,7 +213,7 @@ export function FilterSelect({ label, icon: Icon, value, onChange, options = [],
           'inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-line-strong bg-surface px-3 whitespace-nowrap text-fg transition-colors',
           'hover:border-primary/60 focus-visible:border-focus focus-visible:shadow-focus focus-visible:outline-none',
           'disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-fg-disabled',
-          size === 'sm' ? 'h-7 text-sm' : 'h-8 text-base',
+          size === 'sm' ? 'h-7 text-sm' : 'h-10 text-base lg:h-8',
           open && 'border-focus shadow-focus',
           className,
         )}

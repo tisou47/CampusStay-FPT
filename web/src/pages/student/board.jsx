@@ -79,7 +79,7 @@ export function PeriodStrip() {
   const rows = core.length ? core : all.slice(0, 4)
   const currentIdx = rows.findIndex((r) => (r.end ?? r.start) > now)
   return (
-    <Card padding="none" className="flex shrink-0 flex-col gap-3 px-5 py-3.5 shadow-xs lg:flex-row lg:items-center lg:gap-5">
+    <Card padding="none" className={cx('flex shrink-0 flex-col gap-3 px-5 py-3.5 shadow-xs lg:flex-row lg:items-center lg:gap-5', card.status === 'Closed' && 'max-sm:order-last')}>
       <div className="flex min-w-0 shrink-0 flex-col gap-1 lg:w-52">
         <span className="flex flex-wrap items-center gap-2">
           <Link to={`/student/registration-periods/${card.termId}`} className="text-h3 font-semibold text-fg hover:text-fg-link hover:underline">
@@ -223,7 +223,7 @@ export function BoardPanel({ className }) {
         <h2 className="flex items-center gap-2 text-h2 font-semibold text-fg">
           <Megaphone size={22} aria-hidden="true" className="text-fg-brand" />
           {t('Dormitory board')}
-          {board.data?.unread > 0 && <span className="rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-fg-on-brand">{t('{n} unread', { n: board.data.unread })}</span>}
+          {board.data?.unread > 0 && <span className="shrink-0 rounded-full bg-primary px-2.5 whitespace-nowrap py-0.5 text-sm font-semibold text-fg-on-brand">{t('{n} unread', { n: board.data.unread })}</span>}
         </h2>
         {categories.length > 1 && (
           <div role="tablist" aria-label={t('Category')} className="flex flex-wrap gap-1.5">

@@ -5,6 +5,7 @@ import campusAerial from '@/assets/signin/campus-aerial.jpg'
 import fptLogo from '@/assets/signin/fpt-logo.png'
 import { t, tx } from '@/i18n'
 import { cx } from '@/lib/cx'
+import { LanguageSwitch } from '@/components/layout/LanguageSwitch'
 
 // Shared look of the public pages (Figma 128:58 "dormitory-login"): Sign In, Forgot password,
 // Reset password and Set password (invitation).
@@ -21,6 +22,7 @@ export function AuthShell({ children }) {
       <img src={campusAerial} alt="" decoding="async" className="pointer-events-none absolute inset-0 -z-10 size-full max-w-none object-cover" />
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[rgba(10,15,26,0.72)]" />
       <div aria-hidden="true" className="absolute inset-x-0 top-0 h-1.25 bg-accent" />
+      <LanguageSwitch className="absolute top-4 right-4" />
 
       <main className="flex w-full max-w-105 flex-col items-center gap-6">
         <div className="flex w-full flex-col items-center gap-2.5">

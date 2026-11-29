@@ -144,6 +144,12 @@ export function tr(text) {
       return fill(p.value, vars)
     }
   }
+  // API texts joined with " · " ("Balance · Spring 2027", "2-bed · Basic"): translate each part.
+  if (text.includes(' · ')) {
+    const parts = text.split(' · ')
+    const done = parts.map((s) => tr(s))
+    if (done.some((s, i) => s !== parts[i])) return done.join(' · ')
+  }
   return text
 }
 
