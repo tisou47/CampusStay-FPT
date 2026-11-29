@@ -1,5 +1,7 @@
 package vn.fpt.campusstay.service.auth;
 
+import vn.fpt.campusstay.config.RealClock;
+
 import java.time.Clock;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
@@ -50,7 +52,7 @@ public class SignInService {
 
     public SignInService(AccountStore accounts, SessionService sessions, GoogleIdTokenVerifier google,
             GoogleCodeExchanger googleCodes, PasswordEncoder passwordEncoder, UserRepository users, StudentSignUp signUp,
-            AuthProperties props, AuthRateLimiter limiter, Clock clock) {
+            AuthProperties props, AuthRateLimiter limiter, @RealClock Clock clock) {
         this.limiter = limiter;
         this.accounts = accounts;
         this.sessions = sessions;

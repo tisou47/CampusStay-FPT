@@ -1,5 +1,7 @@
 package vn.fpt.campusstay.service.auth;
 
+import vn.fpt.campusstay.config.RealClock;
+
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -45,7 +47,7 @@ public class AuthRateLimiter {
     private final JdbcClient jdbc;
     private final Clock clock;
 
-    public AuthRateLimiter(JdbcClient jdbc, Clock clock) {
+    public AuthRateLimiter(JdbcClient jdbc, @RealClock Clock clock) {
         this.jdbc = jdbc;
         this.clock = clock;
     }
