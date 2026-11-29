@@ -33,7 +33,7 @@ import vn.fpt.campusstay.service.setting.DemoClockLoader;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import(PostgresTestcontainer.class)
+@Import({PostgresTestcontainer.class, DemoClockIT.SlowJob.class})
 @org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @TestPropertySource(properties = "campusstay.demo.tools=true")
 class DemoClockIT {
@@ -46,6 +46,19 @@ class DemoClockIT {
 
     @Autowired
     DemoClock demoClock;
+
+    @Autowired
+    javax.sql.DataSource dataSource;
+
+    @Autowired
+    org.springframework.transaction.PlatformTransactionManager txManager;
+
+    org.springframework.transaction.support.TransactionTemplate tx;
+
+    @org.junit.jupiter.api.BeforeEach
+    void tx() {
+        tx = new org.springframework.transaction.support.TransactionTemplate(txManager);
+    }
 
     @Autowired
     DemoClockLoader loader;
@@ -193,6 +206,107 @@ class DemoClockIT {
         clockService.resetOffset();
         assertThat(demoClock.offset()).isEqualTo(Duration.ZERO);
         assertThat(jdbc.sql("SELECT offset_seconds FROM sys_demo_clock").query(Long.class).single()).isZero();
+    }
+
+    /** TC-CFG-615: the device takeover guard reads sessions in real time: a jump does not let a second account take a signed-in phone. */
+    @Test
+    void deviceGuardKeepsRealTime() throws Exception {
+        String first = bearer(mvc, "se190033@student.campusstay.test");
+        String second = bearer(mvc, "se190034@student.campusstay.test");
+        device(first, "tok-demo-clock").andExpect(status().isNoContent());
+        jump(Duration.ofDays(40));
+        device(second, "tok-demo-clock").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("DEVICE_IN_USE"));
+    }
+
+    /** TC-CFG-616: a stage reset during a long jump wins: the clock ends at real time, not at the jump's target. */
+    @Test
+    void resetDuringAJumpWins() throws Exception {
+        long term = new ApplyFlow(mvc, jdbc).openTerm();
+        String admin = bearer(mvc, ADMIN);
+        SlowJob.on = true;
+        try {
+            Thread jumping = new Thread(() -> {
+                try {
+                    post(admin, "{\"to\":\"" + term + ":registration_closes_at\",\"confirm\":\"TUA\"}");
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            jumping.start();
+            Thread.sleep(1500);
+            tx.executeWithoutResult(s -> clockService.resetOffset());
+            jumping.join();
+        } finally {
+            SlowJob.on = false;
+        }
+        assertThat(demoClock.offset()).isEqualTo(Duration.ZERO);
+        assertThat(jdbc.sql("SELECT offset_seconds FROM sys_demo_clock").query(Long.class).single()).isZero();
+    }
+
+    /** TC-CFG-617: a job the scheduler is running when the clock stops is waited for, not skipped. */
+    @Test
+    void catchUpWaitsForARunningJob() throws Exception {
+        ApplyFlow flow = new ApplyFlow(mvc, jdbc);
+        flow.openTerm();
+        String student = bearer(mvc, "se190035@student.campusstay.test");
+        ApplyFlow.Applied app = flow.apply(student, "4-bed", "Basic", null);
+        jdbc.sql("UPDATE app_application SET deposit_due_at = now() + interval '1 hour' WHERE code = :c").param("c", app.id()).update();
+        java.util.concurrent.CountDownLatch locked = new java.util.concurrent.CountDownLatch(1);
+        Thread holder = new Thread(() -> {
+            try (java.sql.Connection c = dataSource.getConnection()) {
+                c.setAutoCommit(false);
+                try (var s = c.prepareStatement("SELECT pg_advisory_xact_lock(?, ?)")) {
+                    s.setInt(1, 0x4A4F4253);
+                    s.setInt(2, "app.expiry".hashCode());
+                    s.execute();
+                }
+                locked.countDown();
+                Thread.sleep(1500);
+                c.rollback();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        holder.start();
+        locked.await();
+        post(bearer(mvc, ADMIN), "{\"to\":\"+1d\",\"confirm\":\"TUA\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.jobs[?(@.job == 'app.expiry')].processed", contains(1)));
+        holder.join();
+        assertThat(flow.statuses(student)).containsExactly("Expired");
+    }
+
+    /** TC-CFG-618: the record of job runs keeps real time, so System health stays right after a reset. */
+    @Test
+    void jobRunsKeepRealTime() throws Exception {
+        post(bearer(mvc, ADMIN), "{\"to\":\"+1d\",\"confirm\":\"TUA\"}").andExpect(status().isOk());
+        Instant latest = jdbc.sql("SELECT max(started_at) FROM sys_job_run").query(java.sql.Timestamp.class).single().toInstant();
+        assertThat(Duration.between(latest, Instant.now()).abs()).isLessThan(Duration.ofMinutes(5));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions device(String auth, String token) throws Exception {
+        return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/devices")
+                .header(HttpHeaders.AUTHORIZATION, auth).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + token + "\",\"platform\":\"android\"}"));
+    }
+
+    /** A job that takes 200 ms per stop while {@code on}, so a long jump lasts long enough to reset in the middle. */
+    @org.springframework.boot.test.context.TestConfiguration
+    static class SlowJob {
+        static volatile boolean on;
+
+        @org.springframework.context.annotation.Bean
+        vn.fpt.campusstay.common.job.CatchUpJob.Source slowJob() {
+            return () -> List.of(new vn.fpt.campusstay.common.job.CatchUpJob("test.slow", 999, () -> {
+                if (on) {
+                    try {
+                        Thread.sleep(200);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                return 0;
+            }));
+        }
     }
 
     private org.springframework.test.web.servlet.ResultActions post(String auth, String body) throws Exception {

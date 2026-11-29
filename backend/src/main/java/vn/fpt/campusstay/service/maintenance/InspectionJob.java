@@ -37,7 +37,7 @@ class InspectionJob implements CatchUpJob.Source {
 
     @Override
     public List<CatchUpJob> catchUpJobs() {
-        return List.of(new CatchUpJob("mnt.inspection", 100, () -> jobs.runCounting("mnt.inspection", this::inspect)));
+        return List.of(new CatchUpJob("mnt.inspection", 100, this::inspect));
     }
 
     private int inspect() {

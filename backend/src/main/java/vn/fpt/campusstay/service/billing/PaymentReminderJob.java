@@ -49,7 +49,7 @@ class PaymentReminderJob implements CatchUpJob.Source {
     @Override
     public List<CatchUpJob> catchUpJobs() {
         return List.of(new CatchUpJob("bil.payment-reminder", 70,
-                () -> jobs.runCounting("bil.payment-reminder", this::remind)));
+                this::remind));
     }
 
     private int remind() {

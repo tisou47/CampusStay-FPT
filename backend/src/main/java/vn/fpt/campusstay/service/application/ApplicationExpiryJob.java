@@ -38,7 +38,7 @@ class ApplicationExpiryJob implements CatchUpJob.Source {
 
     @Override
     public List<CatchUpJob> catchUpJobs() {
-        return List.of(new CatchUpJob("app.expiry", 30, () -> jobs.runCounting("app.expiry", this::expire)));
+        return List.of(new CatchUpJob("app.expiry", 30, this::expire));
     }
 
     private int expire() {

@@ -190,7 +190,7 @@ public class WeekScheduleService implements CatchUpJob.Source {
     @Override
     public List<CatchUpJob> catchUpJobs() {
         return List.of(new CatchUpJob("auth.schedule-reminder", 110,
-                () -> jobs.runCounting("auth.schedule-reminder", () -> remind(now()) ? 1 : 0)));
+                () -> remind(now()) ? 1 : 0));
     }
 
     /** The reminder at {@code at}; returns whether the Managers were reminded. */

@@ -21,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import vn.fpt.campusstay.common.audit.AuditLog;
 import vn.fpt.campusstay.common.job.CatchUpJob;
+import vn.fpt.campusstay.common.job.ScheduledJobs;
 import vn.fpt.campusstay.config.DemoClock;
 import vn.fpt.campusstay.config.RealClock;
 import vn.fpt.campusstay.config.TimeConfig;
@@ -90,11 +91,13 @@ public class DemoClockService {
     private final AuditLog audit;
     private final TransactionTemplate tx;
     private final List<CatchUpJob> jobs;
+    private final ScheduledJobs scheduled;
     private final java.util.concurrent.locks.ReentrantLock jumping = new java.util.concurrent.locks.ReentrantLock();
 
     DemoClockService(JdbcClient jdbc, DemoClock clock, @RealClock Clock realClock, DemoClockLoader loader,
             CurrentUser currentUser, AuditLog audit, PlatformTransactionManager txManager,
-            List<CatchUpJob.Source> sources) {
+            List<CatchUpJob.Source> sources, ScheduledJobs scheduled) {
+        this.scheduled = scheduled;
         this.jdbc = jdbc;
         this.clock = clock;
         this.realClock = realClock;
@@ -203,8 +206,31 @@ public class DemoClockService {
         return out;
     }
 
-    /** Back to real time (a stage reset), in the caller's transaction; memory follows when it ends either way. */
+    /**
+     * Back to real time (a stage reset), in the caller's transaction; memory follows when it ends either way. A jump
+     * running now ends first (its stops would set the offset again), and no jump starts until this transaction ends.
+     */
     public void resetOffset() {
+        jumping.lock();
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            try {
+                back();
+            } finally {
+                jumping.unlock();
+            }
+            return;
+        }
+        // Registered first, so the lock is released however the transaction ends.
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int completion) {
+                jumping.unlock();
+            }
+        });
+        back();
+    }
+
+    private void back() {
         jdbc.sql("UPDATE sys_demo_clock SET offset_seconds = 0, set_at = NULL, set_by = NULL WHERE id = 1").update();
         clock.apply(Duration.ZERO);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -221,7 +247,7 @@ public class DemoClockService {
         List<JobResult> results = new ArrayList<>();
         for (CatchUpJob job : jobs) {
             try {
-                results.add(new JobResult(job.name(), job.run().getAsInt(), true, null));
+                results.add(new JobResult(job.name(), scheduled.runCountingWaiting(job.name(), job.run()), true, null));
             } catch (RuntimeException e) {
                 log.error("Demo clock catch-up: job {} failed", job.name(), e);
                 results.add(new JobResult(job.name(), 0, false, e.getClass().getSimpleName()));

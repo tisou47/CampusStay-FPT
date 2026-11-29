@@ -77,6 +77,6 @@ public class RefundAccountRetention implements CatchUpJob.Source {
     @Override
     public List<CatchUpJob> catchUpJobs() {
         return List.of(new CatchUpJob("bil.refund-account-retention", 120,
-                () -> jobs.runCounting("bil.refund-account-retention", () -> tx.execute(s -> run()))));
+                () -> tx.execute(s -> run())));
     }
 }

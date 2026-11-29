@@ -47,8 +47,8 @@ class ResidenceJobs implements CatchUpJob.Source {
 
     @Override
     public List<CatchUpJob> catchUpJobs() {
-        return List.of(new CatchUpJob("asg.forfeit", 40, () -> jobs.runCounting("asg.forfeit", this::forfeitDue)),
-                new CatchUpJob("asg.release", 50, () -> jobs.runCounting("asg.release", this::releaseDue)));
+        return List.of(new CatchUpJob("asg.forfeit", 40, this::forfeitDue),
+                new CatchUpJob("asg.release", 50, this::releaseDue));
     }
 
     private int forfeitDue() {

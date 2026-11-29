@@ -33,7 +33,7 @@ class MeterReminderJob implements CatchUpJob.Source {
 
     @Override
     public List<CatchUpJob> catchUpJobs() {
-        return List.of(new CatchUpJob("bil.meter-reminder", 80, () -> jobs.runCounting("bil.meter-reminder", this::remind)));
+        return List.of(new CatchUpJob("bil.meter-reminder", 80, this::remind));
     }
 
     private int remind() {

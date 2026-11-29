@@ -38,7 +38,7 @@ class OverdueJob implements CatchUpJob.Source {
 
     @Override
     public List<CatchUpJob> catchUpJobs() {
-        return List.of(new CatchUpJob("bil.overdue", 60, () -> jobs.runCounting("bil.overdue", this::overdue)));
+        return List.of(new CatchUpJob("bil.overdue", 60, this::overdue));
     }
 
     private int overdue() {

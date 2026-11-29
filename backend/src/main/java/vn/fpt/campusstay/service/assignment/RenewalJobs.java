@@ -37,7 +37,7 @@ class RenewalJobs implements CatchUpJob.Source {
 
     @Override
     public List<CatchUpJob> catchUpJobs() {
-        return List.of(new CatchUpJob("asg.renewal", 10, () -> jobs.runCounting("asg.renewal", this::renew)));
+        return List.of(new CatchUpJob("asg.renewal", 10, this::renew));
     }
 
     private int renew() {
