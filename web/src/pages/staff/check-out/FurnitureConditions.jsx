@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, ClipboardCheck, Package, Save } from 'luci
 import { api } from '@/api/endpoints'
 import { useMutation } from '@/api/hooks'
 import { useToast } from '@/app/toast'
+import { useUnsavedChanges } from '@/app/unsaved'
 import { Button } from '@/components/ui/Button'
 import { Checkbox, Radio } from '@/components/ui/Choice'
 import { Alert } from '@/components/ui/Display'
@@ -162,6 +163,7 @@ export function FurnitureConditions({
         const savedNote = l.item.note ?? ''
         return l.answer.condition !== savedCond || (l.answer.note ?? '') !== savedNote
       }))
+  useUnsavedChanges(hasUnsavedAnswers)
 
   const totalCbRef = useRef(onLiveTotalChange)
   const summaryCbRef = useRef(onLiveSummaryChange)

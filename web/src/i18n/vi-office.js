@@ -3047,4 +3047,8 @@ export default {
   "Receive Family Day guests: check passes, check guests in and out (Staff inside their Blocks)": "Đón khách Ngày gia đình: kiểm tra thẻ, cho khách vào và ra (Staff trong Block của mình)",
   "View Family Day statistics (Staff: their Blocks)": "Xem thống kê Ngày gia đình (Staff: Block của mình)",
   "View Block Finance, Invoices and refunds": "Xem tài chính Block, hoá đơn và hoàn tiền",
+  // Back-office table headers that had only a student-portal entry (staff audit, 29/11/2026)
+  "Asset code": "Mã tài sản",
+  "Job": "Tác vụ",
+  "Duration": "Thời lượng",
 }

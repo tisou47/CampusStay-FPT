@@ -4,6 +4,7 @@ import { api } from '@/api/endpoints'
 import { invalidate, useMutation, useQuery } from '@/api/hooks'
 import { useSession } from '@/app/session'
 import { useToast } from '@/app/toast'
+import { useUnsavedChanges } from '@/app/unsaved'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { Button, IconButton } from '@/components/ui/Button'
 import { Alert, Divider, ProgressBar } from '@/components/ui/Display'
@@ -178,6 +179,8 @@ function MeterRow({ r, index, periodId, closed, onSaved, onOpen, onMove }) {
   const dirty = e !== base.current.e || w !== base.current.w
   const incomplete = dirty && (eN == null) !== (wN == null)
   const ready = dirty && eN != null && wN != null && !eLow && !wLow && !closed
+  // A typed reading not saved yet asks before leaving the page or switching the language.
+  useUnsavedChanges(dirty && !closed)
 
   const save = useCallback(async () => {
     clearTimeout(timer.current)
