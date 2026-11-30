@@ -12,7 +12,10 @@ export default function DemoTimeline({ status, busy, onJump }) {
   const vi = getLang() === 'vi'
   const terms = status.timeline ?? []
   const all = terms.flatMap((term) => term.milestones.map((m) => ({ ...m, role: term.role })))
-  const placed = placeMilestones(all)
+  // 52 px per milestone at least (the axis scrolls on a narrow screen); labels (96 px) alternate rows, so two neighbours need
+  // half a label (48 px) between them.
+  const minWidth = all.length * 52
+  const placed = placeMilestones(all, all.length > 0 ? (48 / minWidth) * 100 : 6)
   const now = new Date(status.demoNow)
   const nowAt = nowPct(placed, now)
   const next = placed.find((m) => !m.passed)
@@ -30,7 +33,8 @@ export default function DemoTimeline({ status, busy, onJump }) {
         </p>
       </div>
       {placed.length > 0 && (
-        <div className="relative mx-4 mt-8 mb-14 h-1.5 rounded-full bg-line" role="img" aria-label={t('Now: {at}', { at: formatDateTime(now) })}>
+        <div className="-mx-2 overflow-x-auto px-2">
+        <div className="relative mx-12 mt-24 mb-16 h-1.5 rounded-full bg-line" style={{ minWidth }} role="img" aria-label={t('Now: {at}', { at: formatDateTime(now) })}>
           <div className="absolute inset-y-0 left-0 rounded-full bg-primary" style={{ width: `${nowAt}%` }} />
           {placed.map((m) => (
             <div key={m.key} className="absolute top-1/2" style={{ left: `${m.leftPct}%` }}>
@@ -43,7 +47,7 @@ export default function DemoTimeline({ status, busy, onJump }) {
               />
               <span
                 className={cx(
-                  'absolute w-28 -translate-x-1/2 text-center text-sm leading-tight',
+                  'absolute w-24 -translate-x-1/2 text-center text-sm leading-tight',
                   m.row === 0 ? 'top-3' : 'bottom-3',
                   m.passed ? 'text-fg-secondary' : 'font-medium text-fg',
                 )}
@@ -54,11 +58,12 @@ export default function DemoTimeline({ status, busy, onJump }) {
             </div>
           ))}
           <div className="absolute top-1/2" style={{ left: `${nowAt}%` }}>
-            <span className="absolute h-8 w-0.5 -translate-x-1/2 -translate-y-1/2 bg-warning-fg" />
-            <span className="absolute -top-11 -translate-x-1/2 rounded-full bg-warning-bg px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-warning-fg">
+            <span className="absolute bottom-0 h-20 w-0.5 -translate-x-1/2 translate-y-1 bg-warning-fg" />
+            <span className="absolute -top-[5.75rem] -translate-x-1/2 rounded-full bg-warning-bg px-2 py-0.5 text-sm font-semibold whitespace-nowrap text-warning-fg">
               {t('Now')}
             </span>
           </div>
+        </div>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">

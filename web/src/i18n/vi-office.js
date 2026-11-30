@@ -3069,6 +3069,7 @@ export default {
   "failed ({error})": "lỗi ({error})",
   // Admin › Demo data: timeline, route, jump log (spec "demo page redesign")
   "Jump log": "Nhật ký tua",
+  "Passed in the jump to {target}": "Đã qua trong lần tua tới {target}",
   "No jump since the last stage reset.": "Chưa tua lần nào kể từ lần đặt lại giai đoạn gần nhất.",
   "{from} → {to} demo time": "{from} → {to} giờ demo",
   "Moving the clock to \"{target}\"": "Đang tua tới \"{target}\"",

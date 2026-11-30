@@ -51,6 +51,12 @@ export default function DemoRoute({ route = [], busy, onJump }) {
                     ))}
                   </p>
                 )}
+                {s.passed && evidence.length === 0 && s.passedBy && (
+                  <p className="flex items-center gap-1.5 text-sm text-success-fg">
+                    <CircleCheck size={16} aria-hidden="true" />
+                    {t('Passed in the jump to {target}', { target: vi ? s.passedBy : s.passedByEn })}
+                  </p>
+                )}
                 {s.kind === 'milestone' && !s.milestoneKey && (
                   <p className="text-sm text-fg-tertiary">{t('Load stage A first: no Term has this milestone yet.')}</p>
                 )}

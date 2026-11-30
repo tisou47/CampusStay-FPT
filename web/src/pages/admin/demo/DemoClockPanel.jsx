@@ -67,7 +67,7 @@ export default function DemoClockPanel() {
       <Modal
         open={target != null}
         onClose={() => setTarget(null)}
-        icon={FastForward}
+        icon={<FastForward size={20} aria-hidden="true" className="text-warning-fg" />}
         title={t('Move the demo clock to: {target}', { target: label(target) })}
         description={t('It cannot go back. To return, reset a stage. Every scheduled job then runs, day by day, for every user.')}
         footer={

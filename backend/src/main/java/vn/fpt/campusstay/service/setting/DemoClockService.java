@@ -71,7 +71,7 @@ public class DemoClockService {
      */
     public record RouteStep(int step, String kind, String stage, String milestoneKey, Instant at, String title,
             String titleVi, String happens, String happensVi, String see, String seeVi, String scenarios, boolean passed,
-            boolean next, List<JobResult> evidence) {
+            boolean next, List<JobResult> evidence, String passedBy, String passedByEn) {
     }
 
     public record Status(long offsetSeconds, Instant demoNow, Instant realNow, List<Milestone> milestones,
@@ -158,8 +158,8 @@ public class DemoClockService {
                         instant(rs.getTimestamp("finished_at")), rs.getString("started_by")))
                 .list();
         JumpView running = jumps.stream().filter(j -> j.status().equals("Running")).findFirst().orElse(null);
-        List<Milestone> milestones = milestones(now);
         Map<String, TermRef> terms = terms(now);
+        List<Milestone> milestones = milestones(now, terms.values().stream().map(TermRef::id).toList());
         return new Status(clock.offset().toSeconds(), now, realClock.instant(), milestones, running, jumps,
                 timeline(terms, milestones), route(terms, milestones, jumps));
     }
@@ -353,8 +353,12 @@ public class DemoClockService {
         }
     }
 
-    /** The milestones of every published Term not checked out yet, oldest first. */
+    /** The milestones of every published Term not checked out yet, and of the timeline's Terms N and N+1, oldest first. */
     private List<Milestone> milestones(Instant now) {
+        return milestones(now, terms(now).values().stream().map(TermRef::id).toList());
+    }
+
+    private List<Milestone> milestones(Instant now, List<Long> keep) {
         LocalDate today = LocalDate.ofInstant(now, TimeConfig.CAMPUS_ZONE);
         List<Milestone> out = new ArrayList<>();
         for (Column c : COLUMNS) {
@@ -362,8 +366,9 @@ public class DemoClockService {
                     : "((" + c.name() + (c.lastDay() ? " + TIME '23:59'" : " + TIME '00:00'")
                             + ") AT TIME ZONE 'Asia/Ho_Chi_Minh')";
             // The column names come from COLUMNS above, never from the request.
-            jdbc.sql("SELECT id, code, " + at + " AS at FROM cfg_term WHERE status = 'PUBLISHED' AND check_out_by >= :today"
-                    + " AND " + c.name() + " IS NOT NULL").param("today", java.sql.Date.valueOf(today))
+            jdbc.sql("SELECT id, code, " + at + " AS at FROM cfg_term WHERE status = 'PUBLISHED'"
+                    + " AND (check_out_by >= :today OR id IN (:keep)) AND " + c.name() + " IS NOT NULL")
+                    .param("today", java.sql.Date.valueOf(today)).param("keep", keep.isEmpty() ? List.of(-1L) : keep)
                     .query((rs, i) -> {
                         Instant when = rs.getTimestamp("at").toInstant();
                         return new Milestone(rs.getLong("id") + ":" + c.name(), rs.getString("code"), c.label(),
@@ -416,32 +421,47 @@ public class DemoClockService {
     }
 
     private static List<RouteStep> route(Map<String, TermRef> terms, List<Milestone> milestones, List<JumpView> jumps) {
+        List<DemoRoute.Row> rows = DemoRoute.read();
+        List<Milestone> bound = new ArrayList<>();
+        for (DemoRoute.Row r : rows) {
+            TermRef term = terms.get(r.term());
+            String key = r.kind().equals("milestone") && term != null ? term.id() + ":" + r.column() : null;
+            bound.add(key == null ? null : milestones.stream().filter(x -> x.key().equals(key)).findFirst().orElse(null));
+        }
         List<RouteStep> out = new ArrayList<>();
         boolean nextFound = false;
-        for (DemoRoute.Row r : DemoRoute.read()) {
-            Milestone m = null;
-            TermRef term = terms.get(r.term());
-            if (r.kind().equals("milestone") && term != null) {
-                String key = term.id() + ":" + r.column();
-                m = milestones.stream().filter(x -> x.key().equals(key)).findFirst().orElse(null);
-            }
+        for (int i = 0; i < rows.size(); i++) {
+            DemoRoute.Row r = rows.get(i);
+            Milestone m = bound.get(i);
             boolean passed = m != null && m.passed();
             boolean next = m != null && !passed && !nextFound;
             nextFound |= next;
+            JumpView by = passed ? reachedBy(m, jumps) : null;
+            // A jump's results show once, on the last step it reached; the steps it went past name it.
+            boolean last = by != null && bound.stream().filter(x -> x != null && passedIn(by, x))
+                    .max(Comparator.comparing(Milestone::at)).orElse(null) == m;
+            boolean evidence = by != null && (m.key().equals(by.target()) || last && !targetsAStep(by, bound));
             out.add(new RouteStep(r.step(), r.kind(), r.stage(), m == null ? null : m.key(), m == null ? null : m.at(),
                     r.title(), r.titleVi(), r.happens(), r.happensVi(), r.see(), r.seeVi(), r.scenarios(), passed, next,
-                    passed ? evidence(m, jumps) : List.of()));
+                    evidence ? by.results() : List.of(), by != null && !evidence ? by.labelVi() : null,
+                    by != null && !evidence ? by.labelEn() : null));
         }
         return out;
     }
 
-    /** The jump that went to this milestone, else the first one that passed it. */
-    private static List<JobResult> evidence(Milestone m, List<JumpView> jumps) {
+    /** The jump that went to this milestone, else the first one that went past it. */
+    private static JumpView reachedBy(Milestone m, List<JumpView> jumps) {
         List<JumpView> done = jumps.stream().filter(j -> j.status().equals("Done")).toList();
         return done.stream().filter(j -> m.key().equals(j.target())).findFirst()
-                .or(() -> done.reversed().stream().filter(j -> j.fromAt() != null && j.toAt() != null
-                        && j.fromAt().isBefore(m.at()) && !j.toAt().isBefore(m.at())).findFirst())
-                .map(JumpView::results).orElse(List.of());
+                .or(() -> done.reversed().stream().filter(j -> passedIn(j, m)).findFirst()).orElse(null);
+    }
+
+    private static boolean passedIn(JumpView j, Milestone m) {
+        return j.fromAt() != null && j.toAt() != null && j.fromAt().isBefore(m.at()) && !j.toAt().isBefore(m.at());
+    }
+
+    private static boolean targetsAStep(JumpView j, List<Milestone> bound) {
+        return bound.stream().anyMatch(x -> x != null && x.key().equals(j.target()));
     }
 
     private static ApiException running() {

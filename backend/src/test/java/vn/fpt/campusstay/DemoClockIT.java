@@ -76,6 +76,8 @@ class DemoClockIT {
     @AfterEach
     void backToRealTime() {
         jdbc.sql("UPDATE sys_demo_clock SET offset_seconds = 0").update();
+        // As a stage reset does: going back to real time starts a new jump log.
+        jdbc.sql("DELETE FROM sys_demo_jump WHERE status <> 'RUNNING'").update();
         demoClock.apply(Duration.ZERO);
     }
 
@@ -431,6 +433,55 @@ class DemoClockIT {
                     UPDATE cfg_term SET publish_at = NULL, requests_open_at = NULL, requests_close_at = NULL, decisions_due_at = NULL,
                            reconciliation_due_at = NULL, fees_issue_at = NULL, fees_due_at = NULL WHERE code = :c
                     """).param("c", ApplyFlow.TERM_CODE).update();
+        }
+    }
+
+    /** TC-CFG-630: one jump passing two milestones: its results show on the last step it reached; the step it passed says so. */
+    @Test
+    void evidenceOnTheLastStepAJumpReached() throws Exception {
+        new ApplyFlow(mvc, jdbc).openTerm();
+        jdbc.sql("""
+                UPDATE cfg_term SET publish_at = now() - interval '3 days', requests_open_at = now() - interval '2 days',
+                       requests_close_at = now() + interval '20 minutes', decisions_due_at = now() + interval '40 minutes',
+                       reconciliation_due_at = now() + interval '3 days', fees_issue_at = now() + interval '4 days',
+                       fees_due_at = now() + interval '5 days'
+                WHERE code = :c
+                """).param("c", ApplyFlow.TERM_CODE).update();
+        try {
+            String admin = bearer(mvc, ADMIN);
+            DemoJumps.run(mvc, admin, "{\"to\":\"+1h\",\"confirm\":\"TUA\"}");
+            String json = DemoJumps.clockStatus(mvc, admin);
+            List<List<Object>> m3 = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 3)].evidence");
+            List<List<Object>> m4 = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 5)].evidence");
+            List<String> passedBy = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 3)].passedBy");
+            assertThat(m3.getFirst()).isEmpty();
+            assertThat(m4.getFirst()).isNotEmpty();
+            assertThat(passedBy).containsExactly("+1 giờ");
+        } finally {
+            jdbc.sql("""
+                    UPDATE cfg_term SET publish_at = NULL, requests_open_at = NULL, requests_close_at = NULL, decisions_due_at = NULL,
+                           reconciliation_due_at = NULL, fees_issue_at = NULL, fees_due_at = NULL WHERE code = :c
+                    """).param("c", ApplyFlow.TERM_CODE).update();
+        }
+    }
+
+    /** TC-CFG-631: once Term N's check-out deadline passed, its steps keep their milestones (passed), not "load stage A". */
+    @Test
+    void termNStaysOnTheRouteAfterItsCheckOut() throws Exception {
+        String admin = bearer(mvc, ADMIN);
+        String key = com.jayway.jsonpath.JsonPath.<List<String>>read(DemoJumps.clockStatus(mvc, admin), "$.route[?(@.step == 11)].milestoneKey").getFirst();
+        long term = Long.parseLong(key.split(":")[0]);
+        var before = jdbc.sql("SELECT stay_end, check_out_by FROM cfg_term WHERE id = :id").param("id", term).query().singleRow();
+        jdbc.sql("UPDATE cfg_term SET stay_end = current_date - 3, check_out_by = current_date - 2 WHERE id = :id").param("id", term).update();
+        try {
+            String json = DemoJumps.clockStatus(mvc, admin);
+            List<String> keys = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 11)].milestoneKey");
+            List<Boolean> passed = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 11)].passed");
+            assertThat(keys).containsExactly(key);
+            assertThat(passed).containsExactly(true);
+        } finally {
+            jdbc.sql("UPDATE cfg_term SET stay_end = :e, check_out_by = :c WHERE id = :id").param("e", before.get("stay_end"))
+                    .param("c", before.get("check_out_by")).param("id", term).update();
         }
     }
 
