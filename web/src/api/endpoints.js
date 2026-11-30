@@ -580,6 +580,8 @@ export const api = {
       /** Demo clock: GET status and milestones; POST { to, confirm: 'TUA' } moves it forward and runs the jobs. */
       clock: g('/admin/demo/clock'),
       jump: (body) => http.post('/admin/demo/clock', body),
+      /** The scenario accounts with their live records: { items: [{ scenario, account, role, records }] }. */
+      accounts: g('/admin/demo/accounts'),
       file: (kind, name) => download(`/admin/demo/files/${kind}`, { fallbackName: name }),
     },
     /** Settings grouped by subject (A-31): deadlines, refunds, stay. PUT { values: { key: value } }. */
