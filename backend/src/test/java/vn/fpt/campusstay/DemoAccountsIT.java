@@ -88,4 +88,19 @@ class DemoAccountsIT {
         flow.apply(bearer(mvc, "se190031@student.campusstay.test"), "4-bed", "Basic", null);
         assertThat(accounts.recordsOf("se190031")).anyMatch(i -> i.kind().equals("application"));
     }
+
+    /** TC-CFG-640: a real (not demo) student who took a scenario code shows no records on the demo page. */
+    @Test
+    void realStudentIsNotShown() throws Exception {
+        ApplyFlow flow = new ApplyFlow(mvc, jdbc);
+        flow.openTerm();
+        flow.apply(bearer(mvc, "se190032@student.campusstay.test"), "4-bed", "Basic", null);
+        String real = "UPDATE auth_user SET demo = :demo WHERE email = 'se190032@student.campusstay.test'";
+        jdbc.sql(real).param("demo", false).update();
+        try {
+            assertThat(accounts.recordsOf("se190032")).isEmpty();
+        } finally {
+            jdbc.sql(real).param("demo", true).update();
+        }
+    }
 }

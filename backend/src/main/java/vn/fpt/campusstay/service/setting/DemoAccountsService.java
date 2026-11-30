@@ -81,8 +81,18 @@ public class DemoAccountsService {
             }
             // A piece may carry a Room after the code: "se220001 (A-901)".
             name = name.split("\\s+")[0].toLowerCase(Locale.ROOT);
-            if (ACCOUNT.matcher(name).matches() && !out.contains(name)) {
-                out.add(name);
+            // Two codes written as one: "se210012/13" is se210012 and se210013.
+            String[] parts = name.split("/");
+            List<String> names = new ArrayList<>(List.of(parts[0]));
+            for (int i = 1; i < parts.length; i++) {
+                if (parts[i].length() < parts[0].length()) {
+                    names.add(parts[0].substring(0, parts[0].length() - parts[i].length()) + parts[i]);
+                }
+            }
+            for (String n : names) {
+                if (ACCOUNT.matcher(n).matches() && !out.contains(n)) {
+                    out.add(n);
+                }
             }
         }
         return out;
@@ -90,7 +100,10 @@ public class DemoAccountsService {
 
     /** The student's latest records: one per section, two Invoices; none when no student has this code. */
     public List<StudentRecords.Item> recordsOf(String code) {
-        Long id = jdbc.sql("SELECT user_id FROM auth_student WHERE lower(student_code) = :code")
+        // Only fictional accounts: a real student may hold a code a scenario names (StudentCodes).
+        Long id = jdbc.sql("""
+                SELECT s.user_id FROM auth_student s JOIN auth_user u ON u.id = s.user_id
+                WHERE u.demo AND lower(s.student_code) = :code""")
                 .param("code", code.toLowerCase(Locale.ROOT)).query(Long.class).optional().orElse(null);
         if (id == null) {
             return List.of();

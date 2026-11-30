@@ -74,7 +74,8 @@ export default function DemoClockPanel({ view = 'route' }) {
       <DemoTimeline status={d} busy={busy} onJump={setTarget} />
       {running && <DemoProgress jump={running} />}
       <DemoRoute route={d.route} busy={busy} onJump={setTarget} onLoadStage={setStage} groups={steps} ongoing={ongoing} />
-      <DemoStageReset stage={stage} onClose={() => setStage(null)} />
+      {/* key: a new confirmation (and no old error) every time a stage's modal opens */}
+      <DemoStageReset key={stage ?? 'closed'} stage={stage} onClose={() => setStage(null)} />
       <Modal
         open={target != null}
         onClose={() => setTarget(null)}

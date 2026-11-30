@@ -22,6 +22,12 @@ class DemoAccountsTest {
     }
 
     @Test
+    void readsTwoCodesWrittenAsOne() {
+        assertThat(DemoAccountsService.accountsOf("se210007 · se210012/13 · staffa01"))
+                .containsExactly("se210007", "se210012", "se210013", "staffa01");
+    }
+
+    @Test
     void readsACodeFollowedByItsRoom() {
         assertThat(DemoAccountsService.accountsOf("se210031 (A-501) · se210032 (A-502) (@fpt.edu.vn)"))
                 .containsExactly("se210031", "se210032");
