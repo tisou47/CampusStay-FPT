@@ -185,7 +185,7 @@ export function WizardLayout({ wizard, stepKey, actions, children }) {
     <StudentContainer className="flex flex-col gap-3 pt-2 pb-4 lg:h-full lg:min-h-0 lg:gap-4 lg:py-6">
       <div className="flex shrink-0 flex-col gap-1 max-lg:sr-only">
         <Breadcrumb items={[{ label: 'Application', to: '/student/applications' }, { label: 'New application' }]} />
-        <h1 className="text-h1 font-semibold text-fg">{t('Dormitory application')}{term ? ` · ${term.name}` : ''}</h1>
+        <h1 className="text-h1 font-bold tracking-tight text-fg">{t('Dormitory application')}{term ? ` · ${term.name}` : ''}</h1>
       </div>
       <Card padding="none" className="hidden h-16 shrink-0 items-center px-5 lg:flex">
         <Steps steps={steps.map((s) => t(titles[s]))} current={current} />

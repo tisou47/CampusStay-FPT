@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { ArrowLeft, ArrowUpDown, ClipboardCheck, ClipboardList, ListChecks, Play } from 'lucide-react'
+import { ArrowLeft, ArrowUpDown, ClipboardCheck, ClipboardList, ListChecks } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { invalidate } from '@/api/hooks'
 import { useToast } from '@/app/toast'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { Button } from '@/components/ui/Button'
 import { FilterSelect } from '@/components/ui/Field'
-import { Segmented, Tabs } from '@/components/ui/Tabs'
+import { Tabs } from '@/components/ui/Tabs'
 import { EmptyBlock } from '@/components/ui/States'
 import { t } from '@/i18n'
 import { QueueTable } from './components/QueueTable'
@@ -89,7 +89,10 @@ function QueueView({ base }) {
       <Tabs label={t('Inventory queues')} value={tab} onChange={(key) => set({ tab: key === 'review' ? null : key, severity: null })} items={TABS.map((x) => ({ ...x, count: counts[x.key] }))} />
 
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <Segmented
+        {/* An attribute of the rows, so a dropdown like every list's filters (Final reports: Comparison). */}
+        <FilterSelect
+          size="sm"
+          label="Comparison"
           value={severity}
           onChange={(v) => set({ severity: v })}
           options={[

@@ -460,7 +460,7 @@ export default function StaffDashboard() {
       {/* 1. Greeting and shift */}
       <div className="flex shrink-0 flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h1 className="text-h1 font-semibold text-fg">{greeting(user?.name)}</h1>
+          <h1 className="text-h1 font-bold tracking-tight text-fg">{greeting(user?.name)}</h1>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-fg-secondary">
             <span>
               {[formatWeekdayDate(now), oneBlock ? t('Block {code}', { code: oneBlock }) : blocks.length ? t('Blocks: {list}', { list: blocks.join(', ') }) : null].filter(Boolean).join(' · ')}

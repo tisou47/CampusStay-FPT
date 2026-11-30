@@ -162,6 +162,7 @@ const vi = {
   'Room types': 'Loại phòng',
   'Room Classes': 'Hạng phòng',
   'Room tiers': 'Hạng phòng',
+  'Room types and tiers': 'Loại và hạng phòng',
   'Deposit and refunds': 'Tiền đặt cọc và hoàn tiền',
   'Utility': 'Điện nước',
   'Rules': 'Quy tắc',
