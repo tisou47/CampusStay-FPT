@@ -1,6 +1,5 @@
 import { useCallback, useRef } from 'react'
 import { Link } from 'react-router'
-import { Check } from 'lucide-react'
 import { t, tx } from '@/i18n'
 import { cx } from '@/lib/cx'
 import { formatNumber } from '@/lib/format'
@@ -12,8 +11,8 @@ import { StatusBadge } from './StatusBadge'
 import { Tag } from './Tag'
 
 /*
- * Building blocks of the back-office home pages: what is waiting with the action next to it (WorkList), where the
- * Term is (Journey) and how full each Block is (CapacityRows). Every row says what, why and what to do, so a person
+ * Building blocks of the back-office home pages: what is waiting with the action next to it (WorkList) and how full
+ * each Block is (CapacityRows). Every row says what, why and what to do, so a person
  * can act without opening a menu first.
  */
 
@@ -182,42 +181,6 @@ export function WorkList({ items, empty, className }) {
     <ul className={cx('flex flex-col divide-y divide-line', className)}>
       {items.map((item) => (item.to ? <LinkRow key={item.id} item={item} /> : <ActionRow key={item.id} item={item} />))}
     </ul>
-  )
-}
-
-
-/**
- * Where a process stands, left to right. Step: { label, date, state: 'done' | 'current' | 'todo', note }. The
- * current step says what it waits for (`note`), so the line reads as "done → now → next".
- */
-export function Journey({ steps, className }) {
-  return (
-    <ol className={cx('flex gap-2', className)}>
-      {steps.map((s, i) => (
-        <li key={s.label} aria-current={s.state === 'current' ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <div className="flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              className={cx(
-                'flex size-7 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold',
-                s.state === 'done' && 'border-success bg-success text-fg-on-brand',
-                s.state === 'current' && 'border-primary bg-primary-subtle text-fg-brand',
-                s.state === 'todo' && 'border-line-strong bg-surface text-fg-tertiary',
-              )}
-            >
-              {s.state === 'done' ? <Check size={14} /> : i + 1}
-            </span>
-            {i < steps.length - 1 && <span aria-hidden="true" className={cx('h-0.5 min-w-2 flex-1 rounded-full', s.state === 'done' ? 'bg-success' : 'bg-line')} />}
-          </div>
-          <div className="flex min-w-0 flex-col pr-2">
-            <span className="sr-only">{t(s.state === 'done' ? 'Done' : s.state === 'current' ? 'Current step' : 'Not started')}. </span>
-            <span className={cx('truncate text-base', s.state === 'current' ? 'font-semibold text-fg' : 'text-fg')}>{tx(s.label)}</span>
-            {s.date && <span className="truncate text-sm text-fg-tertiary">{s.date}</span>}
-            {s.note && <span className={cx('truncate text-sm', s.state === 'current' ? 'font-medium text-fg-brand' : 'text-fg-secondary')}>{tx(s.note)}</span>}
-          </div>
-        </li>
-      ))}
-    </ol>
   )
 }
 

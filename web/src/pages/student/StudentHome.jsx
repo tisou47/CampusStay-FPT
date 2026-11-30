@@ -202,7 +202,7 @@ function HomeContent({ home }) {
   return (
     <>
       <div className="flex shrink-0 flex-col gap-0.5 max-lg:sr-only lg:flex-row lg:items-center lg:justify-between lg:gap-4">
-        <h1 className="sr-only text-h1 font-semibold text-fg lg:not-sr-only">{greeting(home.firstName)}</h1>
+        <h1 className="sr-only text-h1 font-bold tracking-tight text-fg lg:not-sr-only">{greeting(home.firstName)}</h1>
         {!allSet && <p className="text-base text-fg-secondary">{subtitle}</p>}
       </div>
 

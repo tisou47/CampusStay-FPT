@@ -1,7 +1,5 @@
 import { cx } from '@/lib/cx'
 import { tx } from '@/i18n'
-import { Card } from './Display'
-import { QueryState } from './States'
 
 /**
  * The facts row of a record's detail panel, in the style of Staff › Maintenance detail: a small label above each value,
@@ -23,21 +21,4 @@ export function DetailFacts({ facts, className }) {
       ))}
     </dl>
   )
-}
-
-/**
- * The detail panel's frame while its record loads or fails: the same card as the loaded detail, so the screen keeps
- * its layout instead of an empty area. Renders the children with the data once loaded.
- */
-export function DetailPanel({ query, children, className }) {
-  if (query.data === undefined) {
-    return (
-      <Card className={cx('flex min-h-0 min-w-0 flex-1 flex-col justify-center', className)}>
-        <QueryState query={query} isEmpty={() => false}>
-          {() => null}
-        </QueryState>
-      </Card>
-    )
-  }
-  return children(query.data)
 }

@@ -35,7 +35,7 @@ export function StudentPage({ breadcrumb, title, mobileTitle, phoneTop, badge, b
           <div className="flex min-w-0 flex-col gap-1">
             {breadcrumb && <Breadcrumb items={breadcrumb} className="max-lg:hidden" />}
             <div className="flex items-center gap-3">
-              <h1 className="text-h1 font-semibold text-fg max-lg:sr-only">{tx(title)}</h1>
+              <h1 className="text-h1 font-bold tracking-tight text-fg max-lg:sr-only">{tx(title)}</h1>
               {badge}
             </div>
             {description && <p className="text-lg text-fg-secondary max-lg:hidden">{tx(description)}</p>}

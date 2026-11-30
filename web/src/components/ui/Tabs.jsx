@@ -90,7 +90,6 @@ export function Tabs({ items, value, onChange, label, className, panelId }) {
   )
 }
 
-export const UnderlineTabs = Tabs
 
 /** Segmented control (pill group) for compact filters. */
 export function Segmented({ options, value, onChange, className }) {
