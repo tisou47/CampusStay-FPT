@@ -10,6 +10,7 @@ import { t, tx } from '@/i18n'
 import { ChangePasswordDialog } from './ChangePasswordDialog'
 import { LanguageSwitch } from './LanguageSwitch'
 import { useNotifications } from './Notifications'
+import DemoClockChip from './DemoClockChip'
 
 // Student shell below lg (1024 px, phones and tablets in portrait): Figma 09 Android – Student › App Bar
 // (64 dp) and Bottom Nav (80 dp). The desktop top bar and two-column pages need at least 1024 px.
@@ -46,6 +47,7 @@ export function MobileAppBar() {
         </Link>
       )}
       <p className="min-w-0 flex-1 truncate text-h2 font-bold tracking-tight text-band-fg">{tx(bar?.title) ?? 'CampusStay'}</p>
+      <DemoClockChip compact />
       <Link
         to="/student/notifications"
         aria-label={unread ? t('Notifications, {n} unread', { n: unread }) : t('Notifications')}

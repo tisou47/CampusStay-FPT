@@ -124,6 +124,12 @@ export function formatDate(value) {
   return c ? dayText(c) : '—'
 }
 
+/** "15/11" / "15 Nov": a day of this year where space is short. */
+export function formatShortDate(value) {
+  const c = campusClock(value)
+  return c ? shortText(c) : '—'
+}
+
 /** "15/11/2026, 08:00" / "15 Nov 2026, 08:00". */
 export function formatDateTime(value) {
   const c = campusClock(value)

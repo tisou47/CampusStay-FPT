@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { demoOffset, setDemoOffset, subscribeDemoOffset } from './demoTime.js'
+import { demoOffset, isDemoServer, setDemoOffset, subscribeDemoOffset } from './demoTime.js'
 
 const RealDate = globalThis.Date
 
@@ -51,13 +51,16 @@ test('dropsPatchWhenOffsetZero', () => {
 test('subscribers hear changes only', () => {
   const heard = []
   const stop = subscribeDemoOffset((s) => heard.push(s))
-  setDemoOffset(60)
-  setDemoOffset(60)
-  setDemoOffset(0)
+  setDemoOffset(60, { demoServer: true })
+  setDemoOffset(60, { demoServer: true })
+  setDemoOffset(0, { demoServer: true })
   stop()
-  setDemoOffset(120)
+  setDemoOffset(120, { demoServer: true })
   setDemoOffset(0)
-  assert.deepEqual(heard, [60, 0])
+  assert.deepEqual(heard, [
+    { seconds: 60, demoServer: true },
+    { seconds: 0, demoServer: true },
+  ])
 })
 
 test('ignores values that are not a number of seconds', () => {
@@ -74,4 +77,14 @@ test('a date made before the clock moved is still a Date', () => {
   } finally {
     setDemoOffset(0)
   }
+})
+
+test('demoServerFollowsTheHeader', () => {
+  setDemoOffset(0, { demoServer: true })
+  assert.equal(isDemoServer(), true)
+  assert.equal(globalThis.Date, RealDate)
+  setDemoOffset(0, { demoServer: false })
+  assert.equal(isDemoServer(), false)
+  setDemoOffset(0)
+  assert.equal(isDemoServer(), false)
 })

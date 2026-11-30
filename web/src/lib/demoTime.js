@@ -3,6 +3,7 @@
 // countdown and "today" of the app matches the server; dates built from a value are never moved.
 const RealDate = globalThis.Date
 let offsetMs = 0
+let demoServer = false
 const listeners = new Set()
 
 class DemoDate extends RealDate {
@@ -26,16 +27,25 @@ export function demoOffset() {
   return offsetMs / 1000
 }
 
-/** Sets the offset read from the API; 0 (or anything that is not a number) gives the real `Date` back. */
-export function setDemoOffset(seconds) {
-  const next = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) * 1000 : 0
-  if (next === offsetMs) return
-  offsetMs = next
-  globalThis.Date = offsetMs === 0 ? RealDate : DemoDate
-  listeners.forEach((fn) => fn(offsetMs / 1000))
+/** Whether the API is a demo server (it sends X-Demo-Offset, 0 at real time): the apps then show the system clock. */
+export function isDemoServer() {
+  return demoServer
 }
 
-/** Calls `fn(seconds)` whenever the offset changes; returns the function that stops it. */
+/**
+ * Sets what the API said: the offset (0, or anything that is not a number, gives the real `Date` back) and whether it
+ * is a demo server (the header was there).
+ */
+export function setDemoOffset(seconds, { demoServer: server = false } = {}) {
+  const next = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) * 1000 : 0
+  if (next === offsetMs && server === demoServer) return
+  offsetMs = next
+  demoServer = server
+  globalThis.Date = offsetMs === 0 ? RealDate : DemoDate
+  listeners.forEach((fn) => fn({ seconds: offsetMs / 1000, demoServer }))
+}
+
+/** Calls `fn({ seconds, demoServer })` whenever either changes; returns the function that stops it. */
 export function subscribeDemoOffset(fn) {
   listeners.add(fn)
   return () => listeners.delete(fn)

@@ -96,7 +96,8 @@ function confirmShift(details) {
 // Every API answer says how far the demo clock runs ahead (no header: real time), so the app's dates follow it.
 async function apiFetch(url, init) {
   const res = await fetch(url, init)
-  setDemoOffset(Number(res.headers.get('X-Demo-Offset') ?? 0))
+  const offset = res.headers.get('X-Demo-Offset')
+  setDemoOffset(Number(offset ?? 0), { demoServer: offset != null })
   return res
 }
 
