@@ -44,4 +44,9 @@ void main() {
     await tester.pump();
     expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
   });
+
+  testWidgets('sign-in offers Google without build settings', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: SignInScreen(onSignedIn: (_, _) async {})));
+    expect(find.widgetWithText(OutlinedButton, 'Sign in with Google (@fpt.edu.vn)'), findsOneWidget);
+  });
 }
