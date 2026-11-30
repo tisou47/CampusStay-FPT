@@ -168,13 +168,18 @@ public class DemoResetService {
                 .query((rs, i) -> new LastReset(rs.getString("stage"), rs.getTimestamp("at").toInstant(),
                         rs.getString("actor_label")))
                 .optional().orElse(null);
-        return new Status(true, STAGES, withAccounts(scenarios()), FILES, last);
+        return new Status(true, STAGES, scenariosWithAccounts(), FILES, last);
     }
 
     /**
      * The students of the check-in inventory scenarios (S40–S45) are chosen by db/demo/plan.sql (the first K21
      * students of Block A's gender not used elsewhere): their accounts replace {S40} … {S45} in scenarios.csv.
      */
+    /** The scenarios with the accounts chosen by the stage loaded now in place of their placeholders. */
+    List<Scenario> scenariosWithAccounts() {
+        return withAccounts(scenarios());
+    }
+
     private List<Scenario> withAccounts(List<Scenario> scenarios) {
         List<String> codes = jdbc.sql("""
                 SELECT s.student_code FROM auth_student s JOIN auth_user u ON u.id = s.user_id

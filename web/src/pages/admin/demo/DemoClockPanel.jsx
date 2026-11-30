@@ -7,17 +7,23 @@ import { Field, Input } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Overlay'
 import { ErrorState, LoadingState } from '@/components/ui/States'
 import { getLang, t } from '@/i18n'
+import { groupScenarios } from '@/lib/demoScenarios'
 import DemoJumpLog from './DemoJumpLog'
 import DemoProgress from './DemoProgress'
 import DemoRoute from './DemoRoute'
+import DemoStageReset from './DemoStageReset'
 import DemoTimeline from './DemoTimeline'
 
 // Spec "demo page redesign" §5.3: the Term timeline, the live progress of a jump, the demo route with evidence and the
 // jump log. GET /admin/demo/clock → { offsetSeconds, demoNow, realNow, milestones, running, jumps, timeline, route };
 // POST /admin/demo/clock { to, confirm: "TUA" } → 202 { jumpId }. While a jump runs the page asks again every second.
-export default function DemoClockPanel() {
+// `view`: "route" (timeline, progress, route with the scenario accounts' live states) or "log" (the jump log). The
+// accounts (GET /admin/demo/accounts) load with the route, never in the one-second loop.
+export default function DemoClockPanel({ view = 'route' }) {
   const query = useQuery(['admin', 'demo', 'clock'], ({ signal }) => api.admin.demo.clock(undefined, { signal }))
+  const accounts = useQuery(['admin', 'demo', 'accounts'], ({ signal }) => api.admin.demo.accounts(undefined, { signal }), { enabled: view === 'route' })
   const [target, setTarget] = useState(null)
+  const [stage, setStage] = useState(null)
   const [confirm, setConfirm] = useState('')
   const running = query.data?.running
   const wasRunning = useRef(false)
@@ -61,12 +67,15 @@ export default function DemoClockPanel() {
     return m ? `${m.termCode} · ${vi ? m.labelVi : m.label}` : key
   }
   const busy = Boolean(running) || jump.pending
+  if (view === 'log') return <DemoJumpLog jumps={d.jumps} />
+  const { steps, ongoing } = groupScenarios(d.route ?? [], accounts.data?.items ?? [])
   return (
     <div className="flex shrink-0 flex-col gap-4">
       <DemoTimeline status={d} busy={busy} onJump={setTarget} />
       {running && <DemoProgress jump={running} />}
-      <DemoRoute route={d.route} busy={busy} onJump={setTarget} />
-      <DemoJumpLog jumps={d.jumps} />
+      <DemoRoute route={d.route} busy={busy} onJump={setTarget} onLoadStage={setStage} groups={steps} ongoing={ongoing} />
+      {/* key: a new confirmation (and no old error) every time a stage's modal opens */}
+      <DemoStageReset key={stage ?? 'closed'} stage={stage} onClose={() => setStage(null)} />
       <Modal
         open={target != null}
         onClose={() => setTarget(null)}

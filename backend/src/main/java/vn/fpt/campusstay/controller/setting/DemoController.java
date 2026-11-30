@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import vn.fpt.campusstay.service.setting.DemoAccountsService;
 import vn.fpt.campusstay.service.setting.DemoClockService;
 import vn.fpt.campusstay.service.setting.DemoResetService;
 
@@ -29,10 +30,18 @@ class DemoController {
 
     private final DemoResetService demo;
     private final DemoClockService clock;
+    private final DemoAccountsService accounts;
 
-    DemoController(DemoResetService demo, DemoClockService clock) {
+    DemoController(DemoResetService demo, DemoClockService clock, DemoAccountsService accounts) {
         this.demo = demo;
         this.clock = clock;
+        this.accounts = accounts;
+    }
+
+    /** The scenario accounts with their live records (Admin › Demo data › Route). */
+    @GetMapping("/admin/demo/accounts")
+    DemoAccountsService.Accounts accounts() {
+        return accounts.accounts();
     }
 
     @GetMapping("/admin/demo")
