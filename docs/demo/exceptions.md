@@ -2,7 +2,7 @@
 
 > Sinh tự động bởi `node tools/demo/exceptions.mjs` từ mã nguồn backend (2026-11-30). Đừng sửa tay: sửa phần cách tái hiện trong script rồi chạy lại.
 
-**Tổng số mã lỗi:** 209 (đếm `ApiException` có mã trong `backend/src/main/java`). Theo loại: nhập sai 13 · sai quyền 23 · trạng thái 101 · thời gian/trạng thái 63 · hệ thống 9. Có cách tái hiện viết riêng: 57; còn lại dùng cách chung của loại.
+**Tổng số mã lỗi:** 210 (đếm `ApiException` có mã trong `backend/src/main/java`). Theo loại: nhập sai 13 · sai quyền 23 · trạng thái 102 · thời gian/trạng thái 63 · hệ thống 9. Có cách tái hiện viết riêng: 57; còn lại dùng cách chung của loại.
 
 Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ sai ô nào thì thông báo hiện ngay dưới ô đó, không cần dữ liệu demo.
 
@@ -35,6 +35,7 @@ Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ 
 |---|---|---|---|---|
 | `DEMO_BASE_DATA_MISSING` | Thiếu các tài khoản demo của dữ liệu nền. Hãy nạp dữ liệu nền (db/seed) trước. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `DEMO_JUMP_RUNNING` | Đang tua, chờ xong rồi thử lại. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
+| `DEMO_RESET_RUNNING` | Đang nạp giai đoạn, chờ xong rồi thử lại. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `DEMO_STAGE_NEEDED` | Hãy nạp giai đoạn A, B hoặc C trước: tệp này liệt kê những người của học kỳ sau. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `DEMO_TOOLS_OFF` | Công cụ demo đang tắt trên máy chủ này. | trạng thái | Máy chủ tắt DEMO_TOOLS → Admin › Demo data → Đặt lại hoặc Tua. | ✓ (test tự động) |
 
@@ -322,7 +323,7 @@ Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ 
 
 ## Mã chưa có cách tái hiện riêng
 
-152 mã dùng cách chung của loại. Nhóm *thời gian/trạng thái* là nhóm nên viết cách riêng trước:
+153 mã dùng cách chung của loại. Nhóm *thời gian/trạng thái* là nhóm nên viết cách riêng trước:
 
 - `RUN_PARTLY_COMMITTED` (Xếp phòng (chạy thử, chạy chính thức, chốt))
 - `DISPUTE_OPEN` (Trả phòng và tiền đền nội thất)
