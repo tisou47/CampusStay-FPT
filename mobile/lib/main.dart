@@ -284,6 +284,7 @@ class _ShellState extends State<Shell> {
               )
             : Text(titles[_tab]!),
         actions: [
+          const DemoClockChip(),
           if (_assistant)
             IconButton(
               tooltip: t('Ask the CampusStay Assistant', 'Hỏi Trợ lý CampusStay'),

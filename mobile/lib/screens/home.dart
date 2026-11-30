@@ -108,7 +108,6 @@ class HomeScreen extends StatelessWidget {
 
         return Cards(
           children: [
-            const DemoClockBar(),
             if (invitation != null)
               LinkBar(
                 icon: Icons.group_add_outlined,

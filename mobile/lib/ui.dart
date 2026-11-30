@@ -1,3 +1,4 @@
+import 'dart:async';
 // ignore: deprecated_member_use (MOB-26: material_ui would be a new dependency; the app still builds with 3.47)
 import 'package:flutter/material.dart';
 
@@ -262,11 +263,19 @@ Future<T?> attempt<T>(Future<T> Function() action, {String? success}) async {
 /// Seconds the server's demo clock runs ahead of real time (`X-Demo-Offset`, spec "demo clock" §5.5); 0 is real time.
 int get demoOffsetSeconds => demoOffset.value;
 
-/// Listened to by the demo clock banner.
+/// Listened to by the system clock chip.
 final ValueNotifier<int> demoOffset = ValueNotifier<int>(0);
 
-/// Set from every API answer: the header's seconds, or 0 when there is none.
-void setDemoOffset(int seconds) => demoOffset.value = seconds > 0 ? seconds : 0;
+/// Whether the API is a demo server: it sends `X-Demo-Offset` (0 at real time), so the app shows the system clock.
+final ValueNotifier<bool> demoServerNotifier = ValueNotifier<bool>(false);
+
+bool get demoServer => demoServerNotifier.value;
+
+/// Set from every API answer: the header's seconds (0 when there is none) and whether it was there.
+void setDemoOffset(int seconds, {bool demoServer = false}) {
+  demoOffset.value = seconds > 0 ? seconds : 0;
+  demoServerNotifier.value = demoServer;
+}
 
 /// "Now" for anything compared with the server's dates (deadlines, countdowns, today): device time plus the offset.
 DateTime serverNow() => DateTime.now().add(Duration(seconds: demoOffset.value));
@@ -387,7 +396,7 @@ class SubPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title), actions: actions),
+    appBar: AppBar(title: Text(title), actions: [const DemoClockChip(), ...?actions]),
     body: SafeArea(top: false, child: body),
     bottomNavigationBar: bottom == null
         ? null
@@ -1860,28 +1869,67 @@ class _SkeletonListState extends State<SkeletonList> with SingleTickerProviderSt
   }
 }
 
-/// Spec "demo clock" §5.5: says on Home that the server's demo clock runs ahead of real time.
-class DemoClockBar extends StatelessWidget {
-  const DemoClockBar({super.key});
+/// Spec "demo page redesign" §5.4: on a demo server every app bar shows the system clock (campus time), amber with
+/// "+N d" while the server's clock runs ahead of real time.
+class DemoClockChip extends StatefulWidget {
+  const DemoClockChip({super.key});
+
+  @override
+  State<DemoClockChip> createState() => _DemoClockChipState();
+}
+
+class _DemoClockChipState extends State<DemoClockChip> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) => mounted ? setState(() {}) : null);
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(
-      valueListenable: demoOffset,
-      builder: (context, seconds, _) {
-        if (seconds <= 0) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: Listenable.merge([demoOffset, demoServerNotifier]),
+      builder: (context, _) {
+        if (!demoServer) return const SizedBox.shrink();
+        final seconds = demoOffset.value;
+        final c = serverNow().toUtc().add(const Duration(hours: 7));
+        String two(int n) => n.toString().padLeft(2, '0');
         final days = seconds ~/ 86400;
         final hours = (seconds % 86400 / 3600).round();
-        final ahead = days > 0
-            ? t('+$days days ahead of real time', '+$days ngày so với giờ thật')
-            : t('+$hours h ahead of real time', '+$hours giờ so với giờ thật');
-        final now = moment(serverNow().toUtc().toIso8601String());
-        return LinkBar(
-          icon: Icons.schedule,
-          tone: Tone.warning,
-          text: t('Demo time: $now', 'Giờ demo: $now'),
-          note: ahead,
-          onTap: () {},
+        final shift = days > 0 ? t('+${days}d', '+${days}n') : t('+${hours < 1 ? 1 : hours}h', '+${hours < 1 ? 1 : hours}g');
+        final ahead = seconds > 0;
+        final text = '⏱ ${two(c.day)}/${two(c.month)} ${two(c.hour)}:${two(c.minute)}${ahead ? ' · $shift' : ''}';
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Semantics(
+            label: ahead
+                ? t('System time, $shift ahead of real time', 'Giờ hệ thống, chạy trước giờ thật $shift')
+                : t('System time (real time)', 'Giờ hệ thống (giờ thật)'),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: ahead ? const Color(0xFFFFF3E0) : Colors.white,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                text,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: ahead ? const Color(0xFF92400E) : const Color(0xFF1F2328),
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
         );
       },
     );
