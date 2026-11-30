@@ -367,7 +367,9 @@ class DemoClockIT {
         for (java.util.concurrent.Future<Integer> f : done) {
             statuses.add(f.get());
         }
-        assertThat(statuses).containsExactlyInAnyOrder(202, 409);
+        // The second is refused: 409 while the first still runs, or 400 once it reached the milestone (now passed).
+        assertThat(statuses).containsOnlyOnce(202).hasSize(2);
+        assertThat(statuses.stream().filter(s -> s != 202).findFirst().orElseThrow()).isIn(400, 409);
         DemoJumps.awaitIdle(mvc, admin);
         assertThat(demoClock.offset()).isGreaterThan(Duration.ofDays(29));
     }
