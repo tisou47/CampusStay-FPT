@@ -166,7 +166,7 @@ public class AdminFurnitureService {
             jdbc.sql("""
                     UPDATE inv_furniture_type SET name = :name, name_vi = :nameVi, category = :category,
                            defines_class = :defines, status = :status, use_scope = :use, unit_price = :price,
-                           updated_at = now(), version = version + 1
+                           updated_at = app_now(), version = version + 1
                     WHERE id = :id
                     """)
                     .param("name", v.name()).param("nameVi", v.nameVi()).param("category", v.category())
@@ -304,7 +304,7 @@ public class AdminFurnitureService {
             } else {
                 jdbc.sql("""
                         UPDATE inv_furniture_condition SET name = :name, name_vi = :nameVi, value_percent = :p,
-                               sort_order = :order, updated_at = now()
+                               sort_order = :order, updated_at = app_now()
                         WHERE code = :code
                         """).param("name", c.name()).param("nameVi", c.nameVi()).param("p", c.percent())
                         .param("order", order).param("code", old.code()).update();

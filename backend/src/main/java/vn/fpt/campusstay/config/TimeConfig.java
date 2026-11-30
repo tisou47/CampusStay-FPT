@@ -21,7 +21,9 @@ public class TimeConfig {
     @Bean
     @Primary
     DemoClock clock(DemoProperties demo) {
-        return new DemoClock(demo.tools());
+        DemoClock clock = new DemoClock(demo.tools());
+        DemoClock.useForEntities(clock);
+        return clock;
     }
 
     @Bean

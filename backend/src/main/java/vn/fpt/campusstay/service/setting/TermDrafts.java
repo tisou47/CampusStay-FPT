@@ -170,7 +170,7 @@ class TermDrafts {
                        registration_opens_at = :opens, registration_closes_at = :closes, results_published_at = :results,
                        roommate_hours = :roommate, deposit_hours = :deposit, balance_due_at = :balance,
                        check_in_start = :checkInStart, check_in_end = :checkInEnd, check_out_by = :checkOutBy,
-                       updated_at = now(), version = version + 1
+                       updated_at = app_now(), version = version + 1
                 WHERE id = :id
                 """)
                 .param("m1", ts(t.publishAt())).param("m2", ts(t.requestsOpenAt())).param("m3", ts(t.requestsCloseAt()))
@@ -196,7 +196,7 @@ class TermDrafts {
             jdbc.sql("INSERT INTO cfg_term_room_excluded (term_id, room_id) VALUES (:id, :r)").param("id", id)
                     .param("r", r).update();
         }
-        jdbc.sql("UPDATE cfg_term SET reserved_new_percent = :p, updated_at = now(), version = version + 1 WHERE id = :id")
+        jdbc.sql("UPDATE cfg_term SET reserved_new_percent = :p, updated_at = app_now(), version = version + 1 WHERE id = :id")
                 .param("p", reservedNewPercent).param("id", id).update();
     }
 
@@ -228,7 +228,7 @@ class TermDrafts {
                     .param("price", price).update();
         });
         jdbc.sql("""
-                UPDATE cfg_term SET deposit_percent = :deposit, utility_deposit = :utility, updated_at = now(),
+                UPDATE cfg_term SET deposit_percent = :deposit, utility_deposit = :utility, updated_at = app_now(),
                        version = version + 1
                 WHERE id = :id
                 """)
@@ -239,7 +239,7 @@ class TermDrafts {
     void writeInformation(long id, String houseRules, List<TermPlan.Faq> faq, List<TermPlan.Document> documents) {
         jdbc.sql("""
                 UPDATE cfg_term SET house_rules = :rules, faq = CAST(:faq AS jsonb), documents = CAST(:docs AS jsonb),
-                       updated_at = now(), version = version + 1
+                       updated_at = app_now(), version = version + 1
                 WHERE id = :id
                 """)
                 .param("rules", houseRules).param("faq", json.writeValueAsString(faq))

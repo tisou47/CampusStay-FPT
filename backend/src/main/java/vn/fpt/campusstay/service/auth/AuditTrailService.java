@@ -1,5 +1,7 @@
 package vn.fpt.campusstay.service.auth;
 
+import vn.fpt.campusstay.config.RealClock;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -38,7 +40,7 @@ public class AuditTrailService {
     private final JsonMapper json;
     private final Clock clock;
 
-    public AuditTrailService(AuditLogQuery query, AuditLogSettings settings, JsonMapper json, Clock clock) {
+    public AuditTrailService(AuditLogQuery query, AuditLogSettings settings, JsonMapper json, @RealClock Clock clock) {
         this.query = query;
         this.settings = settings;
         this.json = json;

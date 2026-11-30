@@ -15,8 +15,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Business time comes from the application's clock, never from the database (spec "demo clock" §5.2): on a demo
- * server the clock runs ahead of real time, and the database's {@code now()} does not. Only {@code updated_at = now()}
- * (optimistic locking and tracing, never shown as a business moment) may use it.
+ * server the clock runs ahead of real time, and the database's {@code now()} does not; SQL uses {@code app_now()} or a
+ * parameter from the {@code Clock}.
  */
 class BusinessTimeTest {
 
@@ -62,6 +62,21 @@ class BusinessTimeTest {
         assertThat(offenders).isEmpty();
     }
 
+    /** Entities stamp {@code updatedAt} with the application's clock (they cannot inject it: {@code DemoClock.current()}). */
+    @Test
+    void entitiesUseTheApplicationClock() throws IOException {
+        try (Stream<Path> files = Files.walk(SOURCES.resolve("entity"))) {
+            List<String> offenders = files.filter(f -> f.toString().endsWith(".java")).filter(f -> {
+                try {
+                    return Files.readString(f, StandardCharsets.UTF_8).contains("Instant.now()");
+                } catch (IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }).map(f -> SOURCES.relativize(f).toString()).toList();
+            assertThat(offenders).isEmpty();
+        }
+    }
+
     /** New columns take their time from app_now() (V153), never from now(), which ignores the demo clock. */
     @Test
     void newMigrationsDefaultToAppNow() throws IOException {
@@ -82,7 +97,7 @@ class BusinessTimeTest {
     }
 
     private static boolean offends(String line) {
-        return DB_TIME.matcher(line.replaceAll("(?i)updated_at\\s*=\\s*now\\(\\)", "")).find();
+        return DB_TIME.matcher(line).find();
     }
 
     private static int count(String line, String token) {

@@ -246,7 +246,7 @@ public class AdminBuildingService {
         }
         if (!change.isEmpty()) {
             jdbc.sql("""
-                    UPDATE inv_building SET gender = :gender, status = :status, updated_at = now(), version = version + 1
+                    UPDATE inv_building SET gender = :gender, status = :status, updated_at = app_now(), version = version + 1
                     WHERE id = :id
                     """)
                     .param("gender", gender).param("status", status).param("id", id).update();

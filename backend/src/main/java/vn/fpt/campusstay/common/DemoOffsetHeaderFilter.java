@@ -16,6 +16,8 @@ import vn.fpt.campusstay.config.DemoClock;
  * Tells the web and mobile apps how far the demo clock runs ahead ({@code X-Demo-Offset}, seconds), so their
  * countdowns match the server (spec "demo clock" §5.4). Sent only while the offset is not zero.
  */
+// Before Spring Security, so a refused request (401, 403) carries the offset too.
+@org.springframework.core.annotation.Order(org.springframework.core.Ordered.HIGHEST_PRECEDENCE)
 @Component
 class DemoOffsetHeaderFilter extends OncePerRequestFilter {
 

@@ -60,7 +60,7 @@ Người dùng chọn cách 2 (29/11/2026). Trong cách 2, phần giả giờ l�
 - `DemoClock extends Clock`: trả `Clock.systemUTC().instant()` cộng `offset`. Bean `Clock` trong `TimeConfig` trả về `DemoClock`. Khoảng 123 class đang nhận `Clock` sẽ tự theo, không phải sửa.
 - Độ lệch lưu ở bảng mới `sys_demo_clock`. Bảng có một dòng duy nhất: `offset_seconds BIGINT`, `set_at`, `set_by`. Migration mới tạo bảng và chèn sẵn dòng với giá trị 0.
 - Đọc độ lệch khi khởi động. Khi tua thì cập nhật trong bộ nhớ (`AtomicLong`) **sau khi** transaction ghi bảng đã commit.
-- `DEMO_TOOLS=false` thì `DemoClock` luôn lệch 0 và không đọc bảng (A1).
+- `DEMO_TOOLS=false` thì `DemoClock` luôn lệch 0 (A1). Khi khởi động, độ lệch còn sót trong bảng được đặt về 0, vì `app_now()` (V153) đọc bảng mỗi lần một cột thời gian lấy giá trị mặc định. Nhật ký hệ thống (`AuditLog`) và lịch sử chạy job ghi bằng giờ thật (sửa sau review, 30/11/2026).
 - **Đồng hồ thật cho phiên đăng nhập** (A3): `SessionService`, `Tokens`, `BearerTokenFilter` và `DutyPresence` nhận một bean `Clock` riêng có qualifier `@RealClock` (`Clock.systemUTC()`). Builder cần rà các chỗ khác thuộc loại "giờ kỹ thuật" như giới hạn tần suất, OTP hay link file có hạn, rồi xếp từng chỗ vào một trong hai đồng hồ. Quy tắc: thứ gì người xem demo nhìn thấy như một mốc nghiệp vụ thì theo giờ demo; thứ gì bảo vệ bảo mật thì theo giờ thật.
 - `ScheduledJobs` (lịch sử chạy job) ghi theo giờ demo, để Admin › System health khớp với những gì đang hiển thị.
 

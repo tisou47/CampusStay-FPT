@@ -51,6 +51,9 @@ class DemoClockIT {
     javax.sql.DataSource dataSource;
 
     @Autowired
+    org.springframework.context.ApplicationContext context;
+
+    @Autowired
     org.springframework.transaction.PlatformTransactionManager txManager;
 
     org.springframework.transaction.support.TransactionTemplate tx;
@@ -281,6 +284,53 @@ class DemoClockIT {
         post(bearer(mvc, ADMIN), "{\"to\":\"+1d\",\"confirm\":\"TUA\"}").andExpect(status().isOk());
         Instant latest = jdbc.sql("SELECT max(started_at) FROM sys_job_run").query(java.sql.Timestamp.class).single().toInstant();
         assertThat(Duration.between(latest, Instant.now()).abs()).isLessThan(Duration.ofMinutes(5));
+    }
+
+    /** TC-CFG-619: a request refused by Spring Security (401) still says how far the clock runs ahead. */
+    @Test
+    void refusedRequestsCarryTheOffset() throws Exception {
+        jump(Duration.ofDays(1));
+        mvc.perform(get("/admin/demo/clock")).andExpect(status().isUnauthorized())
+                .andExpect(header().string("X-Demo-Offset", "86400"));
+    }
+
+    /** TC-CFG-620: the Audit Log keeps real time: an action after a 5-day jump is recorded now, not 5 days ahead. */
+    @Test
+    void auditLogKeepsRealTime() throws Exception {
+        jump(Duration.ofDays(5));
+        post(bearer(mvc, ADMIN), "{\"to\":\"+1h\",\"confirm\":\"TUA\"}").andExpect(status().isOk());
+        Instant at = jdbc.sql("SELECT max(at) FROM shared_audit_log WHERE action = 'DEMO_CLOCK_SET'")
+                .query(java.sql.Timestamp.class).single().toInstant();
+        assertThat(Duration.between(at, Instant.now()).abs()).isLessThan(Duration.ofMinutes(5));
+    }
+
+    /** TC-CFG-621: the offset is read again when the server is ready (the ApplicationReadyEvent listener). */
+    @Test
+    void offsetIsReadWhenTheServerIsReady() {
+        jdbc.sql("UPDATE sys_demo_clock SET offset_seconds = 7200").update();
+        context.publishEvent(new org.springframework.boot.context.event.ApplicationReadyEvent(
+                new org.springframework.boot.SpringApplication(), new String[0],
+                (org.springframework.context.ConfigurableApplicationContext) context, Duration.ZERO));
+        assertThat(demoClock.offset()).isEqualTo(Duration.ofHours(2));
+    }
+
+    /** TC-CFG-622: two Admins jumping to the same milestone at once: the first moves the clock, the second is told it passed. */
+    @Test
+    void sameMilestoneTwiceAtOnce() throws Exception {
+        long term = new ApplyFlow(mvc, jdbc).openTerm();
+        String admin = bearer(mvc, ADMIN);
+        String body = "{\"to\":\"" + term + ":registration_closes_at\",\"confirm\":\"TUA\"}";
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        List<java.util.concurrent.Future<Integer>> done = pool.invokeAll(List.of(
+                () -> post(admin, body).andReturn().getResponse().getStatus(),
+                () -> post(admin, body).andReturn().getResponse().getStatus()));
+        pool.shutdown();
+        List<Integer> statuses = new java.util.ArrayList<>();
+        for (java.util.concurrent.Future<Integer> f : done) {
+            statuses.add(f.get());
+        }
+        assertThat(statuses).containsExactlyInAnyOrder(200, 400);
+        assertThat(demoClock.offset()).isGreaterThan(Duration.ofDays(29));
     }
 
     private org.springframework.test.web.servlet.ResultActions device(String auth, String token) throws Exception {
