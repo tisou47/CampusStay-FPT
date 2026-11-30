@@ -62,7 +62,8 @@ the Android SDK. Two files stay out of Git (`.gitignore`):
   settings › Android app `vn.fpt.campusstay.student`). Without it the app builds and runs without push.
 - `config.json` (optional): build settings read with `--dart-define-from-file`, only to override `GOOGLE_CLIENT_ID`
   or `API_BASE_URL`. The web OAuth client id (the API's `GOOGLE_CLIENT_ID`) is built into `lib/screens/sign_in.dart`,
-  so every build shows the Google button; a blank `GOOGLE_CLIENT_ID` hides it.
+  so every build shows the Google button; a blank `GOOGLE_CLIENT_ID` hides it. A local backend needs the same
+  `GOOGLE_CLIENT_ID` for the button to work; otherwise build with `--dart-define=GOOGLE_CLIENT_ID=`.
 
 Google sign-in also needs the **Android** OAuth client "CampusStay FPT Android" in the same Google Cloud project
 (package `vn.fpt.campusstay.student`) to carry the SHA-1 of the key that signs the APK. Without `android/key.properties`
