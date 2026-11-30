@@ -26,7 +26,7 @@ Mong muốn:
 **Backend**
 - `GET /admin/demo/accounts` (chỉ Admin, khi bật `DEMO_TOOLS`) trả về `{ items: [{ scenario, account, role, records: [{ kind, id, title, detail, status, amount, at }] }] }`.
   - Mỗi kịch bản trong `scenarios.csv` cho ra một dòng cho mỗi tài khoản. Placeholder `{S40}`, `{D1}`… được điền như hiện nay.
-  - Tài khoản sinh viên là chuỗi khớp mã `xx999999`. Hệ thống tìm `auth_user` theo email `<mã>@fpt.edu.vn`, qua cổng của AUTH. Mỗi section của `StudentRecords` lấy 1 bản ghi gần nhất; riêng hóa đơn lấy 2 (`limit = 2`).
+  - Tài khoản sinh viên là chuỗi khớp mã `xx999999`. Hệ thống tìm theo mã trong `auth_student` (chỉ đọc, như `DemoResetService`), chỉ tài khoản demo (`auth_user.demo`); `se210012/13` là hai mã. Mỗi section của `StudentRecords` lấy 1 bản ghi gần nhất; riêng hóa đơn lấy 2 (`limit = 2`).
   - Tài khoản Staff, Manager, Admin có `records` rỗng.
 - API này **tách khỏi** `GET /admin/demo/clock`: trang hỏi lại `/clock` mỗi giây trong lúc tua, còn `/accounts` chỉ tải khi mở tab Lộ trình, sau mỗi lần tua xong và sau mỗi lần đặt lại stage. Như vậy tránh được khoảng 120 truy vấn mỗi giây.
 - Mỗi `RouteStep` của `/clock` vẫn giữ trường `scenarios` (các mã D). Các kịch bản không gắn với bước nào (D02, D06, D07, D08, D13–D16) được web gom vào nhóm "Chạy suốt kỳ".

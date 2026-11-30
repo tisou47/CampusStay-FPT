@@ -2,8 +2,10 @@ package vn.fpt.campusstay.service.setting;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -58,10 +60,12 @@ public class DemoAccountsService {
             throw ApiException.conflict("DEMO_TOOLS_OFF", "The demo tools are off on this server.");
         }
         List<Account> out = new ArrayList<>();
+        // A student plays in several scenarios: read their records once.
+        Map<String, List<StudentRecords.Item>> read = new HashMap<>();
         for (DemoResetService.Scenario s : reset.scenariosWithAccounts()) {
             for (String account : accountsOf(s.account())) {
                 out.add(new Account(s.id(), account, s.role(),
-                        STUDENT.matcher(account).matches() ? recordsOf(account) : List.of()));
+                        STUDENT.matcher(account).matches() ? read.computeIfAbsent(account, this::recordsOf) : List.of()));
             }
         }
         return new Accounts(out);
