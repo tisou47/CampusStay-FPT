@@ -59,7 +59,7 @@ public class StaffActivityService {
     }
 
     /** Paths never checked nor recorded: the person's own account, notifications, devices, and Manager or Admin screens. */
-    private static final List<String> OPEN = List.of("/auth/", "/notifications", "/devices", "/block-staff", "/search",
+    private static final List<String> OPEN = List.of("/auth/", "/notifications", "/devices", "/block-staff",
             "/files", "/error", "/staff-account-requests", "/staff-accounts", "/admin", "/week-schedule");
 
     /** The result of the check before a change. */

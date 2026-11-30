@@ -13,7 +13,7 @@ import { LanguageSwitch } from './LanguageSwitch'
 import { Logo } from './Logo'
 import { MobileAppBar, MobileBarProvider, MobileBottomNav } from './MobileBar'
 import { NotificationsButton } from './Notifications'
-import DemoClockBanner from './DemoClockBanner'
+import DemoClockChip from './DemoClockChip'
 
 /**
  * Content column used by every student page: 1200 px at 1440 (120 px side padding). Below 1024 px
@@ -56,6 +56,8 @@ function StudentTopBar() {
           })}
         </nav>
         <div className="flex shrink-0 items-center gap-2.5 xl:gap-3.5">
+          <span className="hidden 2xl:block"><DemoClockChip /></span>
+          <span className="2xl:hidden"><DemoClockChip compact /></span>
           {term && (
             <span className="hidden items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-xs font-medium whitespace-nowrap text-fg shadow-card xl:flex xl:px-3 xl:text-sm">
               <Calendar size={15} aria-hidden="true" />
@@ -149,7 +151,6 @@ export function StudentLayout() {
         <StudentTopBar />
         <MobileAppBar />
         <VerificationBanner />
-        <DemoClockBanner />
         {/* pb: the last card and button scroll clear of the assistant's floating button */}
         <main className={cx('flex min-h-0 flex-1 flex-col overflow-y-auto', user && 'max-lg:pb-20')}>
           <Outlet />

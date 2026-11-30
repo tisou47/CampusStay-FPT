@@ -33,7 +33,7 @@ class SwapExpiryJob implements CatchUpJob.Source {
 
     @Override
     public List<CatchUpJob> catchUpJobs() {
-        return List.of(new CatchUpJob("req.swap-expiry", 20, this::expire));
+        return List.of(new CatchUpJob("req.swap-expiry", 20, "Lời mời hoán đổi hết hạn", "Swap invitations expired", this::expire));
     }
 
     private int expire() {

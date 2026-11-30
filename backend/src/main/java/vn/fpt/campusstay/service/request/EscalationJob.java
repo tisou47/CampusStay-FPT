@@ -33,7 +33,7 @@ class EscalationJob implements CatchUpJob.Source {
 
     @Override
     public List<CatchUpJob> catchUpJobs() {
-        return List.of(new CatchUpJob("req.escalation", 90, this::scan));
+        return List.of(new CatchUpJob("req.escalation", 90, "Yêu cầu quá SLA được leo thang", "Requests escalated past SLA", this::scan));
     }
 
     private int scan() {

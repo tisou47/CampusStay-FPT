@@ -56,10 +56,10 @@ class DemoController {
         return clock.status();
     }
 
-    /** Moves the demo clock forward to a milestone ({@code <termId>:<column>}), {@code +1h} or {@code +1d}, then runs the jobs. */
+    /** Moves the demo clock forward to a milestone ({@code <termId>:<column>}), {@code +1h} or {@code +1d}, then runs the jobs in the background (202). */
     @PostMapping("/admin/demo/clock")
-    DemoClockService.Jump jump(@RequestBody ClockRequest body) {
-        return clock.jump(body.to(), body.confirm());
+    ResponseEntity<DemoClockService.Started> jump(@RequestBody ClockRequest body) {
+        return ResponseEntity.accepted().body(clock.jump(body.to(), body.confirm()));
     }
 
     @PostMapping("/admin/demo/reset")

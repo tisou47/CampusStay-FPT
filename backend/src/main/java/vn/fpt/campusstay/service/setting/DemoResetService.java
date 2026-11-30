@@ -238,6 +238,7 @@ public class DemoResetService {
 
         // A stage starts at real time: the demo clock goes back first (same transaction).
         demoClock.resetOffset();
+        clearJumpLog();
         Instant now = Instant.now(clock);
         // Stage E is stage A for every feature, plus the Family Days (VisitorDemoData).
         boolean familyDays = code.equals("E");
@@ -263,6 +264,11 @@ public class DemoResetService {
         audit.record(ACTION, AuditLog.Tone.WARNING, "Demo data", code, "Stage " + code,
                 Map.of("stage", code, "counts", counts));
         return new Result(code, now, counts);
+    }
+
+    /** A new demo starts: the jump log of the previous one goes (spec "demo page redesign" G4). */
+    public void clearJumpLog() {
+        jdbc.sql("DELETE FROM sys_demo_jump").update();
     }
 
     /** A sample file, made from the stage loaded now. */

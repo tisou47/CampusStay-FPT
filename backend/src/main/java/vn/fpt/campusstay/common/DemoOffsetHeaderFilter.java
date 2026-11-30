@@ -14,7 +14,7 @@ import vn.fpt.campusstay.config.DemoClock;
 
 /**
  * Tells the web and mobile apps how far the demo clock runs ahead ({@code X-Demo-Offset}, seconds), so their
- * countdowns match the server (spec "demo clock" §5.4). Sent only while the offset is not zero.
+ * countdowns match the server (spec "demo clock" §5.4). Sent on every answer of a demo server (0 at real time), never without the demo tools.
  */
 // Before Spring Security, so a refused request (401, 403) carries the offset too.
 @org.springframework.core.annotation.Order(org.springframework.core.Ordered.HIGHEST_PRECEDENCE)
@@ -32,9 +32,8 @@ class DemoOffsetHeaderFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        long seconds = clock.offset().toSeconds();
-        if (seconds != 0) {
-            response.setHeader(HEADER, Long.toString(seconds));
+        if (clock.enabled()) {
+            response.setHeader(HEADER, Long.toString(clock.offset().toSeconds()));
         }
         chain.doFilter(request, response);
     }

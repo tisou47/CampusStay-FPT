@@ -76,7 +76,7 @@ public class RefundAccountRetention implements CatchUpJob.Source {
 
     @Override
     public List<CatchUpJob> catchUpJobs() {
-        return List.of(new CatchUpJob("bil.refund-account-retention", 120,
+        return List.of(new CatchUpJob("bil.refund-account-retention", 120, "Xóa tài khoản hoàn tiền hết hạn lưu", "Refund accounts cleared",
                 () -> tx.execute(s -> run())));
     }
 }

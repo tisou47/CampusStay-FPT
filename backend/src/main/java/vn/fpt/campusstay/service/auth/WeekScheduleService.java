@@ -189,7 +189,7 @@ public class WeekScheduleService implements CatchUpJob.Source {
 
     @Override
     public List<CatchUpJob> catchUpJobs() {
-        return List.of(new CatchUpJob("auth.schedule-reminder", 110,
+        return List.of(new CatchUpJob("auth.schedule-reminder", 110, "Nhắc gửi lịch trực", "Duty schedule reminders",
                 () -> remind(now()) ? 1 : 0));
     }
 

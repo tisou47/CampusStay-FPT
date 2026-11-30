@@ -13,6 +13,7 @@ import static vn.fpt.campusstay.TestAuth.bearer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +55,9 @@ class DemoClockIT {
     org.springframework.context.ApplicationContext context;
 
     @Autowired
+    vn.fpt.campusstay.service.setting.DemoResetService resetService;
+
+    @Autowired
     org.springframework.transaction.PlatformTransactionManager txManager;
 
     org.springframework.transaction.support.TransactionTemplate tx;
@@ -72,6 +76,8 @@ class DemoClockIT {
     @AfterEach
     void backToRealTime() {
         jdbc.sql("UPDATE sys_demo_clock SET offset_seconds = 0").update();
+        // As a stage reset does: going back to real time starts a new jump log.
+        jdbc.sql("DELETE FROM sys_demo_jump WHERE status <> 'RUNNING'").update();
         demoClock.apply(Duration.ZERO);
     }
 
@@ -167,9 +173,8 @@ class DemoClockIT {
         ApplyFlow.Applied app = flow.apply(student, "4-bed", "Basic", null);
         jdbc.sql("UPDATE app_application SET deposit_due_at = now() + interval '1 hour' WHERE code = :c").param("c", app.id()).update();
         String admin = bearer(mvc, ADMIN);
-        post(admin, "{\"to\":\"+1d\",\"confirm\":\"TUA\"}").andExpect(status().isOk())
-                .andExpect(jsonPath("$.jobs[?(@.job == 'app.expiry')].processed", contains(1)))
-                .andExpect(jsonPath("$.jobs[?(@.job == 'app.expiry')].ok", contains(true)));
+        Map<String, Object> jump = DemoJumps.run(mvc, admin, "{\"to\":\"+1d\",\"confirm\":\"TUA\"}");
+        assertThat(DemoJumps.result(jump, "app.expiry")).containsEntry("processed", 1).containsEntry("ok", true);
         assertThat(flow.statuses(student)).containsExactly("Expired");
         mvc.perform(get("/admin/demo/clock").header(HttpHeaders.AUTHORIZATION, admin))
                 .andExpect(header().string("X-Demo-Offset", "86400"));
@@ -179,33 +184,74 @@ class DemoClockIT {
     @Test
     void catchUpGoesThroughJobLocks() throws Exception {
         jdbc.sql("DELETE FROM sys_job_run").update();
-        post(bearer(mvc, ADMIN), "{\"to\":\"+1h\",\"confirm\":\"TUA\"}").andExpect(status().isOk());
+        DemoJumps.run(mvc, bearer(mvc, ADMIN), "{\"to\":\"+1h\",\"confirm\":\"TUA\"}");
         assertThat(jdbc.sql("SELECT DISTINCT job FROM sys_job_run").query(String.class).list()).contains("asg.renewal",
                 "req.swap-expiry", "app.expiry", "asg.forfeit", "asg.release", "bil.overdue", "bil.payment-reminder",
                 "bil.meter-reminder", "req.escalation", "mnt.inspection", "auth.schedule-reminder",
                 "bil.refund-account-retention");
     }
 
-    /** TC-CFG-610: two Admins jumping at once: both jumps count, one after the other. */
+    /** TC-CFG-610: a second jump while one runs is refused; the first one ends as planned. */
     @Test
-    void concurrentJumpsDoNotStack() throws Exception {
+    void secondJumpWhileRunningIsRefused() throws Exception {
+        long term = new ApplyFlow(mvc, jdbc).openTerm();
         String admin = bearer(mvc, ADMIN);
-        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
-        List<java.util.concurrent.Future<Integer>> done = pool.invokeAll(List.of(
-                () -> post(admin, "{\"to\":\"+1h\",\"confirm\":\"TUA\"}").andReturn().getResponse().getStatus(),
-                () -> post(admin, "{\"to\":\"+1h\",\"confirm\":\"TUA\"}").andReturn().getResponse().getStatus()));
-        pool.shutdown();
-        for (java.util.concurrent.Future<Integer> f : done) {
-            assertThat(f.get()).isEqualTo(200);
+        SlowJob.on = true;
+        try {
+            post(admin, "{\"to\":\"" + term + ":registration_closes_at\",\"confirm\":\"TUA\"}").andExpect(status().isAccepted());
+            post(admin, "{\"to\":\"+1h\",\"confirm\":\"TUA\"}").andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("DEMO_JUMP_RUNNING"));
+        } finally {
+            SlowJob.on = false;
         }
-        assertThat(demoClock.offset().toSeconds()).isBetween(7199L, 7201L);
-        assertThat(jdbc.sql("SELECT offset_seconds FROM sys_demo_clock").query(Long.class).single()).isBetween(7199L, 7201L);
+        DemoJumps.awaitIdle(mvc, admin);
+        assertThat(demoClock.offset()).isGreaterThan(Duration.ofDays(29));
+    }
+
+    /** TC-CFG-626: a jump answers at once and reports its progress while it runs, then ends Done. */
+    @Test
+    void jumpAnswersAtOnceAndReportsProgress() throws Exception {
+        long term = new ApplyFlow(mvc, jdbc).openTerm();
+        String admin = bearer(mvc, ADMIN);
+        SlowJob.on = true;
+        boolean sawProgress = false;
+        String id;
+        try {
+            long start = System.currentTimeMillis();
+            String started = post(admin, "{\"to\":\"" + term + ":registration_closes_at\",\"confirm\":\"TUA\"}")
+                    .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
+            assertThat(System.currentTimeMillis() - start).isLessThan(2000);
+            id = com.jayway.jsonpath.JsonPath.read(started, "$.jumpId");
+            for (int i = 0; i < 100 && !sawProgress; i++) {
+                Map<String, Object> running = com.jayway.jsonpath.JsonPath.read(DemoJumps.clockStatus(mvc, admin), "$.running");
+                if (running != null) {
+                    int done = (Integer) running.get("stopsDone");
+                    sawProgress = done > 0 && done < (Integer) running.get("stopsTotal");
+                }
+                Thread.sleep(100);
+            }
+        } finally {
+            SlowJob.on = false;
+        }
+        Map<String, Object> jump = DemoJumps.await(mvc, admin, id);
+        assertThat(sawProgress).isTrue();
+        assertThat(jump).containsEntry("status", "Done");
+        assertThat(jump.get("stopsDone")).isEqualTo(jump.get("stopsTotal"));
+    }
+
+    /** TC-CFG-627: the jump log keeps each job's result with a label for the audience. */
+    @Test
+    void jumpLogKeepsResultsWithLabels() throws Exception {
+        Map<String, Object> jump = DemoJumps.run(mvc, bearer(mvc, ADMIN), "{\"to\":\"+1d\",\"confirm\":\"TUA\"}");
+        assertThat(DemoJumps.result(jump, "app.expiry")).containsEntry("labelVi", "Đơn và lựa chọn Vòng 2 hết hạn")
+                .containsEntry("labelEn", "Applications and Round-2 offers expired");
+        assertThat(jump).containsEntry("labelVi", "+1 ngày");
     }
 
     /** TC-CFG-611: resetting a stage puts the clock back to real time. */
     @Test
     void resetPutsClockBack() throws Exception {
-        post(bearer(mvc, ADMIN), "{\"to\":\"+1d\",\"confirm\":\"TUA\"}").andExpect(status().isOk());
+        DemoJumps.run(mvc, bearer(mvc, ADMIN), "{\"to\":\"+1d\",\"confirm\":\"TUA\"}");
         clockService.resetOffset();
         assertThat(demoClock.offset()).isEqualTo(Duration.ZERO);
         assertThat(jdbc.sql("SELECT offset_seconds FROM sys_demo_clock").query(Long.class).single()).isZero();
@@ -228,17 +274,9 @@ class DemoClockIT {
         String admin = bearer(mvc, ADMIN);
         SlowJob.on = true;
         try {
-            Thread jumping = new Thread(() -> {
-                try {
-                    post(admin, "{\"to\":\"" + term + ":registration_closes_at\",\"confirm\":\"TUA\"}");
-                } catch (Exception e) {
-                    throw new IllegalStateException(e);
-                }
-            });
-            jumping.start();
+            post(admin, "{\"to\":\"" + term + ":registration_closes_at\",\"confirm\":\"TUA\"}").andExpect(status().isAccepted());
             Thread.sleep(1500);
             tx.executeWithoutResult(s -> clockService.resetOffset());
-            jumping.join();
         } finally {
             SlowJob.on = false;
         }
@@ -272,8 +310,8 @@ class DemoClockIT {
         });
         holder.start();
         locked.await();
-        post(bearer(mvc, ADMIN), "{\"to\":\"+1d\",\"confirm\":\"TUA\"}").andExpect(status().isOk())
-                .andExpect(jsonPath("$.jobs[?(@.job == 'app.expiry')].processed", contains(1)));
+        Map<String, Object> jump = DemoJumps.run(mvc, bearer(mvc, ADMIN), "{\"to\":\"+1d\",\"confirm\":\"TUA\"}");
+        assertThat(DemoJumps.result(jump, "app.expiry")).containsEntry("processed", 1);
         holder.join();
         assertThat(flow.statuses(student)).containsExactly("Expired");
     }
@@ -281,7 +319,7 @@ class DemoClockIT {
     /** TC-CFG-618: the record of job runs keeps real time, so System health stays right after a reset. */
     @Test
     void jobRunsKeepRealTime() throws Exception {
-        post(bearer(mvc, ADMIN), "{\"to\":\"+1d\",\"confirm\":\"TUA\"}").andExpect(status().isOk());
+        DemoJumps.run(mvc, bearer(mvc, ADMIN), "{\"to\":\"+1d\",\"confirm\":\"TUA\"}");
         Instant latest = jdbc.sql("SELECT max(started_at) FROM sys_job_run").query(java.sql.Timestamp.class).single().toInstant();
         assertThat(Duration.between(latest, Instant.now()).abs()).isLessThan(Duration.ofMinutes(5));
     }
@@ -298,7 +336,7 @@ class DemoClockIT {
     @Test
     void auditLogKeepsRealTime() throws Exception {
         jump(Duration.ofDays(5));
-        post(bearer(mvc, ADMIN), "{\"to\":\"+1h\",\"confirm\":\"TUA\"}").andExpect(status().isOk());
+        DemoJumps.run(mvc, bearer(mvc, ADMIN), "{\"to\":\"+1h\",\"confirm\":\"TUA\"}");
         Instant at = jdbc.sql("SELECT max(at) FROM shared_audit_log WHERE action = 'DEMO_CLOCK_SET'")
                 .query(java.sql.Timestamp.class).single().toInstant();
         assertThat(Duration.between(at, Instant.now()).abs()).isLessThan(Duration.ofMinutes(5));
@@ -314,7 +352,7 @@ class DemoClockIT {
         assertThat(demoClock.offset()).isEqualTo(Duration.ofHours(2));
     }
 
-    /** TC-CFG-622: two Admins jumping to the same milestone at once: the first moves the clock, the second is told it passed. */
+    /** TC-CFG-622: two Admins jumping to the same milestone at once: the first moves the clock, the second is refused. */
     @Test
     void sameMilestoneTwiceAtOnce() throws Exception {
         long term = new ApplyFlow(mvc, jdbc).openTerm();
@@ -329,8 +367,157 @@ class DemoClockIT {
         for (java.util.concurrent.Future<Integer> f : done) {
             statuses.add(f.get());
         }
-        assertThat(statuses).containsExactlyInAnyOrder(200, 400);
+        assertThat(statuses).containsExactlyInAnyOrder(202, 409);
+        DemoJumps.awaitIdle(mvc, admin);
         assertThat(demoClock.offset()).isGreaterThan(Duration.ofDays(29));
+    }
+
+    /** TC-CFG-623: a demo server always says how far the clock runs ahead, 0 at real time, so the apps show the clock. */
+    @Test
+    void headerAtRealTime() throws Exception {
+        mvc.perform(get("/admin/demo/clock").header(HttpHeaders.AUTHORIZATION, bearer(mvc, ADMIN)))
+                .andExpect(header().string("X-Demo-Offset", "0"));
+    }
+
+    /** TC-CFG-624: resetting a stage starts a new demo: the jump log is emptied. */
+    @Test
+    void resetClearsJumpLog() {
+        jdbc.sql("INSERT INTO sys_demo_jump (target, label_vi, label_en, status, stops_total, stops_done, started_at) VALUES ('+1h', '+1 giờ', '+1 hour', 'DONE', 1, 1, now())").update();
+        tx.executeWithoutResult(s -> resetService.clearJumpLog());
+        assertThat(jdbc.sql("SELECT count(*) FROM sys_demo_jump").query(Long.class).single()).isZero();
+    }
+
+    /** TC-CFG-625: a jump left running by a stopped server is marked failed when the server is ready again. */
+    @Test
+    void restartMarksRunningJumpFailed() {
+        jdbc.sql("DELETE FROM sys_demo_jump").update();
+        jdbc.sql("INSERT INTO sys_demo_jump (target, label_vi, label_en, status, stops_total, stops_done, started_at) VALUES ('+1d', '+1 ngày', '+1 day', 'RUNNING', 2, 1, now())").update();
+        loader.ready();
+        assertThat(jdbc.sql("SELECT status || ':' || (finished_at IS NOT NULL) FROM sys_demo_jump").query(String.class).single())
+                .isEqualTo("FAILED:true");
+    }
+
+    /** TC-CFG-628: without a Term in its requests window the route still shows its 14 steps; the next Term's steps have no milestone and none is reached. */
+    @Test
+    void routeWithoutTerms() throws Exception {
+        String json = DemoJumps.clockStatus(mvc, bearer(mvc, ADMIN));
+        List<Object> keys = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step in [3, 4, 5, 6, 7, 8, 9, 12, 13])].milestoneKey");
+        List<Object> passed = com.jayway.jsonpath.JsonPath.read(json, "$.route[*].passed");
+        assertThat((List<?>) com.jayway.jsonpath.JsonPath.read(json, "$.route")).hasSize(14);
+        assertThat(keys).containsOnlyNulls();
+        assertThat(passed).containsOnly(false);
+    }
+
+    /** TC-CFG-629: a +1 hour jump that passes M3 gives the route's M3 step its evidence; the timeline shows the Term. */
+    @Test
+    void evidenceFromAJumpPassingTheMilestone() throws Exception {
+        new ApplyFlow(mvc, jdbc).openTerm();
+        jdbc.sql("""
+                UPDATE cfg_term SET publish_at = now() - interval '3 days', requests_open_at = now() - interval '2 days', requests_close_at = now() + interval '30 minutes',
+                       decisions_due_at = now() + interval '2 days', reconciliation_due_at = now() + interval '3 days',
+                       fees_issue_at = now() + interval '4 days', fees_due_at = now() + interval '5 days'
+                WHERE code = :c
+                """).param("c", ApplyFlow.TERM_CODE).update();
+        try {
+            String admin = bearer(mvc, ADMIN);
+            DemoJumps.run(mvc, admin, "{\"to\":\"+1h\",\"confirm\":\"TUA\"}");
+            String json = DemoJumps.clockStatus(mvc, admin);
+            List<Boolean> passed = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 3)].passed");
+            List<List<Object>> evidence = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 3)].evidence");
+            assertThat(passed).containsExactly(true);
+            assertThat(evidence.getFirst()).isNotEmpty();
+            assertThat((List<Object>) com.jayway.jsonpath.JsonPath.read(json, "$.timeline[?(@.role == 'N1')].code"))
+                    .containsExactly(ApplyFlow.TERM_CODE);
+        } finally {
+            jdbc.sql("""
+                    UPDATE cfg_term SET publish_at = NULL, requests_open_at = NULL, requests_close_at = NULL, decisions_due_at = NULL,
+                           reconciliation_due_at = NULL, fees_issue_at = NULL, fees_due_at = NULL WHERE code = :c
+                    """).param("c", ApplyFlow.TERM_CODE).update();
+        }
+    }
+
+    /** TC-CFG-630: one jump passing two milestones: its results show on the last step it reached; the step it passed says so. */
+    @Test
+    void evidenceOnTheLastStepAJumpReached() throws Exception {
+        new ApplyFlow(mvc, jdbc).openTerm();
+        jdbc.sql("""
+                UPDATE cfg_term SET publish_at = now() - interval '3 days', requests_open_at = now() - interval '2 days',
+                       requests_close_at = now() + interval '20 minutes', decisions_due_at = now() + interval '40 minutes',
+                       reconciliation_due_at = now() + interval '3 days', fees_issue_at = now() + interval '4 days',
+                       fees_due_at = now() + interval '5 days'
+                WHERE code = :c
+                """).param("c", ApplyFlow.TERM_CODE).update();
+        try {
+            String admin = bearer(mvc, ADMIN);
+            DemoJumps.run(mvc, admin, "{\"to\":\"+1h\",\"confirm\":\"TUA\"}");
+            String json = DemoJumps.clockStatus(mvc, admin);
+            List<List<Object>> m3 = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 3)].evidence");
+            List<List<Object>> m4 = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 5)].evidence");
+            List<String> passedBy = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 3)].passedBy");
+            assertThat(m3.getFirst()).isEmpty();
+            assertThat(m4.getFirst()).isNotEmpty();
+            assertThat(passedBy).containsExactly("+1 giờ");
+        } finally {
+            jdbc.sql("""
+                    UPDATE cfg_term SET publish_at = NULL, requests_open_at = NULL, requests_close_at = NULL, decisions_due_at = NULL,
+                           reconciliation_due_at = NULL, fees_issue_at = NULL, fees_due_at = NULL WHERE code = :c
+                    """).param("c", ApplyFlow.TERM_CODE).update();
+        }
+    }
+
+    /** TC-CFG-631: once Term N's check-out deadline passed, its steps keep their milestones (passed), not "load stage A". */
+    @Test
+    void termNStaysOnTheRouteAfterItsCheckOut() throws Exception {
+        String admin = bearer(mvc, ADMIN);
+        String key = com.jayway.jsonpath.JsonPath.<List<String>>read(DemoJumps.clockStatus(mvc, admin), "$.route[?(@.step == 11)].milestoneKey").getFirst();
+        long term = Long.parseLong(key.split(":")[0]);
+        var before = jdbc.sql("SELECT stay_end, check_out_by FROM cfg_term WHERE id = :id").param("id", term).query().singleRow();
+        jdbc.sql("UPDATE cfg_term SET stay_end = current_date - 3, check_out_by = current_date - 2 WHERE id = :id").param("id", term).update();
+        try {
+            String json = DemoJumps.clockStatus(mvc, admin);
+            List<String> keys = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 11)].milestoneKey");
+            List<Boolean> passed = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 11)].passed");
+            assertThat(keys).containsExactly(key);
+            assertThat(passed).containsExactly(true);
+        } finally {
+            jdbc.sql("UPDATE cfg_term SET stay_end = :e, check_out_by = :c WHERE id = :id").param("e", before.get("stay_end"))
+                    .param("c", before.get("check_out_by")).param("id", term).update();
+        }
+    }
+
+    /** TC-CFG-632: a RUNNING row left by a jump whose end could not be written does not block the demo clock: it fails and the new jump starts. */
+    @Test
+    void staleRunningJumpDoesNotBlock() throws Exception {
+        jdbc.sql("INSERT INTO sys_demo_jump (target, label_vi, label_en, status, stops_total, stops_done, started_at) VALUES ('+1d', '+1 ngày', '+1 day', 'RUNNING', 3, 1, now())").update();
+        Map<String, Object> jump = DemoJumps.run(mvc, bearer(mvc, ADMIN), "{\"to\":\"+1h\",\"confirm\":\"TUA\"}");
+        assertThat(jump).containsEntry("status", "Done");
+        assertThat(jdbc.sql("SELECT count(*) FROM sys_demo_jump WHERE status = 'FAILED'").query(Long.class).single()).isEqualTo(1);
+    }
+
+    /** TC-CFG-633: a jump asked while a stage is being loaded is refused with its own reason, not "a jump is running". */
+    @Test
+    void jumpDuringAResetSaysSo() throws Exception {
+        String admin = bearer(mvc, ADMIN);
+        java.util.concurrent.CountDownLatch held = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        Thread resetting = new Thread(() -> tx.executeWithoutResult(s -> {
+            clockService.resetOffset();
+            held.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }));
+        resetting.start();
+        held.await();
+        try {
+            post(admin, "{\"to\":\"+1h\",\"confirm\":\"TUA\"}").andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("DEMO_RESET_RUNNING"));
+        } finally {
+            release.countDown();
+            resetting.join();
+        }
     }
 
     private org.springframework.test.web.servlet.ResultActions device(String auth, String token) throws Exception {
@@ -346,7 +533,7 @@ class DemoClockIT {
 
         @org.springframework.context.annotation.Bean
         vn.fpt.campusstay.common.job.CatchUpJob.Source slowJob() {
-            return () -> List.of(new vn.fpt.campusstay.common.job.CatchUpJob("test.slow", 999, () -> {
+            return () -> List.of(new vn.fpt.campusstay.common.job.CatchUpJob("test.slow", 999, "Tác vụ chậm (test)", "Slow job (test)", () -> {
                 if (on) {
                     try {
                         Thread.sleep(200);

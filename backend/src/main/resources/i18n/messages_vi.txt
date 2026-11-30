@@ -890,6 +890,8 @@ The file has no Room codes below its header line. ⟶ Tệp không có mã phòn
 Choose stage 0, A, B, C, D or E. ⟶ Hãy chọn giai đoạn 0, A, B, C, D hoặc E.
 Type TUA to confirm. ⟶ Gõ TUA để xác nhận.
 Choose a milestone that has not passed. ⟶ Chọn một mốc chưa qua.
+A jump is running. Wait for it to end, then try again. ⟶ Đang tua, chờ xong rồi thử lại.
+A stage is being loaded. Wait for it to end, then try again. ⟶ Đang nạp giai đoạn, chờ xong rồi thử lại.
 Type RESET to confirm. ⟶ Hãy gõ RESET để xác nhận.
 The demo tools are off on this server. ⟶ Công cụ demo đang tắt trên máy chủ này.
 The demo accounts of the base data are missing. Load the base data (db/seed) first. ⟶ Thiếu các tài khoản demo của dữ liệu nền. Hãy nạp dữ liệu nền (db/seed) trước.

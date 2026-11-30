@@ -195,7 +195,25 @@ for (const [workflow, list] of groups) {
 }
 md += `\n## Mã chưa có cách tái hiện riêng\n\n${rows.filter((r) => !r.how).length} mã dùng cách chung của loại. Nhóm *thời gian/trạng thái* là nhóm nên viết cách riêng trước:\n\n`
 md += rows.filter((r) => !r.how && r.kind === 'thời gian/trạng thái').map((r) => `- \`${r.code}\` (${r.workflow})`).join('\n') + '\n'
-md += fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'demo-route.md'), 'utf8')
+// The demo route: the same steps as Admin › Demo data (db/demo/route.csv), as a table.
+const route = fs
+  .readFileSync(path.join(repo, 'backend/src/main/resources/db/demo/route.csv'), 'utf8')
+  .split(/\r?\n/)
+  .slice(1)
+  .filter((l) => l.trim())
+  .map((l) => l.split('|'))
+const routeTable =
+  '| # | Xuất phát / tua tới | Chuyện xảy ra | Mở màn hình nào | Kịch bản |\n|---|---|---|---|---|\n' +
+  route
+    .map((f) => {
+      const where = f[1] === 'stage' ? `**Stage ${f[4]}**: ${f[6]}` : `Tới **${f[6]}** (kỳ ${f[2] === 'N' ? 'N' : 'N+1'})`
+      return `| ${f[0]} | ${where} | ${esc(f[8])} | ${esc(f[10])} | ${f[11]} |`
+    })
+    .join('\n') +
+  '\n'
+md += fs
+  .readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'demo-route.md'), 'utf8')
+  .replace(/<!-- route:[^>]*-->/, routeTable)
 
 const out = path.join(repo, 'docs/demo/exceptions.md')
 fs.mkdirSync(path.dirname(out), { recursive: true })

@@ -7,8 +7,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+
+import jakarta.annotation.PreDestroy;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +25,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import vn.fpt.campusstay.common.audit.AuditLog;
 import vn.fpt.campusstay.common.job.CatchUpJob;
 import vn.fpt.campusstay.common.job.ScheduledJobs;
@@ -31,10 +39,11 @@ import vn.fpt.campusstay.security.CurrentUser;
 import vn.fpt.campusstay.security.Permission;
 
 /**
- * Admin › System › Demo data › Demo clock (spec "demo clock" §5.3), only when {@code DEMO_TOOLS=true}: moves the
- * application's time forward to a milestone of a published Term (or by an hour or a day), then runs every scheduled
- * job once in business order, so what the milestone sets off happens now. Forward only; resetting a stage puts the
- * clock back to real time.
+ * Admin › System › Demo data › Demo clock (spec "demo clock" §5.3, "demo page redesign" §5.1), only when
+ * {@code DEMO_TOOLS=true}: moves the application's time forward to a milestone of a published Term (or by an hour or a
+ * day). The jump runs in the background: the clock stops once a day on its way and every scheduled job runs at each
+ * stop, so what the milestones set off happens on its day. Each jump, its progress and what each job did are kept in
+ * {@code sys_demo_jump}. Forward only; resetting a stage puts the clock back to real time and empties the log.
  */
 @Service
 public class DemoClockService {
@@ -42,25 +51,44 @@ public class DemoClockService {
     public record Milestone(String key, String termCode, String label, String labelVi, Instant at, boolean passed) {
     }
 
-    public record LastJump(Instant at, String by, String target) {
+    /** What a job did over a jump; {@code processed} is the records it handled. */
+    public record JobResult(String job, String labelVi, String labelEn, int processed, boolean ok, String error) {
+    }
+
+    /** {@code status}: Running, Done or Failed. Times are real time. */
+    public record JumpView(String id, String target, String labelVi, String labelEn, Instant fromAt, Instant toAt,
+            String status, int stopsTotal, int stopsDone, String currentJob, List<JobResult> results, Instant startedAt,
+            Instant finishedAt, String by) {
+    }
+
+    /** A Term on the timeline: {@code role} N (in stay: its last milestones) or N1 (the next Term: all of them). */
+    public record TermLine(String role, String code, String name, List<Milestone> milestones) {
+    }
+
+    /**
+     * A step of the demo route ({@code db/demo/route.csv}) bound to the Terms loaded now: its milestone (null when no Term
+     * has it), whether it passed, whether it is the next one, and the results of the jump that reached it.
+     */
+    public record RouteStep(int step, String kind, String stage, String milestoneKey, Instant at, String title,
+            String titleVi, String happens, String happensVi, String see, String seeVi, String scenarios, boolean passed,
+            boolean next, List<JobResult> evidence, String passedBy, String passedByEn) {
     }
 
     public record Status(long offsetSeconds, Instant demoNow, Instant realNow, List<Milestone> milestones,
-            LastJump last) {
+            JumpView running, List<JumpView> jumps, List<TermLine> timeline, List<RouteStep> route) {
     }
 
-    /** {@code processed}: records the job handled; -1 when it was skipped because the scheduler was running it. */
-    public record JobResult(String job, int processed, boolean ok, String error) {
-    }
-
-    public record Jump(Instant demoNow, List<JobResult> jobs) {
+    public record Started(String jumpId) {
     }
 
     static final String CONFIRMATION = "TUA";
     private static final String ACTION = "DEMO_CLOCK_SET";
     private static final Duration AFTER = Duration.ofMinutes(1);
     static final int MAX_STOPS = 60;
+    private static final int LOG_SIZE = 50;
     private static final Logger log = LoggerFactory.getLogger(DemoClockService.class);
+    private static final TypeReference<List<JobResult>> RESULTS = new TypeReference<>() {
+    };
 
     /** column, end of its day (a last day: 23:59), English and Vietnamese labels. */
     private record Column(String name, boolean lastDay, String label, String labelVi) {
@@ -92,11 +120,16 @@ public class DemoClockService {
     private final TransactionTemplate tx;
     private final List<CatchUpJob> jobs;
     private final ScheduledJobs scheduled;
-    private final java.util.concurrent.locks.ReentrantLock jumping = new java.util.concurrent.locks.ReentrantLock();
+    private final JsonMapper json;
+    /** One jump at a time; taken by the request, released by the background run (or a reset's transaction). */
+    private final Semaphore jumping = new Semaphore(1);
+    /** A stage reset holds the permit (its jump answer says so). */
+    private volatile boolean resetting;
+    private final ExecutorService runner = Executors.newSingleThreadExecutor(r -> new Thread(r, "demo-clock"));
 
     DemoClockService(JdbcClient jdbc, DemoClock clock, @RealClock Clock realClock, DemoClockLoader loader,
             CurrentUser currentUser, AuditLog audit, PlatformTransactionManager txManager,
-            List<CatchUpJob.Source> sources, ScheduledJobs scheduled) {
+            List<CatchUpJob.Source> sources, ScheduledJobs scheduled, JsonMapper json) {
         this.scheduled = scheduled;
         this.jdbc = jdbc;
         this.clock = clock;
@@ -104,25 +137,37 @@ public class DemoClockService {
         this.loader = loader;
         this.currentUser = currentUser;
         this.audit = audit;
+        this.json = json;
         this.tx = new TransactionTemplate(txManager);
         this.jobs = sources.stream().flatMap(s -> s.catchUpJobs().stream())
                 .sorted(Comparator.comparingInt(CatchUpJob::order)).toList();
     }
 
+    @PreDestroy
+    void stop() {
+        runner.shutdownNow();
+    }
+
     public Status status() {
         requireTools();
         Instant now = clock.instant();
-        LastJump last = jdbc.sql("""
-                SELECT at, actor_label, change ->> 'target' AS target FROM shared_audit_log
-                WHERE action = :action ORDER BY at DESC, id DESC LIMIT 1
-                """).param("action", ACTION)
-                .query((rs, i) -> new LastJump(rs.getTimestamp("at").toInstant(), rs.getString("actor_label"),
-                        rs.getString("target")))
-                .optional().orElse(null);
-        return new Status(clock.offset().toSeconds(), now, realClock.instant(), milestones(now), last);
+        List<JumpView> jumps = jdbc.sql("SELECT * FROM sys_demo_jump ORDER BY started_at DESC, id DESC LIMIT :n")
+                .param("n", LOG_SIZE).query((rs, i) -> new JumpView(rs.getString("id"), rs.getString("target"),
+                        rs.getString("label_vi"), rs.getString("label_en"), instant(rs.getTimestamp("from_at")),
+                        instant(rs.getTimestamp("to_at")), label(rs.getString("status")), rs.getInt("stops_total"),
+                        rs.getInt("stops_done"), rs.getString("current_job"),
+                        json.readValue(rs.getString("results"), RESULTS), instant(rs.getTimestamp("started_at")),
+                        instant(rs.getTimestamp("finished_at")), rs.getString("started_by")))
+                .list();
+        JumpView running = jumps.stream().filter(j -> j.status().equals("Running")).findFirst().orElse(null);
+        Map<String, TermRef> terms = terms(now);
+        List<Milestone> milestones = milestones(now, terms.values().stream().map(TermRef::id).toList());
+        return new Status(clock.offset().toSeconds(), now, realClock.instant(), milestones, running, jumps,
+                timeline(terms, milestones), route(terms, milestones, jumps));
     }
 
-    public Jump jump(String to, String confirm) {
+    /** Starts a jump in the background; its progress and results show in {@link #status()}. */
+    public Started jump(String to, String confirm) {
         requireTools();
         String target = to == null ? "" : to.trim();
         FieldErrors errors = new FieldErrors();
@@ -130,46 +175,129 @@ public class DemoClockService {
         errors.check(!target.isEmpty(), "to", "Choose a milestone that has not passed.");
         errors.throwIfAny();
         String by = currentUser.get().email();
-        // One jump at a time (one API server): a second Admin waits, then moves on from where the first ended.
-        jumping.lock();
+        if (!jumping.tryAcquire()) {
+            throw resetting ? ApiException.conflict("DEMO_RESET_RUNNING",
+                    "A stage is being loaded. Wait for it to end, then try again.") : running();
+        }
+        Plan plan;
         try {
-            Plan plan = tx.execute(status -> {
-                jdbc.sql("SELECT pg_advisory_xact_lock(hashtext('campusstay.demo-clock'))").query(Object.class).list();
-                Instant real = realClock.instant();
-                long stored = jdbc.sql("SELECT offset_seconds FROM sys_demo_clock WHERE id = 1").query(Long.class)
-                        .single();
-                Instant now = real.plusSeconds(stored);
-                Instant at = switch (target) {
-                    case "+1h" -> now.plus(Duration.ofHours(1));
-                    case "+1d" -> now.plus(Duration.ofDays(1));
-                    default -> milestones(now).stream().filter(m -> m.key().equals(target) && !m.passed())
-                            .findFirst().map(m -> m.at().plus(AFTER)).orElse(null);
-                };
-                if (at == null) {
+            plan = tx.execute(status -> plan(target, by));
+        } catch (RuntimeException e) {
+            jumping.release();
+            throw e;
+        }
+        runner.submit(() -> {
+            try {
+                run(plan);
+            } finally {
+                jumping.release();
+            }
+        });
+        return new Started(Long.toString(plan.id()));
+    }
+
+    private record Plan(long id, Instant real, Instant from, Instant to, List<Instant> stops, String by) {
+    }
+
+    private Plan plan(String target, String by) {
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtext('campusstay.demo-clock'))").query(Object.class).list();
+        Instant real = realClock.instant();
+        // This request holds the only permit, so nothing runs: a RUNNING row is one whose end could not be written.
+        jdbc.sql("UPDATE sys_demo_jump SET status = 'FAILED', finished_at = :at WHERE status = 'RUNNING'")
+                .param("at", Timestamp.from(real)).update();
+        long stored = jdbc.sql("SELECT offset_seconds FROM sys_demo_clock WHERE id = 1").query(Long.class).single();
+        Instant now = real.plusSeconds(stored);
+        String labelVi;
+        String labelEn;
+        Instant at;
+        switch (target) {
+            case "+1h" -> {
+                at = now.plus(Duration.ofHours(1));
+                labelVi = "+1 giờ";
+                labelEn = "+1 hour";
+            }
+            case "+1d" -> {
+                at = now.plus(Duration.ofDays(1));
+                labelVi = "+1 ngày";
+                labelEn = "+1 day";
+            }
+            default -> {
+                Milestone m = milestones(now).stream().filter(x -> x.key().equals(target) && !x.passed()).findFirst()
+                        .orElse(null);
+                if (m == null) {
                     new FieldErrors().add("to", "Choose a milestone that has not passed.").throwIfAny();
                 }
-                audit.record(ACTION, AuditLog.Tone.WARNING, "Demo clock", target, target,
-                        Map.of("from", now.toString(), "to", at.toString(), "target", target));
-                return new Plan(real, now, at);
-            });
-            List<JobResult> results = new ArrayList<>();
-            for (Instant stop : stops(plan.from(), plan.to())) {
-                long offset = Duration.between(plan.real(), stop).toSeconds();
-                tx.executeWithoutResult(status -> jdbc.sql("""
+                at = m.at().plus(AFTER);
+                labelVi = m.termCode() + " · " + m.labelVi();
+                labelEn = m.termCode() + " · " + m.label();
+            }
+        }
+        List<Instant> stops = stops(now, at);
+        long id = jdbc.sql("""
+                INSERT INTO sys_demo_jump (target, label_vi, label_en, from_at, to_at, status, stops_total, started_at,
+                                           started_by)
+                VALUES (:target, :vi, :en, :from, :to, 'RUNNING', :total, :at, :by) RETURNING id
+                """).param("target", target).param("vi", labelVi).param("en", labelEn)
+                .param("from", Timestamp.from(now)).param("to", Timestamp.from(at)).param("total", stops.size())
+                .param("at", Timestamp.from(real)).param("by", by).query(Long.class).single();
+        audit.record(ACTION, AuditLog.Tone.WARNING, "Demo clock", target, labelEn,
+                Map.of("from", now.toString(), "to", at.toString(), "target", target));
+        return new Plan(id, real, now, at, stops, by);
+    }
+
+    /** The background part of a jump: each stop moves the clock, then every job runs; progress is written as it goes. */
+    private void run(Plan p) {
+        Map<String, JobResult> totals = new LinkedHashMap<>();
+        int done = 0;
+        try {
+            for (Instant stop : p.stops()) {
+                long offset = Duration.between(p.real(), stop).toSeconds();
+                tx.executeWithoutResult(s -> jdbc.sql("""
                         UPDATE sys_demo_clock SET offset_seconds = greatest(offset_seconds, :o), set_at = :at, set_by = :by
                         WHERE id = 1
-                        """).param("o", offset).param("at", Timestamp.from(realClock.instant())).param("by", by)
+                        """).param("o", offset).param("at", Timestamp.from(realClock.instant())).param("by", p.by())
                         .update());
                 loader.load();
-                results = merge(results, catchUp());
+                for (CatchUpJob job : jobs) {
+                    progress(p.id(), done, job.name(), totals);
+                    JobResult r = runJob(job);
+                    totals.merge(job.name(), r, (a, b) -> new JobResult(a.job(), a.labelVi(), a.labelEn(),
+                            a.processed() + b.processed(), a.ok() && b.ok(), a.error() != null ? a.error() : b.error()));
+                }
+                done++;
             }
-            return new Jump(clock.instant(), results);
-        } finally {
-            jumping.unlock();
+            finish(p.id(), done, totals, "DONE");
+        } catch (RuntimeException | Error e) {
+            log.error("Demo clock jump {} failed", p.id(), e);
+            finish(p.id(), done, totals, "FAILED");
         }
     }
 
-    private record Plan(Instant real, Instant from, Instant to) {
+    private JobResult runJob(CatchUpJob job) {
+        try {
+            return new JobResult(job.name(), job.labelVi(), job.labelEn(),
+                    scheduled.runCountingWaiting(job.name(), job.run()), true, null);
+        } catch (RuntimeException e) {
+            log.error("Demo clock catch-up: job {} failed", job.name(), e);
+            return new JobResult(job.name(), job.labelVi(), job.labelEn(), 0, false, e.getClass().getSimpleName());
+        }
+    }
+
+    private void progress(long id, int done, String job, Map<String, JobResult> totals) {
+        tx.executeWithoutResult(s -> jdbc.sql("""
+                UPDATE sys_demo_jump SET stops_done = :done, current_job = :job, results = CAST(:results AS jsonb)
+                WHERE id = :id
+                """).param("done", done).param("job", job).param("results", json.writeValueAsString(totals.values()))
+                .param("id", id).update());
+    }
+
+    private void finish(long id, int done, Map<String, JobResult> totals, String status) {
+        tx.executeWithoutResult(s -> jdbc.sql("""
+                UPDATE sys_demo_jump SET stops_done = :done, current_job = NULL, results = CAST(:results AS jsonb),
+                       status = :status, finished_at = :at
+                WHERE id = :id
+                """).param("done", done).param("results", json.writeValueAsString(totals.values()))
+                .param("status", status).param("at", Timestamp.from(realClock.instant())).param("id", id).update());
     }
 
     /**
@@ -191,40 +319,28 @@ public class DemoClockService {
         return stops;
     }
 
-    /** Sums each job's counts over the stops; a job is ok only when every stop was. */
-    private static List<JobResult> merge(List<JobResult> sum, List<JobResult> next) {
-        if (sum.isEmpty()) {
-            return next;
-        }
-        List<JobResult> out = new ArrayList<>();
-        for (int i = 0; i < next.size(); i++) {
-            JobResult a = sum.get(i);
-            JobResult b = next.get(i);
-            out.add(new JobResult(a.job(), Math.max(0, a.processed()) + Math.max(0, b.processed()), a.ok() && b.ok(),
-                    a.error() != null ? a.error() : b.error()));
-        }
-        return out;
-    }
-
     /**
      * Back to real time (a stage reset), in the caller's transaction; memory follows when it ends either way. A jump
      * running now ends first (its stops would set the offset again), and no jump starts until this transaction ends.
      */
     public void resetOffset() {
-        jumping.lock();
+        jumping.acquireUninterruptibly();
+        resetting = true;
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             try {
                 back();
             } finally {
-                jumping.unlock();
+                resetting = false;
+                jumping.release();
             }
             return;
         }
-        // Registered first, so the lock is released however the transaction ends.
+        // Registered first, so the permit is given back however the transaction ends.
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int completion) {
-                jumping.unlock();
+                resetting = false;
+                jumping.release();
             }
         });
         back();
@@ -243,21 +359,12 @@ public class DemoClockService {
         }
     }
 
-    private List<JobResult> catchUp() {
-        List<JobResult> results = new ArrayList<>();
-        for (CatchUpJob job : jobs) {
-            try {
-                results.add(new JobResult(job.name(), scheduled.runCountingWaiting(job.name(), job.run()), true, null));
-            } catch (RuntimeException e) {
-                log.error("Demo clock catch-up: job {} failed", job.name(), e);
-                results.add(new JobResult(job.name(), 0, false, e.getClass().getSimpleName()));
-            }
-        }
-        return results;
+    /** The milestones of every published Term not checked out yet, and of the timeline's Terms N and N+1, oldest first. */
+    private List<Milestone> milestones(Instant now) {
+        return milestones(now, terms(now).values().stream().map(TermRef::id).toList());
     }
 
-    /** The milestones of every published Term not checked out yet, oldest first. */
-    private List<Milestone> milestones(Instant now) {
+    private List<Milestone> milestones(Instant now, List<Long> keep) {
         LocalDate today = LocalDate.ofInstant(now, TimeConfig.CAMPUS_ZONE);
         List<Milestone> out = new ArrayList<>();
         for (Column c : COLUMNS) {
@@ -265,8 +372,9 @@ public class DemoClockService {
                     : "((" + c.name() + (c.lastDay() ? " + TIME '23:59'" : " + TIME '00:00'")
                             + ") AT TIME ZONE 'Asia/Ho_Chi_Minh')";
             // The column names come from COLUMNS above, never from the request.
-            jdbc.sql("SELECT id, code, " + at + " AS at FROM cfg_term WHERE status = 'PUBLISHED' AND check_out_by >= :today"
-                    + " AND " + c.name() + " IS NOT NULL").param("today", java.sql.Date.valueOf(today))
+            jdbc.sql("SELECT id, code, " + at + " AS at FROM cfg_term WHERE status = 'PUBLISHED'"
+                    + " AND (check_out_by >= :today OR id IN (:keep)) AND " + c.name() + " IS NOT NULL")
+                    .param("today", java.sql.Date.valueOf(today)).param("keep", keep.isEmpty() ? List.of(-1L) : keep)
                     .query((rs, i) -> {
                         Instant when = rs.getTimestamp("at").toInstant();
                         return new Milestone(rs.getLong("id") + ":" + c.name(), rs.getString("code"), c.label(),
@@ -275,6 +383,107 @@ public class DemoClockService {
         }
         out.sort(Comparator.comparing(Milestone::at));
         return out;
+    }
+
+    private record TermRef(long id, String code, String name) {
+    }
+
+    /**
+     * The Terms of the timeline, by role: N1 is the latest published Term with a requests window (the next Term); N is
+     * the published Term before it. Without such a Term, N is the latest published Term already started.
+     */
+    private Map<String, TermRef> terms(Instant now) {
+        Map<String, TermRef> out = new LinkedHashMap<>();
+        TermRef next = jdbc.sql("""
+                SELECT id, code, name FROM cfg_term WHERE status = 'PUBLISHED' AND requests_open_at IS NOT NULL
+                ORDER BY stay_start DESC LIMIT 1
+                """).query((rs, i) -> new TermRef(rs.getLong("id"), rs.getString("code"), rs.getString("name")))
+                .optional().orElse(null);
+        TermRef inStay = jdbc.sql("""
+                SELECT id, code, name FROM cfg_term WHERE status = 'PUBLISHED'
+                  AND stay_start < coalesce((SELECT stay_start FROM cfg_term WHERE id = :next), CAST(:today AS date) + 1)
+                ORDER BY stay_start DESC LIMIT 1
+                """).param("next", next == null ? -1L : next.id())
+                .param("today", java.sql.Date.valueOf(LocalDate.ofInstant(now, TimeConfig.CAMPUS_ZONE)))
+                .query((rs, i) -> new TermRef(rs.getLong("id"), rs.getString("code"), rs.getString("name")))
+                .optional().orElse(null);
+        if (inStay != null) {
+            out.put("N", inStay);
+        }
+        if (next != null) {
+            out.put("N1", next);
+        }
+        return out;
+    }
+
+    /** Term N shows its last milestones (end of stay, check-out); Term N+1 all of its own. */
+    private static List<TermLine> timeline(Map<String, TermRef> terms, List<Milestone> milestones) {
+        List<TermLine> out = new ArrayList<>();
+        terms.forEach((role, term) -> out.add(new TermLine(role, term.code(), term.name(), milestones.stream()
+                .filter(m -> m.key().startsWith(term.id() + ":"))
+                .filter(m -> role.equals("N1") || m.key().endsWith(":stay_end") || m.key().endsWith(":check_out_by"))
+                .toList())));
+        return out;
+    }
+
+    private static List<RouteStep> route(Map<String, TermRef> terms, List<Milestone> milestones, List<JumpView> jumps) {
+        List<DemoRoute.Row> rows = DemoRoute.read();
+        List<Milestone> bound = new ArrayList<>();
+        for (DemoRoute.Row r : rows) {
+            TermRef term = terms.get(r.term());
+            String key = r.kind().equals("milestone") && term != null ? term.id() + ":" + r.column() : null;
+            bound.add(key == null ? null : milestones.stream().filter(x -> x.key().equals(key)).findFirst().orElse(null));
+        }
+        List<RouteStep> out = new ArrayList<>();
+        boolean nextFound = false;
+        for (int i = 0; i < rows.size(); i++) {
+            DemoRoute.Row r = rows.get(i);
+            Milestone m = bound.get(i);
+            boolean passed = m != null && m.passed();
+            boolean next = m != null && !passed && !nextFound;
+            nextFound |= next;
+            JumpView by = passed ? reachedBy(m, jumps) : null;
+            // A jump's results show once, on the last step it reached; the steps it went past name it.
+            boolean last = by != null && bound.stream().filter(x -> x != null && passedIn(by, x))
+                    .max(Comparator.comparing(Milestone::at)).orElse(null) == m;
+            boolean evidence = by != null && (m.key().equals(by.target()) || last && !targetsAStep(by, bound));
+            out.add(new RouteStep(r.step(), r.kind(), r.stage(), m == null ? null : m.key(), m == null ? null : m.at(),
+                    r.title(), r.titleVi(), r.happens(), r.happensVi(), r.see(), r.seeVi(), r.scenarios(), passed, next,
+                    evidence ? by.results() : List.of(), by != null && !evidence ? by.labelVi() : null,
+                    by != null && !evidence ? by.labelEn() : null));
+        }
+        return out;
+    }
+
+    /** The jump that went to this milestone, else the first one that went past it. */
+    private static JumpView reachedBy(Milestone m, List<JumpView> jumps) {
+        List<JumpView> done = jumps.stream().filter(j -> j.status().equals("Done")).toList();
+        return done.stream().filter(j -> m.key().equals(j.target())).findFirst()
+                .or(() -> done.reversed().stream().filter(j -> passedIn(j, m)).findFirst()).orElse(null);
+    }
+
+    private static boolean passedIn(JumpView j, Milestone m) {
+        return j.fromAt() != null && j.toAt() != null && j.fromAt().isBefore(m.at()) && !j.toAt().isBefore(m.at());
+    }
+
+    private static boolean targetsAStep(JumpView j, List<Milestone> bound) {
+        return bound.stream().anyMatch(x -> x != null && x.key().equals(j.target()));
+    }
+
+    private static ApiException running() {
+        return ApiException.conflict("DEMO_JUMP_RUNNING", "A jump is running. Wait for it to end, then try again.");
+    }
+
+    private static String label(String status) {
+        return switch (status) {
+            case "RUNNING" -> "Running";
+            case "DONE" -> "Done";
+            default -> "Failed";
+        };
+    }
+
+    private static Instant instant(Timestamp t) {
+        return t == null ? null : t.toInstant();
     }
 
     private void requireTools() {
