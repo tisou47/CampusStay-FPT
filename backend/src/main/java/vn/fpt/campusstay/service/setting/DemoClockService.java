@@ -61,8 +61,21 @@ public class DemoClockService {
             Instant finishedAt, String by) {
     }
 
+    /** A Term on the timeline: {@code role} N (in stay: its last milestones) or N1 (the next Term: all of them). */
+    public record TermLine(String role, String code, String name, List<Milestone> milestones) {
+    }
+
+    /**
+     * A step of the demo route ({@code db/demo/route.csv}) bound to the Terms loaded now: its milestone (null when no Term
+     * has it), whether it passed, whether it is the next one, and the results of the jump that reached it.
+     */
+    public record RouteStep(int step, String kind, String stage, String milestoneKey, Instant at, String title,
+            String titleVi, String happens, String happensVi, String see, String seeVi, String scenarios, boolean passed,
+            boolean next, List<JobResult> evidence) {
+    }
+
     public record Status(long offsetSeconds, Instant demoNow, Instant realNow, List<Milestone> milestones,
-            JumpView running, List<JumpView> jumps) {
+            JumpView running, List<JumpView> jumps, List<TermLine> timeline, List<RouteStep> route) {
     }
 
     public record Started(String jumpId) {
@@ -145,7 +158,10 @@ public class DemoClockService {
                         instant(rs.getTimestamp("finished_at")), rs.getString("started_by")))
                 .list();
         JumpView running = jumps.stream().filter(j -> j.status().equals("Running")).findFirst().orElse(null);
-        return new Status(clock.offset().toSeconds(), now, realClock.instant(), milestones(now), running, jumps);
+        List<Milestone> milestones = milestones(now);
+        Map<String, TermRef> terms = terms(now);
+        return new Status(clock.offset().toSeconds(), now, realClock.instant(), milestones, running, jumps,
+                timeline(terms, milestones), route(terms, milestones, jumps));
     }
 
     /** Starts a jump in the background; its progress and results show in {@link #status()}. */
@@ -356,6 +372,76 @@ public class DemoClockService {
         }
         out.sort(Comparator.comparing(Milestone::at));
         return out;
+    }
+
+    private record TermRef(long id, String code, String name) {
+    }
+
+    /**
+     * The Terms of the timeline, by role: N1 is the latest published Term with a requests window (the next Term); N is
+     * the published Term before it. Without such a Term, N is the latest published Term already started.
+     */
+    private Map<String, TermRef> terms(Instant now) {
+        Map<String, TermRef> out = new LinkedHashMap<>();
+        TermRef next = jdbc.sql("""
+                SELECT id, code, name FROM cfg_term WHERE status = 'PUBLISHED' AND requests_open_at IS NOT NULL
+                ORDER BY stay_start DESC LIMIT 1
+                """).query((rs, i) -> new TermRef(rs.getLong("id"), rs.getString("code"), rs.getString("name")))
+                .optional().orElse(null);
+        TermRef inStay = jdbc.sql("""
+                SELECT id, code, name FROM cfg_term WHERE status = 'PUBLISHED'
+                  AND stay_start < coalesce((SELECT stay_start FROM cfg_term WHERE id = :next), CAST(:today AS date) + 1)
+                ORDER BY stay_start DESC LIMIT 1
+                """).param("next", next == null ? -1L : next.id())
+                .param("today", java.sql.Date.valueOf(LocalDate.ofInstant(now, TimeConfig.CAMPUS_ZONE)))
+                .query((rs, i) -> new TermRef(rs.getLong("id"), rs.getString("code"), rs.getString("name")))
+                .optional().orElse(null);
+        if (inStay != null) {
+            out.put("N", inStay);
+        }
+        if (next != null) {
+            out.put("N1", next);
+        }
+        return out;
+    }
+
+    /** Term N shows its last milestones (end of stay, check-out); Term N+1 all of its own. */
+    private static List<TermLine> timeline(Map<String, TermRef> terms, List<Milestone> milestones) {
+        List<TermLine> out = new ArrayList<>();
+        terms.forEach((role, term) -> out.add(new TermLine(role, term.code(), term.name(), milestones.stream()
+                .filter(m -> m.key().startsWith(term.id() + ":"))
+                .filter(m -> role.equals("N1") || m.key().endsWith(":stay_end") || m.key().endsWith(":check_out_by"))
+                .toList())));
+        return out;
+    }
+
+    private static List<RouteStep> route(Map<String, TermRef> terms, List<Milestone> milestones, List<JumpView> jumps) {
+        List<RouteStep> out = new ArrayList<>();
+        boolean nextFound = false;
+        for (DemoRoute.Row r : DemoRoute.read()) {
+            Milestone m = null;
+            TermRef term = terms.get(r.term());
+            if (r.kind().equals("milestone") && term != null) {
+                String key = term.id() + ":" + r.column();
+                m = milestones.stream().filter(x -> x.key().equals(key)).findFirst().orElse(null);
+            }
+            boolean passed = m != null && m.passed();
+            boolean next = m != null && !passed && !nextFound;
+            nextFound |= next;
+            out.add(new RouteStep(r.step(), r.kind(), r.stage(), m == null ? null : m.key(), m == null ? null : m.at(),
+                    r.title(), r.titleVi(), r.happens(), r.happensVi(), r.see(), r.seeVi(), r.scenarios(), passed, next,
+                    passed ? evidence(m, jumps) : List.of()));
+        }
+        return out;
+    }
+
+    /** The jump that went to this milestone, else the first one that passed it. */
+    private static List<JobResult> evidence(Milestone m, List<JumpView> jumps) {
+        List<JumpView> done = jumps.stream().filter(j -> j.status().equals("Done")).toList();
+        return done.stream().filter(j -> m.key().equals(j.target())).findFirst()
+                .or(() -> done.reversed().stream().filter(j -> j.fromAt() != null && j.toAt() != null
+                        && j.fromAt().isBefore(m.at()) && !j.toAt().isBefore(m.at())).findFirst())
+                .map(JumpView::results).orElse(List.of());
     }
 
     private static ApiException running() {

@@ -395,6 +395,45 @@ class DemoClockIT {
                 .isEqualTo("FAILED:true");
     }
 
+    /** TC-CFG-628: without a Term in its requests window the route still shows its 14 steps; the next Term's steps have no milestone and none is reached. */
+    @Test
+    void routeWithoutTerms() throws Exception {
+        String json = DemoJumps.clockStatus(mvc, bearer(mvc, ADMIN));
+        List<Object> keys = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step in [3, 4, 5, 6, 7, 8, 9, 12, 13])].milestoneKey");
+        List<Object> passed = com.jayway.jsonpath.JsonPath.read(json, "$.route[*].passed");
+        assertThat((List<?>) com.jayway.jsonpath.JsonPath.read(json, "$.route")).hasSize(14);
+        assertThat(keys).containsOnlyNulls();
+        assertThat(passed).containsOnly(false);
+    }
+
+    /** TC-CFG-629: a +1 hour jump that passes M3 gives the route's M3 step its evidence; the timeline shows the Term. */
+    @Test
+    void evidenceFromAJumpPassingTheMilestone() throws Exception {
+        new ApplyFlow(mvc, jdbc).openTerm();
+        jdbc.sql("""
+                UPDATE cfg_term SET publish_at = now() - interval '3 days', requests_open_at = now() - interval '2 days', requests_close_at = now() + interval '30 minutes',
+                       decisions_due_at = now() + interval '2 days', reconciliation_due_at = now() + interval '3 days',
+                       fees_issue_at = now() + interval '4 days', fees_due_at = now() + interval '5 days'
+                WHERE code = :c
+                """).param("c", ApplyFlow.TERM_CODE).update();
+        try {
+            String admin = bearer(mvc, ADMIN);
+            DemoJumps.run(mvc, admin, "{\"to\":\"+1h\",\"confirm\":\"TUA\"}");
+            String json = DemoJumps.clockStatus(mvc, admin);
+            List<Boolean> passed = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 3)].passed");
+            List<List<Object>> evidence = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 3)].evidence");
+            assertThat(passed).containsExactly(true);
+            assertThat(evidence.getFirst()).isNotEmpty();
+            assertThat((List<Object>) com.jayway.jsonpath.JsonPath.read(json, "$.timeline[?(@.role == 'N1')].code"))
+                    .containsExactly(ApplyFlow.TERM_CODE);
+        } finally {
+            jdbc.sql("""
+                    UPDATE cfg_term SET publish_at = NULL, requests_open_at = NULL, requests_close_at = NULL, decisions_due_at = NULL,
+                           reconciliation_due_at = NULL, fees_issue_at = NULL, fees_due_at = NULL WHERE code = :c
+                    """).param("c", ApplyFlow.TERM_CODE).update();
+        }
+    }
+
     private org.springframework.test.web.servlet.ResultActions device(String auth, String token) throws Exception {
         return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/devices")
                 .header(HttpHeaders.AUTHORIZATION, auth).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
