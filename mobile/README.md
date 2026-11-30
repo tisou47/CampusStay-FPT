@@ -55,21 +55,29 @@ pushes while the app is closed; one that arrives while it is open appears at the
 ## Build
 
 Needs the Flutter SDK (stable 3.47 or later; on the team's machine `D:\Workspace\Enviroment\flutter`), JDK 17+ and
-the Android SDK. Two files stay out of Git (`.gitignore`):
+the Android SDK. `android/app/google-services.json` stays out of Git: the file of Firebase project
+`campusstay-fpt-7e4f4` (Firebase console › Project settings › Android app `vn.fpt.campusstay.student`). Without it the
+app builds and runs without push.
 
-- `android/app/google-services.json`: the file of Firebase project `campusstay-fpt-7e4f4` (Firebase console › Project
-  settings › Android app `vn.fpt.campusstay.student`). Without it the app builds and runs without push.
-- `config.json`: build settings read with `--dart-define-from-file`:
-  `{ "GOOGLE_CLIENT_ID": "<the web OAuth client id>" }` (the API's `GOOGLE_CLIENT_ID`; without it the Google button is
-  hidden). Google sign-in also needs an **Android** OAuth client in the same Google Cloud project, with package
-  `vn.fpt.campusstay.student` and the signing key's SHA-1. `API_BASE_URL` can go in the same file.
+**Google sign-in** works on every developer's machine without extra files:
+
+- The app has the web's OAuth client id built in (`googleClientId` in `lib/screens/sign_in.dart`; the id is public,
+  the web's bundle carries it). `--dart-define=GOOGLE_CLIENT_ID=…` overrides it; a blank value hides the button.
+- Google accepts the ID token only from an APK signed with a registered key. Debug and demo builds sign with the
+  team's shared key `android/app/debug.keystore` (password `android`, committed on purpose; `android/app/build.gradle.kts`),
+  whose SHA-1 `3D:52:BC:AE:0E:74:E2:B2:A9:E3:E9:2B:29:77:39:EB:03:A3:CB:DD` is an **Android** OAuth client (package
+  `vn.fpt.campusstay.student`) in the same Google Cloud project as the web client. A Play Store upload key needs its
+  own Android client with its SHA-1 (`keytool -list -v -keystore <file>`).
+- The local backend's `dev` profile has the same client id (`application-dev.yml`), so `POST /auth/google` works there;
+  production sets `GOOGLE_CLIENT_ID` on the server.
+- The emulator needs a system image **with Google Play** and an `@fpt.edu.vn` account added to the phone.
 
 ```bash
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --debug --dart-define-from-file=config.json   # build/app/outputs/flutter-apk/app-debug.apk, talks to production
-flutter run --dart-define-from-file=config.json --dart-define=API_BASE_URL=http://10.0.2.2:8080/api   # a local backend from the emulator
+flutter build apk --debug   # build/app/outputs/flutter-apk/app-debug.apk, talks to production
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api   # a local backend from the emulator
 ```
 
 Flutter 3.50 and later mark `package:flutter/material.dart` as deprecated in favour of the `material_ui` package; the

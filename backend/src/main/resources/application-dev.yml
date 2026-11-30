@@ -7,6 +7,9 @@ spring:
     port: ${MAIL_PORT:1025}
 
 campusstay:
+  auth:
+    google:           # the web's OAuth client (public id), so the mobile app's Google sign-in works locally
+      client-id: ${GOOGLE_CLIENT_ID:267708858198-m8km0d4l34j7kikn69bh38h1ffb4lcp5.apps.googleusercontent.com}
   payment:            # a demo account, so the payment page shows a VietQR image locally
     bank-name: MB Bank
     bank-code: MBBank

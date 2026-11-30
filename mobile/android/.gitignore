@@ -12,3 +12,5 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+# Except the team's shared debug key (public password "android"), registered for Google sign-in: app/build.gradle.kts
+!/app/debug.keystore

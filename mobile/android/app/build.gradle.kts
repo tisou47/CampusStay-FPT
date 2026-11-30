@@ -29,6 +29,20 @@ android {
         versionName = flutter.versionName
     }
 
+    // The team's shared debug key: Google accepts the app's ID tokens only from an APK signed with a key whose SHA-1
+    // is an Android OAuth client of the Google Cloud project, so every developer's build signs with this one file
+    // instead of their own ~/.android/debug.keystore.
+    // SHA-1 3D:52:BC:AE:0E:74:E2:B2:A9:E3:E9:2B:29:77:39:EB:03:A3:CB:DD. It only signs debug and demo builds; the
+    // Play Store upload key stays out of Git (key.properties).
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             // Signed with the debug key until the app is published: `flutter build apk --release` works for demos.

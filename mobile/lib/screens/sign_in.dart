@@ -5,16 +5,24 @@ import '../api.dart';
 import '../common.dart';
 import '../files.dart';
 
-/// Google sign-in asks for an ID token of the web's OAuth client (the API's GOOGLE_CLIENT_ID):
-/// `--dart-define=GOOGLE_CLIENT_ID=…`; blank = no Google button.
-const googleClientId = String.fromEnvironment('GOOGLE_CLIENT_ID');
+/// Google sign-in asks for an ID token of the web's OAuth client (the API's GOOGLE_CLIENT_ID). The client id is
+/// public (the web's bundle carries it), so it is the default; `--dart-define=GOOGLE_CLIENT_ID=…` overrides it and
+/// a blank value hides the Google button. Google also checks the APK's signing key: the team's shared debug key
+/// (android/app/debug.keystore) is registered as an Android OAuth client of the same Google Cloud project.
+const googleClientId = String.fromEnvironment(
+  'GOOGLE_CLIENT_ID',
+  defaultValue: '267708858198-m8km0d4l34j7kikn69bh38h1ffb4lcp5.apps.googleusercontent.com',
+);
 
 /// Sign-in with the CampusStay password (`POST /auth/sign-in`) or with Google (`POST /auth/google` with the ID
 /// token, spec §6.1: only `@fpt.edu.vn` accounts; an unknown one signs up as a student). Only students use the app.
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, required this.onSignedIn});
+  const SignInScreen({super.key, required this.onSignedIn, this.googleToken});
 
   final Future<void> Function(String token, Json user) onSignedIn;
+
+  /// Tests: replaces Google's account picker (null token = cancelled) and shows the Google button without a client id.
+  final Future<String?> Function()? googleToken;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -23,8 +31,13 @@ class SignInScreen extends StatefulWidget {
 class _SignInScreenState extends State<SignInScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
-  bool _busy = false;
+
+  /// 'password' or 'google' while that sign-in runs (the web's `pending`).
+  String? _pending;
   String? _error;
+
+  bool get _busy => _pending != null;
+  bool get _googleOn => widget.googleToken != null || googleClientId.isNotEmpty;
 
   @override
   void initState() {
@@ -54,9 +67,9 @@ class _SignInScreenState extends State<SignInScreen> {
     await widget.onSignedIn(result.text('token'), user);
   }
 
-  Future<void> _run(Future<void> Function() action) async {
+  Future<void> _run(String kind, Future<void> Function() action) async {
     setState(() {
-      _busy = true;
+      _pending = kind;
       _error = null;
     });
     try {
@@ -64,23 +77,20 @@ class _SignInScreenState extends State<SignInScreen> {
     } on ApiException catch (e) {
       _error = e.message;
     } on GoogleSignInException catch (e) {
-      if (e.code != GoogleSignInExceptionCode.canceled) {
-        _error =
-            t('Google sign-in is not available on this phone: ', 'Không đăng nhập Google được trên máy này: ') +
-            (e.description ?? e.code.name);
-      }
+      _error = googleErrorText(e);
     }
-    if (mounted) setState(() => _busy = false);
+    if (mounted) setState(() => _pending = null);
   }
 
   Future<void> _signIn() => _run(
+    'password',
     () async => _finish(
       await Api.post('/auth/sign-in', {'email': _email.text.trim(), 'password': _password.text, 'remember': true}),
     ),
   );
 
-  Future<void> _google() => _run(() async {
-    final idToken = await googleIdToken();
+  Future<void> _google() => _run('google', () async {
+    final idToken = await (widget.googleToken ?? googleIdToken)();
     if (idToken != null) await _finish(await Api.post('/auth/google', {'credential': idToken, 'remember': true}));
   });
 
@@ -109,11 +119,18 @@ class _SignInScreenState extends State<SignInScreen> {
                   textAlign: TextAlign.center,
                   style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
                 ),
+                // Like the web: the error above the fields, with a title.
+                if (_error != null) Alert(tone: Tone.error, title: t('Could not sign in', 'Không thể đăng nhập'), body: _error),
                 TextField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
                   autofillHints: const [AutofillHints.email],
-                  decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: 'Email',
+                    hintText: 'name@fpt.edu.vn',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
                 TextField(
                   controller: _password,
@@ -122,10 +139,9 @@ class _SignInScreenState extends State<SignInScreen> {
                   onSubmitted: (_) => _signIn(),
                   decoration: InputDecoration(labelText: t('Password', 'Mật khẩu'), border: const OutlineInputBorder()),
                 ),
-                if (_error != null) Note(_error!, error: true),
                 FilledButton(
                   onPressed: _busy || _email.text.trim().isEmpty || _password.text.isEmpty ? null : _signIn,
-                  child: _busy
+                  child: _pending == 'password'
                       ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
                       : Text(t('Sign in', 'Đăng nhập')),
                 ),
@@ -134,11 +150,15 @@ class _SignInScreenState extends State<SignInScreen> {
                   onPressed: _busy ? null : () => openUrl('$webBaseUrl/forgot-password'),
                   child: Text(t('Forgot password?', 'Quên mật khẩu?')),
                 ),
-                if (googleClientId.isNotEmpty)
-                  OutlinedButton(
-                    onPressed: _busy ? null : _google,
-                    child: Text(t('Sign in with Google (@fpt.edu.vn)', 'Đăng nhập bằng Google (@fpt.edu.vn)')),
+                if (_googleOn) ...[
+                  const _OrDivider(),
+                  _GoogleButton(waiting: _pending == 'google', onPressed: _busy ? null : _google),
+                  Text(
+                    t('FPT University accounts (@fpt.edu.vn) only.', 'Chỉ dùng tài khoản Đại học FPT (@fpt.edu.vn).'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Tokens.fgTertiary, fontSize: 13),
                   ),
+                ],
               ],
             ),
           ),
@@ -147,6 +167,79 @@ class _SignInScreenState extends State<SignInScreen> {
     );
   }
 }
+
+/// "Or sign in with" between two lines (web SignIn `DividerLine`).
+class _OrDivider extends StatelessWidget {
+  const _OrDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      spacing: 8,
+      children: [
+        const Expanded(child: Divider(color: Tokens.line)),
+        Text(
+          t('Or sign in with', 'Hoặc đăng nhập bằng'),
+          style: const TextStyle(color: Tokens.fgTertiary, fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+        const Expanded(child: Divider(color: Tokens.line)),
+      ],
+    );
+  }
+}
+
+/// The web's Google button: white, Google's "G", "Waiting for Google…" while the account picker is open.
+class _GoogleButton extends StatelessWidget {
+  const _GoogleButton({required this.waiting, required this.onPressed});
+
+  final bool waiting;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        backgroundColor: Tokens.surface,
+        side: const BorderSide(color: Tokens.line),
+        textStyle: const TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w600, fontSize: 15),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        spacing: 12,
+        children: [
+          waiting
+              ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+              : Image.asset('assets/google_logo.png', width: 20, height: 20, excludeFromSemantics: true),
+          Flexible(
+            child: Text(
+              waiting ? t('Waiting for Google…', 'Đang chờ Google…') : t('Sign in with Google', 'Đăng nhập bằng Google'),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What to tell the student when Google's account picker fails; null when they closed it themselves.
+String? googleErrorText(GoogleSignInException e) => switch (e.code) {
+  GoogleSignInExceptionCode.canceled => null,
+  GoogleSignInExceptionCode.interrupted => t(
+    'Google sign-in was interrupted. Try again.',
+    'Đăng nhập Google bị gián đoạn. Hãy thử lại.',
+  ),
+  GoogleSignInExceptionCode.clientConfigurationError || GoogleSignInExceptionCode.providerConfigurationError => t(
+    'Google sign-in is not set up for this app yet. Use your email and password.',
+    'Ứng dụng chưa được thiết lập đăng nhập Google. Hãy dùng email và mật khẩu.',
+  ),
+  GoogleSignInExceptionCode.uiUnavailable => t(
+    'Google sign-in cannot open on this phone. Check that Google Play services is installed and up to date.',
+    'Không mở được đăng nhập Google trên máy này. Hãy kiểm tra Google Play services đã được cài và cập nhật.',
+  ),
+  _ => t('Google sign-in failed. Try again.', 'Đăng nhập Google không thành công. Hãy thử lại.'),
+};
 
 bool _googleReady = false;
 
