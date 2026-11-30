@@ -352,6 +352,7 @@ Confirm the {0} readings marked Check value first. ⟶ Hãy xác nhận {0} ch�
 # ---------- requests: room changes, swaps, routing, escalations ----------
 This Room-Change Request does not exist. ⟶ Yêu cầu đổi phòng này không tồn tại.
 This request was already decided. ⟶ Yêu cầu này đã được quyết định.
+Only an extension is decided here. ⟶ Ở đây chỉ duyệt yêu cầu gia hạn.
 This request is no longer open. ⟶ Yêu cầu này không còn mở.
 This request is closed and cannot change. ⟶ Yêu cầu đã đóng và không thể thay đổi.
 You already have an open Room-Change Request for this Term. ⟶ Bạn đã có một yêu cầu đổi phòng đang mở trong học kỳ này.
