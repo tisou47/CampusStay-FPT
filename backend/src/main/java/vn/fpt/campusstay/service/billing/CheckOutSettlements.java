@@ -3,7 +3,9 @@ package vn.fpt.campusstay.service.billing;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.NumberFormat;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.HashMap;
@@ -16,6 +18,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import vn.fpt.campusstay.service.billing.Billing;
+import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.service.setting.UtilityPolicy;
 import vn.fpt.campusstay.exception.FieldErrors;
 
@@ -44,10 +47,12 @@ class CheckOutSettlements {
 
     private final JdbcClient jdbc;
     private final UtilityPolicy utility;
+    private final Clock clock;
 
-    CheckOutSettlements(JdbcClient jdbc, UtilityPolicy utility) {
+    CheckOutSettlements(JdbcClient jdbc, UtilityPolicy utility, Clock clock) {
         this.jdbc = jdbc;
         this.utility = utility;
+        this.clock = clock;
     }
 
     Map<Long, Billing.CheckInDue> dues(Collection<Long> allocationIds) {
@@ -86,6 +91,8 @@ class CheckOutSettlements {
 
         long share = 0;
         String periodLabel = null;
+        BigDecimal freeKwh = BigDecimal.ZERO;
+        BigDecimal freeM3 = BigDecimal.ZERO;
         Optional<Reading> last = lastReading(r.roomId());
         if (r.electricity() != null && r.water() != null && last.isPresent()) {
             Reading from = last.get();
@@ -99,15 +106,32 @@ class CheckOutSettlements {
                             + DAY.format(from.date()) + ").");
             errors.throwIfAny();
             UtilityPolicy.Prices prices = utility.prices();
+            BigDecimal residents = BigDecimal.valueOf(Math.max(1, r.residents()));
+            BigDecimal kwh = r.electricity().subtract(from.electricity()).divide(residents, 4, RoundingMode.HALF_UP);
+            BigDecimal m3 = r.water().subtract(from.water()).divide(residents, 4, RoundingMode.HALF_UP);
             BigDecimal cost = r.electricity().subtract(from.electricity()).multiply(BigDecimal.valueOf(prices.priceKwh()))
-                    .add(r.water().subtract(from.water()).multiply(BigDecimal.valueOf(prices.priceM3())));
-            long total = cost.setScale(0, RoundingMode.CEILING).longValueExact();
-            share = prices.round(Math.ceilDiv(total, Math.max(1, r.residents())));
+                    .add(r.water().subtract(from.water()).multiply(BigDecimal.valueOf(prices.priceM3())))
+                    .divide(residents, 4, RoundingMode.HALF_UP);
+            // Each person's free allowance for the days since the last reading, electricity and water apart.
+            LocalDate today = LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE));
+            long days = Math.max(0, ChronoUnit.DAYS.between(from.date(), today));
+            freeKwh = prorate(prices.freeKwh(), days, today);
+            freeM3 = prorate(prices.freeM3(), days, today);
+            BigDecimal discount = kwh.min(freeKwh).multiply(BigDecimal.valueOf(prices.priceKwh()))
+                    .add(m3.min(freeM3).multiply(BigDecimal.valueOf(prices.priceM3())));
+            share = prices.round(cost.subtract(discount).max(BigDecimal.ZERO).setScale(0, RoundingMode.CEILING)
+                    .longValueExact());
             periodLabel = "since " + DAY.format(from.date());
         }
         long refund = held - share - unpaidTotal - r.damageCharge();
-        return new Computed(new Billing.Settlement(held, periodLabel, share, unpaidTotal, r.damageCharge(), refund),
+        return new Computed(new Billing.Settlement(held, periodLabel, share, unpaidTotal, r.damageCharge(), refund,
+                freeKwh.setScale(2, RoundingMode.HALF_UP), freeM3.setScale(2, RoundingMode.HALF_UP)),
                 unpaid.stream().map(Unpaid::id).toList());
+    }
+
+    private static BigDecimal prorate(long free, long days, LocalDate today) {
+        return BigDecimal.valueOf(free).multiply(BigDecimal.valueOf(days)).divide(BigDecimal.valueOf(today.lengthOfMonth()),
+                4, RoundingMode.HALF_UP);
     }
 
     /**

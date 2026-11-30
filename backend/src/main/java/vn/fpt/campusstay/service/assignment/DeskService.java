@@ -144,7 +144,9 @@ public class DeskService {
     public record PreviousReading(BigDecimal electricity, BigDecimal water, LocalDate date) {
     }
 
-    public record SettlementView(long held, String periodLabel, long share, long unpaid, long damage, long refund) {
+    /** @param freeKwh free electricity per person taken off the share; null on a completed check-out (not kept) */
+    public record SettlementView(long held, String periodLabel, long share, long unpaid, long damage, long refund,
+            BigDecimal freeKwh, BigDecimal freeM3) {
     }
 
     public record HandoverReportItem(String itemId, String assetCode, String type, String typeVi, String bed,
@@ -606,7 +608,7 @@ public class DeskService {
         String refundStatus = null;
         if (record != null && "COMPLETED".equals(record.status())) {
             settlement = new SettlementView(nz(record.held()), record.period(), nz(record.share()), nz(record.unpaid()),
-                    nz(record.damage()), nz(record.settled()));
+                    nz(record.damage()), nz(record.settled()), null, null);
             refundStatus = billing.checkOutRefundStatus(p.alloc().id()).orElse("None");
         } else {
             long damage = record == null ? 0 : nz(record.damage());
@@ -1181,7 +1183,8 @@ public class DeskService {
     }
 
     private static SettlementView view(Billing.Settlement s) {
-        return new SettlementView(s.held(), s.periodLabel(), s.share(), s.unpaid(), s.damage(), s.refund());
+        return new SettlementView(s.held(), s.periodLabel(), s.share(), s.unpaid(), s.damage(), s.refund(), s.freeKwh(),
+                s.freeM3());
     }
 
     // ---------------------------------------------------------------- helpers
