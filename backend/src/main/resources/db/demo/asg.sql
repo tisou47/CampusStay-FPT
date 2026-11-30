@@ -76,7 +76,7 @@ SELECT t.x_id, d.student_id, d.x_bed_id,
        CASE WHEN d.x_state IN ('CONTINUING', 'AWAITING') THEN 'ACTIVE' ELSE 'CANCELLED' END,
        CASE WHEN d.x_bed_id <> d.bed_id THEN 'ROOM_CHANGE' ELSE 'RENEWAL' END, n.id, t.x_m2,
        CASE d.x_state WHEN 'NOT_EXTENDED' THEN t.x_m3 + interval '5 minutes'
-                      WHEN 'END_OF_STAY' THEN t.x_m3 - interval '2 days'
+                      WHEN 'END_OF_STAY' THEN t.x_m2 + interval '6 hours'
                       WHEN 'FEE_NOT_PAID' THEN t.x_m7 + interval '5 minutes' END,
        CASE WHEN d.x_state IN ('NOT_EXTENDED', 'END_OF_STAY', 'FEE_NOT_PAID') THEN d.x_state END,
        n.stay_id,

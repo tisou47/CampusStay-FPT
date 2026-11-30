@@ -208,6 +208,10 @@ public class StayRequestService {
         if (!blockScope.resolve(null).ids().contains(r.buildingId())) {
             throw ApiException.forbidden("BLOCK_OUT_OF_SCOPE", "You do not have access to this Block.");
         }
+        if (!r.kind().equals("EXTENSION")) {
+            // An end of stay is approved when it is filed; Staff decide only extensions.
+            throw ApiException.conflict("NOT_AN_EXTENSION", "Only an extension is decided here.");
+        }
         if (!r.status().equals("SUBMITTED")) {
             throw ApiException.conflict("ALREADY_DECIDED", "This request was already decided.");
         }

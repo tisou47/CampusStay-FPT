@@ -171,11 +171,13 @@ FROM everyone e JOIN auth_student s ON s.user_id = e.student_id JOIN auth_user u
 JOIN inv_bed b ON b.id = e.bed_id JOIN inv_room r ON r.id = b.room_id JOIN inv_building bl ON bl.id = r.building_id;
 
 -- What the next-Term Allocation is at this stage:
---   AWAITING (A only), CONTINUING, NOT_EXTENDED (released at M3), END_OF_STAY (approved), FEE_NOT_PAID (C, at M7).
+--   AWAITING (A only), CONTINUING, NOT_EXTENDED (released at M3), END_OF_STAY (approved when filed), FEE_NOT_PAID
+--   (C, at M7).
 UPDATE demo_res r SET x_state = CASE
     WHEN r.fate = 'NONE' THEN NULL
-    WHEN t.stage = 'A' THEN CASE WHEN r.fate = 'LAST' THEN 'AWAITING' ELSE 'CONTINUING' END
+    -- An end of stay is approved when it is filed (M2 + 6 hours), so from stage A on (StayRequestService.end).
     WHEN r.scenario = 'S11' THEN 'END_OF_STAY'
+    WHEN t.stage = 'A' THEN CASE WHEN r.fate = 'LAST' THEN 'AWAITING' ELSE 'CONTINUING' END
     WHEN r.fate = 'LAST' AND (r.scenario = 'S10' OR (r.scenario IS NULL AND r.h % 2 = 0)) THEN 'CONTINUING'
     WHEN r.fate = 'LAST' THEN 'NOT_EXTENDED'
     ELSE 'CONTINUING' END

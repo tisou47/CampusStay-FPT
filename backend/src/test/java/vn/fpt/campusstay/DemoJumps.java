@@ -57,6 +57,21 @@ final class DemoJumps {
         }
     }
 
+    /** Waits (60 s at most) until the stage load of the clock's status ends; returns it. */
+    static Map<String, Object> awaitLoad(MockMvc mvc, String auth) throws Exception {
+        long deadline = System.currentTimeMillis() + 60_000;
+        while (true) {
+            Map<String, Object> load = JsonPath.read(clockStatus(mvc, auth), "$.load");
+            if (load != null && load.get("finishedAt") != null) {
+                return load;
+            }
+            if (System.currentTimeMillis() > deadline) {
+                throw new AssertionError("The stage load did not end within 60 s: " + load);
+            }
+            Thread.sleep(200);
+        }
+    }
+
     /** The result of {@code job} in a jump of the log. */
     static Map<String, Object> result(Map<String, Object> jump, String job) {
         @SuppressWarnings("unchecked")

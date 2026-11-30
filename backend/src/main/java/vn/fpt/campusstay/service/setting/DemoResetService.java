@@ -13,13 +13,24 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import jakarta.annotation.PreDestroy;
 
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import vn.fpt.campusstay.common.audit.Actor;
+import vn.fpt.campusstay.common.audit.ActorResolver;
 import vn.fpt.campusstay.common.audit.AuditLog;
 import vn.fpt.campusstay.common.demo.DemoData;
 import vn.fpt.campusstay.common.demo.DemoScripts;
@@ -34,7 +45,8 @@ import vn.fpt.campusstay.security.Permission;
  * Admin › System › Reset demo data (spec §15, D-23), only when {@code DEMO_TOOLS=true}: the business data (Terms,
  * Applications, Allocations, Invoices, requests, announcements …) is replaced by a stage whose dates are relative to
  * now; accounts, Buildings, furniture and configuration stay. Each feature clears and loads its own part
- * ({@link DemoData}); the reset is one transaction and one Audit Log entry. Stage 0 only clears. The scenarios and
+ * ({@link DemoData}); the reset runs in the background ({@link DemoLoadProgress}) as one transaction and one
+ * Audit Log entry. Stage 0 only clears. The scenarios and
  * their accounts come from {@code db/demo/scenarios.csv}; the sample files to upload during the demo are made from
  * the data loaded now. The plan reads every feature's tables (a test fixture, like the base data).
  */
@@ -65,7 +77,8 @@ public class DemoResetService {
     }
 
     /** {@code counts}: rows loaded per kind of record, for the confirmation message. */
-    public record Result(String stage, Instant at, Map<String, Long> counts) {
+    /** A stage load started in the background; its steps and counts show in {@code GET /admin/demo/clock}. */
+    public record Started(String stage) {
     }
 
     static final String CONFIRMATION = "RESET";
@@ -110,6 +123,7 @@ public class DemoResetService {
             Z-999
             """;
     private static final String ACTION = "DEMO_DATA_RESET";
+    private static final Logger log = LoggerFactory.getLogger(DemoResetService.class);
 
     private static final List<StageInfo> STAGES = List.of(
             new StageInfo("0", "Fresh system",
@@ -142,10 +156,18 @@ public class DemoResetService {
     private final AuditLog audit;
     private final Clock clock;
     private final DemoClockService demoClock;
+    private final DemoLoadProgress progress;
+    private final ActorResolver actors;
+    private final TransactionTemplate tx;
+    private final ExecutorService runner = Executors.newSingleThreadExecutor(r -> new Thread(r, "demo-load"));
 
     public DemoResetService(JdbcClient jdbc, JdbcTemplate template, CurrentUser currentUser, DemoProperties properties,
-            List<DemoData> parts, AuditLog audit, Clock clock, DemoClockService demoClock) {
+            List<DemoData> parts, AuditLog audit, Clock clock, DemoClockService demoClock, DemoLoadProgress progress,
+            ActorResolver actors, PlatformTransactionManager txManager) {
         this.demoClock = demoClock;
+        this.progress = progress;
+        this.actors = actors;
+        this.tx = new TransactionTemplate(txManager);
         this.jdbc = jdbc;
         this.template = template;
         this.currentUser = currentUser;
@@ -217,8 +239,17 @@ public class DemoResetService {
                 fill.apply(s.scenario()), s.where(), fill.apply(s.scenarioVi()), s.whereVi())).toList();
     }
 
-    @Transactional
-    public Result reset(String stage, String confirm) {
+    @PreDestroy
+    void stop() {
+        runner.shutdownNow();
+    }
+
+    /**
+     * Checks the request, then loads the stage in the background (a load takes minutes on a small database): the clear
+     * and load run in one transaction, then the database is cleaned up (VACUUM ANALYZE) before the load counts as done,
+     * so the work the deleted and new rows leave behind does not land on the people using the system afterwards.
+     */
+    public Started reset(String stage, String confirm) {
         currentUser.require(Permission.CONFIGURE);
         if (!properties.tools()) {
             throw ApiException.conflict("DEMO_TOOLS_OFF", "The demo tools are off on this server.");
@@ -237,6 +268,39 @@ public class DemoResetService {
             throw ApiException.conflict("DEMO_BASE_DATA_MISSING",
                     "The demo accounts of the base data are missing. Load the base data (db/seed) first.");
         }
+        if (demoClock.jumpRunning()) {
+            throw ApiException.conflict("DEMO_JUMP_RUNNING", "A jump is running. Wait for it to end, then try again.");
+        }
+        // Clear every part, plan and load every part (stage 0 only clears), clean up.
+        int steps = parts.size() + (code.equals("0") ? 0 : 1 + parts.size()) + 1;
+        if (!progress.start(code, steps)) {
+            throw loading();
+        }
+        Actor actor = actors.currentActor();
+        runner.submit(() -> load(code, actor));
+        return new Started(code);
+    }
+
+    static ApiException loading() {
+        return ApiException.conflict("DEMO_RESET_RUNNING", "A stage is being loaded. Wait for it to end, then try again.");
+    }
+
+    private void load(String code, Actor actor) {
+        long began = System.nanoTime();
+        try {
+            Map<String, Long> counts = tx.execute(status -> loadInTransaction(code, actor));
+            // Outside the transaction (VACUUM cannot run in one): the rows deleted and loaded are cleaned up now.
+            timed(code, progress.current().steps(), "Cleaning up the database", "Dọn dẹp cơ sở dữ liệu",
+                    () -> template.execute("VACUUM (ANALYZE)"));
+            progress.finish(counts);
+            log.info("Demo stage {} loaded in {} s", code, (System.nanoTime() - began) / 1_000_000_000);
+        } catch (RuntimeException e) {
+            log.error("Demo stage {} could not be loaded", code, e);
+            progress.fail(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+        }
+    }
+
+    private Map<String, Long> loadInTransaction(String code, Actor actor) {
         jdbc.sql("SELECT pg_advisory_xact_lock(hashtext('campusstay.demo-reset'))").query(Object.class).list();
         // Inside this single reset transaction, deferring disk fsync speeds up bulk clear/load by ~3-5x.
         template.execute("SET LOCAL synchronous_commit = off");
@@ -249,13 +313,17 @@ public class DemoResetService {
         boolean familyDays = code.equals("E");
         DemoData.Stage loaded = new DemoData.Stage(familyDays ? "A" : code, now,
                 LocalDate.ofInstant(now, TimeConfig.CAMPUS_ZONE), familyDays);
+        int step = 0;
         for (DemoData part : parts.reversed()) {
-            part.clear();
+            String[] name = partName(part);
+            timed(code, ++step, "Clearing " + name[0], "Xóa " + name[1], part::clear);
         }
         if (!code.equals("0")) {
-            DemoScripts.run(template, "plan.sql", loaded);
+            timed(code, ++step, "Planning the stage", "Lập kế hoạch giai đoạn",
+                    () -> DemoScripts.run(template, "plan.sql", loaded));
             for (DemoData part : parts) {
-                part.load(loaded);
+                String[] name = partName(part);
+                timed(code, ++step, "Loading " + name[0], "Nạp " + name[1], () -> part.load(loaded));
             }
         }
         Map<String, Long> counts = new LinkedHashMap<>();
@@ -266,9 +334,35 @@ public class DemoResetService {
         counts.put("requests", count("req_room_change") + count("req_swap")
                 + count("req_stay_request"));
         counts.put("maintenance", count("mnt_request"));
-        audit.record(ACTION, AuditLog.Tone.WARNING, "Demo data", code, "Stage " + code,
+        audit.record(actor, ACTION, AuditLog.Tone.WARNING, "Demo data", code, "Stage " + code,
                 Map.of("stage", code, "counts", counts));
-        return new Result(code, now, counts);
+        return counts;
+    }
+
+    /** Runs one step, shows it and logs how long it took (which step is slow on the production database). */
+    private void timed(String code, int step, String label, String labelVi, Runnable work) {
+        progress.step(step, label, labelVi);
+        long began = System.nanoTime();
+        work.run();
+        log.info("Demo stage {} step {}/{} {}: {} ms", code, step, progress.current().steps(), label,
+                (System.nanoTime() - began) / 1_000_000);
+    }
+
+    /** English and Vietnamese names of a feature's part, by its order ({@link DemoData#order()}). */
+    private static String[] partName(DemoData part) {
+        return switch (part.order()) {
+            case 10 -> new String[] {"Terms and settings", "Kỳ và cấu hình"};
+            case 20 -> new String[] {"Rooms and furniture", "Phòng và nội thất"};
+            case 30 -> new String[] {"Accounts", "Tài khoản"};
+            case 40 -> new String[] {"Applications", "Đơn đăng ký"};
+            case 50 -> new String[] {"Allocations", "Xếp chỗ"};
+            case 60 -> new String[] {"Invoices", "Hóa đơn"};
+            case 70 -> new String[] {"Maintenance", "Bảo trì"};
+            case 80 -> new String[] {"Requests", "Yêu cầu"};
+            case 90 -> new String[] {"Notifications", "Thông báo"};
+            case 95 -> new String[] {"Family Days", "Ngày thăm thân"};
+            default -> new String[] {part.getClass().getSimpleName(), part.getClass().getSimpleName()};
+        };
     }
 
     /** A new demo starts: the jump log of the previous one goes (spec "demo page redesign" G4). */

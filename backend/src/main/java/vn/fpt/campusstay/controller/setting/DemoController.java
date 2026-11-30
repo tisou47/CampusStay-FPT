@@ -72,7 +72,7 @@ class DemoController {
     }
 
     @PostMapping("/admin/demo/reset")
-    DemoResetService.Result reset(@RequestBody ResetRequest body) {
-        return demo.reset(body.stage(), body.confirm());
+    ResponseEntity<DemoResetService.Started> reset(@RequestBody ResetRequest body) {
+        return ResponseEntity.accepted().body(demo.reset(body.stage(), body.confirm()));
     }
 }
