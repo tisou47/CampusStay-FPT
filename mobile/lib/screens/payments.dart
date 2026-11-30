@@ -583,6 +583,9 @@ class InvoiceDetailScreen extends StatelessWidget {
     );
   }
 
+  /// Meter usage: 18 → "18", 12.5 → "12.5".
+  static String _qty(num? v) => v == null ? '0' : (v % 1 == 0 ? v.toInt().toString() : v.toStringAsFixed(1));
+
   Widget _breakdown(Json inv, Json b) {
     final period = inv.obj('period');
     return Section(
@@ -642,6 +645,20 @@ class InvoiceDetailScreen extends StatelessWidget {
             ),
           ),
         const Divider(),
+        // Free electricity and water per person (01/12/2026); older Invoices have no allowance part.
+        if (b.obj('allowance') case final a?) ...[
+          Line(
+            t(
+              'Free allowance: ${_qty(a.number('freeKwh'))} kWh · ${_qty(a.number('freeM3'))} m³',
+              'Miễn phí: ${_qty(a.number('freeKwh'))} kWh · ${_qty(a.number('freeM3'))} m³',
+            ),
+            '− ${money(a.number('discount'))}',
+          ),
+          Line(
+            t('Charged usage', 'Tính tiền'),
+            '${_qty(a.number('chargedKwh'))} kWh · ${_qty(a.number('chargedM3'))} m³',
+          ),
+        ],
         Line(t('Subtotal', 'Tạm tính'), money(b.number('subtotal'))),
         Line(
           label(b.str('roundingNote')).isEmpty ? t('Total', 'Tổng') : label(b.str('roundingNote')),
