@@ -221,7 +221,8 @@ public class MeterService {
         UtilityPolicy.Prices prices = utility.prices();
         ReadingItem item = item(r, room, (int) residents.stream().map(RoomStays.Stay::studentId).distinct().count(), cuts,
                 names(), p.start().minusDays(1));
-        UtilitySplit.Result split = UtilitySplit.split(points(p, r, cuts), residentsOf(residents), prices);
+        UtilitySplit.Result split = UtilitySplit.split(points(p, r, cuts), residentsOf(residents), prices, p.from(),
+                p.to());
         Map<Long, String> who = users.displayNames(split.shares().stream().map(UtilitySplit.Share::studentId).toList());
         return new RoomReading(item.room(), item.roomTypeName(), item.roomClassName(), item.residents(),
                 item.electricity(), item.water(), item.status(), prices.priceKwh(), prices.priceM3(),
@@ -391,7 +392,7 @@ public class MeterService {
             Room room = rooms.get(r.roomId());
             List<CutRow> roomCuts = cuts.getOrDefault(r.roomId(), List.of());
             UtilitySplit.Result split = UtilitySplit.split(points(p, r, roomCuts),
-                    residentsOf(all.stream().filter(s -> s.roomId() == r.roomId()).toList()), prices);
+                    residentsOf(all.stream().filter(s -> s.roomId() == r.roomId()).toList()), prices, p.from(), p.to());
             for (UtilitySplit.Share share : split.shares()) {
                 if (share.settled() || share.amount() <= 0) {
                     continue;

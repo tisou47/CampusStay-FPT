@@ -37,7 +37,13 @@ final class UtilitySplit {
             long waterCost, Map<Long, BigDecimal> shares) {
     }
 
-    record Share(long studentId, long allocationId, long termId, long amount, boolean settled) {
+    /**
+     * @param kwh      the student's share of the Room's electricity over the period
+     * @param freeKwh  their free electricity for the time they lived in the Room during the period
+     * @param discount VND value of the free usage taken off: min(kwh, freeKwh) × price + the same for water
+     */
+    record Share(long studentId, long allocationId, long termId, long amount, boolean settled, BigDecimal kwh,
+            BigDecimal m3, BigDecimal freeKwh, BigDecimal freeM3, BigDecimal discount) {
     }
 
     record Result(List<Segment> segments, List<Share> shares) {
@@ -46,9 +52,12 @@ final class UtilitySplit {
     private UtilitySplit() {
     }
 
-    static Result split(List<Point> points, List<Resident> residents, UtilityPolicy.Prices prices) {
+    static Result split(List<Point> points, List<Resident> residents, UtilityPolicy.Prices prices, Instant periodFrom,
+            Instant periodTo) {
         List<Segment> segments = new ArrayList<>();
         Map<Long, BigDecimal> totals = new LinkedHashMap<>();
+        Map<Long, BigDecimal> kwhs = new LinkedHashMap<>();
+        Map<Long, BigDecimal> m3s = new LinkedHashMap<>();
         for (int i = 0; i + 1 < points.size(); i++) {
             Point a = points.get(i);
             Point b = points.get(i + 1);
@@ -76,6 +85,11 @@ final class UtilitySplit {
                             RoundingMode.HALF_UP);
                     shares.put(student, share);
                     totals.merge(student, share, BigDecimal::add);
+                    BigDecimal part = BigDecimal.valueOf(s);
+                    kwhs.merge(student, kwh.multiply(part).divide(BigDecimal.valueOf(all), 4, RoundingMode.HALF_UP),
+                            BigDecimal::add);
+                    m3s.merge(student, m3.multiply(part).divide(BigDecimal.valueOf(all), 4, RoundingMode.HALF_UP),
+                            BigDecimal::add);
                 });
             }
             segments.add(new Segment(a.day(), b.day(), seconds.size(), kwh, m3, electricityCost, waterCost, shares));
@@ -86,12 +100,37 @@ final class UtilitySplit {
             Resident r = residents.get(i);
             BigDecimal total = totals.get(r.studentId());
             if (total != null && seen.add(r.studentId())) {
-                long amount = prices.round(total.setScale(0, RoundingMode.CEILING).longValueExact());
+                // Each resident's free allowance follows the time they lived in the Room during the period (per person).
+                long lived = residents.stream().filter(x -> x.studentId() == r.studentId())
+                        .mapToLong(x -> overlap(x, periodFrom, periodTo)).sum();
+                BigDecimal kwh = kwhs.get(r.studentId());
+                BigDecimal m3 = m3s.get(r.studentId());
+                BigDecimal freeKwh = prorate(prices.freeKwh(), lived, periodFrom, periodTo);
+                BigDecimal freeM3 = prorate(prices.freeM3(), lived, periodFrom, periodTo);
+                // Electricity and water are netted apart: one under its allowance never lowers the other.
+                BigDecimal discount = kwh.min(freeKwh).multiply(BigDecimal.valueOf(prices.priceKwh()))
+                        .add(m3.min(freeM3).multiply(BigDecimal.valueOf(prices.priceM3())));
+                long amount = prices.round(total.subtract(discount).max(BigDecimal.ZERO).setScale(0, RoundingMode.CEILING)
+                        .longValueExact());
                 boolean settled = residents.stream().filter(x -> x.studentId() == r.studentId())
                         .allMatch(Resident::settled);
-                result.add(0, new Share(r.studentId(), r.allocationId(), r.termId(), amount, settled));
+                result.add(0, new Share(r.studentId(), r.allocationId(), r.termId(), amount, settled, kwh, m3, freeKwh,
+                        freeM3, discount));
             }
         }
         return new Result(segments, result);
+    }
+
+    private static long overlap(Resident r, Instant from, Instant to) {
+        Instant start = r.from().isAfter(from) ? r.from() : from;
+        Instant end = r.to() == null || r.to().isAfter(to) ? to : r.to();
+        return Math.max(0, Duration.between(start, end).getSeconds());
+    }
+
+    private static BigDecimal prorate(long free, long lived, Instant from, Instant to) {
+        long period = Duration.between(from, to).getSeconds();
+        return period <= 0 ? BigDecimal.ZERO
+                : BigDecimal.valueOf(free).multiply(BigDecimal.valueOf(lived)).divide(BigDecimal.valueOf(period), 4,
+                        RoundingMode.HALF_UP);
     }
 }
