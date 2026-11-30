@@ -14,6 +14,11 @@ class DemoDate extends RealDate {
   static now() {
     return RealDate.now() + offsetMs
   }
+
+  // A date made before the clock moved is a real Date and must still pass `instanceof Date`.
+  static [Symbol.hasInstance](value) {
+    return value instanceof RealDate
+  }
 }
 
 /** Seconds the demo clock runs ahead (0: real time). */

@@ -14,11 +14,23 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class DemoClock extends Clock {
 
+    /** The clock JPA entities stamp {@code updatedAt} with (they cannot inject a bean); real time until a DemoClock exists. */
+    private static volatile Clock current = Clock.systemUTC();
+
     private final boolean enabled;
     private final AtomicLong offsetMillis = new AtomicLong();
 
     public DemoClock(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    public static Clock current() {
+        return current;
+    }
+
+    /** Makes {@code clock} the one entities use (the application's bean, {@link TimeConfig}). */
+    static void useForEntities(DemoClock clock) {
+        current = clock;
     }
 
     public boolean enabled() {

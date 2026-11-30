@@ -65,3 +65,13 @@ test('ignores values that are not a number of seconds', () => {
   assert.equal(demoOffset(), 0)
   assert.equal(globalThis.Date, RealDate)
 })
+
+test('a date made before the clock moved is still a Date', () => {
+  const before = new Date('2026-12-01T00:00:00Z')
+  setDemoOffset(3600)
+  try {
+    assert.ok(before instanceof Date)
+  } finally {
+    setDemoOffset(0)
+  }
+})
