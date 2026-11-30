@@ -123,6 +123,8 @@ public class DemoClockService {
     private final JsonMapper json;
     /** One jump at a time; taken by the request, released by the background run (or a reset's transaction). */
     private final Semaphore jumping = new Semaphore(1);
+    /** A stage reset holds the permit (its jump answer says so). */
+    private volatile boolean resetting;
     private final ExecutorService runner = Executors.newSingleThreadExecutor(r -> new Thread(r, "demo-clock"));
 
     DemoClockService(JdbcClient jdbc, DemoClock clock, @RealClock Clock realClock, DemoClockLoader loader,
@@ -174,7 +176,8 @@ public class DemoClockService {
         errors.throwIfAny();
         String by = currentUser.get().email();
         if (!jumping.tryAcquire()) {
-            throw running();
+            throw resetting ? ApiException.conflict("DEMO_RESET_RUNNING",
+                    "A stage is being loaded. Wait for it to end, then try again.") : running();
         }
         Plan plan;
         try {
@@ -198,10 +201,10 @@ public class DemoClockService {
 
     private Plan plan(String target, String by) {
         jdbc.sql("SELECT pg_advisory_xact_lock(hashtext('campusstay.demo-clock'))").query(Object.class).list();
-        if (jdbc.sql("SELECT count(*) FROM sys_demo_jump WHERE status = 'RUNNING'").query(Long.class).single() > 0) {
-            throw running();
-        }
         Instant real = realClock.instant();
+        // This request holds the only permit, so nothing runs: a RUNNING row is one whose end could not be written.
+        jdbc.sql("UPDATE sys_demo_jump SET status = 'FAILED', finished_at = :at WHERE status = 'RUNNING'")
+                .param("at", Timestamp.from(real)).update();
         long stored = jdbc.sql("SELECT offset_seconds FROM sys_demo_clock WHERE id = 1").query(Long.class).single();
         Instant now = real.plusSeconds(stored);
         String labelVi;
@@ -322,10 +325,12 @@ public class DemoClockService {
      */
     public void resetOffset() {
         jumping.acquireUninterruptibly();
+        resetting = true;
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             try {
                 back();
             } finally {
+                resetting = false;
                 jumping.release();
             }
             return;
@@ -334,6 +339,7 @@ public class DemoClockService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int completion) {
+                resetting = false;
                 jumping.release();
             }
         });

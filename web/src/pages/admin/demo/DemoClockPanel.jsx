@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { FastForward } from 'lucide-react'
 import { api } from '@/api/endpoints'
-import { invalidateAll, useMutation, useQuery } from '@/api/hooks'
+import { invalidate, invalidateAll, useMutation, useQuery } from '@/api/hooks'
 import { Button } from '@/components/ui/Button'
 import { Field, Input } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Overlay'
@@ -25,7 +25,10 @@ export default function DemoClockPanel() {
     onSuccess: () => {
       setTarget(null)
       setConfirm('')
-      query.reload()
+      // A short jump may end before the next answer: still refresh every screen and show the step it reached.
+      wasRunning.current = true
+      // Every query of the page (the tools' reset button too) sees the jump running.
+      invalidate('admin')
     },
   })
 

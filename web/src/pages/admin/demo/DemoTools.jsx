@@ -22,6 +22,9 @@ import { getLang, t, tr } from '@/i18n'
 export default function DemoTools() {
   const { notify } = useToast()
   const query = useQuery(['admin', 'demo'], ({ signal }) => api.admin.demo.status(undefined, { signal }))
+  // The clock panel's answer (same cache): a reset waits for a running jump, so the button waits too.
+  const clock = useQuery(['admin', 'demo', 'clock'], ({ signal }) => api.admin.demo.clock(undefined, { signal }), { enabled: Boolean(query.data?.enabled) })
+  const jumpRunning = Boolean(clock.data?.running)
   const [stage, setStage] = useState('A')
   const [confirm, setConfirm] = useState('')
   const reset = useMutation(() => api.admin.demo.reset({ stage, confirm }), {
@@ -78,10 +81,11 @@ export default function DemoTools() {
               <Field label="Type RESET to confirm" className="w-56" error={reset.error?.fields?.confirm}>
                 {(id) => <Input id={id} value={confirm} disabled={!d.enabled} onChange={(e) => setConfirm(e.target.value)} />}
               </Field>
-              <Button variant="danger" icon={RotateCcw} disabled={!d.enabled || confirm.trim() !== 'RESET' || reset.pending} onClick={() => reset.run()}>
+              <Button variant="danger" icon={RotateCcw} disabled={!d.enabled || jumpRunning || confirm.trim() !== 'RESET' || reset.pending} onClick={() => reset.run()}>
                 {reset.pending ? t('Loading the stage…') : t('Reset to stage {stage}', { stage })}
               </Button>
             </div>
+            {jumpRunning && <p className="text-base text-warning-fg">{t('A jump of the demo clock is running: reset when it ends.')}</p>}
             <p className="text-sm text-fg-tertiary">
               {d.lastReset
                 ? t('Last reset: stage {stage}, {at}, by {by}.', { stage: d.lastReset.stage, at: formatDateTime(d.lastReset.at), by: d.lastReset.by })

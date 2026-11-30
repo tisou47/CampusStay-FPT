@@ -485,6 +485,41 @@ class DemoClockIT {
         }
     }
 
+    /** TC-CFG-632: a RUNNING row left by a jump whose end could not be written does not block the demo clock: it fails and the new jump starts. */
+    @Test
+    void staleRunningJumpDoesNotBlock() throws Exception {
+        jdbc.sql("INSERT INTO sys_demo_jump (target, label_vi, label_en, status, stops_total, stops_done, started_at) VALUES ('+1d', '+1 ngày', '+1 day', 'RUNNING', 3, 1, now())").update();
+        Map<String, Object> jump = DemoJumps.run(mvc, bearer(mvc, ADMIN), "{\"to\":\"+1h\",\"confirm\":\"TUA\"}");
+        assertThat(jump).containsEntry("status", "Done");
+        assertThat(jdbc.sql("SELECT count(*) FROM sys_demo_jump WHERE status = 'FAILED'").query(Long.class).single()).isEqualTo(1);
+    }
+
+    /** TC-CFG-633: a jump asked while a stage is being loaded is refused with its own reason, not "a jump is running". */
+    @Test
+    void jumpDuringAResetSaysSo() throws Exception {
+        String admin = bearer(mvc, ADMIN);
+        java.util.concurrent.CountDownLatch held = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        Thread resetting = new Thread(() -> tx.executeWithoutResult(s -> {
+            clockService.resetOffset();
+            held.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }));
+        resetting.start();
+        held.await();
+        try {
+            post(admin, "{\"to\":\"+1h\",\"confirm\":\"TUA\"}").andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("DEMO_RESET_RUNNING"));
+        } finally {
+            release.countDown();
+            resetting.join();
+        }
+    }
+
     private org.springframework.test.web.servlet.ResultActions device(String auth, String token) throws Exception {
         return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/devices")
                 .header(HttpHeaders.AUTHORIZATION, auth).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
