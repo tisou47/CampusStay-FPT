@@ -871,6 +871,8 @@ export default {
   "Periods": "Các giai đoạn",
   "Each period is split equally among the residents in it.": "Mỗi giai đoạn được chia đều cho những người ở trong giai đoạn đó.",
   "Rounded up to {step}": "Làm tròn lên bội số {step}",
+  "Free allowance: {kwh} kWh · {m3} m³": "Miễn phí: {kwh} kWh · {m3} m³",
+  "Charged usage": "Tính tiền",
   "Rounding": "Làm tròn",
   "Invoice number": "Số hóa đơn",
   "Paid {n} days before the due date": "Thanh toán sớm {n} ngày trước hạn",

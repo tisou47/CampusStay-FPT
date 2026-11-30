@@ -34,9 +34,10 @@ function Row({ label, children, strong, tone, className }) {
 }
 
 /** Subtotal, the rounding and the total under a list of charges. */
-function Totals({ subtotal, rounding, total }) {
+function Totals({ subtotal, rounding, total, before }) {
   return (
     <div className="flex flex-col gap-2 border-t border-line pt-3">
+      {before}
       {subtotal != null && subtotal !== total && <Row label={t('Subtotal')}>{formatVnd(subtotal)}</Row>}
       {rounding}
       <Row label={t('Total')} strong>
@@ -177,8 +178,19 @@ function Breakdown({ inv }) {
         </div>
       </div>
 
+      {/* Free electricity and water per person (01/12/2026); older Invoices have no allowance part. */}
       <Totals
         subtotal={b.subtotal}
+        before={
+          b.allowance && (
+            <>
+              <Row label={t('Free allowance: {kwh} kWh · {m3} m³', { kwh: qty(b.allowance.freeKwh), m3: qty(b.allowance.freeM3) })}>− {formatVnd(b.allowance.discount)}</Row>
+              <Row label={t('Charged usage')}>
+                {qty(b.allowance.chargedKwh)} kWh · {qty(b.allowance.chargedM3)} m³
+              </Row>
+            </>
+          )
+        }
         total={inv.amount}
         rounding={
           rounding > 0 && (
