@@ -3069,6 +3069,10 @@ export default {
   "failed ({error})": "lỗi ({error})",
   // Admin › Demo data: timeline, route, jump log (spec "demo page redesign")
   "Jump log": "Nhật ký tua",
+  "Load stage {stage}": "Nạp giai đoạn {stage}",
+  "All through the Term": "Chạy suốt kỳ",
+  "Repairs and SLA, utility and debt, rooms and door codes, inspections, check-in inventories, furniture charges, accounts and overview: show them at any step.": "Sửa chữa và SLA, điện nước và nợ, phòng và mã cửa, kiểm tra phòng, kiểm kê nhận phòng, tiền đền nội thất, tài khoản và tổng quan: cho xem ở bước nào cũng được.",
+  "No record in this stage": "Chưa có bản ghi ở giai đoạn này",
   "A jump of the demo clock is running: reset when it ends.": "Đồng hồ demo đang tua: hãy đặt lại sau khi tua xong.",
   "Passed in the jump to {target}": "Đã qua trong lần tua tới {target}",
   "No jump since the last stage reset.": "Chưa tua lần nào kể từ lần đặt lại giai đoạn gần nhất.",
