@@ -137,8 +137,11 @@ public interface Billing {
      *
      * @param periodLabel what the share covers ({@code since 02/01/2031}), null without an earlier reading
      * @param refund      held − share − unpaid − damage; negative = what the student still owes
+     * @param freeKwh     free electricity per person taken off the share (the days since the last reading), 0 for none
+     * @param freeM3      free water per person taken off the share
      */
-    record Settlement(long held, String periodLabel, long share, long unpaid, long damage, long refund) {
+    record Settlement(long held, String periodLabel, long share, long unpaid, long damage, long refund,
+            BigDecimal freeKwh, BigDecimal freeM3) {
     }
 
     /**

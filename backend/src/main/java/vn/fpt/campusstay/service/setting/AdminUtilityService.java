@@ -37,7 +37,7 @@ public class AdminUtilityService {
     }
 
     /** {@code options} is ignored on save. */
-    public record Utility(Long priceKwh, Long priceM3, Integer paymentDueDays, String rounding, Long estimateMonthly, Integer monthsHeld, Boolean blockChangesWhenOverdue,
+    public record Utility(Long priceKwh, Long priceM3, Long freeKwh, Long freeM3, Integer paymentDueDays, String rounding, Long estimateMonthly, Integer monthsHeld, Boolean blockChangesWhenOverdue,
             Options options) {
     }
 
@@ -70,11 +70,12 @@ public class AdminUtilityService {
     @Transactional(readOnly = true)
     public Utility get() {
         return jdbc.sql("""
-                SELECT price_kwh, price_m3, payment_due_days, rounding, estimate_monthly,
+                SELECT price_kwh, price_m3, free_kwh_per_person, free_m3_per_person, payment_due_days, rounding, estimate_monthly,
                        months_held, block_changes_when_overdue
                 FROM cfg_utility_policy WHERE id = 1
                 """)
                 .query((rs, i) -> new Utility(rs.getLong("price_kwh"), rs.getLong("price_m3"),
+                        rs.getLong("free_kwh_per_person"), rs.getLong("free_m3_per_person"),
                         rs.getInt("payment_due_days"), rs.getString("rounding"),
                         rs.getLong("estimate_monthly"), rs.getInt("months_held"),
                         rs.getBoolean("block_changes_when_overdue"), options()))
@@ -87,6 +88,9 @@ public class AdminUtilityService {
         FieldErrors errors = new FieldErrors();
         errors.check(between(body.priceKwh(), 1, 100_000), "priceKwh", "Enter a price per kWh from 1 to 100,000 VND.");
         errors.check(between(body.priceM3(), 1, 1_000_000), "priceM3", "Enter a price per m³ from 1 to 1,000,000 VND.");
+        errors.check(between(body.freeKwh(), 0, 100_000), "freeKwh",
+                "Enter the free electricity per person from 0 to 100,000 kWh.");
+        errors.check(between(body.freeM3(), 0, 100_000), "freeM3", "Enter the free water per person from 0 to 100,000 m³.");
         errors.check(body.paymentDueDays() != null && DUE_DAYS.contains(body.paymentDueDays()), "paymentDueDays",
                 "Choose one of the listed payment terms.");
         errors.check(body.rounding() != null && ROUNDING.containsKey(body.rounding()), "rounding",
@@ -98,12 +102,14 @@ public class AdminUtilityService {
         errors.throwIfAny();
         jdbc.sql("""
                 UPDATE cfg_utility_policy SET price_kwh = :kwh, price_m3 = :m3,
+                       free_kwh_per_person = :freeKwh, free_m3_per_person = :freeM3,
                        payment_due_days = :due, rounding = :rounding,
                        estimate_monthly = :estimate, months_held = :months, block_changes_when_overdue = :block,
                        updated_at = :now, updated_by = :by, version = version + 1
                 WHERE id = 1
                 """)
                 .param("kwh", body.priceKwh()).param("m3", body.priceM3())
+                .param("freeKwh", body.freeKwh()).param("freeM3", body.freeM3())
                 .param("due", body.paymentDueDays()).param("rounding", body.rounding())
                 .param("estimate", body.estimateMonthly())
                 .param("months", body.monthsHeld()).param("block", Boolean.TRUE.equals(body.blockChangesWhenOverdue()))
@@ -113,6 +119,8 @@ public class AdminUtilityService {
         Map<String, Object> change = new LinkedHashMap<>();
         diff(change, "priceKwh", before.priceKwh(), after.priceKwh());
         diff(change, "priceM3", before.priceM3(), after.priceM3());
+        diff(change, "freeKwh", before.freeKwh(), after.freeKwh());
+        diff(change, "freeM3", before.freeM3(), after.freeM3());
         diff(change, "paymentDueDays", before.paymentDueDays(), after.paymentDueDays());
         diff(change, "rounding", before.rounding(), after.rounding());
         diff(change, "estimateMonthly", before.estimateMonthly(), after.estimateMonthly());
@@ -125,6 +133,8 @@ public class AdminUtilityService {
         List<ValueChange> announced = new ArrayList<>();
         announce(announced, "Electricity price (per kWh)", "MONEY", before.priceKwh(), after.priceKwh());
         announce(announced, "Water price (per m³)", "MONEY", before.priceM3(), after.priceM3());
+        announce(announced, "Free electricity per person per month (kWh)", "NUMBER", before.freeKwh(), after.freeKwh());
+        announce(announced, "Free water per person per month (m³)", "NUMBER", before.freeM3(), after.freeM3());
         announce(announced, "Utility payment due (days)", "NUMBER", before.paymentDueDays(), after.paymentDueDays());
         announce(announced, "Utility estimate per month", "MONEY", before.estimateMonthly(), after.estimateMonthly());
         announce(announced, "Months the Utility Deposit covers", "NUMBER", before.monthsHeld(), after.monthsHeld());

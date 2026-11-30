@@ -425,6 +425,8 @@ function RoomDrawer({ periodId, periodLabel, room, closed, onClose, onChanged })
             {(d.priceKwh || d.priceM3) && (
               <p className="text-sm text-fg-tertiary">
                 {t('Price {kwh} ₫/kWh · {m3} ₫/m³ (Admin › Utility).', { kwh: formatNumber(d.priceKwh), m3: formatNumber(d.priceM3) })} {tr(d.roundingNote)}
+                {(d.freeKwhPerPerson > 0 || d.freeM3PerPerson > 0) &&
+                  ` ${t('Free {kwh} kWh · {m3} m³ per person per month; shares are after it.', { kwh: formatNumber(d.freeKwhPerPerson), m3: formatNumber(d.freeM3PerPerson) })}`}
               </p>
             )}
             {d.status === 'Check value' && (

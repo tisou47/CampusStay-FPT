@@ -204,6 +204,8 @@ export default function SystemParameters() {
       fields: [
         { key: 'priceKwh', kind: 'money', min: 1, label: 'Electricity price (₫/kWh)', helper: 'One meter per room. Each segment is split equally among its residents.' },
         { key: 'priceM3', kind: 'money', min: 1, label: 'Water price (₫/m³)' },
+        { key: 'freeKwh', kind: 'int', min: 0, max: 100000, label: 'Free electricity per person per month (kWh)', helper: '0 = no free amount. Each resident pays only above it, in proportion to the days they lived in the room.' },
+        { key: 'freeM3', kind: 'int', min: 0, max: 100000, label: 'Free water per person per month (m³)', helper: '0 = no free amount.' },
         { key: 'paymentDueDays', kind: 'select', label: 'Payment due', options: (d) => d?.options?.paymentDueDays },
         { key: 'rounding', kind: 'select', label: 'Rounding of each share', options: (d) => d?.options?.rounding },
       ],

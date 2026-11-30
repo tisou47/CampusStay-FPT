@@ -1208,3 +1208,7 @@ Keep the answer under 500 characters. ⟶ Câu trả lời tối đa 500 ký t�
 The student has no disagreement to answer. ⟶ Sinh viên không có ý kiến không đồng ý nào cần trả lời.
 Staff are checking your disagreement; agree once they answer. ⟶ Nhân viên đang xem lại ý kiến của bạn; hãy đồng ý sau khi nhân viên trả lời.
 Only a submitted application can be taken into review. ⟶ Chỉ đơn đã nộp mới có thể đưa vào xét duyệt.
+Enter the free electricity per person from 0 to 100,000 kWh. ⟶ Nhập lượng điện miễn phí mỗi người từ 0 đến 100.000 kWh.
+Enter the free water per person from 0 to 100,000 m³. ⟶ Nhập lượng nước miễn phí mỗi người từ 0 đến 100.000 m³.
+Free electricity per person per month (kWh) ⟶ Điện miễn phí mỗi người mỗi tháng (kWh)
+Free water per person per month (m³) ⟶ Nước miễn phí mỗi người mỗi tháng (m³)
