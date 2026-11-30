@@ -15,7 +15,7 @@ import vn.fpt.campusstay.config.TimeConfig;
 /** How a Room's meter is split between its residents (TC-BIL-022, 029…031). */
 class UtilitySplitTest {
 
-    private static final UtilityPolicy.Prices PRICES = new UtilityPolicy.Prices(3500, 15000, "ROUND_UP_1000", 7);
+    private static final UtilityPolicy.Prices PRICES = new UtilityPolicy.Prices(3500, 15000, "ROUND_UP_1000", 7, 0, 0);
 
     private static Instant at(int month, int day) {
         return LocalDate.of(2026, month, day).atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant();
