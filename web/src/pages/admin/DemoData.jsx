@@ -36,7 +36,7 @@ export default function DemoData() {
         ) : (
           <>
             <div className="flex shrink-0 flex-wrap items-end justify-between gap-x-6 gap-y-2">
-              <Tabs label={t('Demo data')} items={TABS} value={tab} onChange={(key) => setParams({ tab: key }, { replace: true })} />
+              <Tabs label={t('Demo data')} items={TABS} value={tab} panelId="demo-tab" onChange={(key) => setParams({ tab: key }, { replace: true })} />
               <p className="text-sm text-fg-tertiary">
                 {d.lastReset
                   ? t('Last reset: stage {stage}, {at}, by {by}.', { stage: d.lastReset.stage, at: formatDateTime(d.lastReset.at), by: d.lastReset.by })
@@ -44,7 +44,9 @@ export default function DemoData() {
                 {t('Password of every demo account: 123')}
               </p>
             </div>
-            {tab === 'files' ? <DemoFiles files={d.files} /> : <DemoClockPanel view={tab} />}
+            <div role="tabpanel" id="demo-tab" aria-labelledby={`demo-tab-${tab}`} className="flex flex-col gap-4">
+              {tab === 'files' ? <DemoFiles files={d.files} /> : <DemoClockPanel view={tab} />}
+            </div>
           </>
         )}
       </div>

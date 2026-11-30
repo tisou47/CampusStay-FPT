@@ -8,8 +8,10 @@ import { Tooltip } from './Tooltip'
  * Underline tabs (Requests, Approvals, Inventories, Check-out, Inspections…):
  * 2 px primary underline on the active tab, optional count pill badge, and optional hint tooltip.
  * Items: { key, label, count?, hint?, to? }.
+ * `panelId`: the id of the panel the page renders for the selected tab (role="tabpanel", aria-labelledby
+ * `${panelId}-${value}`); each tab then names it (aria-controls) and gets the id `${panelId}-${key}`.
  */
-export function Tabs({ items, value, onChange, label, className }) {
+export function Tabs({ items, value, onChange, label, className, panelId }) {
   // Tabs that are links go to other pages: they are navigation (the active one is the current page), not a tablist.
   const isNav = items.some((item) => item.to)
   const Box = isNav ? 'nav' : 'div'
@@ -64,6 +66,8 @@ export function Tabs({ items, value, onChange, label, className }) {
             type="button"
             role={isNav ? undefined : 'tab'}
             data-tab-key={item.key}
+            id={panelId && !isNav ? `${panelId}-${item.key}` : undefined}
+            aria-controls={panelId && !isNav && active ? panelId : undefined}
             tabIndex={isNav || active || !items.some((x) => x.key === value) ? undefined : -1}
             aria-selected={isNav ? undefined : active}
             aria-current={isNav && active ? 'true' : undefined}

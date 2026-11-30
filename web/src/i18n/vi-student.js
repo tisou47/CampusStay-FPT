@@ -895,7 +895,6 @@ export default {
   "{n}/{total} steps done": "Xong {n}/{total} bước",
   "Happening now": "Đang diễn ra",
   "Moved in": "Nhận phòng",
-  "Room {room} · Bed {bed}": "Phòng {room} · Giường {bed}",
   // Student-portal texts that had only a back-office entry, and API eligibility messages (student audit, 29/11/2026)
   "Print the inventory report or save it as PDF to show Staff.": "In biên bản kiểm kê hoặc lưu thành PDF để đưa nhân viên.",
   "Check-out opens when your stay ends or your contract is terminated.": "Thủ tục trả phòng mở khi kỳ ở kết thúc hoặc hợp đồng bị chấm dứt.",

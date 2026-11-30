@@ -1231,6 +1231,7 @@ export default {
   "Info": "Thông tin",
   "Kind": "Loại",
   "Summary": "Tóm tắt",
+  "Room {room} · Bed {bed}": "Phòng {room} · Giường {bed}",
   "{term} · Swap with Room {room} · Bed {bed}": "{term} · Hoán đổi với phòng {room} · Giường {bed}",
   "After the current Term": "Sau học kỳ hiện tại",
   "Create": "Tạo",
