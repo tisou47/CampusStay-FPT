@@ -6,9 +6,13 @@ import '../api.dart';
 import '../common.dart';
 import '../files.dart';
 
-/// Google sign-in asks for an ID token of the web's OAuth client (the API's GOOGLE_CLIENT_ID):
-/// `--dart-define=GOOGLE_CLIENT_ID=…`; blank = no Google button.
-const googleClientId = String.fromEnvironment('GOOGLE_CLIENT_ID');
+/// Google sign-in asks for an ID token of the web's OAuth client (the API's GOOGLE_CLIENT_ID). The id is public (the
+/// web ships it), so it is built in and every build shows the button; `--dart-define=GOOGLE_CLIENT_ID=…` overrides it
+/// (blank = no Google button).
+const googleClientId = String.fromEnvironment(
+  'GOOGLE_CLIENT_ID',
+  defaultValue: '267708858198-m8km0d4l34j7kikn69bh38h1ffb4lcp5.apps.googleusercontent.com',
+);
 
 /// Sign-in with the CampusStay password (`POST /auth/sign-in`) or with Google (`POST /auth/google` with the ID
 /// token, spec §6.1: only `@fpt.edu.vn` accounts; an unknown one signs up as a student). Only students use the app.
