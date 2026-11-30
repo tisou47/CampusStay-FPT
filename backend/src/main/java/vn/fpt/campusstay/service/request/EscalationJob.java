@@ -1,5 +1,8 @@
 package vn.fpt.campusstay.service.request;
 
+import java.util.List;
+
+import vn.fpt.campusstay.common.job.CatchUpJob;
 import vn.fpt.campusstay.common.job.ScheduledJobs;
 
 import org.slf4j.Logger;
@@ -9,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 /** Every few minutes: requests past their Block's timers escalate, and escalations of closed requests close. */
 @Component
-class EscalationJob {
+class EscalationJob implements CatchUpJob.Source {
 
     private static final Logger log = LoggerFactory.getLogger(EscalationJob.class);
 
@@ -25,11 +28,19 @@ class EscalationJob {
     @Scheduled(fixedDelayString = "${campusstay.req.sla-interval:15m}",
             initialDelayString = "${campusstay.req.sla-interval:15m}")
     void run() {
-        jobs.run("req.escalation", () -> {
-            int opened = escalations.scan();
-            if (opened > 0) {
-                log.info("{} requests escalated", opened);
-            }
-        });
+        jobs.runCounting("req.escalation", this::scan);
+    }
+
+    @Override
+    public List<CatchUpJob> catchUpJobs() {
+        return List.of(new CatchUpJob("req.escalation", 90, this::scan));
+    }
+
+    private int scan() {
+        int opened = escalations.scan();
+        if (opened > 0) {
+            log.info("{} requests escalated", opened);
+        }
+        return opened;
     }
 }

@@ -1672,7 +1672,7 @@ class _LateCheckInCardState extends State<_LateCheckInCard> {
             ),
             InkWell(
               onTap: () async {
-                final now = DateTime.now();
+                final now = serverNow();
                 final first = DateTime(now.year, now.month, now.day);
                 final last = latest != null && latest.isAfter(first) ? latest : first.add(const Duration(days: 60));
                 final picked = await showDatePicker(

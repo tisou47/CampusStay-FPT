@@ -257,13 +257,27 @@ Future<T?> attempt<T>(Future<T> Function() action, {String? success}) async {
   }
 }
 
+// ---------------------------------------------------------------- demo clock
+
+/// Seconds the server's demo clock runs ahead of real time (`X-Demo-Offset`, spec "demo clock" §5.5); 0 is real time.
+int get demoOffsetSeconds => demoOffset.value;
+
+/// Listened to by the demo clock banner.
+final ValueNotifier<int> demoOffset = ValueNotifier<int>(0);
+
+/// Set from every API answer: the header's seconds, or 0 when there is none.
+void setDemoOffset(int seconds) => demoOffset.value = seconds > 0 ? seconds : 0;
+
+/// "Now" for anything compared with the server's dates (deadlines, countdowns, today): device time plus the offset.
+DateTime serverNow() => DateTime.now().add(Duration(seconds: demoOffset.value));
+
 // ---------------------------------------------------------------- text helpers
 
 /// "3 days" / "5 hours" until [iso]; null once it passed (web `timeLeft`).
 String? timeLeft(String? iso, [DateTime? now]) {
   final at = iso == null ? null : DateTime.tryParse(iso);
   if (at == null) return null;
-  final ms = at.difference(now ?? DateTime.now()).inMilliseconds;
+  final ms = at.difference(now ?? serverNow()).inMilliseconds;
   if (ms <= 0) return null;
   final hours = (ms / 3600000).ceil();
   if (hours < 24) return hours == 1 ? t('1 hour', '1 giờ') : t('$hours hours', '$hours giờ');
@@ -281,7 +295,7 @@ String? dueIn(String? iso, [DateTime? now]) {
     return DateTime.utc(c.year, c.month, c.day);
   }
 
-  final d = campusDay(at).difference(campusDay(now ?? DateTime.now())).inDays;
+  final d = campusDay(at).difference(campusDay(now ?? serverNow())).inDays;
   if (d < 0) return t('Overdue', 'Quá hạn');
   if (d == 0) return t('Due today', 'Hạn hôm nay');
   return d == 1 ? t('Due in 1 day', 'Còn 1 ngày') : t('Due in $d days', 'Còn $d ngày');
@@ -322,7 +336,7 @@ String surcharge(num? rate) => '+${((rate ?? 0) * 100).round()}%';
 /// The `timeline` of `GET /registration-periods/{termId}` as rows (web `scheduleRows`): the registration opening and
 /// closing become one window; the first row not over yet is current.
 List<(String, String?, String)> scheduleRows(List<Json> timeline, [DateTime? now]) {
-  final today = now ?? DateTime.now();
+  final today = now ?? serverNow();
   final opens = timeline.where((m) => m.str('key') == 'registrationOpensAt').firstOrNull;
   final closes = timeline.where((m) => m.str('key') == 'registrationClosesAt').firstOrNull;
   final rows = <(String, String?, DateTime?)>[];
@@ -1842,6 +1856,34 @@ class _SkeletonListState extends State<SkeletonList> with SingleTickerProviderSt
       label: t('Loading…', 'Đang tải…'),
       liveRegion: true,
       child: still ? body : FadeTransition(opacity: Tween(begin: 0.55, end: 1.0).animate(_pulse), child: body),
+    );
+  }
+}
+
+/// Spec "demo clock" §5.5: says on Home that the server's demo clock runs ahead of real time.
+class DemoClockBar extends StatelessWidget {
+  const DemoClockBar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: demoOffset,
+      builder: (context, seconds, _) {
+        if (seconds <= 0) return const SizedBox.shrink();
+        final days = seconds ~/ 86400;
+        final hours = (seconds % 86400 / 3600).round();
+        final ahead = days > 0
+            ? t('+$days days ahead of real time', '+$days ngày so với giờ thật')
+            : t('+$hours h ahead of real time', '+$hours giờ so với giờ thật');
+        final now = moment(serverNow().toUtc().toIso8601String());
+        return LinkBar(
+          icon: Icons.schedule,
+          tone: Tone.warning,
+          text: t('Demo time: $now', 'Giờ demo: $now'),
+          note: ahead,
+          onTap: () {},
+        );
+      },
     );
   }
 }

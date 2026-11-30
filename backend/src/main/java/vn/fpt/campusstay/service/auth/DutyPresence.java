@@ -1,5 +1,7 @@
 package vn.fpt.campusstay.service.auth;
 
+import vn.fpt.campusstay.config.RealClock;
+
 import vn.fpt.campusstay.common.job.ScheduledJobs;
 
 import java.sql.Timestamp;
@@ -32,7 +34,7 @@ public class DutyPresence {
 
     private final ScheduledJobs jobs;
 
-    DutyPresence(ScheduledJobs jobs, JdbcClient jdbc, Clock clock, Parameters parameters) {
+    DutyPresence(ScheduledJobs jobs, JdbcClient jdbc, @RealClock Clock clock, Parameters parameters) {
         this.jobs = jobs;
         this.jdbc = jdbc;
         this.clock = clock;

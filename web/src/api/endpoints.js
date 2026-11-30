@@ -579,6 +579,9 @@ export const api = {
     demo: {
       status: g('/admin/demo'),
       reset: (body) => http.post('/admin/demo/reset', body),
+      /** Demo clock: GET status and milestones; POST { to, confirm: 'TUA' } moves it forward and runs the jobs. */
+      clock: g('/admin/demo/clock'),
+      jump: (body) => http.post('/admin/demo/clock', body),
       file: (kind, name) => download(`/admin/demo/files/${kind}`, { fallbackName: name }),
     },
     /** Settings grouped by subject (A-31): deadlines, refunds, stay. PUT { values: { key: value } }. */

@@ -1,5 +1,7 @@
 package vn.fpt.campusstay.service.auth;
 
+import vn.fpt.campusstay.config.RealClock;
+
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -28,7 +30,7 @@ class JdbcUserDirectory implements UserDirectory {
     private final JdbcClient jdbc;
     private final Clock clock;
 
-    JdbcUserDirectory(JdbcClient jdbc, Clock clock) {
+    JdbcUserDirectory(JdbcClient jdbc, @RealClock Clock clock) {
         this.jdbc = jdbc;
         this.clock = clock;
     }

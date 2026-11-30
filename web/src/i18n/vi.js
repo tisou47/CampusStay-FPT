@@ -522,6 +522,11 @@ const vi = {
   "Some photos were not added": "Một số ảnh không được thêm",
   "System health": "Sức khỏe hệ thống",
   "Erasure requests": "Yêu cầu xóa dữ liệu",
+  // Demo clock banner (spec "demo clock" §5.4)
+  "Demo time: {day} {time}": "Giờ demo: {day} {time}",
+  "+{days} days ahead of real time": "+{days} ngày so với giờ thật",
+  ", {hours} h": ", {hours} giờ",
+  "+{hours} h ahead of real time": "+{hours} giờ so với giờ thật",
 }
 
 export default vi

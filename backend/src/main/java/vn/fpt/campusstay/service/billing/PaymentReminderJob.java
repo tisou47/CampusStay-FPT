@@ -1,5 +1,8 @@
 package vn.fpt.campusstay.service.billing;
 
+import java.util.List;
+
+import vn.fpt.campusstay.common.job.CatchUpJob;
 import vn.fpt.campusstay.common.job.ScheduledJobs;
 
 import java.time.Clock;
@@ -17,7 +20,7 @@ import org.springframework.stereotype.Component;
  * claims waiting for confirmation (spec §10: one per hour, not one per claim).
  */
 @Component
-class PaymentReminderJob {
+class PaymentReminderJob implements CatchUpJob.Source {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentReminderJob.class);
 
@@ -40,12 +43,21 @@ class PaymentReminderJob {
     @Scheduled(fixedDelayString = "${campusstay.bil.reminder-interval:1h}",
             initialDelayString = "${campusstay.bil.reminder-interval:1h}")
     void run() {
-        jobs.run("bil.payment-reminder", () -> {
-            int sent = reminders.sendDue();
-            if (sent > 0) {
-                log.info("{} payment reminders sent", sent);
-            }
-            claims.summarize(Instant.now(clock).minus(interval));
-        });
+        jobs.runCounting("bil.payment-reminder", this::remind);
+    }
+
+    @Override
+    public List<CatchUpJob> catchUpJobs() {
+        return List.of(new CatchUpJob("bil.payment-reminder", 70,
+                this::remind));
+    }
+
+    private int remind() {
+        int sent = reminders.sendDue();
+        if (sent > 0) {
+            log.info("{} payment reminders sent", sent);
+        }
+        claims.summarize(Instant.now(clock).minus(interval));
+        return sent;
     }
 }

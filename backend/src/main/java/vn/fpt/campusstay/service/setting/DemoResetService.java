@@ -141,9 +141,11 @@ public class DemoResetService {
     private final List<DemoData> parts;
     private final AuditLog audit;
     private final Clock clock;
+    private final DemoClockService demoClock;
 
     public DemoResetService(JdbcClient jdbc, JdbcTemplate template, CurrentUser currentUser, DemoProperties properties,
-            List<DemoData> parts, AuditLog audit, Clock clock) {
+            List<DemoData> parts, AuditLog audit, Clock clock, DemoClockService demoClock) {
+        this.demoClock = demoClock;
         this.jdbc = jdbc;
         this.template = template;
         this.currentUser = currentUser;
@@ -192,10 +194,10 @@ public class DemoResetService {
                     WHERE a.term_id = (SELECT id FROM cfg_term WHERE status = 'PUBLISHED' ORDER BY stay_start DESC LIMIT 1)
                       AND a.status = 'ACTIVE' AND a.source = 'ASSIGNMENT' AND bl.code = 'A' AND r.code NOT LIKE 'A-9%'
                       AND s.student_code NOT IN (:reserved)
-                      AND EXISTS (SELECT 1 FROM cfg_term t WHERE t.id = a.term_id AND t.check_in_start <= current_date)
+                      AND EXISTS (SELECT 1 FROM cfg_term t WHERE t.id = a.term_id AND t.check_in_start <= :today)
                     ORDER BY r.code, s.student_code) x
                 ORDER BY x.room LIMIT 9
-                """).param("reserved", SCENARIO_CODES).query(String.class).list();
+                """).param("reserved", SCENARIO_CODES).param("today", java.sql.Date.valueOf(LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE)))).query(String.class).list();
         java.util.function.UnaryOperator<String> fill = text -> {
             String out = text;
             for (int i = 0; i < codes.size(); i++) {
@@ -234,6 +236,8 @@ public class DemoResetService {
         // Inside this single reset transaction, deferring disk fsync speeds up bulk clear/load by ~3-5x.
         template.execute("SET LOCAL synchronous_commit = off");
 
+        // A stage starts at real time: the demo clock goes back first (same transaction).
+        demoClock.resetOffset();
         Instant now = Instant.now(clock);
         // Stage E is stage A for every feature, plus the Family Days (VisitorDemoData).
         boolean familyDays = code.equals("E");

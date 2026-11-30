@@ -1,5 +1,7 @@
 package vn.fpt.campusstay.service.auth;
 
+import vn.fpt.campusstay.config.RealClock;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,7 +41,7 @@ public class PasswordService {
 
     public PasswordService(UserRepository users, ActionTokenRepository tokens, SessionService sessions,
             PasswordEncoder encoder, ApplicationEventPublisher events, AuditLog audit, AuthProperties props,
-            AuthRateLimiter limiter, Clock clock) {
+            AuthRateLimiter limiter, @RealClock Clock clock) {
         this.limiter = limiter;
         this.users = users;
         this.tokens = tokens;

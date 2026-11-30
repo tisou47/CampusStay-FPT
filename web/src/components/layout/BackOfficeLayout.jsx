@@ -19,6 +19,7 @@ import { Logo } from './Logo'
 import { NotificationsButton } from './Notifications'
 import { campusToday } from '@/lib/format'
 import { useFocusModeOn } from '@/app/focus'
+import DemoClockBanner from './DemoClockBanner'
 
 // Back-office shell (Change Specification v2 §11): the FPT-orange band across the top carries the logo, the Term
 // and Block scope, search (pages and records), language and notifications; below it a 248 px menu grouped by the
@@ -477,6 +478,7 @@ export function BackOfficeLayout({ role }) {
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-canvas">
       <BackOfficeTopBar role={role} menuOpen={menuOpen} onMenu={() => setMenuOpen((o) => !o)} />
+      <DemoClockBanner />
       <div className="flex min-h-0 flex-1">
         {menuOpen && <div aria-hidden="true" onClick={() => setMenuOpen(false)} className="fixed inset-0 top-14 z-30 animate-fade-in bg-gray-900/45 lg:hidden" />}
         {!focus && <Sidebar role={role} open={menuOpen} />}

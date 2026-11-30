@@ -13,6 +13,7 @@ import { LanguageSwitch } from './LanguageSwitch'
 import { Logo } from './Logo'
 import { MobileAppBar, MobileBarProvider, MobileBottomNav } from './MobileBar'
 import { NotificationsButton } from './Notifications'
+import DemoClockBanner from './DemoClockBanner'
 
 /**
  * Content column used by every student page: 1200 px at 1440 (120 px side padding). Below 1024 px
@@ -148,6 +149,7 @@ export function StudentLayout() {
         <StudentTopBar />
         <MobileAppBar />
         <VerificationBanner />
+        <DemoClockBanner />
         {/* pb: the last card and button scroll clear of the assistant's floating button */}
         <main className={cx('flex min-h-0 flex-1 flex-col overflow-y-auto', user && 'max-lg:pb-20')}>
           <Outlet />

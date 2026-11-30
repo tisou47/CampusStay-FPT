@@ -1,5 +1,7 @@
 package vn.fpt.campusstay.common.file;
 
+import vn.fpt.campusstay.config.RealClock;
+
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Clock;
@@ -31,7 +33,7 @@ public class FileLinks {
     private final Clock clock;
 
     public FileLinks(@Value("${campusstay.files.link-secret:}") String secret,
-            @Value("${campusstay.files.link-ttl:30m}") Duration ttl, Clock clock) {
+            @Value("${campusstay.files.link-ttl:30m}") Duration ttl, @RealClock Clock clock) {
         this.secret = (secret == null || secret.isBlank() ? Tokens.newToken() : secret).getBytes(StandardCharsets.UTF_8);
         this.ttl = ttl;
         this.clock = clock;

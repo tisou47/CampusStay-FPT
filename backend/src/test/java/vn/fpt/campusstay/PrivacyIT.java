@@ -159,6 +159,19 @@ class PrivacyIT {
         assertThat(accountNumber(kept)).isNotNull();
     }
 
+    /**
+     * TC-BIL-411: the scheduled run (and the demo clock's catch-up) clears the accounts too: it runs the job inside a
+     * transaction although it calls it from the bean itself.
+     */
+    @Test
+    void scheduledRetentionRunsInATransaction() throws Exception {
+        long cleared = studentWithAccount(48);
+        long term = jdbc.sql("SELECT id FROM cfg_term ORDER BY id LIMIT 1").query(Long.class).single();
+        refund(term, cleared, "PAID", "now() - interval '200 days'");
+        assertThat(retention.catchUpJobs().getFirst().run().getAsInt()).isEqualTo(1);
+        assertThat(accountNumber(cleared)).isNull();
+    }
+
     private long studentWithAccount(int n) {
         long id = jdbc.sql("SELECT id FROM auth_user WHERE email = :e").param("e", StayFlow.student(n))
                 .query(Long.class).single();

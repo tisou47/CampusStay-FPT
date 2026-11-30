@@ -13,6 +13,7 @@ import { Tag } from '@/components/ui/Tag'
 import { cx } from '@/lib/cx'
 import { formatDateTime } from '@/lib/format'
 import { getLang, t, tr } from '@/i18n'
+import DemoClockCard from './DemoClockCard'
 
 // SCR-CFG-27 Demo data (spec §15, demo servers only: DEMO_TOOLS=true)
 // GET /admin/demo → { enabled, stages: [{ code, title, description }], scenarios: [{ id, stages, account, role, scenario,
@@ -52,6 +53,7 @@ export default function DemoData() {
             {t('Set DEMO_TOOLS=true in the server settings and restart the API to use them.')}
           </Alert>
         )}
+        {d.enabled && <DemoClockCard />}
         <div className="grid shrink-0 grid-cols-1 gap-4 lg:grid-cols-5">
           <Card padding="lg" className="flex flex-col gap-4 lg:col-span-3">
             <h2 className="text-h3 font-semibold text-fg">{t('Choose a stage')}</h2>
