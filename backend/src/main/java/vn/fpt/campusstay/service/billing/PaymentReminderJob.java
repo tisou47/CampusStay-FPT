@@ -48,7 +48,7 @@ class PaymentReminderJob implements CatchUpJob.Source {
 
     @Override
     public List<CatchUpJob> catchUpJobs() {
-        return List.of(new CatchUpJob("bil.payment-reminder", 70,
+        return List.of(new CatchUpJob("bil.payment-reminder", 70, "Nhắc thanh toán", "Payment reminders",
                 this::remind));
     }
 

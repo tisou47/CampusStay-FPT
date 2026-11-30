@@ -98,10 +98,7 @@ class CatchUpIT {
     }
 
     private void jumpToRegistrationClose() throws Exception {
-        mvc.perform(post("/admin/demo/clock").header(HttpHeaders.AUTHORIZATION, bearer(mvc, ADMIN))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"to\":\"" + term + ":registration_closes_at\",\"confirm\":\"TUA\"}"))
-                .andExpect(status().isOk());
+        DemoJumps.run(mvc, bearer(mvc, ADMIN), "{\"to\":\"" + term + ":registration_closes_at\",\"confirm\":\"TUA\"}");
     }
 
     private String invoice(int n, String suffix, String type, long amount, long utilityDeposit, String status,

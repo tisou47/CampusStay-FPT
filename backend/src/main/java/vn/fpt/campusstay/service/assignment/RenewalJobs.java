@@ -37,7 +37,7 @@ class RenewalJobs implements CatchUpJob.Source {
 
     @Override
     public List<CatchUpJob> catchUpJobs() {
-        return List.of(new CatchUpJob("asg.renewal", 10, this::renew));
+        return List.of(new CatchUpJob("asg.renewal", 10, "Chuyển kỳ: tạo và hủy chỗ ở kỳ sau", "Term transition: next-Term places", this::renew));
     }
 
     private int renew() {
