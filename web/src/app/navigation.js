@@ -1,7 +1,5 @@
 import {
   Activity,
-  ArrowRightLeft,
-  Banknote,
   Bed,
   Bell,
   Building,
@@ -27,7 +25,6 @@ import {
   LayoutDashboard,
   LogIn,
   LogOut,
-  Mail,
   Megaphone,
   Package,
   Repeat,
@@ -35,11 +32,7 @@ import {
   Scale,
   ScrollText,
   Settings,
-  ShieldCheck,
   SlidersHorizontal,
-  TriangleAlert,
-  Timer,
-  Upload,
   User,
   Users,
   Wrench,
@@ -108,8 +101,15 @@ export const backOffice = {
         title: 'Check-in & Check-out',
         items: [
           { label: 'Check-in', icon: LogIn, to: '/staff/check-in', end: true },
-          { label: 'Check-in inventories', icon: ClipboardList, to: '/staff/check-in/inventories' },
-          { label: 'Final reports', icon: ScrollText, to: '/staff/final-reports' },
+          {
+            label: 'Check-in inventories',
+            icon: ClipboardList,
+            to: '/staff/check-in/inventories',
+            tabs: [
+              { label: 'Check-in inventories', to: '/staff/check-in/inventories' },
+              { label: 'Final reports', to: '/staff/final-reports' },
+            ],
+          },
           { label: 'Check-out', icon: LogOut, to: '/staff/check-out' },
         ],
       },
@@ -118,7 +118,15 @@ export const backOffice = {
         items: [
           { label: 'Students', icon: GraduationCap, to: '/staff/students' },
           { label: 'Term transition', icon: CalendarClock, to: '/staff/next-term' },
-          { label: 'Room changes and swaps', icon: Repeat, to: '/staff/room-changes' },
+          {
+            label: 'Moves',
+            icon: Repeat,
+            to: '/staff/room-changes',
+            tabs: [
+              { label: 'Room changes and swaps', to: '/staff/room-changes' },
+              { label: 'Room transfers', to: '/staff/moves' },
+            ],
+          },
         ],
       },
       {
@@ -127,7 +135,6 @@ export const backOffice = {
           { label: 'Rooms and beds', icon: Building, to: '/staff/inventory', match: ['/staff/rooms'] },
           { label: 'Door codes', icon: KeyRound, to: '/staff/door-codes' },
           { label: 'Furniture', icon: Package, to: '/staff/furniture' },
-          { label: 'Room transfers', icon: ArrowRightLeft, to: '/staff/moves' },
         ],
       },
       {
@@ -136,8 +143,15 @@ export const backOffice = {
           { label: 'Maintenance', icon: Wrench, to: '/staff/maintenance' },
           { label: 'Inspections', icon: ClipboardCheck, to: '/staff/inspections' },
           { label: 'Meter readings', icon: Gauge, to: '/staff/meter-readings' },
-          { label: 'Family Days', icon: HeartHandshake, to: '/staff/family-days' },
-          { label: 'Family Day statistics', icon: ChartColumn, to: '/staff/family-day-stats' },
+          {
+            label: 'Family Days',
+            icon: HeartHandshake,
+            to: '/staff/family-days',
+            tabs: [
+              { label: 'Family Days', to: '/staff/family-days' },
+              { label: 'Family Day statistics', to: '/staff/family-day-stats' },
+            ],
+          },
           { label: 'Announcements', icon: Megaphone, to: '/staff/announcements' },
         ],
       },
@@ -171,7 +185,7 @@ export const backOffice = {
             ],
           },
           { label: 'Reconciliation', icon: FileSearch, to: '/manager/reconciliation' },
-          { label: 'Term transition', icon: CalendarClock, to: '/manager/next-term', exclude: ['/manager/next-term/fees'] },
+          { label: 'Term transition', icon: CalendarClock, to: '/manager/next-term' },
           {
             label: 'Decisions',
             icon: Check,
@@ -206,7 +220,6 @@ export const backOffice = {
               { label: 'Collections and refunds', to: '/manager/finance' },
             ],
           },
-          { label: 'Next-term fees', icon: Banknote, to: '/manager/next-term/fees' },
         ],
       },
       {
@@ -215,7 +228,15 @@ export const backOffice = {
           { label: 'Maintenance', icon: Wrench, to: '/manager/maintenance' },
           { label: 'Inspection schedules', icon: ClipboardCheck, to: '/manager/inspections' },
           { label: 'Check-in inventories', icon: ClipboardList, to: '/manager/check-in/inventories' },
-          { label: 'Family Days', icon: HeartHandshake, to: '/manager/family-days' },
+          {
+            label: 'Family Days',
+            icon: HeartHandshake,
+            to: '/manager/family-days',
+            tabs: [
+              { label: 'Family Days', to: '/manager/family-days' },
+              { label: 'Family Day statistics', to: '/manager/family-day-stats' },
+            ],
+          },
           { label: 'Announcements', icon: Megaphone, to: '/manager/announcements' },
           {
             label: 'Block settings',
@@ -256,10 +277,16 @@ export const backOffice = {
       {
         title: 'Reports',
         items: [
-          { label: 'Block reports', icon: ChartColumn, to: '/manager/reports', exclude: ['/manager/reports/occupancy', '/manager/reports/financial'] },
-          { label: 'Occupancy', icon: ChartColumn, to: '/manager/reports/occupancy' },
-          { label: 'Finance', icon: ShieldCheck, to: '/manager/reports/financial' },
-          { label: 'Family Day statistics', icon: HeartHandshake, to: '/manager/family-day-stats' },
+          {
+            label: 'Reports',
+            icon: ChartColumn,
+            to: '/manager/reports',
+            tabs: [
+              { label: 'Block reports', to: '/manager/reports' },
+              { label: 'Occupancy', to: '/manager/reports/occupancy' },
+              { label: 'Finance', to: '/manager/reports/financial' },
+            ],
+          },
         ],
       },
     ],
@@ -279,8 +306,15 @@ export const backOffice = {
       {
         title: 'Prices and fees',
         items: [
-          { label: 'Room types', icon: Bed, to: '/admin/room-types' },
-          { label: 'Room tiers', icon: Layers, to: '/admin/room-classes' },
+          {
+            label: 'Room types and tiers',
+            icon: Bed,
+            to: '/admin/room-types',
+            tabs: [
+              { label: 'Room types', to: '/admin/room-types' },
+              { label: 'Room tiers', to: '/admin/room-classes' },
+            ],
+          },
         ],
       },
       {
@@ -295,9 +329,16 @@ export const backOffice = {
       {
         title: 'Notifications',
         items: [
-          { label: 'Notification texts', icon: Bell, to: '/admin/notifications', end: true },
-          { label: 'Send email', icon: Mail, to: '/admin/notifications/send' },
-          { label: 'Announcements', icon: Megaphone, to: '/admin/announcements' },
+          {
+            label: 'Notifications',
+            icon: Bell,
+            to: '/admin/notifications',
+            tabs: [
+              { label: 'Notification texts', to: '/admin/notifications' },
+              { label: 'Send email', to: '/admin/notifications/send' },
+              { label: 'Announcements', to: '/admin/announcements' },
+            ],
+          },
         ],
       },
       {
@@ -306,8 +347,15 @@ export const backOffice = {
           { label: 'Buildings and rooms', icon: Building, to: '/admin/buildings' },
           { label: 'Furniture types', icon: Package, to: '/admin/furniture-types' },
           { label: 'Users and roles', icon: User, to: '/admin/users' },
-          { label: 'Students', icon: GraduationCap, to: '/admin/students' },
-          { label: 'Import student list', icon: Upload, to: '/admin/student-import' },
+          {
+            label: 'Students',
+            icon: GraduationCap,
+            to: '/admin/students',
+            tabs: [
+              { label: 'Students', to: '/admin/students' },
+              { label: 'Import student list', to: '/admin/student-import' },
+            ],
+          },
           { label: 'System parameters', icon: SlidersHorizontal, to: '/admin/system-parameters' },
           { label: 'Demo data', icon: RotateCcw, to: '/admin/demo' },
           { label: 'Audit log', icon: ScrollText, to: '/admin/audit-log' },

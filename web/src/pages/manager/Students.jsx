@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { GraduationCap, Upload, UserCheck } from 'lucide-react'
+import { GraduationCap, UserCheck } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useQuery } from '@/api/hooks'
 import { useSession } from '@/app/session'
@@ -74,9 +74,6 @@ export default function Students() {
                   {t('{n} waiting for verification', { n: pending })}
                 </Button>
               )}
-              <Button variant="primary" icon={Upload} onClick={() => navigate(`${base}/student-import`)}>
-                Import student list
-              </Button>
             </>
           )
         }

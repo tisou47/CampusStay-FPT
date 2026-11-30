@@ -5,8 +5,9 @@ import { cx } from '@/lib/cx'
 import { NavWorkBadge, useWork } from './WorkInbox'
 
 /**
- * Screens joined under one menu entry (navigation `tabs`: Payments, Decisions, Moves, Students, Block settings,
- * Staff) switch here, above the page, so the menu stays short and related work sits one click apart.
+ * Screens joined under one menu entry (navigation `tabs`: Payments, Decisions, Moves, Students, Block settings, Reports,
+ * Family Days, check-in inventories, room types and tiers, notifications, Staff) switch here, above the page, so the
+ * menu stays short and related work sits one click apart.
  */
 export function SectionTabs({ role }) {
   const { pathname } = useLocation()

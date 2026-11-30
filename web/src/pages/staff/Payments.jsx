@@ -161,7 +161,7 @@ export default function Payments() {
       <StatStrip
         stats={[
           { label: 'Collected today', value: s ? `${formatVnd(s.collectedToday)} · ${t('{n} payments', { n: formatNumber(s.collectedTodayCount) })}` : '—' },
-          { label: 'Awaiting confirmation', value: formatNumber(s?.awaitingConfirmation), tone: s?.awaitingConfirmation ? 'warning' : undefined, note: 'Reported by students' },
+          { label: 'Awaiting confirmation', value: formatNumber(s?.awaitingConfirmation), tone: s?.awaitingConfirmation ? 'warning' : undefined, note: 'This Term only; all Terms in Payment confirmations' },
           { label: 'Unpaid deposits', value: formatNumber(s?.unpaidDeposits), note: 'Expire at their deadline' },
           {
             label: 'Deposits paid',
