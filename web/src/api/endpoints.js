@@ -509,8 +509,6 @@ export const api = {
   },
   /** Vietnamese banks a refund can go to (R-22): [{ bin, shortName, name }]. */
   banks: g('/banks'),
-  /** Back-office search in the top bar: { q } → { q, items: [{ kind, id, title, detail }] } (spec §11.3). */
-  search: (q, opts) => http.get('/search', { q }, opts),
   /** The work waiting for the caller, most urgent first: { at, items: [{ kind, link, count, overdue, dueSoon, oldestAt }] }. */
   workSummary: (opts) => http.get('/work/summary', undefined, opts),
   dashboards: {

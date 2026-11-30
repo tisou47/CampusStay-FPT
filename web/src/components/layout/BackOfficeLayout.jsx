@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
-import { Building, Calendar, Check, ChevronDown, KeyRound, LogOut, Menu, Search, X } from 'lucide-react'
+import { Building, Calendar, Check, ChevronDown, KeyRound, LogOut, Menu, X } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useQuery } from '@/api/hooks'
 import { backOffice, isNavActive } from '@/app/navigation'
@@ -8,7 +8,7 @@ import { useSession } from '@/app/session'
 import { Avatar } from '@/components/ui/Display'
 import { Popover } from '@/components/ui/Popover'
 import { InfoTip, Tooltip, isTruncated } from '@/components/ui/Tooltip'
-import { t, tr, tx } from '@/i18n'
+import { t, tx } from '@/i18n'
 import { cx } from '@/lib/cx'
 import { ChangePasswordDialog } from './ChangePasswordDialog'
 import { SectionTabs } from './SectionTabs'
@@ -221,144 +221,6 @@ function SelectorButton({ icon: Glyph, value, options, onChange, label, disabled
   )
 }
 
-// Where a search hit opens, per role (null: the role has no screen for it).
-function hitLink(role, hit) {
-  const base = `/${role}`
-  const desk = role === 'staff' || role === 'manager'
-  switch (hit.kind) {
-    case 'student':
-      return `${base}/students/${hit.id}`
-    case 'room':
-      return desk ? `${base}/rooms/${hit.id}` : '/admin/buildings'
-    case 'invoice':
-      return desk ? `${base}/payments?q=${encodeURIComponent(hit.id)}` : null
-    case 'application':
-      return role === 'manager' ? `${base}/applications/${hit.id}` : null
-    case 'maintenance':
-      return desk ? `${base}/maintenance/${hit.id}` : null
-    case 'room-change':
-      return desk ? `${base}/room-changes?id=${encodeURIComponent(hit.id)}` : null
-    case 'swap':
-      return desk ? `${base}/room-changes/swaps` : null
-    case 'stay-request':
-      return desk ? `${base}/next-term/extensions` : null
-    default:
-      return null
-  }
-}
-
-const HIT_KINDS = {
-  student: 'Student',
-  room: 'Room',
-  invoice: 'Invoice',
-  application: 'Application',
-  maintenance: 'Maintenance',
-  'room-change': 'Room change',
-  swap: 'Swap',
-  'stay-request': 'Stay request',
-}
-
-// Pages of the menu, and from two characters the records of the user's Blocks: student code or name, Room,
-// Invoice, Application and request codes (GET /search, spec §11.3).
-function QuickSearch({ role }) {
-  const [query, setQuery] = useState('')
-  const [debounced, setDebounced] = useState('')
-  const navigate = useNavigate()
-  // Screens joined under one entry (tabs) stay findable by their own names.
-  const items = useMemo(
-    () => backOffice[role].sections.flatMap((s) => s.items.flatMap((i) => (i.tabs ? i.tabs.map((tab) => ({ ...tab, icon: i.icon, section: s.title })) : [{ ...i, section: s.title }]))),
-    [role],
-  )
-  const q = query.trim().toLowerCase()
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
-      const el = e.target
-      if (el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return
-      e.preventDefault()
-      document.getElementById('quick-search')?.click()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(query.trim()), 250)
-    return () => clearTimeout(id)
-  }, [query])
-  const records = useQuery(['search', debounced], ({ signal }) => api.search(debounced, { signal }), { enabled: debounced.length >= 2 })
-  const pages = items.filter((i) => t(i.label).toLowerCase().includes(q) || i.label.toLowerCase().includes(q)).slice(0, q ? 5 : items.length)
-  const hits = debounced.length >= 2 ? (records.data?.items ?? []).map((h) => ({ ...h, to: hitLink(role, h) })).filter((h) => h.to) : []
-  const go = (to, close) => {
-    close()
-    setQuery('')
-    navigate(to)
-  }
-  return (
-    <Popover
-      width={380}
-      trigger={({ toggle, props }) => (
-        <button
-          id="quick-search"
-          type="button"
-          onClick={toggle}
-          aria-keyshortcuts="/"
-          title={t('Search pages, students, rooms, codes…')}
-          aria-label={t('Search')}
-          className="flex h-9 w-72 items-center gap-2 rounded-lg border border-transparent bg-surface px-3.5 text-base whitespace-nowrap text-fg-tertiary shadow-card transition-colors hover:bg-primary-subtle hover:text-fg-secondary max-xl:w-56 max-md:w-9 max-md:justify-center max-md:px-0"
-          {...props}
-        >
-          <Search size={16} aria-hidden="true" className="shrink-0" />
-          <span className="min-w-0 flex-1 truncate text-left max-md:hidden">{t('Search…')}</span>
-          <kbd aria-hidden="true" className="shrink-0 max-md:hidden rounded-md border border-line bg-subtle px-1.5 font-sans text-sm text-fg-tertiary">/</kbd>
-        </button>
-      )}
-    >
-      {({ close }) => (
-        <div className="flex flex-col">
-          <div className="border-b border-line p-2">
-            <input
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t('Student code or name, room, MR-…, INV-…')}
-              aria-label={t('Search')}
-              className="h-8 w-full rounded-md px-2 text-base outline-none placeholder:text-fg-tertiary"
-            />
-          </div>
-          <ul className="scrollbar-none max-h-96 overflow-y-auto py-1">
-            {hits.map((h) => (
-              <li key={`${h.kind}:${h.id}`}>
-                <button type="button" onClick={() => go(h.to, close)} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-subtle">
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-base text-fg">{h.title}</span>
-                    {h.detail && <span className="truncate text-sm text-fg-tertiary">{tr(h.detail)}</span>}
-                  </span>
-                  <span className="shrink-0 text-sm text-fg-tertiary">{t(HIT_KINDS[h.kind] ?? h.kind)}</span>
-                </button>
-              </li>
-            ))}
-            {debounced.length >= 2 && records.loading && !records.data && <li className="px-3 py-2 text-base text-fg-tertiary">{t('Searching…')}</li>}
-            {hits.length > 0 && pages.length > 0 && <li aria-hidden="true" className="my-1 border-t border-line" />}
-            {pages.map((item) => {
-              const Glyph = item.icon
-              return (
-                <li key={item.to}>
-                  <button type="button" onClick={() => go(item.to, close)} className="flex w-full items-center gap-3 px-3 py-2 text-left text-base text-fg hover:bg-subtle">
-                    <Glyph size={16} aria-hidden="true" className="text-fg-secondary" />
-                    <span className="min-w-0 flex-1 truncate">{t(item.label)}</span>
-                    {item.section && <span className="shrink-0 text-sm text-fg-tertiary">{t(item.section)}</span>}
-                  </button>
-                </li>
-              )
-            })}
-            {hits.length === 0 && pages.length === 0 && !records.loading && <li className="px-3 py-2 text-base text-fg-tertiary">{t('Nothing found')}</li>}
-          </ul>
-        </div>
-      )}
-    </Popover>
-  )
-}
-
 /**
  * The person's duty (A-60): it follows their sign-in. Signing in puts Staff and Managers on duty, signing out (or not
  * using the app for a while) takes them off; routing gives new requests to people on duty first. Read only.
@@ -452,10 +314,10 @@ function BackOfficeTopBar({ role, menuOpen, onMenu }) {
       </Link>
       <ScopePickers role={role} className="flex-1 lg:pl-6 max-md:hidden" />
       <div className="flex items-center gap-2 max-md:ml-auto sm:gap-3">
-        <QuickSearch role={role} />
-        <LanguageSwitch />
+        {/* The system clock sits where the quick search was (removed 30/11/2026: hardly used). */}
         <span className="max-md:hidden"><DemoClockChip to={role === 'admin' ? '/admin/demo' : undefined} /></span>
         <span className="md:hidden"><DemoClockChip compact to={role === 'admin' ? '/admin/demo' : undefined} /></span>
+        <LanguageSwitch />
         <NotificationsButton onBand />
       </div>
     </header>
