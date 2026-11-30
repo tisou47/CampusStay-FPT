@@ -1,27 +1,22 @@
 import { useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { api } from '@/api/endpoints'
-import { invalidateAll, useMutation } from '@/api/hooks'
-import { useToast } from '@/app/toast'
+import { useMutation } from '@/api/hooks'
 import { Button } from '@/components/ui/Button'
 import { Field, Input } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Overlay'
 import { t } from '@/i18n'
 
-// Loading a stage from its route step (spec "demo page tabs"): POST /admin/demo/reset { stage, confirm: "RESET" }
-// replaces every business record, for every user, and puts the clock back to real time.
-export default function DemoStageReset({ stage, onClose }) {
-  const { notify } = useToast()
+// Loading a stage from its route step (spec "demo page tabs"): POST /admin/demo/reset { stage, confirm: "RESET" } → 202
+// starts it in the background; it replaces every business record, for every user, and puts the clock back to real
+// time. The route shows its steps (`onStarted`).
+export default function DemoStageReset({ stage, onClose, onStarted }) {
   const [confirm, setConfirm] = useState('')
   const reset = useMutation(() => api.admin.demo.reset({ stage, confirm }), {
-    onSuccess: (res) => {
+    onSuccess: () => {
       setConfirm('')
       onClose()
-      invalidateAll()
-      notify({
-        title: t('Stage {stage} loaded', { stage: res.stage }),
-        message: t('{terms} terms, {applications} applications, {allocations} allocations, {invoices} invoices.', res.counts),
-      })
+      onStarted()
     },
   })
   return (

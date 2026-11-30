@@ -75,7 +75,8 @@ public class DemoClockService {
     }
 
     public record Status(long offsetSeconds, Instant demoNow, Instant realNow, List<Milestone> milestones,
-            JumpView running, List<JumpView> jumps, List<TermLine> timeline, List<RouteStep> route) {
+            JumpView running, List<JumpView> jumps, List<TermLine> timeline, List<RouteStep> route,
+            DemoLoadProgress.Load load) {
     }
 
     public record Started(String jumpId) {
@@ -121,6 +122,7 @@ public class DemoClockService {
     private final List<CatchUpJob> jobs;
     private final ScheduledJobs scheduled;
     private final JsonMapper json;
+    private final DemoLoadProgress loads;
     /** One jump at a time; taken by the request, released by the background run (or a reset's transaction). */
     private final Semaphore jumping = new Semaphore(1);
     /** A stage reset holds the permit (its jump answer says so). */
@@ -129,7 +131,8 @@ public class DemoClockService {
 
     DemoClockService(JdbcClient jdbc, DemoClock clock, @RealClock Clock realClock, DemoClockLoader loader,
             CurrentUser currentUser, AuditLog audit, PlatformTransactionManager txManager,
-            List<CatchUpJob.Source> sources, ScheduledJobs scheduled, JsonMapper json) {
+            List<CatchUpJob.Source> sources, ScheduledJobs scheduled, JsonMapper json, DemoLoadProgress loads) {
+        this.loads = loads;
         this.scheduled = scheduled;
         this.jdbc = jdbc;
         this.clock = clock;
@@ -163,7 +166,7 @@ public class DemoClockService {
         Map<String, TermRef> terms = terms(now);
         List<Milestone> milestones = milestones(now, terms.values().stream().map(TermRef::id).toList());
         return new Status(clock.offset().toSeconds(), now, realClock.instant(), milestones, running, jumps,
-                timeline(terms, milestones), route(terms, milestones, jumps));
+                timeline(terms, milestones), route(terms, milestones, jumps), loads.current());
     }
 
     /** Starts a jump in the background; its progress and results show in {@link #status()}. */
@@ -175,6 +178,9 @@ public class DemoClockService {
         errors.check(!target.isEmpty(), "to", "Choose a milestone that has not passed.");
         errors.throwIfAny();
         String by = currentUser.get().email();
+        if (loads.running()) {
+            throw DemoResetService.loading();
+        }
         if (!jumping.tryAcquire()) {
             throw resetting ? ApiException.conflict("DEMO_RESET_RUNNING",
                     "A stage is being loaded. Wait for it to end, then try again.") : running();
@@ -323,6 +329,11 @@ public class DemoClockService {
      * Back to real time (a stage reset), in the caller's transaction; memory follows when it ends either way. A jump
      * running now ends first (its stops would set the offset again), and no jump starts until this transaction ends.
      */
+    /** Whether a jump runs now (a stage load waits for none: it is refused). */
+    public boolean jumpRunning() {
+        return jumping.availablePermits() == 0;
+    }
+
     public void resetOffset() {
         jumping.acquireUninterruptibly();
         resetting = true;
