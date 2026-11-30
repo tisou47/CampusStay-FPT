@@ -156,4 +156,35 @@ class UtilitySplitTest {
         // Allowance 30 × 16/31 = 15.4839 kWh; (100 - 15.4839) × 3,500 = 295,806.5, rounded up to 296,000.
         assertThat(result.shares()).extracting(UtilitySplit.Share::amount).containsExactly(296_000L);
     }
+
+    /** TC-BIL-617: three residents under the allowance owe nothing, although a third does not divide evenly. */
+    @Test
+    void underTheAllowanceWithThreeResidentsCostsNothing() {
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0), point(11, 1, 10, 1)),
+                List.of(resident(1, at(9, 1), null, false), resident(2, at(9, 1), null, false),
+                        resident(3, at(9, 1), null, false)), FREE);
+
+        assertThat(result.shares()).extracting(UtilitySplit.Share::amount).containsExactly(0L, 0L, 0L);
+    }
+
+    /** TC-BIL-618: a resident who moved in mid-month and stayed under their prorated allowance owes nothing. */
+    @Test
+    void aLateArrivalUnderTheAllowanceCostsNothing() {
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0), point(11, 1, 20, 2)),
+                List.of(resident(1, at(9, 1), null, false), resident(2, at(10, 16), null, false)), FREE);
+
+        assertThat(result.shares()).extracting(UtilitySplit.Share::amount).containsExactly(0L, 0L);
+    }
+
+    /** TC-BIL-619: the free part never exceeds what the usage costs: cost × min(1, allowance ÷ usage). */
+    @Test
+    void discountIsTheFreeShareOfTheCost() {
+        assertThat(UtilitySplit.discount(new BigDecimal("11666.6667"), new BigDecimal("3.3333"), BigDecimal.TEN))
+                .isEqualByComparingTo("11666.6667");
+        assertThat(UtilitySplit.discount(new BigDecimal("175000"), new BigDecimal("50"), new BigDecimal("30")))
+                .isEqualByComparingTo("105000");
+        assertThat(UtilitySplit.discount(new BigDecimal("175000"), new BigDecimal("50"), BigDecimal.ZERO))
+                .isEqualByComparingTo("0");
+        assertThat(UtilitySplit.discount(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.TEN)).isEqualByComparingTo("0");
+    }
 }

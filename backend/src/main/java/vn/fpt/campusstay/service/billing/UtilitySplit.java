@@ -58,6 +58,8 @@ final class UtilitySplit {
         Map<Long, BigDecimal> totals = new LinkedHashMap<>();
         Map<Long, BigDecimal> kwhs = new LinkedHashMap<>();
         Map<Long, BigDecimal> m3s = new LinkedHashMap<>();
+        Map<Long, BigDecimal> electricityShares = new LinkedHashMap<>();
+        Map<Long, BigDecimal> waterShares = new LinkedHashMap<>();
         for (int i = 0; i + 1 < points.size(); i++) {
             Point a = points.get(i);
             Point b = points.get(i + 1);
@@ -86,6 +88,10 @@ final class UtilitySplit {
                     shares.put(student, share);
                     totals.merge(student, share, BigDecimal::add);
                     BigDecimal part = BigDecimal.valueOf(s);
+                    electricityShares.merge(student, BigDecimal.valueOf(electricityCost).multiply(part)
+                            .divide(BigDecimal.valueOf(all), 4, RoundingMode.HALF_UP), BigDecimal::add);
+                    waterShares.merge(student, BigDecimal.valueOf(waterCost).multiply(part)
+                            .divide(BigDecimal.valueOf(all), 4, RoundingMode.HALF_UP), BigDecimal::add);
                     kwhs.merge(student, kwh.multiply(part).divide(BigDecimal.valueOf(all), 4, RoundingMode.HALF_UP),
                             BigDecimal::add);
                     m3s.merge(student, m3.multiply(part).divide(BigDecimal.valueOf(all), 4, RoundingMode.HALF_UP),
@@ -108,10 +114,14 @@ final class UtilitySplit {
                 BigDecimal freeKwh = prorate(prices.freeKwh(), lived, periodFrom, periodTo);
                 BigDecimal freeM3 = prorate(prices.freeM3(), lived, periodFrom, periodTo);
                 // Electricity and water are netted apart: one under its allowance never lowers the other.
-                BigDecimal discount = kwh.min(freeKwh).multiply(BigDecimal.valueOf(prices.priceKwh()))
-                        .add(m3.min(freeM3).multiply(BigDecimal.valueOf(prices.priceM3())));
-                long amount = prices.round(total.subtract(discount).max(BigDecimal.ZERO).setScale(0, RoundingMode.CEILING)
-                        .longValueExact());
+                BigDecimal electricity = electricityShares.get(r.studentId());
+                BigDecimal water = waterShares.get(r.studentId());
+                BigDecimal discount = discount(electricity, kwh, freeKwh).add(discount(water, m3, freeM3));
+                // Without an allowance the amount is exactly as before; with one, each utility's own VND share is netted,
+                // so usage under the allowance gives exactly 0 (no rounding remainder turned into 1,000 VND).
+                BigDecimal due = prices.freeKwh() == 0 && prices.freeM3() == 0 ? total
+                        : electricity.add(water).subtract(discount);
+                long amount = prices.round(due.max(BigDecimal.ZERO).setScale(0, RoundingMode.CEILING).longValueExact());
                 boolean settled = residents.stream().filter(x -> x.studentId() == r.studentId())
                         .allMatch(Resident::settled);
                 result.add(0, new Share(r.studentId(), r.allocationId(), r.termId(), amount, settled, kwh, m3, freeKwh,
@@ -125,6 +135,17 @@ final class UtilitySplit {
         Instant start = r.from().isAfter(from) ? r.from() : from;
         Instant end = r.to() == null || r.to().isAfter(to) ? to : r.to();
         return Math.max(0, Duration.between(start, end).getSeconds());
+    }
+
+    /**
+     * The free part of a utility's cost: all of it when the usage is within the allowance, else cost × allowance ÷
+     * usage. Shared with the check-out settlement.
+     */
+    static BigDecimal discount(BigDecimal cost, BigDecimal usage, BigDecimal free) {
+        if (usage.signum() <= 0 || free.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        return usage.compareTo(free) <= 0 ? cost : cost.multiply(free).divide(usage, 4, RoundingMode.HALF_UP);
     }
 
     private static BigDecimal prorate(long free, long lived, Instant from, Instant to) {

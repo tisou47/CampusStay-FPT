@@ -109,6 +109,10 @@ class CheckOutSettlements {
             BigDecimal residents = BigDecimal.valueOf(Math.max(1, r.residents()));
             BigDecimal kwh = r.electricity().subtract(from.electricity()).divide(residents, 4, RoundingMode.HALF_UP);
             BigDecimal m3 = r.water().subtract(from.water()).divide(residents, 4, RoundingMode.HALF_UP);
+            BigDecimal electricity = r.electricity().subtract(from.electricity())
+                    .multiply(BigDecimal.valueOf(prices.priceKwh())).divide(residents, 4, RoundingMode.HALF_UP);
+            BigDecimal water = r.water().subtract(from.water()).multiply(BigDecimal.valueOf(prices.priceM3()))
+                    .divide(residents, 4, RoundingMode.HALF_UP);
             BigDecimal cost = r.electricity().subtract(from.electricity()).multiply(BigDecimal.valueOf(prices.priceKwh()))
                     .add(r.water().subtract(from.water()).multiply(BigDecimal.valueOf(prices.priceM3())))
                     .divide(residents, 4, RoundingMode.HALF_UP);
@@ -117,9 +121,11 @@ class CheckOutSettlements {
             long days = Math.max(0, ChronoUnit.DAYS.between(from.date(), today));
             freeKwh = prorate(prices.freeKwh(), days, today);
             freeM3 = prorate(prices.freeM3(), days, today);
-            BigDecimal discount = kwh.min(freeKwh).multiply(BigDecimal.valueOf(prices.priceKwh()))
-                    .add(m3.min(freeM3).multiply(BigDecimal.valueOf(prices.priceM3())));
-            share = prices.round(cost.subtract(discount).max(BigDecimal.ZERO).setScale(0, RoundingMode.CEILING)
+            // Each utility's own share is netted (as the monthly split does), so usage under the allowance costs 0.
+            BigDecimal due = prices.freeKwh() == 0 && prices.freeM3() == 0 ? cost
+                    : electricity.add(water).subtract(UtilitySplit.discount(electricity, kwh, freeKwh))
+                            .subtract(UtilitySplit.discount(water, m3, freeM3));
+            share = prices.round(due.max(BigDecimal.ZERO).setScale(0, RoundingMode.CEILING)
                     .longValueExact());
             periodLabel = "since " + DAY.format(from.date());
         }
