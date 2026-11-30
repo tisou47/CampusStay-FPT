@@ -3126,4 +3126,6 @@ export default {
   "Past the {n}-hour limit": "Quá hạn {n} giờ",
   // Payments: the awaiting count is per Term, 01/12/2026
   "This Term only; all Terms in Payment confirmations": "Chỉ học kỳ này; mọi học kỳ xem ở Xác nhận thanh toán",
+  // Pages without a Block filter, 01/12/2026
+  "Every Block: this page does not follow the Block picked in the top bar.": "Toàn ký túc xá: trang này không lọc theo tòa đã chọn ở thanh trên.",
 }

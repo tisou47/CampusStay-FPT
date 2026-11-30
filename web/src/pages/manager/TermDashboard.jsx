@@ -2,9 +2,10 @@ import { useNavigate, useParams } from 'react-router'
 import { BadgeCheck, CalendarRange, CreditCard, FileText, LogIn } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useQuery } from '@/api/hooks'
+import { useSession } from '@/app/session'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { KpiTile, MeterRows } from '@/components/ui/Charts'
-import { Card, ProgressBar } from '@/components/ui/Display'
+import { Card, Note, ProgressBar } from '@/components/ui/Display'
 import { Select } from '@/components/ui/Field'
 import { ErrorState, LoadingState } from '@/components/ui/States'
 import { Table, TBody, THead, Td, Th, Tr } from '@/components/ui/Table'
@@ -28,6 +29,7 @@ const GENDER = { M: 'Male', F: 'Female' }
 export default function TermDashboard() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { block } = useSession()
   const query = useQuery(['term-dashboard', id], ({ signal }) => api.dashboards.term({ termId: id }, { signal }))
   const d = query.data
   if (d === undefined) return query.error ? <ErrorState error={query.error} onRetry={query.reload} /> : <LoadingState />
@@ -50,6 +52,8 @@ export default function TermDashboard() {
           />
         }
       />
+      {/* GET /dashboards/term has no Block filter: the figures are the whole dormitory's. */}
+      {block && <Note>{t('Every Block: this page does not follow the Block picked in the top bar.')}</Note>}
       <div className="grid shrink-0 grid-cols-4 gap-4">
         <KpiTile icon={FileText} label="Applications" value={formatNumber(d.applicationsTotal)} note={next ? t('Next: {label} {date}', { label: t(next.label), date: next.at ? formatDateTime(next.at) : formatDate(next.date) }) : t('Every milestone has passed')} />
         <KpiTile icon={BadgeCheck} label="Beds given" value={`${formatNumber(allocated)} / ${formatNumber(beds)}`} note={t('{n}% of the places', { n: beds ? Math.round((allocated / beds) * 100) : 0 })} />

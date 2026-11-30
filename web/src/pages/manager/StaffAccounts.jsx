@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { Check, Mail, Pencil, Plus, UserCog } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
+import { useSession } from '@/app/session'
 import { useToast } from '@/app/toast'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { Button, IconButton } from '@/components/ui/Button'
@@ -129,7 +130,9 @@ export default function StaffAccounts() {
   const [params, setParams] = useSearchParams()
   const [q, setQ] = useState('')
   const [search, setSearch] = useState('')
-  const [block, setBlock] = useState('')
+  // The Block comes from the top bar, like every Manager list.
+  const { block: scopeBlock } = useSession()
+  const block = scopeBlock ?? ''
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
@@ -141,6 +144,7 @@ export default function StaffAccounts() {
     }, 300)
     return () => clearTimeout(timer)
   }, [q])
+  useEffect(() => setPage(1), [block])
   const request = { q: search, block, status, page, pageSize }
   const query = useQuery(['staff-accounts', request], ({ signal }) => api.staffAccounts.list(request, { signal }))
   const d = query.data
@@ -168,7 +172,6 @@ export default function StaffAccounts() {
       />
       <div className="flex shrink-0 items-center gap-3">
         <SearchInput wrapperClassName="w-96" aria-label={t('Search')} placeholder="Search name, email or title" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Select fit wrapperClassName="max-w-80" aria-label={t('Block')} value={block} onChange={(e) => { setBlock(e.target.value); setPage(1) }} options={[{ value: '', label: 'Block: All' }, ...(d?.blocks ?? []).map((b) => ({ value: b, label: t('Block: {b}', { b }) }))]} />
         <Select fit wrapperClassName="max-w-80" aria-label={t('Status')} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }} options={[{ value: '', label: 'Status: All' }, ...(d?.statuses ?? []).map((s) => ({ value: s, label: t('Status: {s}', { s: t(s) }) }))]} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3">

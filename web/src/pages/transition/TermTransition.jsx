@@ -3,8 +3,9 @@ import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { CalendarClock } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useQuery } from '@/api/hooks'
+import { useSession } from '@/app/session'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
-import { Card } from '@/components/ui/Display'
+import { Card, Note } from '@/components/ui/Display'
 import { Select } from '@/components/ui/Field'
 import { EmptyBlock, ErrorState, LoadingState } from '@/components/ui/States'
 import { Tabs } from '@/components/ui/Tabs'
@@ -42,6 +43,9 @@ export default function TermTransition() {
   const current = list.find((w) => w.termId === termId)
   // The turnover tab puts its check-out and check-in dates here, beside the term picker.
   const [headerSlot, setHeaderSlot] = useState(null)
+  // The overview and the fees (GET /renewals/overview, /next-term-fees) have no Block filter.
+  const { block } = useSession()
+  const wholeDorm = block && (tab === 'overview' || tab === 'fees')
 
   useEffect(() => {
     // A tab that does not exist (e.g. an old link to the removed Room tier changes) opens the overview.
@@ -100,7 +104,10 @@ export default function TermTransition() {
           </EmptyBlock>
         </Card>
       ) : (
-        body
+        <>
+          {wholeDorm && <Note>{t('Every Block: this page does not follow the Block picked in the top bar.')}</Note>}
+          {body}
+        </>
       )}
     </>
   )
