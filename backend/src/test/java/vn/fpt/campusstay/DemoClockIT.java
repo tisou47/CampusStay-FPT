@@ -54,6 +54,9 @@ class DemoClockIT {
     org.springframework.context.ApplicationContext context;
 
     @Autowired
+    vn.fpt.campusstay.service.setting.DemoResetService resetService;
+
+    @Autowired
     org.springframework.transaction.PlatformTransactionManager txManager;
 
     org.springframework.transaction.support.TransactionTemplate tx;
@@ -331,6 +334,31 @@ class DemoClockIT {
         }
         assertThat(statuses).containsExactlyInAnyOrder(200, 400);
         assertThat(demoClock.offset()).isGreaterThan(Duration.ofDays(29));
+    }
+
+    /** TC-CFG-623: a demo server always says how far the clock runs ahead, 0 at real time, so the apps show the clock. */
+    @Test
+    void headerAtRealTime() throws Exception {
+        mvc.perform(get("/admin/demo/clock").header(HttpHeaders.AUTHORIZATION, bearer(mvc, ADMIN)))
+                .andExpect(header().string("X-Demo-Offset", "0"));
+    }
+
+    /** TC-CFG-624: resetting a stage starts a new demo: the jump log is emptied. */
+    @Test
+    void resetClearsJumpLog() {
+        jdbc.sql("INSERT INTO sys_demo_jump (target, label_vi, label_en, status, stops_total, stops_done, started_at) VALUES ('+1h', '+1 giờ', '+1 hour', 'DONE', 1, 1, now())").update();
+        tx.executeWithoutResult(s -> resetService.clearJumpLog());
+        assertThat(jdbc.sql("SELECT count(*) FROM sys_demo_jump").query(Long.class).single()).isZero();
+    }
+
+    /** TC-CFG-625: a jump left running by a stopped server is marked failed when the server is ready again. */
+    @Test
+    void restartMarksRunningJumpFailed() {
+        jdbc.sql("DELETE FROM sys_demo_jump").update();
+        jdbc.sql("INSERT INTO sys_demo_jump (target, label_vi, label_en, status, stops_total, stops_done, started_at) VALUES ('+1d', '+1 ngày', '+1 day', 'RUNNING', 2, 1, now())").update();
+        loader.ready();
+        assertThat(jdbc.sql("SELECT status || ':' || (finished_at IS NOT NULL) FROM sys_demo_jump").query(String.class).single())
+                .isEqualTo("FAILED:true");
     }
 
     private org.springframework.test.web.servlet.ResultActions device(String auth, String token) throws Exception {
