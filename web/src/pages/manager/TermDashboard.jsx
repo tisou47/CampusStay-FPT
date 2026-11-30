@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { BadgeCheck, CalendarRange, CreditCard, FileText, LogIn } from 'lucide-react'
 import { api } from '@/api/endpoints'
@@ -6,7 +7,6 @@ import { useSession } from '@/app/session'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { KpiTile, MeterRows } from '@/components/ui/Charts'
 import { Card, Note, ProgressBar } from '@/components/ui/Display'
-import { Select } from '@/components/ui/Field'
 import { ErrorState, LoadingState } from '@/components/ui/States'
 import { Table, TBody, THead, Td, Th, Tr } from '@/components/ui/Table'
 import { Tag } from '@/components/ui/Tag'
@@ -29,8 +29,15 @@ const GENDER = { M: 'Male', F: 'Female' }
 export default function TermDashboard() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { block } = useSession()
-  const query = useQuery(['term-dashboard', id], ({ signal }) => api.dashboards.term({ termId: id }, { signal }))
+  const { block, term, setTermId } = useSession()
+  // The Term is the one picked in the top bar. A link to one Term (the "Term published" notification) picks it there.
+  useEffect(() => {
+    if (!id) return
+    setTermId(id)
+    navigate('/manager/terms', { replace: true })
+  }, [id, setTermId, navigate])
+  const termId = id ?? term?.id
+  const query = useQuery(['term-dashboard', termId], ({ signal }) => api.dashboards.term({ termId }, { signal }))
   const d = query.data
   if (d === undefined) return query.error ? <ErrorState error={query.error} onRetry={query.reload} /> : <LoadingState />
   const beds = d.places.reduce((n, p) => n + p.beds, 0)
@@ -42,15 +49,6 @@ export default function TermDashboard() {
       <PageHeader
         title={t('{name} dashboard', { name: d.term.name })}
         badge={<Tag tone={termTone[d.term.status] ?? 'neutral'}>{d.term.status}</Tag>}
-        actions={
-          <Select
-            aria-label={t('Term')}
-            value={d.term.id}
-            wrapperClassName="w-56"
-            options={d.terms.map((x) => ({ value: x.id, label: x.name }))}
-            onChange={(e) => navigate(`/manager/terms/${e.target.value}`)}
-          />
-        }
       />
       {/* GET /dashboards/term has no Block filter: the figures are the whole dormitory's. */}
       {block && <Note>{t('Every Block: this page does not follow the Block picked in the top bar.')}</Note>}
