@@ -15,7 +15,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * Pushes a notification to the user's active devices once the transaction
- * that created it has committed, on a virtual thread so the request does not
+ * that created it has committed, two at a time on virtual threads so the request does not
  * wait for FCM. Tokens FCM reports as invalid are disabled.
  */
 @Component
@@ -27,7 +27,8 @@ class PushDispatcher implements DisposableBean {
     private final JdbcClient jdbc;
     private final PushSender sender;
     private final Clock clock;
-    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+    // Two at a time: a job after a demo jump notifies thousands, and a thread each queued them all for a connection.
+    private final ExecutorService executor = Executors.newFixedThreadPool(2, Thread.ofVirtual().name("push-", 0).factory());
 
     PushDispatcher(JdbcClient jdbc, PushSender sender, Clock clock) {
         this.jdbc = jdbc;
