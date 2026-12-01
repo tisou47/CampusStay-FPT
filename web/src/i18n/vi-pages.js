@@ -1409,6 +1409,7 @@ export default {
   "End this announcement now?": "Kết thúc thông báo này ngay?",
   "“{title}” leaves the board of every reader ({n} read it). This cannot be undone.": "“{title}” sẽ bị gỡ khỏi bảng tin của mọi người đọc ({n} người đã đọc). Không thể hoàn tác.",
   "Family Day": "Ngày thăm thân",
+  "Campus map": "Bản đồ khuôn viên",
   "Family Days": "Ngày thăm thân",
   "Choose a Block": "Chọn tòa",
   "Choose a day": "Chọn ngày",

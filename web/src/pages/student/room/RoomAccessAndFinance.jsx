@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bed, Calendar, ChevronRight, Clock, CreditCard, ExternalLink, Eye, EyeOff, KeyRound, MapPin, QrCode, Repeat, Users } from 'lucide-react'
+import { Bed, Calendar, ChevronRight, Clock, CreditCard, ExternalLink, Eye, EyeOff, KeyRound, MapPin, MapPinned, QrCode, Repeat, Users } from 'lucide-react'
 import { Link } from 'react-router'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
@@ -272,6 +272,9 @@ export function CheckInHeaderWidget({ checkIn }) {
 export function RoomQuickLinksCard({ rulesUrl }) {
   return (
     <Card padding="sm" className="flex shrink-0 flex-col divide-y divide-line px-4">
+      <MoreLink icon={MapPinned} to="/student/campus-map?focus=mine">
+        View my building on the campus map
+      </MoreLink>
       {rulesUrl && (
         <MoreLink icon={Bed} href={rulesUrl}>
           Dormitory rules

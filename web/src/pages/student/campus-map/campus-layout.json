@@ -1,0 +1,1041 @@
+{
+ "source": {
+  "render": "Official renders of the FPT education complex, Tân Uyên: the night view (near top-down) for positions, the day view and the multi-purpose centre close-up for forms and materials",
+  "facts": [
+   "Land about 84,000 m² (8.4 ha), floor area about 130,000 m², Thái Hòa ward, Tân Uyên (groundbreaking 18/06/2025)",
+   "Lecture halls, dormitories, a multi-purpose service area and a standard football pitch",
+   "About 4,000-4,150 learners"
+  ],
+  "accuracy": "Positions traced from renders; dormitories use the 10 floors of the system Blocks. Not survey data.",
+  "blocks": "Block letters A-H of the system placed on the dormitories (assumption, not from the investor).",
+  "walkways": "Walkways drawn as a network that keeps 0.5 m clear of every building and ends at a door, a paved ring, another walkway or the road (layout.test.js)."
+ },
+ "units": "metres",
+ "north": null,
+ "siteArea": 100506,
+ "boundary": [
+  [
+   0.0,
+   230.6
+  ],
+  [
+   49.5,
+   294.3
+  ],
+  [
+   70.1,
+   316.1
+  ],
+  [
+   76.3,
+   405.9
+  ],
+  [
+   270.2,
+   405.9
+  ],
+  [
+   273.6,
+   265.6
+  ],
+  [
+   352.7,
+   221.0
+  ],
+  [
+   354.1,
+   148.8
+  ],
+  [
+   298.7,
+   53.1
+  ],
+  [
+   278.1,
+   0.0
+  ],
+  [
+   180.1,
+   0.0
+  ],
+  [
+   132.0,
+   37.2
+  ],
+  [
+   0.0,
+   164.7
+  ]
+ ],
+ "walkways": [
+  {
+   "name": "east promenade",
+   "width": 7,
+   "points": [
+    [
+     193,
+     181
+    ],
+    [
+     245,
+     181
+    ],
+    [
+     262,
+     172
+    ],
+    [
+     353,
+     170
+    ]
+   ]
+  },
+  {
+   "name": "round hall to plaza",
+   "width": 6,
+   "points": [
+    [
+     166,
+     183
+    ],
+    [
+     171,
+     182
+    ]
+   ]
+  },
+  {
+   "name": "north spine",
+   "width": 6,
+   "points": [
+    [
+     183,
+     191
+    ],
+    [
+     170,
+     197
+    ],
+    [
+     160,
+     207
+    ],
+    [
+     158,
+     240
+    ],
+    [
+     140,
+     256
+    ],
+    [
+     132,
+     262
+    ]
+   ]
+  },
+  {
+   "name": "between halls 1 and 2",
+   "width": 3.5,
+   "points": [
+    [
+     117,
+     295
+    ],
+    [
+     116,
+     312
+    ],
+    [
+     116,
+     357
+    ]
+   ]
+  },
+  {
+   "name": "north promenade",
+   "width": 4,
+   "points": [
+    [
+     88,
+     356
+    ],
+    [
+     196,
+     356
+    ],
+    [
+     249,
+     356
+    ]
+   ]
+  },
+  {
+   "name": "south spine",
+   "width": 6,
+   "points": [
+    [
+     182,
+     168
+    ],
+    [
+     184,
+     140
+    ],
+    [
+     190,
+     122
+    ]
+   ]
+  },
+  {
+   "name": "south promenade",
+   "width": 5,
+   "points": [
+    [
+     190,
+     122
+    ],
+    [
+     250,
+     112
+    ],
+    [
+     296,
+     86
+    ],
+    [
+     318,
+     86
+    ]
+   ]
+  },
+  {
+   "name": "between halls 7 and 8",
+   "width": 4,
+   "points": [
+    [
+     241,
+     177
+    ],
+    [
+     241,
+     116
+    ]
+   ]
+  },
+  {
+   "name": "dorm avenue",
+   "width": 4,
+   "points": [
+    [
+     9,
+     241
+    ],
+    [
+     36,
+     221
+    ],
+    [
+     78,
+     167
+    ],
+    [
+     92,
+     154
+    ],
+    [
+     104,
+     152
+    ],
+    [
+     142,
+     98
+    ],
+    [
+     149,
+     101
+    ],
+    [
+     203,
+     44
+    ],
+    [
+     204,
+     2
+    ]
+   ]
+  },
+  {
+   "name": "dorms to the round hall",
+   "width": 4,
+   "points": [
+    [
+     104,
+     152
+    ],
+    [
+     103,
+     168
+    ],
+    [
+     123,
+     181
+    ]
+   ]
+  },
+  {
+   "name": "halls to the round hall",
+   "width": 5,
+   "points": [
+    [
+     36,
+     221
+    ],
+    [
+     60,
+     236
+    ],
+    [
+     90,
+     205
+    ],
+    [
+     122,
+     190
+    ]
+   ]
+  },
+  {
+   "name": "to the sports",
+   "width": 4,
+   "points": [
+    [
+     250,
+     112
+    ],
+    [
+     248,
+     84
+    ]
+   ]
+  }
+ ],
+ "river": [
+  [
+   413.9,
+   563.1
+  ],
+  [
+   475.8,
+   531.2
+  ],
+  [
+   510.1,
+   345.3
+  ],
+  [
+   496.4,
+   148.8
+  ],
+  [
+   462.0,
+   85.0
+  ],
+  [
+   441.4,
+   249.7
+  ],
+  [
+   417.3,
+   403.8
+  ]
+ ],
+ "features": [
+  {
+   "id": "dorm-1",
+   "kind": "dorm",
+   "name": {
+    "vi": "Tòa A",
+    "en": "Block A"
+   },
+   "at": [
+    34.0,
+    195.5
+   ],
+   "size": [
+    61.8,
+    14
+   ],
+   "floors": 10,
+   "rot": -52.3,
+   "shape": "comb",
+   "block": "A",
+   "segments": 3
+  },
+  {
+   "id": "dorm-2",
+   "kind": "dorm",
+   "name": {
+    "vi": "Tòa B",
+    "en": "Block B"
+   },
+   "at": [
+    79.8,
+    191.8
+   ],
+   "size": [
+    60.5,
+    14
+   ],
+   "floors": 10,
+   "rot": -52.2,
+   "shape": "comb",
+   "block": "B",
+   "segments": 3
+  },
+  {
+   "id": "dorm-3",
+   "kind": "dorm",
+   "name": {
+    "vi": "Tòa C",
+    "en": "Block C"
+   },
+   "at": [
+    107.9,
+    117.7
+   ],
+   "size": [
+    65.2,
+    14
+   ],
+   "floors": 10,
+   "rot": -53.8,
+   "shape": "comb",
+   "block": "C",
+   "segments": 3
+  },
+  {
+   "id": "dorm-4",
+   "kind": "dorm",
+   "name": {
+    "vi": "Tòa D",
+    "en": "Block D"
+   },
+   "at": [
+    133.4,
+    139.7
+   ],
+   "size": [
+    60.6,
+    14
+   ],
+   "floors": 10,
+   "rot": -55.5,
+   "shape": "comb",
+   "block": "D",
+   "segments": 3
+  },
+  {
+   "id": "dorm-5",
+   "kind": "dorm",
+   "name": {
+    "vi": "Tòa E",
+    "en": "Block E"
+   },
+   "at": [
+    164.8,
+    58.4
+   ],
+   "size": [
+    69.9,
+    14
+   ],
+   "floors": 10,
+   "rot": -46.9,
+   "shape": "comb",
+   "block": "E",
+   "segments": 4
+  },
+  {
+   "id": "dorm-6",
+   "kind": "dorm",
+   "name": {
+    "vi": "Tòa F",
+    "en": "Block F"
+   },
+   "at": [
+    185.6,
+    87.7
+   ],
+   "size": [
+    65.0,
+    14
+   ],
+   "floors": 10,
+   "rot": -47.4,
+   "shape": "comb",
+   "block": "F",
+   "segments": 4
+  },
+  {
+   "id": "dorm-7",
+   "kind": "dorm",
+   "name": {
+    "vi": "Tòa G",
+    "en": "Block G"
+   },
+   "at": [
+    188.4,
+    381
+   ],
+   "size": [
+    40,
+    13
+   ],
+   "floors": 10,
+   "rot": 90,
+   "shape": "comb",
+   "block": "G",
+   "segments": 3
+  },
+  {
+   "id": "dorm-8",
+   "kind": "dorm",
+   "name": {
+    "vi": "Tòa H",
+    "en": "Block H"
+   },
+   "at": [
+    210.4,
+    381
+   ],
+   "size": [
+    40,
+    13
+   ],
+   "floors": 10,
+   "rot": 90,
+   "shape": "comb",
+   "block": "H",
+   "segments": 3
+  },
+  {
+   "id": "dorm-9",
+   "kind": "service",
+   "name": {
+    "vi": "Tòa nhà văn phòng",
+    "en": "Office building"
+   },
+   "at": [
+    232.4,
+    381
+   ],
+   "size": [
+    40,
+    13
+   ],
+   "floors": 10,
+   "rot": 90,
+   "shape": "comb",
+   "segments": 3,
+   "style": "office"
+  },
+  {
+   "id": "hall-1",
+   "kind": "academic",
+   "name": {
+    "vi": "Giảng đường 1",
+    "en": "Lecture hall 1"
+   },
+   "at": [
+    94.9,
+    328.3
+   ],
+   "size": [
+    34,
+    32
+   ],
+   "floors": 5,
+   "rot": -3,
+   "shape": "court"
+  },
+  {
+   "id": "hall-2",
+   "kind": "academic",
+   "name": {
+    "vi": "Giảng đường 2",
+    "en": "Lecture hall 2"
+   },
+   "at": [
+    136.5,
+    335.8
+   ],
+   "size": [
+    34,
+    32
+   ],
+   "floors": 5,
+   "rot": -3,
+   "shape": "court"
+  },
+  {
+   "id": "hall-3",
+   "kind": "academic",
+   "name": {
+    "vi": "Giảng đường 3",
+    "en": "Lecture hall 3"
+   },
+   "at": [
+    69.4,
+    265.6
+   ],
+   "size": [
+    42,
+    34
+   ],
+   "floors": 5,
+   "rot": -38.2,
+   "shape": "court"
+  },
+  {
+   "id": "hall-4",
+   "kind": "academic",
+   "name": {
+    "vi": "Giảng đường 4",
+    "en": "Lecture hall 4"
+   },
+   "at": [
+    107.2,
+    228.4
+   ],
+   "size": [
+    42,
+    34
+   ],
+   "floors": 5,
+   "rot": -38.2,
+   "shape": "court"
+  },
+  {
+   "id": "hall-5",
+   "kind": "academic",
+   "name": {
+    "vi": "Giảng đường 5",
+    "en": "Lecture hall 5"
+   },
+   "at": [
+    240.3,
+    209.8
+   ],
+   "size": [
+    40,
+    38
+   ],
+   "floors": 5,
+   "rot": -2,
+   "shape": "court"
+  },
+  {
+   "id": "hall-6",
+   "kind": "academic",
+   "name": {
+    "vi": "Giảng đường 6",
+    "en": "Lecture hall 6"
+   },
+   "at": [
+    292.9,
+    201.9
+   ],
+   "size": [
+    40,
+    38
+   ],
+   "floors": 5,
+   "rot": -2,
+   "shape": "court"
+  },
+  {
+   "id": "hall-7",
+   "kind": "academic",
+   "name": {
+    "vi": "Giảng đường 7",
+    "en": "Lecture hall 7"
+   },
+   "at": [
+    211.8,
+    153.0
+   ],
+   "size": [
+    40,
+    38
+   ],
+   "floors": 5,
+   "rot": -2,
+   "shape": "court"
+  },
+  {
+   "id": "hall-8",
+   "kind": "academic",
+   "name": {
+    "vi": "Giảng đường 8",
+    "en": "Lecture hall 8"
+   },
+   "at": [
+    268.8,
+    137.1
+   ],
+   "size": [
+    40,
+    38
+   ],
+   "floors": 5,
+   "rot": -2,
+   "shape": "court"
+  },
+  {
+   "id": "main",
+   "kind": "service",
+   "name": {
+    "vi": "Nhà đa năng (trung tâm)",
+    "en": "Multi-purpose centre"
+   },
+   "at": [
+    186.3,
+    227.4
+   ],
+   "size": [
+    40,
+    42
+   ],
+   "floors": 6,
+   "rot": -2,
+   "shape": "main"
+  },
+  {
+   "id": "round-1",
+   "kind": "service",
+   "name": {
+    "vi": "Nhà tròn 1",
+    "en": "Round hall 1"
+   },
+   "at": [
+    157,
+    381
+   ],
+   "size": [
+    24,
+    24
+   ],
+   "floors": 2,
+   "rot": 0,
+   "shape": "round"
+  },
+  {
+   "id": "round-2",
+   "kind": "service",
+   "name": {
+    "vi": "Nhà tròn hàng cột đỏ",
+    "en": "Red colonnade hall"
+   },
+   "at": [
+    205,
+    334
+   ],
+   "size": [
+    24,
+    24
+   ],
+   "floors": 2,
+   "rot": 0,
+   "shape": "round",
+   "style": "colonnade"
+  },
+  {
+   "id": "round-3",
+   "kind": "service",
+   "name": {
+    "vi": "Nhà tròn trung tâm",
+    "en": "Central round hall"
+   },
+   "at": [
+    144.0,
+    184.9
+   ],
+   "size": [
+    32,
+    32
+   ],
+   "floors": 2,
+   "rot": 0,
+   "shape": "round"
+  },
+  {
+   "id": "water",
+   "kind": "utility",
+   "name": {
+    "vi": "Trạm xử lý nước",
+    "en": "Water treatment"
+   },
+   "at": [
+    334.1,
+    189.1
+   ],
+   "size": [
+    22,
+    22
+   ],
+   "floors": 1,
+   "rot": 0,
+   "shape": "round",
+   "style": "tanks"
+  },
+  {
+   "id": "low-1",
+   "kind": "service",
+   "name": {
+    "vi": "Nhà thấp tầng 1",
+    "en": "Low-rise building 1"
+   },
+   "at": [
+    94,
+    393
+   ],
+   "size": [
+    14,
+    9
+   ],
+   "floors": 2,
+   "rot": 0,
+   "shape": "box"
+  },
+  {
+   "id": "low-2",
+   "kind": "service",
+   "name": {
+    "vi": "Nhà thấp tầng 2",
+    "en": "Low-rise building 2"
+   },
+   "at": [
+    111,
+    393
+   ],
+   "size": [
+    14,
+    9
+   ],
+   "floors": 2,
+   "rot": 0,
+   "shape": "box"
+  },
+  {
+   "id": "low-3",
+   "kind": "service",
+   "name": {
+    "vi": "Nhà thấp tầng 3",
+    "en": "Low-rise building 3"
+   },
+   "at": [
+    128,
+    393
+   ],
+   "size": [
+    14,
+    9
+   ],
+   "floors": 2,
+   "rot": 0,
+   "shape": "box"
+  },
+  {
+   "id": "low-4",
+   "kind": "service",
+   "name": {
+    "vi": "Nhà thấp tầng 4",
+    "en": "Low-rise building 4"
+   },
+   "at": [
+    80,
+    368
+   ],
+   "size": [
+    8,
+    36
+   ],
+   "floors": 2,
+   "rot": 0,
+   "shape": "box"
+  },
+  {
+   "id": "pitch",
+   "kind": "sport",
+   "name": {
+    "vi": "Sân bóng & đường chạy",
+    "en": "Football pitch & track"
+   },
+   "at": [
+    195.9,
+    282.6
+   ],
+   "size": [
+    92,
+    48
+   ],
+   "floors": 0,
+   "rot": 0,
+   "shape": "track"
+  },
+  {
+   "id": "court-1",
+   "kind": "sport",
+   "name": {
+    "vi": "Sân bóng rổ",
+    "en": "Basketball court"
+   },
+   "at": [
+    68.8,
+    150.9
+   ],
+   "size": [
+    28,
+    15
+   ],
+   "floors": 0,
+   "rot": -50.4,
+   "shape": "box"
+  },
+  {
+   "id": "tennis",
+   "kind": "sport",
+   "name": {
+    "vi": "Sân tennis (2 sân)",
+    "en": "Tennis courts (2)"
+   },
+   "at": [
+    259.2,
+    73.3
+   ],
+   "size": [
+    34,
+    22
+   ],
+   "floors": 0,
+   "rot": 44.0,
+   "shape": "box"
+  },
+  {
+   "id": "mini-football",
+   "kind": "sport",
+   "name": {
+    "vi": "Sân bóng mini (2 sân)",
+    "en": "Five-a-side pitches (2)"
+   },
+   "at": [
+    236,
+    34
+   ],
+   "size": [
+    46,
+    32
+   ],
+   "floors": 0,
+   "rot": 44.0,
+   "shape": "box"
+  },
+  {
+   "id": "parking-1",
+   "kind": "parking",
+   "name": {
+    "vi": "Bãi xe mái pin (dài)",
+    "en": "Solar parking (long)"
+   },
+   "at": [
+    256.4,
+    242
+   ],
+   "size": [
+    88,
+    9
+   ],
+   "floors": 0,
+   "rot": -2,
+   "shape": "box"
+  },
+  {
+   "id": "parking-2",
+   "kind": "parking",
+   "name": {
+    "vi": "Bãi xe mái pin (phía bắc)",
+    "en": "Solar parking (north)"
+   },
+   "at": [
+    259.2,
+    318.8
+   ],
+   "size": [
+    12,
+    112
+   ],
+   "floors": 0,
+   "rot": 0,
+   "shape": "box"
+  },
+  {
+   "id": "parking-3",
+   "kind": "parking",
+   "name": {
+    "vi": "Bãi xe phía đông",
+    "en": "East parking"
+   },
+   "at": [
+    309.0,
+    111.6
+   ],
+   "size": [
+    14,
+    36
+   ],
+   "floors": 0,
+   "rot": 0,
+   "shape": "box"
+  },
+  {
+   "id": "garden",
+   "kind": "green",
+   "name": {
+    "vi": "Vườn tròn trung tâm",
+    "en": "Central round garden"
+   },
+   "at": [
+    116.9,
+    275.2
+   ],
+   "size": [
+    28,
+    28
+   ],
+   "floors": 0,
+   "rot": 0,
+   "shape": "round"
+  },
+  {
+   "id": "plaza",
+   "kind": "green",
+   "name": {
+    "vi": "Quảng trường tượng",
+    "en": "Sculpture plaza"
+   },
+   "at": [
+    182.2,
+    179.6
+   ],
+   "size": [
+    12,
+    12
+   ],
+   "floors": 0,
+   "rot": 0,
+   "shape": "round"
+  }
+ ]
+}
