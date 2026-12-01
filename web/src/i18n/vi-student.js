@@ -915,4 +915,6 @@ export default {
   // Room change messages sent by the API, 01/12/2026
   "Room changes are asked for the next Term, while its requests window is open and your Bed is kept for it.": "Đổi phòng được đăng ký cho học kỳ sau, trong thời gian mở nhận yêu cầu và khi giường của bạn đã được giữ cho học kỳ đó.",
   "Room changes are asked for {term}.": "Đổi phòng được đăng ký cho {term}.",
+  // Student Family Days table, 01/12/2026
+  "Your registration": "Đăng ký của bạn",
 }

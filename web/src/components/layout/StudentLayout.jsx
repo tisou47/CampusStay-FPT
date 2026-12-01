@@ -1,15 +1,11 @@
-import { useState } from 'react'
-import { Link, Outlet, useLocation, useNavigate } from 'react-router'
-import { Calendar, ChevronDown, KeyRound, LogOut, ShieldAlert, User } from 'lucide-react'
+import { Link, Outlet, useLocation } from 'react-router'
+import { Calendar, ShieldAlert } from 'lucide-react'
 import { isNavActive, studentNav } from '@/app/navigation'
 import { useSession } from '@/app/session'
-import { Avatar } from '@/components/ui/Display'
-import { MenuItem, Popover } from '@/components/ui/Popover'
 import { t } from '@/i18n'
 import { cx } from '@/lib/cx'
 import { AssistantChat } from './AssistantChat'
-import { ChangePasswordDialog } from './ChangePasswordDialog'
-import { LanguageSwitch } from './LanguageSwitch'
+import { AccountMenu } from './AccountMenu'
 import { Logo } from './Logo'
 import { MobileAppBar, MobileBarProvider, MobileBottomNav } from './MobileBar'
 import { NotificationsButton } from './Notifications'
@@ -26,16 +22,13 @@ export function StudentContainer({ className, children }) {
 // Figma: 02 Components › Shell/Student Top Bar.
 function StudentTopBar() {
   const { pathname } = useLocation()
-  const navigate = useNavigate()
-  const { user, term, signOut } = useSession()
-  const [changingPassword, setChangingPassword] = useState(false)
+  const { user, term } = useSession()
   return (
     <header data-band className="z-30 hidden shrink-0 border-b border-band-line bg-band lg:block">
-      <ChangePasswordDialog open={changingPassword} onClose={() => setChangingPassword(false)} />
       {/* Full-width top bar: flex layout prevents 1fr column inflation so the student name never overflows the right edge. */}
       <div className="flex h-16 w-full items-center justify-between gap-4 px-4 lg:px-6">
         <Link to="/student" aria-label={t('Home')} className="shrink-0">
-          <Logo tone="band" />
+          <Logo tone="band" subtitle={null} />
         </Link>
         <nav aria-label={t('Main')} className="flex min-w-0 flex-1 items-center justify-center gap-0.5 xl:gap-1">
           {studentNav.map((item) => {
@@ -58,65 +51,18 @@ function StudentTopBar() {
         <div className="flex shrink-0 items-center gap-2.5 xl:gap-3.5">
           <span className="hidden 2xl:block"><DemoClockChip /></span>
           <span className="2xl:hidden"><DemoClockChip compact /></span>
-          {term && (
-            <span className="hidden items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-xs font-medium whitespace-nowrap text-fg shadow-card xl:flex xl:px-3 xl:text-sm">
-              <Calendar size={15} aria-hidden="true" />
-              {term.name}
-            </span>
-          )}
-          <LanguageSwitch size="sm" />
           <NotificationsButton onBand />
-          <span aria-hidden="true" className="h-6 w-px bg-band-line" />
-          <Popover
-            width={220}
-            trigger={({ toggle, props }) => (
-              <button
-                type="button"
-                onClick={toggle}
-                className="flex shrink-0 items-center gap-2 rounded-md py-1 pr-1 text-left transition-colors hover:bg-band-hover"
-                {...props}
-              >
-                <Avatar name={user?.name} />
-                <span className="hidden min-w-0 flex-col xl:flex">
-                  <span className="max-w-36 truncate text-sm leading-tight font-semibold text-band-fg 2xl:max-w-44">
-                    {user?.name ?? t('Not signed in')}
-                  </span>
-                  {user?.studentCode && (
-                    <span className="truncate text-xs leading-tight text-band-fg/90">{user.studentCode}</span>
-                  )}
-                </span>
-                <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-band-fg" />
-              </button>
+          {/* The Term, the language and the name are in the account menu (user decision 01/12/2026). */}
+          <AccountMenu
+            profileTo="/student/profile"
+            subtitle={user?.studentCode ?? user?.email}
+            note={term && (
+              <span className="flex items-center gap-1.5">
+                <Calendar size={14} aria-hidden="true" />
+                {term.name}
+              </span>
             )}
-          >
-            {({ close }) => (
-              <div className="flex flex-col py-1">
-                {user && (
-                  <div className="border-b border-line px-3 pt-1.5 pb-2.5">
-                    <p className="text-base font-medium text-fg">{user.name}</p>
-                    <p className="text-sm text-fg-tertiary">{user.email}</p>
-                  </div>
-                )}
-                <MenuItem icon={User} onClick={() => { close(); navigate('/student/profile') }}>
-                  {t('My profile')}
-                </MenuItem>
-                <MenuItem icon={KeyRound} onClick={() => { close(); setChangingPassword(true) }}>
-                  {t('Change password')}
-                </MenuItem>
-                <MenuItem
-                  icon={LogOut}
-                  danger
-                  onClick={async () => {
-                    close()
-                    await signOut()
-                    navigate('/signin')
-                  }}
-                >
-                  {t('Sign out')}
-                </MenuItem>
-              </div>
-            )}
-          </Popover>
+          />
         </div>
       </div>
     </header>
