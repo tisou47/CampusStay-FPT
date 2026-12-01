@@ -1,20 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, Outlet, useLocation, useNavigate } from 'react-router'
-import { Building, Calendar, Check, ChevronDown, KeyRound, LogOut, Menu, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link, Outlet, useLocation } from 'react-router'
+import { Building, Calendar, Check, ChevronDown, Menu, X } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useQuery } from '@/api/hooks'
 import { backOffice, isNavActive } from '@/app/navigation'
 import { useSession } from '@/app/session'
-import { Avatar } from '@/components/ui/Display'
 import { Popover } from '@/components/ui/Popover'
-import { InfoTip, Tooltip, isTruncated } from '@/components/ui/Tooltip'
+import { InfoTip, Tooltip } from '@/components/ui/Tooltip'
 import { t, tx } from '@/i18n'
 import { cx } from '@/lib/cx'
-import { ChangePasswordDialog } from './ChangePasswordDialog'
+import { AccountMenu } from './AccountMenu'
 import { SectionTabs } from './SectionTabs'
 import { ShiftConfirmHost } from './ShiftConfirm'
 import { NavWorkBadge, useWorkPolling } from './WorkInbox'
-import { LanguageSwitch } from './LanguageSwitch'
 import { Logo } from './Logo'
 import { NotificationsButton } from './Notifications'
 import { campusToday } from '@/lib/format'
@@ -22,53 +20,11 @@ import { useFocusModeOn } from '@/app/focus'
 import DemoClockChip from './DemoClockChip'
 
 // Back-office shell (Change Specification v2 §11): the FPT-orange band across the top carries the logo, the Term
-// and Block scope, search (pages and records), language and notifications; below it a 248 px menu grouped by the
-// work it belongs to.
-/**
- * The signed-in person at the foot of the sidebar. A long name or job title is cut with "…"; the tooltip then shows
- * both in full, otherwise it says the link opens My profile.
- */
-function ProfileLink({ to, current, name, title, avatar }) {
-  const nameRef = useRef(null)
-  const titleRef = useRef(null)
-  const label = useCallback(
-    () =>
-      isTruncated(nameRef.current) || isTruncated(titleRef.current) ? (
-        <span className="flex flex-col">
-          <span className="font-semibold">{name}</span>
-          <span className="font-normal text-white/80">{title}</span>
-        </span>
-      ) : (
-        t('My profile')
-      ),
-    [name, title],
-  )
-  return (
-    <Tooltip label={label} delay={300} align="start" block className="mr-1 min-w-0 flex-1">
-      {({ describedBy }) => (
-        <Link
-          to={to}
-          aria-current={current ? 'page' : undefined}
-          aria-describedby={describedBy}
-          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus aria-[current=page]:bg-primary-subtle"
-        >
-          {avatar}
-          <div className="flex min-w-0 flex-1 flex-col whitespace-nowrap">
-            <span ref={nameRef} className="truncate text-base font-medium text-fg">{name}</span>
-            <span ref={titleRef} className="truncate text-sm text-fg-tertiary">{title}</span>
-          </div>
-        </Link>
-      )}
-    </Tooltip>
-  )
-}
-
+// and Block scope, the clock, notifications and the account menu (language, profile, sign out); below it a 248 px
+// menu grouped by the work it belongs to.
 function Sidebar({ role, open }) {
   const { pathname } = useLocation()
-  const navigate = useNavigate()
   const config = backOffice[role]
-  const { user, signOut } = useSession()
-  const [changingPassword, setChangingPassword] = useState(false)
   const work = useWorkPolling().data?.items
   return (
     <aside
@@ -80,7 +36,6 @@ function Sidebar({ role, open }) {
         !open && 'max-lg:invisible max-lg:-translate-x-full',
       )}
     >
-      <ChangePasswordDialog open={changingPassword} onClose={() => setChangingPassword(false)} />
       <div className="flex min-h-0 flex-col">
         {/* On a phone the band has no room for the Term and Block pickers: they lead the menu drawer. */}
         <ScopePickers role={role} className="flex-wrap border-b border-line bg-band px-3 py-3 md:hidden" />
@@ -112,38 +67,6 @@ function Sidebar({ role, open }) {
             </div>
           ))}
         </nav>
-      </div>
-      <div className="flex items-center gap-0.5 border-t border-line px-2.5 py-3">
-        <ProfileLink to={`/${role}/profile`} current={pathname === `/${role}/profile`} name={user?.name ?? t('Not signed in')} title={tx(user?.title) || t(config.roleTitle)} avatar={<Avatar name={user?.name} />} />
-        {/* Staff and Managers see their shift here; Admins have no shift and keep the password shortcut
-            (everyone can also change it on My profile). */}
-        {role === 'admin' ? (
-          <Tooltip label={t('Change password')} align="end">
-            <button
-              type="button"
-              onClick={() => setChangingPassword(true)}
-              aria-label={t('Change password')}
-              className="flex size-7 items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-subtle hover:text-fg"
-            >
-              <KeyRound size={16} aria-hidden="true" />
-            </button>
-          </Tooltip>
-        ) : (
-          <DutyIndicator role={role} />
-        )}
-        <Tooltip label={t('Sign out')} align="end">
-          <button
-            type="button"
-            onClick={async () => {
-              await signOut()
-              navigate('/signin')
-            }}
-            aria-label={t('Sign out')}
-            className="flex size-7 items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-error-bg hover:text-error-fg"
-          >
-            <LogOut size={16} aria-hidden="true" />
-          </button>
-        </Tooltip>
       </div>
     </aside>
   )
@@ -297,6 +220,7 @@ function ScopePickers({ role, className }) {
 }
 
 function BackOfficeTopBar({ role, menuOpen, onMenu }) {
+  const { user } = useSession()
   return (
     <header data-band className="z-30 flex h-14 shrink-0 items-center gap-2 border-b border-band-line bg-band pr-3 sm:gap-4 sm:pr-5">
       <button
@@ -317,8 +241,11 @@ function BackOfficeTopBar({ role, menuOpen, onMenu }) {
         {/* The system clock sits where the quick search was (removed 30/11/2026: hardly used). */}
         <span className="max-md:hidden"><DemoClockChip to={role === 'admin' ? '/admin/demo' : undefined} /></span>
         <span className="md:hidden"><DemoClockChip compact to={role === 'admin' ? '/admin/demo' : undefined} /></span>
-        <LanguageSwitch />
         <NotificationsButton onBand />
+        {/* Language, My profile, password and sign out sit in the account menu, as on the student web
+            (user decision 01/12/2026); Staff and Managers keep their duty dot beside it. */}
+        {role !== 'admin' && <DutyIndicator role={role} />}
+        <AccountMenu profileTo={`/${role}/profile`} subtitle={tx(user?.title) || t(backOffice[role].roleTitle)} className="size-10" />
       </div>
     </header>
   )

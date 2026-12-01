@@ -12,7 +12,11 @@ import { t } from '@/i18n'
 export default function DemoClockChip({ compact = false, to }) {
   const [state, setState] = useState({ seconds: demoOffset(), demoServer: isDemoServer() })
   const [, tick] = useState(0)
-  useEffect(() => subscribeDemoOffset(setState), [])
+  useEffect(() => {
+    // An API answer may land between the first render and this effect (the page is still loading): read it again.
+    setState({ seconds: demoOffset(), demoServer: isDemoServer() })
+    return subscribeDemoOffset(setState)
+  }, [])
   useEffect(() => {
     if (!state.demoServer) return undefined
     const id = setInterval(() => tick((n) => n + 1), 30_000)

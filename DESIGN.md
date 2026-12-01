@@ -265,7 +265,7 @@ FPT orange frames, deep orange acts, FPT blue links, FPT green confirms; warm ne
 
 ## Layout
 
-- **Back office:** 56 px band across the full width (logo at menu width, then Term and Block pills and the duty toggle; search, VI/EN, notifications at the right). Below: a 248 px white menu with a right hairline, grouped by work, user block at its foot; then the page header, section tabs when the screen belongs to a group, and the work area on the warm canvas with 24 px padding and 16 px between blocks.
+- **Back office:** 56 px band across the full width (logo at menu width, then Term and Block pills; the demo clock, notifications, the duty dot (Staff, Managers) and the avatar at the right). Below: a 248 px white menu with a right hairline, grouped by work; then the page header, section tabs when the screen belongs to a group, and the work area on the warm canvas with 24 px padding and 16 px between blocks.
 - **Work area:** list beside detail; the detail panel ends with the primary action.
 - **Student web:** 64 px band header from `lg` with nav pills inside; content column max 680 px on phones (16 px gutter) and 1248 px on desktop (24 px gutter). On phones a 64 px orange bar carries back, title and notifications.
 - **Android:** orange app bar, warm canvas, cards in a list with 16 px side padding and 12 px between cards; Home groups features as rows inside one white card per group; a 68 px white bottom bar.
@@ -323,7 +323,9 @@ Gently rounded and consistent: 6 px on every control (buttons, inputs, menu item
 - **Android bottom bar:** white, 24 px rounded top, soft upward shadow, 68 px; each item is an icon (26 px) over a 12 px label; the current one sits on an orange-wash pill with a deep-orange icon and brand-ink label.
 
 ### The Band (signature)
-Full-width FPT-orange header marked `data-band`, with a band-line bottom edge. On it: the logo in band tone, white 36 px pills with a 10 px radius for Term, Block and search (card shadow, orange-wash hover), the language switch, and notifications as an ink glyph.
+Full-width FPT-orange header marked `data-band`, with a band-line bottom edge. On it: the logo in band tone, white 36 px pills with a 10 px radius for Term and Block (card shadow, orange-wash hover), the demo clock, notifications as an ink glyph and the avatar.
+
+**The Account Menu Rule.** Every band (student web, student phone, back office) shows the signed-in person as the avatar only. Its menu holds the name and code or job title (and the student's Term), the VI | EN switch, My profile, Change password and Sign out. The student band carries no Term pill, and the logo has no subtitle on the student web.
 
 ### Floor Plan (signature, Staff › Rooms)
 A floor is drawn as its plan: the rooms in two wings along a sand corridor labelled "Corridor" with a dashed centre line, inside a 2 px wall-coloured outline; rooms are cells at least 88 px wide separated by 1 px walls, each wing one row (a long floor scrolls sideways). A room shows its code (bold, tabular), its allocated/capacity count, its beds as 20 px squares with the bed letter, and its room type. Bed states by fill and border style: unpaid (amber, 2 px dotted), paid waiting for the door code (blue wash), resident (orange wash), leaving (dashed orange), next term (dashed blue on white), available (green outline on white), out of service (sand). The named legend always sits under the plan. The selected room takes the orange wash and brand-ink code; a list view stays available.
