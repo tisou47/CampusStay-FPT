@@ -128,7 +128,7 @@ function RequestDrawer({ id, onClose, onConfirm, confirming }) {
             <DetailRows
               rows={[
                 ['Room', req.room ?? '—'],
-                ['Location', req.location ?? '—'],
+                ['Location', req.location ? tr(req.location) : '—'],
                 ['Category', req.category ?? '—'],
                 ...(req.assignee ? [['Assigned to', req.assignee]] : []),
                 ...(req.visitWindow ? [['Visit window', req.visitWindow]] : []),

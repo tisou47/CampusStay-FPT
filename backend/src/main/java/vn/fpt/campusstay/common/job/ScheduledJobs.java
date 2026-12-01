@@ -1,5 +1,7 @@
 package vn.fpt.campusstay.common.job;
 
+import vn.fpt.campusstay.config.RealClock;
+
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -46,7 +48,7 @@ public class ScheduledJobs {
     private final TransactionTemplate own;
     private final Clock clock;
 
-    public ScheduledJobs(DataSource dataSource, JdbcClient jdbc, PlatformTransactionManager tx, Clock clock) {
+    public ScheduledJobs(DataSource dataSource, JdbcClient jdbc, PlatformTransactionManager tx, @RealClock Clock clock) {
         this.dataSource = dataSource;
         this.jdbc = jdbc;
         this.own = new TransactionTemplate(tx);
@@ -61,10 +63,26 @@ public class ScheduledJobs {
      * @return false when the run was skipped
      */
     public boolean run(String job, Runnable work) {
+        return run(job, work, false);
+    }
+
+    /**
+     * Runs the job once, waiting for a run that holds its lock to end first (the demo clock's catch-up: a stop's work
+     * must not be skipped).
+     *
+     * @return how many records the job handled
+     */
+    public int runCountingWaiting(String job, java.util.function.IntSupplier work) {
+        int[] count = {0};
+        run(job, () -> count[0] = work.getAsInt(), true);
+        return count[0];
+    }
+
+    private boolean run(String job, Runnable work, boolean wait) {
         try (Connection lock = dataSource.getConnection()) {
             lock.setAutoCommit(false);
             try {
-                if (!tryLock(lock, job)) {
+                if (!tryLock(lock, job, wait)) {
                     log.debug("Job {} skipped: another server runs it", job);
                     return false;
                 }
@@ -85,6 +103,16 @@ public class ScheduledJobs {
         }
     }
 
+    /**
+     * Like {@link #run} for work that counts what it did (the demo clock's catch-up shows the counts).
+     *
+     * @return the count, or -1 when the run was skipped because another run holds the lock
+     */
+    public int runCounting(String job, java.util.function.IntSupplier work) {
+        int[] count = {0};
+        return run(job, () -> count[0] = work.getAsInt()) ? count[0] : -1;
+    }
+
     /** The last run of every job that ran, by name. */
     public List<LastRun> lastRuns() {
         Timestamp day = Timestamp.from(Instant.now(clock).minus(Duration.ofDays(1)));
@@ -100,8 +128,9 @@ public class ScheduledJobs {
                 .list();
     }
 
-    private static boolean tryLock(Connection c, String job) throws SQLException {
-        try (PreparedStatement s = c.prepareStatement("SELECT pg_try_advisory_xact_lock(?, ?)")) {
+    private static boolean tryLock(Connection c, String job, boolean wait) throws SQLException {
+        try (PreparedStatement s = c.prepareStatement(wait ? "SELECT true FROM (SELECT pg_advisory_xact_lock(?, ?)) l"
+                : "SELECT pg_try_advisory_xact_lock(?, ?)")) {
             s.setInt(1, JOB_LOCKS);
             s.setInt(2, job.hashCode());
             try (ResultSet rs = s.executeQuery()) {

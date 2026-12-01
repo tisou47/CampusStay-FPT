@@ -56,6 +56,10 @@ export const CheckOutSettlementSection = forwardRef(function CheckOutSettlementS
                 period,
                 usage ? t('{kwh} kWh · {m3} m³ for the Room', { kwh: formatNumber(usage.kwh), m3: formatNumber(usage.m3) }) : null,
                 residents ? t('split ÷ {n} residents', { n: residents }) : null,
+                // The free allowance of the days since the last reading, taken off each person's part (01/12/2026).
+                s.freeKwh > 0 || s.freeM3 > 0
+                  ? t('free {kwh} kWh · {m3} m³ each', { kwh: formatNumber(s.freeKwh, { decimals: 1 }), m3: formatNumber(s.freeM3, { decimals: 1 }) })
+                  : null,
               ]
                 .filter(Boolean)
                 .join(' · ')}

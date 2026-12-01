@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import vn.fpt.campusstay.service.setting.DemoAccountsService;
+import vn.fpt.campusstay.service.setting.DemoClockService;
 import vn.fpt.campusstay.service.setting.DemoResetService;
 
 /** Admin › System › Reset demo data (demo servers only, {@code DEMO_TOOLS=true}). */
@@ -23,10 +25,23 @@ class DemoController {
     record ResetRequest(@Size(max = 5) String stage, @Size(max = 20) String confirm) {
     }
 
-    private final DemoResetService demo;
+    record ClockRequest(@Size(max = 40) String to, @Size(max = 20) String confirm) {
+    }
 
-    DemoController(DemoResetService demo) {
+    private final DemoResetService demo;
+    private final DemoClockService clock;
+    private final DemoAccountsService accounts;
+
+    DemoController(DemoResetService demo, DemoClockService clock, DemoAccountsService accounts) {
         this.demo = demo;
+        this.clock = clock;
+        this.accounts = accounts;
+    }
+
+    /** The scenario accounts with their live records (Admin › Demo data › Route). */
+    @GetMapping("/admin/demo/accounts")
+    DemoAccountsService.Accounts accounts() {
+        return accounts.accounts();
     }
 
     @GetMapping("/admin/demo")
@@ -44,8 +59,20 @@ class DemoController {
                 .body(file.bytes());
     }
 
+    /** The demo clock: real time, demo time and the milestones of the published Terms. */
+    @GetMapping("/admin/demo/clock")
+    DemoClockService.Status clock() {
+        return clock.status();
+    }
+
+    /** Moves the demo clock forward to a milestone ({@code <termId>:<column>}), {@code +1h} or {@code +1d}, then runs the jobs in the background (202). */
+    @PostMapping("/admin/demo/clock")
+    ResponseEntity<DemoClockService.Started> jump(@RequestBody ClockRequest body) {
+        return ResponseEntity.accepted().body(clock.jump(body.to(), body.confirm()));
+    }
+
     @PostMapping("/admin/demo/reset")
-    DemoResetService.Result reset(@RequestBody ResetRequest body) {
-        return demo.reset(body.stage(), body.confirm());
+    ResponseEntity<DemoResetService.Started> reset(@RequestBody ResetRequest body) {
+        return ResponseEntity.accepted().body(demo.reset(body.stage(), body.confirm()));
     }
 }

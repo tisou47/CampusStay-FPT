@@ -549,7 +549,7 @@ function SideStudentRow({ r, side, active, onSelect }) {
         onClick={() => r.studentCode && onSelect(r.studentCode)}
         disabled={!r.studentCode}
         className={cx(
-          'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors',
+          'flex w-full flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg px-3 py-2 text-left transition-colors',
           active ? 'bg-brand-subtle' : 'bg-subtle/40 hover:bg-subtle',
         )}
       >
@@ -560,11 +560,11 @@ function SideStudentRow({ r, side, active, onSelect }) {
         ) : (
           <Clock size={15} aria-hidden="true" className={cx('shrink-0', side === 'blocked' ? 'text-error-fg' : 'text-fg-brand')} />
         )}
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-40 flex-1 flex-col gap-0.5">
           <span className="truncate text-sm font-medium text-fg">{r.name}</span>
           <span className="truncate text-xs text-fg-secondary">{[r.studentCode, r.bed, r.handoverId].filter(Boolean).join(' · ')}</span>
         </span>
-        <div className="flex shrink-0 flex-col items-end gap-1">
+        <div className="ml-auto flex shrink-0 flex-col items-end gap-1">
           {sideStudentBadge(r, side)}
           {r.at && <span className="text-xs text-fg-tertiary tabular">{formatTime(r.at)}</span>}
         </div>
@@ -804,7 +804,7 @@ export default function CheckInDesk() {
         />
       </div>
 
-      <div className="flex min-h-[540px] flex-1 items-stretch gap-4">
+      <div className="flex min-h-[540px] flex-1 items-stretch gap-4 max-md:flex-col">
         {!search ? (
           <Card padding="none" className="flex min-w-0 flex-1 flex-col">
             <EmptyBlock icon={Search} title="Waiting for the next student">
@@ -829,7 +829,7 @@ export default function CheckInDesk() {
           </Card>
         )}
 
-        <div className="flex w-96 shrink-0 flex-col gap-3">
+        <div className="flex shrink-0 flex-col gap-3 md:w-96">
           <Card className="flex shrink-0 flex-col gap-2.5 p-4">
             <h2 className="text-h3 font-semibold text-fg">{t('Today')}{d0?.block ? ` · ${t('Block {code}', { code: d0.block })}` : ''}</h2>
             <QueryState query={today} compact>

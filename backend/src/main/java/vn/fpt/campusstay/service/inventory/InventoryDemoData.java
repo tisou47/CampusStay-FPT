@@ -45,7 +45,7 @@ class InventoryDemoData implements DemoData {
         // the base data has no broken item.
         jdbc.execute("""
                 UPDATE inv_furniture_item SET status = CASE WHEN room_id IS NULL THEN 'IN_STORE' ELSE 'IN_USE' END,
-                       condition = 'GOOD', updated_at = now(), version = version + 1
+                       condition = 'GOOD', updated_at = app_now(), version = version + 1
                 WHERE status IN ('BROKEN', 'IN_REPAIR') OR condition <> 'GOOD'
                 """);
     }

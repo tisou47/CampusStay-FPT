@@ -100,7 +100,10 @@ export function PickerField({
         onChange={(e) => {
           editing.current = true
           setBad(false)
-          setDraft(mask(kind, e.target.value))
+          const typed = mask(kind, e.target.value)
+          setDraft(typed)
+          // With the calendar open, a complete day is taken at once so the calendar shows it (QA B37).
+          if (picker.open && onCommit?.(typed)) editing.current = false
         }}
         onBlur={commit}
         onKeyDown={(e) => {

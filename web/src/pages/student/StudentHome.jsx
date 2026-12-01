@@ -12,6 +12,7 @@ import { StatusTag } from '@/components/ui/Tag'
 import { daysFromToday, formatDate, formatDateRange, formatDateTime, formatVnd, greeting as greet } from '@/lib/format'
 import { BoardPanel, PeriodStrip } from './board'
 import { NextAction, StatusCard, StatusList, StatusRow } from './shared'
+import { hasDraft } from './apply/wizard'
 import { t, tr } from '@/i18n'
 
 // SCR-HOME-01 Student Home (13:96) and SCR-HOME-01 Student Home · Allocated (39:1165). The next action comes first
@@ -47,6 +48,10 @@ function HomeContent({ home }) {
   // The check-out stays reachable after it is done (the page says it is completed).
   const checkOut = useQuery(['check-out-furniture', 'mine'], ({ signal }) => api.checkOutFurniture.mine(undefined, { signal }))
   const checkedOut = !!checkOut.data?.checkedOutAt
+  // A resident who leaves at the end of the Term (not continuing, or terminated): check-out is the next step.
+  const mine = useQuery(['allocation', 'mine'], ({ signal }) => api.me.allocation(undefined, { signal }), { enabled: Boolean(home.allocation && home.checkedIn && !checkedOut) })
+  const leave = mine.data?.termination ?? (mine.data?.nextTerm?.state === 'Not continuing' ? mine.data.nextTerm : null)
+  const leaveBy = mine.data?.termination?.moveOutBy ?? mine.data?.nextTerm?.window?.checkOutBy ?? mine.data?.nextTerm?.checkOutBy
   const stage = stageOf(home)
   const { term, application: app, allocation, dueInvoice } = home
   const payLink = dueInvoice ? `/student/invoices/${dueInvoice.id}/pay` : '/student/invoices'
@@ -65,6 +70,8 @@ function HomeContent({ home }) {
     applied: t('Your application is with the dormitory office.'),
     allocated: dueInvoice
       ? t('Your room for {term} is ready. Pay the balance to keep it.', { term: term?.name ?? t('this term') })
+      : leave && !checkedOut && leaveBy
+        ? t('Check out at the desk by {date}.', { date: formatDate(leaveBy) })
       : t('Your room for {term} is confirmed.', { term: term?.name ?? t('this term') }),
   }[stage]
 
@@ -84,7 +91,7 @@ function HomeContent({ home }) {
         deadline={left != null && left >= 0 ? t(left === 1 ? 'Registration closes in {n} day' : 'Registration closes in {n} days', { n: left }) : null}
         action={
           <Button tip="Available while the registration period of a term is open." variant="primary" to="/student/apply/term" disabled={!term?.registrationOpen}>
-            Start application
+            {hasDraft() ? t('Continue application') : t('Start application')}
           </Button>
         }
       >
@@ -138,6 +145,22 @@ function HomeContent({ home }) {
         The dormitory office reviews applications after registration closes, then assigns rooms and beds.
       </NextAction>
     )
+  } else if (leave && !checkedOut) {
+    next = (
+      <NextAction
+        icon={LogOut}
+        title="Check-out period"
+        deadline={leaveBy ? t('Check out at the desk by {date}.', { date: formatDate(leaveBy) }) : null}
+        deadlineIcon={CalendarCheck}
+        action={
+          <Button variant="primary" to="/student/room/check-out">
+            Open check-out
+          </Button>
+        }
+      >
+        You do not continue next Term. Photograph every item and the meters, declare what is not Good, and submit before you check out at the desk.
+      </NextAction>
+    )
   } else {
     next = (
       <NextAction
@@ -156,8 +179,8 @@ function HomeContent({ home }) {
     )
   }
 
-  // Nothing to do (a room, nothing due): the next step is only a line beside the greeting on a computer.
-  const allSet = stage === 'allocated' && allocation && !dueInvoice
+  // All set: nothing to do, so a computer shows no banner (a leaver still has the check-out to do).
+  const allSet = stage === 'allocated' && allocation && !dueInvoice && !(leave && !checkedOut)
 
   const cards = {
     application: app
@@ -179,7 +202,7 @@ function HomeContent({ home }) {
   return (
     <>
       <div className="flex shrink-0 flex-col gap-0.5 max-lg:sr-only lg:flex-row lg:items-center lg:justify-between lg:gap-4">
-        <h1 className="sr-only text-h1 font-semibold text-fg lg:not-sr-only">{greeting(home.firstName)}</h1>
+        <h1 className="sr-only text-h1 font-bold tracking-tight text-fg lg:not-sr-only">{greeting(home.firstName)}</h1>
         {!allSet && <p className="text-base text-fg-secondary">{subtitle}</p>}
       </div>
 

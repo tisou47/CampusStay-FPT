@@ -932,7 +932,7 @@ class _YourBedNextTerm extends StatelessWidget {
             Note(
               t(
                 'A swap takes effect at the start of the next Term. Same-Block swaps are approved by Staff; cross-Block swaps by a Manager.',
-                'Đổi chỗ có hiệu lực khi kỳ sau bắt đầu. Đổi trong cùng Block do nhân viên duyệt; khác Block do Quản lý duyệt.',
+                'Đổi chỗ có hiệu lực khi kỳ sau bắt đầu. Đổi trong cùng tòa do nhân viên duyệt; khác tòa do Quản lý duyệt.',
               ),
             ),
           ],
@@ -1110,9 +1110,9 @@ class _SwapBoardState extends State<_SwapBoard> {
               subtitle: t('The system finds a matching request', 'Hệ thống tìm yêu cầu phù hợp'),
               children: [
                 Choice<String>(
-                  name: t('Block I want', 'Block tôi muốn'),
+                  name: t('Block I want', 'Tòa tôi muốn'),
                   values: ['', ...board.strings('blocks')],
-                  text: (b) => b.isEmpty ? t('Any Block', 'Block bất kỳ') : 'Block $b',
+                  text: (b) => b.isEmpty ? t('Any Block', 'Tòa bất kỳ') : t('Block $b', 'Tòa $b'),
                   value: _block ?? '',
                   onChanged: (v) => setState(() => _block = v == null || v.isEmpty ? null : v),
                 ),
@@ -1208,7 +1208,7 @@ class _SwapBoardState extends State<_SwapBoard> {
                                     success: p.flag('crossBlock')
                                         ? t(
                                             'Swap requested. If they request you back, a Manager approves the cross-Block swap.',
-                                            'Đã yêu cầu. Nếu họ cũng yêu cầu bạn, Quản lý duyệt đổi khác Block.',
+                                            'Đã yêu cầu. Nếu họ cũng yêu cầu bạn, Quản lý duyệt đổi khác tòa.',
                                           )
                                         : t(
                                             'Swap requested. If they request you back, Staff approve the swap.',
@@ -1227,7 +1227,7 @@ class _SwapBoardState extends State<_SwapBoard> {
             Note(
               t(
                 'When both sides request each other, the swap goes to Staff (same Block) or a Manager (cross-Block) for approval.',
-                'Khi hai bên cùng yêu cầu nhau, việc đổi chỗ được chuyển cho nhân viên (cùng Block) hoặc Quản lý (khác Block) duyệt.',
+                'Khi hai bên cùng yêu cầu nhau, việc đổi chỗ được chuyển cho nhân viên (cùng tòa) hoặc Quản lý (khác tòa) duyệt.',
               ),
             ),
             const _YourBedNextTerm(),
@@ -1284,7 +1284,7 @@ class SwapInvitationScreen extends StatelessWidget {
                   ? (inv.flag('crossBlock')
                         ? t(
                             'Swap accepted. A Manager reviews the cross-Block swap.',
-                            'Đã đồng ý. Quản lý sẽ xét việc đổi khác Block.',
+                            'Đã đồng ý. Quản lý sẽ xét việc đổi khác tòa.',
                           )
                         : t(
                             'Swap accepted. Staff review the swap and set the move date.',

@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { ArrowLeft, ArrowUpDown, ClipboardCheck, ClipboardList, ListChecks, Play } from 'lucide-react'
+import { ArrowLeft, ArrowUpDown, ClipboardCheck, ClipboardList, ListChecks } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { invalidate } from '@/api/hooks'
 import { useToast } from '@/app/toast'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { Button } from '@/components/ui/Button'
 import { FilterSelect, SearchInput } from '@/components/ui/Field'
-import { Segmented, Tabs } from '@/components/ui/Tabs'
+import { Tabs } from '@/components/ui/Tabs'
 import { EmptyBlock } from '@/components/ui/States'
 import { t } from '@/i18n'
 import { QueueTable } from './components/QueueTable'
@@ -96,7 +96,10 @@ function QueueView({ base }) {
 
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <SearchInput wrapperClassName="w-72" aria-label={t('Search')} placeholder="Student code, name or room" value={text} onChange={(e) => setText(e.target.value)} />
-        <Segmented
+        {/* An attribute of the rows, so a dropdown like every list's filters (Final reports: Comparison). */}
+        <FilterSelect
+          size="sm"
+          label="Comparison"
           value={severity}
           onChange={(v) => set({ severity: v })}
           options={[

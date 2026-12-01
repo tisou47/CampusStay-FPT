@@ -27,6 +27,7 @@ import { typeName } from '@/lib/furniture'
 import { StudentPage } from './shared'
 import { timeLeft } from './board'
 import { TermSchedule } from './schedule'
+import { LIVE_APPLICATION } from './apply/wizard'
 import { t, tr } from '@/i18n'
 
 // SCR-HOME-05 Registration period details (spec §6.5): the schedule, prices, house rules and questions of a published
@@ -413,11 +414,14 @@ function FaqAccordionTab({ faq = [] }) {
   )
 }
 
+
 export default function RegistrationPeriod() {
   const { termId } = useParams()
   const { setTermId } = useSession()
   const [tab, setTab] = useState('timeline')
   const query = useQuery(['registration-period', termId], ({ signal }) => api.registrationPeriods.details(termId, { signal }))
+  // A student who already applied for this Term opens the Application instead of a second one (QA B19).
+  const mine = useQuery(['applications', 'mine', 'all'], ({ signal }) => api.me.applications({ page: 1, pageSize: 50 }, { signal }))
   const d = query.data
   if (d === undefined) {
     return query.error ? (
@@ -427,6 +431,7 @@ export default function RegistrationPeriod() {
     )
   }
 
+  const applied = (mine.data?.items ?? []).find((a) => a.termName === d.name && LIVE_APPLICATION.includes(a.status))
   const closes = d.timeline.find((m) => m.key === 'registrationClosesAt')
   const closesLeft = d.status === 'Open' && closes ? timeLeft(closes.at) : null
   const roomTypesCount = groupByType(d.prices).length
@@ -453,7 +458,11 @@ export default function RegistrationPeriod() {
               {t('Registration closes in {left}.', { left: closesLeft })}
             </span>
           )}
-          {d.status === 'Open' && (
+          {applied ? (
+            <Button variant="primary" to={`/student/applications/${applied.id}`}>
+              View application
+            </Button>
+          ) : d.status === 'Open' && (
             // The wizard applies for the session Term: make it this period's Term first (WEB-STU-08).
             <Button variant="primary" to="/student/apply/term" onClick={() => setTermId(termId)}>
               Apply now

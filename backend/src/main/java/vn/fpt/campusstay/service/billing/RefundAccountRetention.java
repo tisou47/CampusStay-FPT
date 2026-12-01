@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import vn.fpt.campusstay.common.audit.Actor;
 import vn.fpt.campusstay.common.audit.AuditLog;
+import vn.fpt.campusstay.common.job.CatchUpJob;
 import vn.fpt.campusstay.common.job.ScheduledJobs;
 import vn.fpt.campusstay.service.auth.RefundAccounts;
 import vn.fpt.campusstay.service.setting.Parameters;
@@ -26,7 +27,7 @@ import vn.fpt.campusstay.service.setting.Parameters;
  * refund still open, are cleared through AUTH's port.
  */
 @Service
-public class RefundAccountRetention {
+public class RefundAccountRetention implements CatchUpJob.Source {
 
     private static final Logger log = LoggerFactory.getLogger(RefundAccountRetention.class);
 
@@ -36,10 +37,13 @@ public class RefundAccountRetention {
     private final AuditLog audit;
     private final Clock clock;
     private final ScheduledJobs jobs;
+    /** The scheduler and the catch-up call {@link #run} from this bean, past its @Transactional proxy. */
+    private final org.springframework.transaction.support.TransactionTemplate tx;
 
     RefundAccountRetention(JdbcClient jdbc, RefundAccounts accounts, Parameters parameters, AuditLog audit, Clock clock,
-            ScheduledJobs jobs) {
+            ScheduledJobs jobs, org.springframework.transaction.PlatformTransactionManager txManager) {
         this.jobs = jobs;
+        this.tx = new org.springframework.transaction.support.TransactionTemplate(txManager);
         this.jdbc = jdbc;
         this.accounts = accounts;
         this.parameters = parameters;
@@ -67,6 +71,12 @@ public class RefundAccountRetention {
 
     @Scheduled(cron = "${campusstay.bil.refund-account-retention-cron:0 30 3 * * *}", zone = "Asia/Ho_Chi_Minh")
     void daily() {
-        jobs.run("bil.refund-account-retention", this::run);
+        jobs.runCounting("bil.refund-account-retention", () -> tx.execute(s -> run()));
+    }
+
+    @Override
+    public List<CatchUpJob> catchUpJobs() {
+        return List.of(new CatchUpJob("bil.refund-account-retention", 120, "Xóa tài khoản hoàn tiền hết hạn lưu", "Refund accounts cleared",
+                () -> tx.execute(s -> run())));
     }
 }

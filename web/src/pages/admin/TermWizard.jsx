@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check, CircleCheck, ExternalLink, Plus, Rocket, Trash2, TriangleAlert } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { invalidate, useMutation, useQuery } from '@/api/hooks'
 import { useToast } from '@/app/toast'
+import { useUnsavedChanges } from '@/app/unsaved'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { Button, IconButton } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Choice'
@@ -14,7 +15,7 @@ import { ErrorState, LoadingState } from '@/components/ui/States'
 import { Table, TBody, THead, Td, Th, Tr } from '@/components/ui/Table'
 import { Tag } from '@/components/ui/Tag'
 import { cx } from '@/lib/cx'
-import { formatDate, formatDateRange, formatVnd } from '@/lib/format'
+import { formatDate, formatDateRange, formatNumber, formatVnd } from '@/lib/format'
 import { parseDecimal } from '@/lib/numbers'
 import { STEPS } from './termSteps'
 import { DifferencesTable, ExcludedRoomsField, ReasonInput, TimelineFields, TimelineStrip, timelineBody, timelineForm } from '../registration/shared'
@@ -78,9 +79,45 @@ function useStep(w, step, onSaved) {
       })
       onSaved(body)
     },
-    onError: (err) => setFields(err.fields ?? {}),
+    onError: (err) => {
+      setFields(err.fields ?? {})
+      requestAnimationFrame(() => {
+        const first = document.querySelector('main [aria-invalid="true"], main .text-error-fg')
+        first?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        if (first?.matches('input, select, textarea')) first.focus({ preventScroll: true })
+      })
+    },
   })
+  // B26: an edit after a failed save clears the field errors it answered (useEdited calls it).
+  save.clearFields = () => setFields({})
   return { save, fields, setFields }
+}
+
+/**
+ * Marks a step as having unsaved edits until they are saved, so leaving the page or switching the language asks
+ * first (app/unsaved). Sets count by their members.
+ */
+function useEdited(values, save) {
+  const snap = JSON.stringify(values, (_, v) => (v instanceof Set ? [...v] : v))
+  const [kept, setKept] = useState(snap)
+  const wasPending = useRef(false)
+  useEffect(() => {
+    if (wasPending.current && !save.pending && !save.error) setKept(snap)
+    wasPending.current = save.pending
+  }, [save.pending, save.error, snap])
+  useUnsavedChanges(snap !== kept)
+  const errorSnap = useRef(null)
+  useEffect(() => {
+    if (save.error) errorSnap.current = snap
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [save.error])
+  useEffect(() => {
+    if (errorSnap.current !== null && snap !== errorSnap.current) {
+      errorSnap.current = null
+      save.clearFields?.()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snap])
 }
 
 /** The change reason a published Term asks for (shown to students in the change announcement). */
@@ -147,6 +184,7 @@ function GeneralStep({ w, onSaved, onPrev, stepIndex }) {
   const [form, setForm] = useState({ name: w.general.name, stayStart: w.general.stayStart, stayEnd: w.general.stayEnd })
   const [reasons, setReasons] = useState(reasonsOf(w))
   const [changeReason, setChangeReason] = useState('')
+  useEdited([form, reasons, changeReason], save)
   const proposed = w.request ? { name: w.request.termName, stayStart: w.request.stayStart, stayEnd: w.request.stayEnd } : null
   const differs = (key) => proposed && proposed[key] != null && String(proposed[key]) !== String(form[key] ?? '')
   const input = (key, label, type = 'text') => (
@@ -204,6 +242,7 @@ function TimelineStep({ w, onSaved, onPrev, stepIndex }) {
   const [form, setForm] = useState(() => timelineForm(w.timeline.values))
   const [reasons, setReasons] = useState(reasonsOf(w))
   const [changeReason, setChangeReason] = useState('')
+  useEdited([form, reasons, changeReason], save)
   const proposed = w.request?.proposal?.timeline ?? null
   const renewal = Boolean(w.timeline.previousTerm)
   return (
@@ -268,6 +307,7 @@ function RoomsStep({ w, onSaved, onPrev, stepIndex }) {
   const [classes, setClasses] = useState(() => new Set(w.rooms.roomClasses.filter((x) => x.used).map((x) => x.id)))
   const [reasons, setReasons] = useState(reasonsOf(w))
   const [changeReason, setChangeReason] = useState('')
+  useEdited([used, excluded, reserved, types, classes, reasons, changeReason], save)
   const proposal = w.request?.proposal
   const offerDiffers = (asked, options, ticked) => asked?.length > 0 && [...asked].sort().join(',') !== offerKey(options, ticked)
   const typesDiffer = offerDiffers(proposal?.roomTypes, w.rooms.roomTypes, types)
@@ -307,7 +347,7 @@ function RoomsStep({ w, onSaved, onPrev, stepIndex }) {
               <Checkbox
                 disabled={!w.editable.rooms}
                 label={`${b.name} · ${t(GENDER[b.gender])}`}
-                description={t('{rooms} rooms · {beds} beds', { rooms: b.rooms, beds: b.beds })}
+                description={t('{rooms} rooms · {beds} beds', { rooms: formatNumber(b.rooms), beds: formatNumber(b.beds) })}
                 checked={used.has(b.id)}
                 onChange={() =>
                   setUsed((s) => {
@@ -366,7 +406,7 @@ function RoomsStep({ w, onSaved, onPrev, stepIndex }) {
           <h3 className="text-base font-semibold text-fg">{t('New student reservation')}</h3>
           <Field
             label="Beds kept for new students (%)"
-            helper={reservedDiffers ? t('The request asked for {value}%.', { value: proposal.reservedNewPercent }) : t('{n} of {beds} beds now.', { n: w.rooms.reservedBeds, beds: w.rooms.beds })}
+            helper={reservedDiffers ? t('The request asked for {value}%.', { value: proposal.reservedNewPercent }) : t('{n} of {beds} beds now.', { n: formatNumber(w.rooms.reservedBeds), beds: formatNumber(w.rooms.beds) })}
             error={Number.isNaN(parseDecimal(reserved)) ? t('Enter a number, e.g. 12,5') : fields.reservedNewPercent}
           >
             {(id) => <Input id={id} inputMode="decimal" value={reserved} disabled={!w.editable.rooms} onChange={(e) => setReserved(e.target.value)} />}
@@ -404,7 +444,7 @@ function RoomsStep({ w, onSaved, onPrev, stepIndex }) {
                   <Td>{t(GENDER[r.gender])}</Td>
                   <Td align="right">{r.rooms}</Td>
                   <Td align="right" className={cx(r.requested != null && r.beds < r.requested && 'font-medium text-error-fg')}>
-                    {r.beds}
+                    {formatNumber(r.beds)}
                   </Td>
                   <Td align="right">{r.roomsNotMatching ? <Tag tone="warning">{r.roomsNotMatching}</Tag> : 0}</Td>
                   <Td align="right">{r.requested ?? '—'}</Td>
@@ -450,6 +490,7 @@ function PricesStep({ w, onSaved, onPrev, stepIndex }) {
   const [utility, setUtility] = useState(String(p.utilityDeposit))
   const [reasons, setReasons] = useState(reasonsOf(w))
   const [changeReason, setChangeReason] = useState('')
+  useEdited([rows, deposit, utility, reasons, changeReason], save)
   const editable = w.editable.prices
   const asked = w.request?.proposal
   const depositDiffers = asked?.depositPercent != null && Number(asked.depositPercent) !== Number(deposit || 0)
@@ -514,8 +555,10 @@ function PricesStep({ w, onSaved, onPrev, stepIndex }) {
                         inputMode="numeric"
                         value={r.value}
                         disabled={!editable}
-                        onChange={(e) => setRows((list) => list.map((x, j) => (j === i ? { ...x, value: e.target.value.replace(/\D/g, '') } : x)))}
+                        // a typed minus is removed, and said so (QA B03): prices are whole amounts above 0
+                        onChange={(e) => setRows((list) => list.map((x, j) => (j === i ? { ...x, value: e.target.value.replace(/\D/g, ''), minus: e.target.value.includes('-') } : x)))}
                       />
+                      {r.minus && <p className="text-sm text-warning-fg">{t('Prices are whole amounts above 0 VND: the minus sign was removed.')}</p>}
                       {differs && <ReasonInput value={reasons[field]} onChange={(v) => setReasons((x) => ({ ...x, [field]: v }))} error={fields[field]} />}
                     </div>
                   </Td>
@@ -668,6 +711,7 @@ function InformationStep({ w, onSaved, onPrev, stepIndex }) {
   const [docs, setDocs] = useState(w.information.documents ?? [])
   const [changeReason, setChangeReason] = useState('')
   const [reasons, setReasons] = useState(reasonsOf(w))
+  useEdited([rules, faq, docs, changeReason, reasons], save)
   const editable = w.editable.information
   const asked = w.request?.proposal
   const rulesDiffer = asked?.houseRules != null && asked.houseRules !== rules.trim()
@@ -712,6 +756,10 @@ function InformationStep({ w, onSaved, onPrev, stepIndex }) {
                 </div>
               ))}
             </div>
+          )}
+          {/* A row left empty is dropped when saving: say so instead of losing it silently (QA B07). */}
+          {faq.some((f) => !f.question?.trim() && !f.answer?.trim()) && (
+            <p className="text-sm text-warning-fg">{t('Empty questions are not saved. Fill them in or remove them.')}</p>
           )}
           {fields.faq && <p className="text-sm text-error-fg">{tr(fields.faq)}</p>}
           {faqDiffers && (
@@ -787,7 +835,7 @@ function ReviewStep({ w, goTo, onPrev, stepIndex }) {
         </Card>
         <Card className="flex flex-col gap-1.5 p-4">
           <span className="text-xs font-semibold text-fg-tertiary">{t('Places')}</span>
-          <span className="text-base font-bold text-fg">{t('{n} beds', { n: beds })}</span>
+          <span className="text-base font-bold text-fg">{t('{n} beds', { n: formatNumber(beds) })}</span>
           <span className="text-sm text-fg-secondary">{w.rooms.allBlocks ? t('Every block') : w.rooms.blocks.filter((b) => b.used).map((b) => b.code).join(', ')}</span>
         </Card>
         <Card className="flex flex-col gap-1.5 p-4">
@@ -922,6 +970,10 @@ export default function TermWizard() {
   const asked = params.get('step')
   const step = STEPS.some((s) => s.key === asked) ? asked : firstOpen
   const goTo = (key) => setParams({ step: key })
+  useEffect(() => {
+    document.querySelector('main')?.scrollTo({ top: 0 })
+    window.scrollTo({ top: 0 })
+  }, [step])
   // The next step opens once the wizard is read again after the save: its form starts from the saved data (WEB-ADM-21).
   const [pendingStep, setPendingStep] = useState(null)
   useEffect(() => {
@@ -931,7 +983,7 @@ export default function TermWizard() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [w])
-  if (w === undefined) return query.error ? <ErrorState error={query.error} onRetry={query.reload} /> : <LoadingState />
+  if (w === undefined) return query.error ? <ErrorState error={query.error} onRetry={query.reload} /> : <LoadingState variant="form" />
   const index = STEPS.findIndex((s) => s.key === step)
   const next = () => {
     if (index < STEPS.length - 1) setPendingStep(STEPS[index + 1].key)
@@ -1012,7 +1064,7 @@ export default function TermWizard() {
                           <Check size={12} strokeWidth={2.5} aria-hidden="true" />
                         )}
                       </span>
-                      <span className="truncate">{t(s.label)}</span>
+                      <span className="line-clamp-2 text-left leading-tight">{t(s.label)}</span>
                     </div>
                     {open > 0 && (
                       <span
@@ -1052,6 +1104,7 @@ export default function TermWizard() {
 
         {step !== 'review' && !w.published && (w.checks ?? []).some((c) => c.step === step) && (
           <Alert type="warning" title={t('Still to fix in this step')}>
+            <p className="text-sm text-fg-secondary">{t('Checked on the saved draft: save the step to check it again.')}</p>
             <ul className="list-disc pl-4">
               {w.checks.filter((c) => c.step === step).map((c, i) => (
                 <li key={i}>{c.message}</li>

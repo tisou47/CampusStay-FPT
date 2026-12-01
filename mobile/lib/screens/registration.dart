@@ -245,12 +245,15 @@ class _RegistrationPeriodScreenState extends State<RegistrationPeriodScreen> {
               style: const TextStyle(fontSize: 13, color: Tokens.fgSecondary),
             ),
           ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: strong ? FontWeight.w600 : FontWeight.w500,
-              color: color,
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: strong ? FontWeight.w600 : FontWeight.w500,
+                color: color,
+              ),
             ),
           ),
         ],
@@ -303,6 +306,7 @@ class _RegistrationPeriodScreenState extends State<RegistrationPeriodScreen> {
                     ),
                   ),
                   Expanded(
+                    flex: 3,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: 3,
@@ -349,20 +353,17 @@ class _RegistrationPeriodScreenState extends State<RegistrationPeriodScreen> {
                       ],
                     ),
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        open
-                            ? t('Hide details', 'Thu gọn')
-                            : t('View details', 'Xem chi tiết'),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: open ? Tokens.fgBrand : Tokens.link,
-                        ),
+                  // Wraps under its width on a narrow phone instead of squeezing the class and price to nothing.
+                  Flexible(
+                    child: Text(
+                      open ? t('Hide details', 'Thu gọn') : t('View details', 'Xem chi tiết'),
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: open ? Tokens.fgBrand : Tokens.link,
                       ),
-                    ],
+                    ),
                   ),
                 ],
               ),
@@ -1062,7 +1063,7 @@ class _RegistrationStepsState extends State<RegistrationSteps> {
     final core = all.where((r) => r.key != 'termStarts').take(4).toList();
     final steps = core.isNotEmpty ? core : all.take(4).toList();
     if (steps.isEmpty) return const SizedBox.shrink();
-    final now = DateTime.now();
+    final now = serverNow();
     final current = steps.indexWhere((r) => (r.end ?? r.start).isAfter(now));
     final active = current == -1 ? steps.length - 1 : current;
     final picked = _picked ?? active;

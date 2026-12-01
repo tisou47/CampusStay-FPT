@@ -67,7 +67,8 @@ export default function ApplyReview() {
             ? t('{id} is waiting for the deposit. Pay by {date}.', { id: result.id, date: formatDateTime(result.depositDueAt) })
             : t('{id} is waiting for the deposit.', { id: result.id }),
         })
-        navigate(result.depositInvoiceId ? `/student/invoices/${result.depositInvoiceId}/pay` : '/student/applications')
+        // replace: Back must not land on the emptied review step (QA B20)
+        navigate(result.depositInvoiceId ? `/student/invoices/${result.depositInvoiceId}/pay` : '/student/applications', { replace: true })
       },
       onError: () => {},
     },

@@ -14,7 +14,7 @@ import { campusClock, formatDate, formatDateTime, formatDuration, formatNumber, 
 import { attentionText } from '@/lib/attention'
 import { cx } from '@/lib/cx'
 import { t, tr } from '@/i18n'
-import { WorkInboxPanel } from '@/components/layout/WorkInbox'
+import { KINDS as WORK_KINDS, useWork } from '@/components/layout/WorkInbox'
 import { Block, CARD, FilterChip, FloorBars, Queue, Section, ShiftPill, Skeleton, Stat, TermLine, Tile, Timeline } from './today/TodayParts'
 
 // SCR-HOME-02 Staff home "Today" (Change Spec v2 §11.2), built around the person's work: their shift, the Term on
@@ -33,6 +33,9 @@ function greeting(name) {
 
 const attentionIcon = { room: Building, maintenance: Wrench, 'check-out': LogOut, 'meter-period': Gauge }
 const STAFF_KINDS = new Set(Object.keys(attentionIcon))
+// Kinds of GET /work/summary this page already lists from its own reads (requests, door codes, meters, inspection);
+// every other kind joins the queue as one line, so the page has one list of work instead of two that repeat.
+const LISTED_HERE = new Set(['maintenance', 'maintenance-unassigned', 'inspection', 'door-code', 'meter-period'])
 
 /** Overdue in whole days once a day late ("5 days overdue"), else hours: the chip stays short; its title has the exact time. */
 const DAY = 86_400_000
@@ -122,6 +125,7 @@ export default function StaffDashboard() {
   const periods = useQuery(['meters', 'periods', oneBlock], ({ signal }) => api.meters.periods({ block: oneBlock }, { signal }), { enabled: Boolean(oneBlock) })
   const period = periods.data?.items?.find((p) => !p.closed)
   const meters = useQuery(['meters', 'list', period?.id, 'summary'], ({ signal }) => api.meters.list(period.id, { pageSize: 1 }, { signal }), { enabled: Boolean(period) })
+  const work = useWork()
   const inspection = useQuery(['dashboard', 'inspection', scope], ({ signal }) => api.inspections.current(scope, { signal }))
   // The Block's floors: the same floor views Rooms and beds reads (and the same cache key, so it opens at once).
   const structure = useQuery(['inventory', 'structure', oneBlock], ({ signal }) => api.inventory.structure({ block: oneBlock }, { signal }), { enabled: Boolean(oneBlock) })
@@ -319,7 +323,22 @@ export default function StaffDashboard() {
       }),
   ].filter(Boolean)
 
-  const all = [...myItems, ...freeItems, ...blockItems].map((i) => ({ ...i, primary: i.group !== 'upcoming' }))
+  // The rest of the work waiting for this person (check-in inventories to review, swaps, next-term requests, guests
+  // past their slot…): one line per kind, overdue first like the other lines.
+  const otherWork = (work.data?.items ?? [])
+    .filter((w) => !LISTED_HERE.has(w.kind) && w.count > 0)
+    .map((w) => ({
+      id: `work-${w.kind}`,
+      group: w.overdue ? 'overdue' : 'today',
+      icon: w.overdue ? TriangleAlert : ClipboardList,
+      tone: w.overdue ? 'error' : w.dueSoon ? 'brand' : 'info',
+      title: `${t(WORK_KINDS[w.kind] ?? w.kind)} · ${formatNumber(w.count)}`,
+      meta: w.overdue ? t('{n} overdue', { n: w.overdue }) : w.dueSoon ? t('{n} due within 24 hours', { n: w.dueSoon }) : w.oldestAt ? t('Waiting since {date}', { date: formatRelative(w.oldestAt, now) }) : null,
+      chips: [{ label: w.overdue ? t('Overdue') : t('Today'), tone: w.overdue ? 'error' : 'brand' }],
+      action: { label: 'Open', to: w.link },
+    }))
+
+  const all = [...myItems, ...freeItems, ...blockItems, ...otherWork].map((i) => ({ ...i, primary: i.group !== 'upcoming' }))
   const visible = filter ? all.filter(FILTERS[filter].test) : all
   const byDue = (a, b) => (a.due ?? Infinity) - (b.due ?? Infinity)
   const groups = [
@@ -393,7 +412,9 @@ export default function StaffDashboard() {
       }
       : me.data.shiftToday
         ? { tone: 'neutral', text: t('Shift today {span}', { span: me.data.shiftToday }) }
-        : { tone: 'neutral', text: t('No shift today') }
+        : me.data.onDuty
+          ? { tone: 'neutral', text: t('Signed in · no shift today') }
+          : { tone: 'neutral', text: t('No shift today') }
 
   const nowMin = c.h * 60 + c.min
   const blockName = oneBlock ? t('Block {code}', { code: oneBlock }) : null
@@ -439,7 +460,7 @@ export default function StaffDashboard() {
       {/* 1. Greeting and shift (the page fills one screen: the queue and today's schedule scroll inside their cards) */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h1 className="text-h1 font-semibold text-fg">{greeting(user?.name)}</h1>
+          <h1 className="text-h1 font-bold tracking-tight text-fg">{greeting(user?.name)}</h1>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-fg-secondary">
             <span>
               {[formatWeekdayDate(now), oneBlock ? t('Block {code}', { code: oneBlock }) : blocks.length ? t('Blocks: {list}', { list: blocks.join(', ') }) : null].filter(Boolean).join(' · ')}
@@ -485,25 +506,20 @@ export default function StaffDashboard() {
         />
       )}
 
-      {/* Work inbox (#69): check-out charges and requests nobody has taken */}
-      <WorkInboxPanel className="shrink-0" />
-
-      {/* 3. What needs handling: each tile filters the queue */}
-      <div role="group" aria-label={t('Filter the work queue')} className="grid shrink-0 grid-cols-2 gap-3 min-[720px]:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]">
-        {tiles.map(({ key, ...tile }) => (
-          <Tile key={key} {...tile} loading={queueLoading} pressed={filter === key} onToggle={() => toggle(key)} />
-        ))}
-      </div>
-
-      {/* 4. The queue, and today beside it: both fill the rest of the screen and scroll inside */}
-      <div className="grid min-h-[34rem] flex-1 shrink-0 grid-cols-1 lg:min-h-64 lg:shrink gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] lg:grid-rows-[minmax(0,1fr)]">
+      {/* 3. One list of work, and today beside it. Cards are as tall as their content and the page scrolls: no box
+          scrolls inside another (staff found the nested scroll areas hard to read and to work with, 29/11/2026). */}
+      <div className="grid shrink-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]">
         <Section
-          scroll
-          className="max-lg:max-h-[36rem]"
           title="Work to do"
           subtitle={t('{n} tasks · sorted by due time', { n: formatNumber(visible.length) })}
           aside={filter && <FilterChip label={FILTERS[filter].label} onClear={() => setFilter(null)} />}
         >
+          {/* Each pill filters the list below it. */}
+          <div role="group" aria-label={t('Filter the work queue')} className="flex flex-wrap gap-2">
+            {tiles.map(({ key, ...tile }) => (
+              <Tile key={key} {...tile} loading={queueLoading} pressed={filter === key} onToggle={() => toggle(key)} />
+            ))}
+          </div>
           <p className="-mt-1 text-sm text-fg-tertiary">
             {me.data
               ? t('In your charge: {assigned} · {resolved} resolved in 7 days', { assigned: formatNumber(myTotal), resolved: formatNumber(me.data.resolved7d) })
@@ -541,8 +557,8 @@ export default function StaffDashboard() {
           </Block>
         </Section>
 
-        <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-hidden">
-          <Section scroll className="min-h-36 flex-1 max-lg:max-h-80" title="Today's schedule" link={{ to: '/staff/schedule', label: 'Work schedule' }}>
+        <div className="flex min-w-0 flex-col gap-4">
+          <Section title="Today's schedule" link={{ to: '/staff/schedule', label: 'Work schedule' }}>
             <Block query={me} rows={3}>
               {timeline.length ? <Timeline entries={timelineEntries} /> : <EmptyBlock icon={CircleCheck} title="Nothing scheduled today" className="py-3" />}
               <p className="text-sm text-fg-tertiary">{t('Check-in appointments by the hour: no data yet.')}</p>
@@ -550,7 +566,7 @@ export default function StaffDashboard() {
           </Section>
 
           {oneBlock ? (
-            <Section scroll className="min-h-52 flex-[1.5] max-lg:max-h-96" title={t('Block {code} today', { code: oneBlock })} link={{ to: '/staff/inventory', label: 'Rooms and beds' }}>
+            <Section title={t('Block {code} today', { code: oneBlock })} link={{ to: '/staff/inventory', label: 'Rooms and beds' }}>
               <Block query={floorQuery} rows={4}>
                 {floors.length ? (
                   <>
@@ -570,7 +586,7 @@ export default function StaffDashboard() {
               </Block>
             </Section>
           ) : (
-            <Section scroll className="max-h-[22rem] shrink-0" title="Your blocks today" link={{ to: '/staff/inventory', label: 'Rooms and beds' }}>
+            <Section title="Your blocks today" link={{ to: '/staff/inventory', label: 'Rooms and beds' }}>
               <Block query={dash} rows={3}>
                 {(d?.bedsByBlock?.length ?? 0) > 0 ? (
                   <CapacityRows rows={d.bedsByBlock.map((b) => ({ name: t('Block {code}', { code: b.block }), used: b.proposed, total: b.capacity }))} />

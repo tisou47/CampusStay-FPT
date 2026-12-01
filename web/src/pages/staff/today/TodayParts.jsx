@@ -151,8 +151,8 @@ const tileTone = {
 }
 
 /**
- * One "to handle" tile on one line (icon, label, number): a toggle that filters the queue. tone colours the icon
- * and the number (error: overdue, brand: urgent); a zero is grey.
+ * One filter of the queue as a compact pill (label and count) above the list it filters: a toggle. tone colours the
+ * count (error: overdue, brand: urgent); a zero is grey. It replaced a row of big number tiles that repeated the list.
  */
 export function Tile({ icon: Glyph, label, value, tone = 'plain', pressed, onToggle, loading }) {
   const zero = !loading && !value
@@ -163,16 +163,14 @@ export function Tile({ icon: Glyph, label, value, tone = 'plain', pressed, onTog
       aria-pressed={pressed}
       onClick={onToggle}
       className={cx(
-        'flex min-w-0 items-center gap-3 rounded-lg border bg-surface px-3 py-2.5 text-left transition-colors duration-150 motion-reduce:transition-none',
-        pressed ? 'border-primary bg-primary-subtle ring-2 ring-primary/15' : 'border-line hover:border-line-strong hover:bg-gray-25',
+        'inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none',
+        pressed ? 'border-primary bg-primary-subtle text-fg-brand' : 'border-line-strong bg-surface text-fg-secondary hover:border-primary hover:text-fg',
         FOCUS,
       )}
     >
-      <span className={cx('flex size-8 shrink-0 items-center justify-center rounded-md', look.icon)}>
-        <Glyph size={16} aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1 text-sm leading-snug font-medium text-balance text-fg-secondary">{tx(label)}</span>
-      {loading ? <Skeleton className="h-7 w-8" /> : <span className={cx('text-kpi font-semibold tabular', zero ? 'text-fg-tertiary' : look.num)}>{formatNumber(value ?? 0)}</span>}
+      <Glyph size={16} aria-hidden="true" className={zero ? 'text-fg-tertiary' : look.num} />
+      {tx(label)}
+      {loading ? <Skeleton className="h-4 w-5" /> : <span className={cx('font-semibold tabular', zero ? 'text-fg-tertiary' : look.num)}>{formatNumber(value ?? 0)}</span>}
     </button>
   )
 }
@@ -316,7 +314,8 @@ export function Timeline({ entries }) {
     if (scrolled.current || !item) return
     let box = item.parentElement
     while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement
-    if (!box) return
+    // Only the card's own scroll area: never the page (main), which would jump to the timeline on load.
+    if (!box || box.tagName === 'MAIN') return
     const top = item.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop
     box.scrollTop = Math.max(0, top - (box.clientHeight - item.offsetHeight) / 2)
     scrolled.current = true

@@ -1,5 +1,7 @@
 package vn.fpt.campusstay.service.auth;
 
+import vn.fpt.campusstay.config.RealClock;
+
 import vn.fpt.campusstay.common.job.ScheduledJobs;
 
 import java.sql.Timestamp;
@@ -43,7 +45,7 @@ public class SessionService {
 
     private final ScheduledJobs jobs;
 
-    public SessionService(ScheduledJobs jobs, SessionRepository sessions, JdbcClient jdbc, AuthProperties props, Clock clock,
+    public SessionService(ScheduledJobs jobs, SessionRepository sessions, JdbcClient jdbc, AuthProperties props, @RealClock Clock clock,
             BlockDirectory blocks, DutyPresence duty) {
         this.jobs = jobs;
         this.sessions = sessions;

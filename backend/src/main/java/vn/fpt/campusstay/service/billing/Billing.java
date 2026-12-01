@@ -137,8 +137,11 @@ public interface Billing {
      *
      * @param periodLabel what the share covers ({@code since 02/01/2031}), null without an earlier reading
      * @param refund      held − share − unpaid − damage; negative = what the student still owes
+     * @param freeKwh     free electricity per person taken off the share (the days since the last reading), 0 for none
+     * @param freeM3      free water per person taken off the share
      */
-    record Settlement(long held, String periodLabel, long share, long unpaid, long damage, long refund) {
+    record Settlement(long held, String periodLabel, long share, long unpaid, long damage, long refund,
+            BigDecimal freeKwh, BigDecimal freeM3) {
     }
 
     /**
@@ -165,14 +168,6 @@ public interface Billing {
 
     /** Issues a charge Invoice and tells the student (in-app and push). */
     IssuedInvoice issueCharge(ChargeRequest request);
-
-    /**
-     * Money the dormitory owes a student outside a refund rule (a Deposit after a declined Round-2 offer, a Room Class
-     * set back after the next-Term fee was paid): a refund waiting for a Manager. {@code buildingId} is null when the
-     * student holds no Bed. @return the refund id
-     */
-    long requestCredit(long termId, long studentId, Long buildingId, String sourceType, long sourceId, String reason,
-            long amount);
 
     /**
      * The whole of a paid Invoice back to the student outside the rules (a waitlisted Deposit, BE-APP-BIL-08): a

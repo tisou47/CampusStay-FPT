@@ -178,7 +178,7 @@ class _Period extends StatelessWidget {
     final next = a?.obj('nextTerm');
     final by = termination?.str('moveOutBy') ?? next?.obj('window')?.str('checkOutBy') ?? next?.str('checkOutBy');
     final byDay = by == null ? null : DateTime.tryParse(by.length >= 10 ? by.substring(0, 10) : by);
-    final now = DateTime.now();
+    final now = serverNow();
     final left = byDay?.difference(DateTime(now.year, now.month, now.day)).inDays;
     final reason = termination != null
         ? joinDot([label(termination.str('reason')), termination.str('note')])
@@ -226,7 +226,7 @@ class _Period extends StatelessWidget {
                   ],
                 ),
               ),
-              Tag(tag, tone: tone),
+              Flexible(child: Tag(tag, tone: tone)),
             ],
           ),
           if (term?.str('stayEnd') != null)

@@ -60,18 +60,24 @@ the Android SDK. Two files stay out of Git (`.gitignore`):
 
 - `android/app/google-services.json`: the file of Firebase project `campusstay-fpt-7e4f4` (Firebase console › Project
   settings › Android app `vn.fpt.campusstay.student`). Without it the app builds and runs without push.
-- `config.json`: build settings read with `--dart-define-from-file`:
-  `{ "GOOGLE_CLIENT_ID": "<the web OAuth client id>" }` (the API's `GOOGLE_CLIENT_ID`; without it the Google button is
-  hidden). Google sign-in also needs an **Android** OAuth client in the same Google Cloud project, with package
-  `vn.fpt.campusstay.student` and the signing key's SHA-1. `API_BASE_URL` can go in the same file.
+- `config.json` (optional): build settings read with `--dart-define-from-file`, only to override `GOOGLE_CLIENT_ID`
+  or `API_BASE_URL`. The web OAuth client id (the API's `GOOGLE_CLIENT_ID`) is built into `lib/screens/sign_in.dart`,
+  so every build shows the Google button; a blank `GOOGLE_CLIENT_ID` hides it. A local backend needs the same
+  `GOOGLE_CLIENT_ID` for the button to work; otherwise build with `--dart-define=GOOGLE_CLIENT_ID=`.
+
+Google sign-in also needs the **Android** OAuth client "CampusStay FPT Android" in the same Google Cloud project
+(package `vn.fpt.campusstay.student`) to carry the SHA-1 of the key that signs the APK. Without `android/key.properties`
+that is the build machine's debug key `~/.android/debug.keystore`: keep a copy of it, since a new key needs its SHA-1
+in Google Cloud and installed apps must be removed once. Read the SHA-1 with
+`keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android`.
 
 ```bash
 flutter pub get
 flutter analyze
 flutter test
-flutter run --dart-define-from-file=config.json   # debug: a local backend on the emulator's host (10.0.2.2:8080)
-flutter build apk --release --dart-define-from-file=config.json   # build/app/outputs/flutter-apk/app-release.apk, talks to production
-flutter build apk --debug --dart-define-from-file=config.json --dart-define=API_BASE_URL=https://campusstay-api.eastasia.cloudapp.azure.com/api   # a debug APK on production
+flutter run   # debug: a local backend on the emulator's host (10.0.2.2:8080)
+flutter build apk --release   # build/app/outputs/flutter-apk/app-release.apk, talks to production
+flutter build apk --debug --dart-define=API_BASE_URL=https://campusstay-api.eastasia.cloudapp.azure.com/api   # a debug APK on production
 ```
 
 Which API: a **release** build talks to production (`https://campusstay-api.eastasia.cloudapp.azure.com/api`), a

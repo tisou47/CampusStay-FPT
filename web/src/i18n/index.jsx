@@ -122,9 +122,10 @@ function compiled() {
         const m = /^\{(\w+)\}$/.exec(part)
         if (!m) return escape(part)
         names.push(m[1])
-        return '(.+?)'
+        // Count slots take only numbers: else "{n} of {total}" turned any API text with " of " into "a/b".
+        return /^(n|total|count|done|p)$/.test(m[1]) ? '([\\d.,]+%?)' : '(.+?)'
       })
-      return { re: new RegExp(`^${source.join('')}$`, 's'), names, value, fixed: key.replace(/\{\w+\}/g, '').length }
+      return { re: new RegExp(`^${source.join('')}$`, 's'), names, value, fixed: key.replace(/\{\w+\}/g, '').length, dotted: key.includes(' · ') }
     })
     // The most specific key wins: "The stay of {name} has started…" before "{n} of {total}".
     .sort((a, b) => b.fixed - a.fixed)
@@ -135,12 +136,28 @@ function compiled() {
 export function tr(text) {
   if (text == null || current !== 'vi' || typeof text !== 'string') return text ?? ''
   if (vi[text] != null) return vi[text]
-  for (const p of compiled()) {
+  const dotted = text.includes(' · ')
+  const match = (p) => {
     const m = p.re.exec(text)
-    if (m) {
-      // Values are API texts too ("Escalated: Past the 8-hour limit"): each one is translated the same way.
-      const vars = Object.fromEntries(p.names.map((name, i) => [name, tr(m[i + 1])]))
-      return fill(p.value, vars)
+    // Values are API texts too ("Escalated: Past the 8-hour limit"): each one is translated the same way.
+    return m && fill(p.value, Object.fromEntries(p.names.map((name, i) => [name, tr(m[i + 1])])))
+  }
+  // A text joined with " · " is matched only by keys built the same way ("Room {room} · Bed {bed}") before it is cut
+  // into parts: else "Room {code}" swallowed "Room fee · Spring 2027 · Room C-712" into "Phòng fee · …".
+  for (const p of compiled()) {
+    if (dotted && !p.dotted) continue
+    const found = match(p)
+    if (found) return found
+  }
+  if (dotted) {
+    // API texts joined with " · " ("Balance · Spring 2027", "2-bed · Basic"): translate each part.
+    const parts = text.split(' · ')
+    const done = parts.map((s) => tr(s))
+    if (done.some((s, i) => s !== parts[i])) return done.join(' · ')
+    for (const p of compiled()) {
+      if (p.dotted) continue
+      const found = match(p)
+      if (found) return found
     }
   }
   return text

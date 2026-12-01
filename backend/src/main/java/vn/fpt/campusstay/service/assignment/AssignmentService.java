@@ -173,6 +173,7 @@ public class AssignmentService {
         TermSummary term = terms.findPublished(termId)
                 .orElseThrow(() -> ApiException.notFound("This Term does not exist."));
         Instant now = Instant.now(clock);
+        List<Applications.Candidate> candidates = applications.approved(term.id());
         if (!dryRun) {
             // New students are placed on the Beds continuing residents leave, so only once their requests are settled
             // (spec §5.1: after M3, no next-Term request open).
@@ -184,6 +185,12 @@ public class AssignmentService {
             if (renewal.isPresent() && openRequests.total(term.id()) > 0) {
                 throw ApiException.conflict("RENEWAL_REQUESTS_OPEN", openRequests.total(term.id())
                         + " next-Term requests are still open. Decide them before the assignment.");
+            }
+            if (candidates.isEmpty()) {
+                // A final run with nobody to place only adds an empty run to the history (QA B09); a dry run stays a
+                // preview.
+                throw ApiException.conflict("NOTHING_TO_ASSIGN", "No approved application of " + term.name()
+                        + " is waiting for a Bed. Approve applications first, then run the assignment.");
             }
             List<Long> live = jdbc.sql("""
                     SELECT id FROM asg_run WHERE term_id = :term AND kind <> 'DRY_RUN'
@@ -199,7 +206,6 @@ public class AssignmentService {
             }
         }
         MatchingCriteria.Snapshot snapshot = criteria.forTerm(term.id());
-        List<Applications.Candidate> candidates = applications.approved(term.id());
         List<AssignmentEngine.Placement> placements = engines.engine(term.id(), snapshot.id(), null, null)
                 .run(engines.applicants(candidates));
 
@@ -381,7 +387,7 @@ public class AssignmentService {
         Map<Long, Inventory.BedSlot> beds = inventory.beds(run.termId(), items.stream().map(RunStore.Item::bedId)
                 .filter(Objects::nonNull).toList());
         Instant now = Instant.now(clock);
-        Instant balanceDueAt = now.plus(Duration.ofDays(fees.balanceDays()));
+        Instant balanceDueAt = balanceDueAt(term, now, fees.balanceDays());
         int allocated = 0;
         int waitlisted = 0;
         List<Applications.Candidate> toRound2 = new ArrayList<>();
@@ -561,4 +567,14 @@ public class AssignmentService {
         return known.stream().reduce(BigDecimal.ZERO, BigDecimal::add)
                 .divide(BigDecimal.valueOf(known.size()), 4, RoundingMode.HALF_UP);
     }
+
+    /**
+     * The Balance deadline of a commit: the Term's published "Balance due" milestone, so students get the date the
+     * registration period announced; a commit after that milestone (Round 2, a late Block) gets the policy's days.
+     */
+    static Instant balanceDueAt(TermSummary term, Instant now, int balanceDays) {
+        Instant milestone = term == null ? null : term.balanceDueAt();
+        return milestone != null && milestone.isAfter(now) ? milestone : now.plus(Duration.ofDays(balanceDays));
+    }
+
 }

@@ -19,9 +19,9 @@ class JdbcUtilityPolicy implements UtilityPolicy {
 
     @Override
     public Prices prices() {
-        return jdbc.sql("SELECT price_kwh, price_m3, rounding, payment_due_days FROM cfg_utility_policy WHERE id = 1")
+        return jdbc.sql("SELECT price_kwh, price_m3, rounding, payment_due_days, free_kwh_per_person, free_m3_per_person FROM cfg_utility_policy WHERE id = 1")
                 .query((rs, i) -> new Prices(rs.getLong("price_kwh"), rs.getLong("price_m3"), rs.getString("rounding"),
-                        rs.getInt("payment_due_days")))
+                        rs.getInt("payment_due_days"), rs.getLong("free_kwh_per_person"), rs.getLong("free_m3_per_person")))
                 .single();
     }
 

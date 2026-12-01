@@ -264,7 +264,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
                   ? Center(
                       child: ErrorBox(message: '$_error', retry: _load),
                     )
-                  : const Center(child: CircularProgressIndicator()))
+                  : const SkeletonList())
             : Cards(
                 children: [
                   Column(
@@ -419,8 +419,8 @@ class _ApplyScreenState extends State<ApplyScreen> {
       Section(
         title: t('Room Class', 'Hạng phòng'),
         subtitle: t(
-          'Each Room of a class has the furniture listed. The surcharge is added to the Room Type price.',
-          'Mỗi phòng của một hạng có nội thất như liệt kê. Phụ phí được cộng vào giá loại phòng.',
+          'Each Room of a class has the furniture listed. The price is set for each Room Type and tier of the Term.',
+          'Mỗi phòng của một hạng có nội thất như liệt kê. Giá được đặt cho từng loại và hạng phòng của học kỳ.',
         ),
         children: [
           for (final c in _roomClasses)
@@ -436,7 +436,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
             else
             OptionTile(
               selected: _roomClassId == c.str('id'),
-              title: '${label(c.str('name'))}  ${surcharge(c.number('surchargeRate'))}',
+              title: label(c.str('name')),
               trailing: _roomTypeId == null ? null : money(_price(_roomTypeId, c.str('id'))),
               lines: [
                 if (_roomTypeId == null) t('Choose a Room Type', 'Hãy chọn loại phòng'),
@@ -713,7 +713,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
             t('Room Class', 'Hạng phòng'),
             _roomClass == null
                 ? '—'
-                : '${label(_roomClass!.str('name'))} (${surcharge(_roomClass!.number('surchargeRate'))})',
+                : label(_roomClass!.str('name')),
           ),
           Line(t('Roommate', 'Bạn cùng phòng'), _roommateLabel ?? '—'),
           Line(t('Stay length', 'Thời gian ở'), terms(_stayTerms)),
@@ -845,7 +845,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
           or(
             _roomClass == null
                 ? null
-                : '${label(_roomClass!.str('name'))} (${surcharge(_roomClass!.number('surchargeRate'))})',
+                : label(_roomClass!.str('name')),
           ),
         ),
         if (_twoBed) Line(t('Roommate', 'Bạn cùng phòng'), or(_roommateLabel, t('Not set', 'Chưa đặt'))),

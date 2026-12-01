@@ -1,5 +1,7 @@
 package vn.fpt.campusstay.entity;
 
+import vn.fpt.campusstay.config.DemoClock;
+
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -79,7 +81,7 @@ public class TermEntity {
     private Integer wizardStep;
 
     @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt = Instant.now();
+    private Instant updatedAt = Instant.now(DemoClock.current());
 
     @Version
     private long version;
@@ -95,7 +97,7 @@ public class TermEntity {
 
     @PreUpdate
     public void touch() {
-        updatedAt = Instant.now();
+        updatedAt = Instant.now(DemoClock.current());
     }
 
     public void apply(TermValues v, int depositHours) {

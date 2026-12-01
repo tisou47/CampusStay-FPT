@@ -1,11 +1,12 @@
+import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { BadgeCheck, CalendarRange, CreditCard, FileText, LogIn } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useQuery } from '@/api/hooks'
+import { useSession } from '@/app/session'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { KpiTile, MeterRows } from '@/components/ui/Charts'
-import { Card, ProgressBar } from '@/components/ui/Display'
-import { Select } from '@/components/ui/Field'
+import { Card, Note, ProgressBar } from '@/components/ui/Display'
 import { ErrorState, LoadingState } from '@/components/ui/States'
 import { Table, TBody, THead, Td, Th, Tr } from '@/components/ui/Table'
 import { Tag } from '@/components/ui/Tag'
@@ -28,7 +29,15 @@ const GENDER = { M: 'Male', F: 'Female' }
 export default function TermDashboard() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const query = useQuery(['term-dashboard', id], ({ signal }) => api.dashboards.term({ termId: id }, { signal }))
+  const { block, term, setTermId } = useSession()
+  // The Term is the one picked in the top bar. A link to one Term (the "Term published" notification) picks it there.
+  useEffect(() => {
+    if (!id) return
+    setTermId(id)
+    navigate('/manager/terms', { replace: true })
+  }, [id, setTermId, navigate])
+  const termId = id ?? term?.id
+  const query = useQuery(['term-dashboard', termId], ({ signal }) => api.dashboards.term({ termId }, { signal }))
   const d = query.data
   if (d === undefined) return query.error ? <ErrorState error={query.error} onRetry={query.reload} /> : <LoadingState />
   const beds = d.places.reduce((n, p) => n + p.beds, 0)
@@ -40,24 +49,17 @@ export default function TermDashboard() {
       <PageHeader
         title={t('{name} dashboard', { name: d.term.name })}
         badge={<Tag tone={termTone[d.term.status] ?? 'neutral'}>{d.term.status}</Tag>}
-        actions={
-          <Select
-            aria-label={t('Term')}
-            value={d.term.id}
-            wrapperClassName="w-56"
-            options={d.terms.map((x) => ({ value: x.id, label: x.name }))}
-            onChange={(e) => navigate(`/manager/terms/${e.target.value}`)}
-          />
-        }
       />
+      {/* GET /dashboards/term has no Block filter: the figures are the whole dormitory's. */}
+      {block && <Note>{t('Every Block: this page does not follow the Block picked in the top bar.')}</Note>}
       <div className="grid shrink-0 grid-cols-4 gap-4">
         <KpiTile icon={FileText} label="Applications" value={formatNumber(d.applicationsTotal)} note={next ? t('Next: {label} {date}', { label: t(next.label), date: next.at ? formatDateTime(next.at) : formatDate(next.date) }) : t('Every milestone has passed')} />
         <KpiTile icon={BadgeCheck} label="Beds given" value={`${formatNumber(allocated)} / ${formatNumber(beds)}`} note={t('{n}% of the places', { n: beds ? Math.round((allocated / beds) * 100) : 0 })} />
         <KpiTile icon={CreditCard} label="Deposits paid" value={`${formatNumber(d.money.depositsPaid)} / ${formatNumber(d.money.depositsIssued)}`} note={t('Balances paid {paid} / {issued}', { paid: d.money.balancesPaid, issued: d.money.balancesIssued })} />
         <KpiTile icon={LogIn} label="Residents" value={formatNumber(d.residents)} note={t('Door code released · {n} checked in at the desk', { n: formatNumber(d.checkedIn) })} />
       </div>
-      <div className="flex min-h-0 flex-1 items-stretch gap-4">
-        <Card className="flex w-96 shrink-0 flex-col gap-3 overflow-y-auto">
+      <div className="flex min-h-0 flex-1 items-stretch gap-4 max-lg:flex-col">
+        <Card className="flex shrink-0 flex-col gap-3 overflow-y-auto lg:w-96">
           <h2 className="flex items-center gap-2 text-h3 font-semibold text-fg">
             <CalendarRange size={18} aria-hidden="true" />
             {t('Milestones')}

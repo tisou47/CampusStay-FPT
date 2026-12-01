@@ -1099,7 +1099,7 @@ class _SummaryState extends State<_Summary> {
       mainAxisSize: MainAxisSize.min,
       spacing: 6,
       children: [
-        Text(name, style: const TextStyle(fontSize: 12.5, color: Tokens.fgTertiary)),
+        Flexible(child: Text(name, style: const TextStyle(fontSize: 12.5, color: Tokens.fgTertiary))),
         condition == null
             ? const Text('—', style: TextStyle(color: Tokens.fgTertiary))
             : Tag(_name(condition, levels), tone: _tone(condition)),

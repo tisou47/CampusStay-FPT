@@ -1,3 +1,4 @@
+import 'dart:async';
 // ignore: deprecated_member_use (MOB-26: material_ui would be a new dependency; the app still builds with 3.47)
 import 'package:flutter/material.dart';
 
@@ -257,13 +258,35 @@ Future<T?> attempt<T>(Future<T> Function() action, {String? success}) async {
   }
 }
 
+// ---------------------------------------------------------------- demo clock
+
+/// Seconds the server's demo clock runs ahead of real time (`X-Demo-Offset`, spec "demo clock" §5.5); 0 is real time.
+int get demoOffsetSeconds => demoOffset.value;
+
+/// Listened to by the system clock chip.
+final ValueNotifier<int> demoOffset = ValueNotifier<int>(0);
+
+/// Whether the API is a demo server: it sends `X-Demo-Offset` (0 at real time), so the app shows the system clock.
+final ValueNotifier<bool> demoServerNotifier = ValueNotifier<bool>(false);
+
+bool get demoServer => demoServerNotifier.value;
+
+/// Set from every API answer: the header's seconds (0 when there is none) and whether it was there.
+void setDemoOffset(int seconds, {bool demoServer = false}) {
+  demoOffset.value = seconds > 0 ? seconds : 0;
+  demoServerNotifier.value = demoServer;
+}
+
+/// "Now" for anything compared with the server's dates (deadlines, countdowns, today): device time plus the offset.
+DateTime serverNow() => DateTime.now().add(Duration(seconds: demoOffset.value));
+
 // ---------------------------------------------------------------- text helpers
 
 /// "3 days" / "5 hours" until [iso]; null once it passed (web `timeLeft`).
 String? timeLeft(String? iso, [DateTime? now]) {
   final at = iso == null ? null : DateTime.tryParse(iso);
   if (at == null) return null;
-  final ms = at.difference(now ?? DateTime.now()).inMilliseconds;
+  final ms = at.difference(now ?? serverNow()).inMilliseconds;
   if (ms <= 0) return null;
   final hours = (ms / 3600000).ceil();
   if (hours < 24) return hours == 1 ? t('1 hour', '1 giờ') : t('$hours hours', '$hours giờ');
@@ -275,7 +298,13 @@ String? timeLeft(String? iso, [DateTime? now]) {
 String? dueIn(String? iso, [DateTime? now]) {
   final at = iso == null ? null : DateTime.tryParse(iso);
   if (at == null) return null;
-  final d = (at.difference(now ?? DateTime.now()).inMilliseconds / 86400000).ceil();
+  // Calendar days on the campus clock (UTC+7), like the web's daysFromToday: 29 Nov 16:00 → 2 Dec 17:00 is 3 days.
+  DateTime campusDay(DateTime x) {
+    final c = x.toUtc().add(const Duration(hours: 7));
+    return DateTime.utc(c.year, c.month, c.day);
+  }
+
+  final d = campusDay(at).difference(campusDay(now ?? serverNow())).inDays;
   if (d < 0) return t('Overdue', 'Quá hạn');
   if (d == 0) return t('Due today', 'Hạn hôm nay');
   return d == 1 ? t('Due in 1 day', 'Còn 1 ngày') : t('Due in $d days', 'Còn $d ngày');
@@ -316,7 +345,7 @@ String surcharge(num? rate) => '+${((rate ?? 0) * 100).round()}%';
 /// The `timeline` of `GET /registration-periods/{termId}` as rows (web `scheduleRows`): the registration opening and
 /// closing become one window; the first row not over yet is current.
 List<(String, String?, String)> scheduleRows(List<Json> timeline, [DateTime? now]) {
-  final today = now ?? DateTime.now();
+  final today = now ?? serverNow();
   final opens = timeline.where((m) => m.str('key') == 'registrationOpensAt').firstOrNull;
   final closes = timeline.where((m) => m.str('key') == 'registrationClosesAt').firstOrNull;
   final rows = <(String, String?, DateTime?)>[];
@@ -367,7 +396,7 @@ class SubPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title), actions: actions),
+    appBar: AppBar(title: Text(title), actions: [const DemoClockChip(), ...?actions]),
     body: SafeArea(top: false, child: body),
     bottomNavigationBar: bottom == null
         ? null
@@ -469,7 +498,7 @@ class Section extends StatelessWidget {
                   ],
                 ),
               ),
-              if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+              if (trailing != null) ...[const SizedBox(width: 8), Flexible(child: trailing!)],
             ],
           ),
           for (final child in children) Padding(padding: const EdgeInsets.only(top: 10), child: child),
@@ -839,7 +868,7 @@ class StatusRow extends StatelessWidget {
               ),
             ),
             if (trailing != null)
-              trailing!
+              Flexible(child: trailing!)
             else if (onTap != null)
               const Icon(Icons.chevron_right, color: Tokens.fgSecondary),
           ],
@@ -959,9 +988,12 @@ class OptionTile extends StatelessWidget {
                 ),
               ),
               if (trailing != null)
-                Text(
-                  trailing!,
-                  style: const TextStyle(fontWeight: FontWeight.w600, color: Tokens.fg),
+                Flexible(
+                  child: Text(
+                    trailing!,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(fontWeight: FontWeight.w600, color: Tokens.fg),
+                  ),
                 ),
             ],
           ),
@@ -1768,6 +1800,138 @@ class Segments extends StatelessWidget {
         selected: {value},
         onSelectionChanged: (s) => onChanged(s.first),
       ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- loading
+
+/// First load of data: grey bars shaped like the cards that are coming (the web's skeleton), never a spinner in the
+/// middle of the screen. Pulses softly; stays still when the phone asks for reduced motion.
+class SkeletonList extends StatefulWidget {
+  const SkeletonList({super.key, this.cards = 3, this.padding = const EdgeInsets.all(16)});
+
+  final int cards;
+  final EdgeInsets padding;
+
+  @override
+  State<SkeletonList> createState() => _SkeletonListState();
+}
+
+class _SkeletonListState extends State<SkeletonList> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
+    ..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  Widget _bar(double widthFactor, double height) => FractionallySizedBox(
+    alignment: Alignment.centerLeft,
+    widthFactor: widthFactor,
+    child: Container(
+      height: height,
+      decoration: BoxDecoration(color: Tokens.line, borderRadius: BorderRadius.circular(6)),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final body = ListView(
+      padding: widget.padding,
+      physics: const NeverScrollableScrollPhysics(),
+      children: [
+        for (var i = 0; i < widget.cards; i++)
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Tokens.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Tokens.line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 10,
+              children: [_bar(0.45, 16), _bar(0.9, 12), _bar(i.isEven ? 0.7 : 0.6, 12)],
+            ),
+          ),
+      ],
+    );
+    return Semantics(
+      label: t('Loading…', 'Đang tải…'),
+      liveRegion: true,
+      child: still ? body : FadeTransition(opacity: Tween(begin: 0.55, end: 1.0).animate(_pulse), child: body),
+    );
+  }
+}
+
+/// Spec "demo page redesign" §5.4: on a demo server every app bar shows the system clock (campus time), amber with
+/// "+N d" while the server's clock runs ahead of real time.
+class DemoClockChip extends StatefulWidget {
+  const DemoClockChip({super.key});
+
+  @override
+  State<DemoClockChip> createState() => _DemoClockChipState();
+}
+
+class _DemoClockChipState extends State<DemoClockChip> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) => mounted ? setState(() {}) : null);
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([demoOffset, demoServerNotifier]),
+      builder: (context, _) {
+        if (!demoServer) return const SizedBox.shrink();
+        final seconds = demoOffset.value;
+        final c = serverNow().toUtc().add(const Duration(hours: 7));
+        String two(int n) => n.toString().padLeft(2, '0');
+        final days = seconds ~/ 86400;
+        final hours = (seconds % 86400 / 3600).round();
+        final shift = days > 0 ? t('+${days}d', '+${days}n') : t('+${hours < 1 ? 1 : hours}h', '+${hours < 1 ? 1 : hours}g');
+        final ahead = seconds > 0;
+        final text = '⏱ ${two(c.day)}/${two(c.month)} ${two(c.hour)}:${two(c.minute)}${ahead ? ' · $shift' : ''}';
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Semantics(
+            label: ahead
+                ? t('System time, $shift ahead of real time', 'Giờ hệ thống, chạy trước giờ thật $shift')
+                : t('System time (real time)', 'Giờ hệ thống (giờ thật)'),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: ahead ? const Color(0xFFFFF3E0) : Colors.white,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                text,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: ahead ? const Color(0xFF92400E) : const Color(0xFF1F2328),
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

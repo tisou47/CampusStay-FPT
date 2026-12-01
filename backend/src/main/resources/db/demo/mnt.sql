@@ -103,7 +103,7 @@ WHERE NOT EXISTS (SELECT 1 FROM mnt_checklist_item i WHERE i.checklist_id = c.id
 -- More published checklists, so a schedule has real choices: a full pre-arrival check (the record new residents'
 -- inventories are compared with), security and door codes, bathrooms, and the network. Each item is added once.
 INSERT INTO mnt_checklist (family_key, name, version, status, published_at, updated_at)
-SELECT v.family_key, v.name, 1, 'PUBLISHED', now() - interval '20 days', now() - interval '20 days'
+SELECT v.family_key, v.name, 1, 'PUBLISHED', {{now}} - interval '20 days', {{now}} - interval '20 days'
 FROM (VALUES ('CL_PRE_ARRIVAL', 'Kiểm tra phòng trước khi giao cho sinh viên mới'),
              ('CL_SECURITY',    'Kiểm tra an ninh, khóa cửa & mã cửa'),
              ('CL_BATHROOM',    'Kiểm tra nhà vệ sinh & nhà tắm'),

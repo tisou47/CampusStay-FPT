@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useUnsavedChanges } from '@/app/unsaved'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Bed, Building, CalendarRange, ClipboardList, DoorClosed, Hammer, MessageSquare, MessageSquareQuote, Pencil, Play, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
 import { api } from '@/api/endpoints'
@@ -91,6 +92,9 @@ function RequestFormBody({ request, defaults, blocks, onClose, onSaved }) {
     notes: request?.notes ?? '',
   }))
   const [fields, setFields] = useState({})
+  // The form as first opened: any change after it asks before leaving the page or switching the language.
+  const [opened] = useState(() => JSON.stringify(form))
+  useUnsavedChanges(JSON.stringify(form) !== opened)
   const set = (key, value) => {
     setForm((f) => ({ ...f, [key]: value }))
     setFields((f) => ({ ...f, [key]: undefined }))
@@ -150,7 +154,7 @@ function RequestFormBody({ request, defaults, blocks, onClose, onSaved }) {
       {request?.decisionNote && request.status === 'Needs changes' && (
         <Alert type="warning" title="The admin asked for changes">{request.decisionNote}</Alert>
       )}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Field label="Term" required error={fields.termName} helper="e.g. Spring 2027">
           {(id) => <Input id={id} value={form.termName} onChange={(e) => set('termName', e.target.value)} />}
         </Field>
@@ -177,7 +181,7 @@ function RequestFormBody({ request, defaults, blocks, onClose, onSaved }) {
         </div>
         <p className="text-sm text-fg-tertiary">{t('No block ticked: every block.')}</p>
         {fieldError('blocks')}
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium text-fg-secondary">{t('Room types offered')}</span>
             <div className="flex flex-wrap gap-x-6 gap-y-2">
@@ -230,7 +234,7 @@ function RequestFormBody({ request, defaults, blocks, onClose, onSaved }) {
           <h3 className="text-base font-medium text-fg-secondary">{t('Proposed prices')}</h3>
           <p className="text-sm text-fg-tertiary">{t('A base price per bed for each room type and a surcharge for each room tier; the price per bed is base × (1 + surcharge), rounded up to {step}. Filled with today’s values.', { step: formatVnd(defaults.priceStep) })}</p>
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
             {offeredTypes.map((x) => (
               <Field key={x.id} label={t('Base price · {name} (₫)', { name: tr(x.name) })} helper={Number(form.basePrices[x.id]) !== x.basePrice ? t('Today {amount}', { amount: formatVnd(x.basePrice) }) : undefined}>
@@ -278,7 +282,7 @@ function RequestFormBody({ request, defaults, blocks, onClose, onSaved }) {
       </section>
       <section className="flex flex-col gap-2">
         <h3 className="text-base font-medium text-fg-secondary">{t('Money and capacity')}</h3>
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Field label="Deposit (% of the price)" error={fields.depositPercent} helper={t('Today {n}%', { n: defaults.depositPercent })}>
             {(id) => <Input id={id} inputMode="decimal" value={form.depositPercent} onChange={(e) => set('depositPercent', decimal(e.target.value))} />}
           </Field>
@@ -428,7 +432,7 @@ function MilestoneList({ timeline }) {
     .filter((g) => g.items.length)
   if (!groups.length) return <p className="text-sm text-fg-tertiary">{t('No milestone proposed.')}</p>
   return (
-    <div className="grid grid-cols-2 gap-x-8 gap-y-4">
+    <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
       {groups.map((g) => (
         <div key={g.title} className="flex min-w-0 flex-col gap-1">
           <span className="text-sm font-medium text-fg-tertiary">{t(g.title)}</span>
@@ -585,7 +589,7 @@ function RequestDetail({ id, onEdit }) {
         </Alert>
       )}
 
-      <div className="grid grid-cols-[1.3fr_0.8fr_0.9fr_1.2fr] gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1.3fr_0.8fr_0.9fr_1.2fr]">
         <Fact icon={CalendarRange} label="Stay" value={formatDateRange(r.stayStart, r.stayEnd)} />
         <Fact icon={Building} label="Blocks" value={r.blocks?.length ? r.blocks.map((b) => t('Block {code}', { code: b })).join(', ') : t('Every block')} />
         <Fact icon={Bed} label="Places" value={totalPlaces ? formatNumber(totalPlaces) : t('Not proposed')} />
@@ -598,7 +602,7 @@ function RequestDetail({ id, onEdit }) {
       </div>
 
       {r.notes && (
-        <div className="flex gap-3 rounded-lg border-l-4 border-primary bg-primary-subtle px-4 py-3">
+        <div className="flex gap-3 rounded-lg bg-primary-subtle px-4 py-3">
           <MessageSquareQuote size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-fg-brand" />
           <div className="flex min-w-0 flex-col gap-0.5">
             <span className="text-sm font-medium text-fg-brand">{t('Notes from {name}', { name: r.requestedBy })}</span>
@@ -611,7 +615,7 @@ function RequestDetail({ id, onEdit }) {
         <MilestoneList timeline={r.timeline} />
       </Section>
 
-      <div className="grid grid-cols-2 gap-x-8">
+      <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
         <Section title="Places">
           {r.places?.length ? (
             <ul className="flex flex-col divide-y divide-line">
@@ -701,7 +705,7 @@ export default function TermRequests() {
           )
         }
       />
-      <div className="flex min-h-0 flex-1 items-stretch gap-4">
+      <div className="flex min-h-0 flex-1 items-stretch gap-4 max-md:flex-col max-md:*:w-full max-md:*:shrink-0">
         <Card padding="none" className="flex min-h-0 w-80 shrink-0 flex-col overflow-hidden">
           <div role="radiogroup" aria-label={t('Status')} className="grid shrink-0 grid-cols-4 border-b border-line">
             {FILTERS.map((f) => {

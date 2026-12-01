@@ -1,78 +1,44 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, Outlet, useLocation, useNavigate } from 'react-router'
-import { Building, Calendar, Check, ChevronDown, KeyRound, LogOut, Search } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link, Outlet, useLocation } from 'react-router'
+import { Building, Calendar, Check, ChevronDown, Menu, X } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useQuery } from '@/api/hooks'
 import { backOffice, isNavActive } from '@/app/navigation'
 import { useSession } from '@/app/session'
-import { Avatar } from '@/components/ui/Display'
 import { Popover } from '@/components/ui/Popover'
-import { InfoTip, Tooltip, isTruncated } from '@/components/ui/Tooltip'
-import { t, tr, tx } from '@/i18n'
+import { InfoTip, Tooltip } from '@/components/ui/Tooltip'
+import { t, tx } from '@/i18n'
 import { cx } from '@/lib/cx'
-import { ChangePasswordDialog } from './ChangePasswordDialog'
+import { AccountMenu } from './AccountMenu'
 import { SectionTabs } from './SectionTabs'
 import { ShiftConfirmHost } from './ShiftConfirm'
 import { NavWorkBadge, useWorkPolling } from './WorkInbox'
-import { LanguageSwitch } from './LanguageSwitch'
 import { Logo } from './Logo'
 import { NotificationsButton } from './Notifications'
 import { campusToday } from '@/lib/format'
 import { useFocusModeOn } from '@/app/focus'
+import DemoClockChip from './DemoClockChip'
 
 // Back-office shell (Change Specification v2 §11): the FPT-orange band across the top carries the logo, the Term
-// and Block scope, search (pages and records), language and notifications; below it a 248 px menu grouped by the
-// work it belongs to.
-/**
- * The signed-in person at the foot of the sidebar. A long name or job title is cut with "…"; the tooltip then shows
- * both in full, otherwise it says the link opens My profile.
- */
-function ProfileLink({ to, current, name, title, avatar }) {
-  const nameRef = useRef(null)
-  const titleRef = useRef(null)
-  const label = useCallback(
-    () =>
-      isTruncated(nameRef.current) || isTruncated(titleRef.current) ? (
-        <span className="flex flex-col">
-          <span className="font-semibold">{name}</span>
-          <span className="font-normal text-white/80">{title}</span>
-        </span>
-      ) : (
-        t('My profile')
-      ),
-    [name, title],
-  )
-  return (
-    <Tooltip label={label} delay={300} align="start" block className="mr-1 min-w-0 flex-1">
-      {({ describedBy }) => (
-        <Link
-          to={to}
-          aria-current={current ? 'page' : undefined}
-          aria-describedby={describedBy}
-          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1.5 transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-focus aria-[current=page]:bg-primary-subtle"
-        >
-          {avatar}
-          <div className="flex min-w-0 flex-1 flex-col whitespace-nowrap">
-            <span ref={nameRef} className="truncate text-base font-medium text-fg">{name}</span>
-            <span ref={titleRef} className="truncate text-sm text-fg-tertiary">{title}</span>
-          </div>
-        </Link>
-      )}
-    </Tooltip>
-  )
-}
-
-function Sidebar({ role }) {
+// and Block scope, the clock, notifications and the account menu (language, profile, sign out); below it a 248 px
+// menu grouped by the work it belongs to.
+function Sidebar({ role, open }) {
   const { pathname } = useLocation()
-  const navigate = useNavigate()
   const config = backOffice[role]
-  const { user, signOut } = useSession()
-  const [changingPassword, setChangingPassword] = useState(false)
   const work = useWorkPolling().data?.items
   return (
-    <aside className="flex h-full w-62 shrink-0 flex-col justify-between border-r border-line bg-surface">
-      <ChangePasswordDialog open={changingPassword} onClose={() => setChangingPassword(false)} />
+    <aside
+      id="main-menu"
+      className={cx(
+        'flex h-full w-62 shrink-0 flex-col justify-between border-r border-line bg-surface',
+        // Below 1024 px the menu is a drawer over the page, opened from the band's menu button.
+        'max-lg:fixed max-lg:top-14 max-lg:bottom-0 max-lg:left-0 max-lg:z-40 max-lg:h-auto max-lg:shadow-modal max-lg:transition-transform max-lg:duration-200',
+        !open && 'max-lg:invisible max-lg:-translate-x-full',
+      )}
+    >
       <div className="flex min-h-0 flex-col">
+        {/* On a phone the band has no room for the Term and Block pickers: they lead the menu drawer. */}
+        <ScopePickers role={role} className="flex-wrap border-b border-line bg-band px-3 py-3 md:hidden" />
         <nav aria-label={t('Main')} className="scrollbar-none flex min-h-0 flex-col gap-4 overflow-y-auto px-3 pt-4 pb-4">
           {config.sections.map((section, si) => (
             <div key={section.title ?? si} className="flex flex-col gap-px">
@@ -102,38 +68,6 @@ function Sidebar({ role }) {
           ))}
         </nav>
       </div>
-      <div className="flex items-center gap-0.5 border-t border-line px-2.5 py-3">
-        <ProfileLink to={`/${role}/profile`} current={pathname === `/${role}/profile`} name={user?.name ?? t('Not signed in')} title={tx(user?.title) || t(config.roleTitle)} avatar={<Avatar name={user?.name} />} />
-        {/* Staff and Managers see their shift here; Admins have no shift and keep the password shortcut
-            (everyone can also change it on My profile). */}
-        {role === 'admin' ? (
-          <Tooltip label={t('Change password')} align="end">
-            <button
-              type="button"
-              onClick={() => setChangingPassword(true)}
-              aria-label={t('Change password')}
-              className="flex size-7 items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-subtle hover:text-fg"
-            >
-              <KeyRound size={16} aria-hidden="true" />
-            </button>
-          </Tooltip>
-        ) : (
-          <DutyIndicator role={role} />
-        )}
-        <Tooltip label={t('Sign out')} align="end">
-          <button
-            type="button"
-            onClick={async () => {
-              await signOut()
-              navigate('/signin')
-            }}
-            aria-label={t('Sign out')}
-            className="flex size-7 items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-error-bg hover:text-error-fg"
-          >
-            <LogOut size={16} aria-hidden="true" />
-          </button>
-        </Tooltip>
-      </div>
     </aside>
   )
 }
@@ -162,7 +96,7 @@ function SelectorButton({ icon: Glyph, value, options, onChange, label, disabled
           aria-label={label}
           disabled={disabled}
           className={cx(
-            'flex h-9 items-center gap-2 rounded-lg border border-transparent bg-surface px-3.5 py-1.5 text-base font-medium whitespace-nowrap text-fg shadow-card transition-colors hover:bg-primary-subtle disabled:pointer-events-none disabled:opacity-60',
+            'flex h-9 shrink-0 items-center gap-2 rounded-lg border border-transparent bg-surface px-3.5 py-1.5 text-base font-medium whitespace-nowrap text-fg shadow-card transition-colors hover:bg-primary-subtle disabled:pointer-events-none disabled:opacity-60',
             open && 'bg-surface ring-2 ring-white/60',
           )}
           {...props}
@@ -205,143 +139,6 @@ function SelectorButton({ icon: Glyph, value, options, onChange, label, disabled
             )
           })}
         </ul>
-      )}
-    </Popover>
-  )
-}
-
-// Where a search hit opens, per role (null: the role has no screen for it).
-function hitLink(role, hit) {
-  const base = `/${role}`
-  const desk = role === 'staff' || role === 'manager'
-  switch (hit.kind) {
-    case 'student':
-      return `${base}/students/${hit.id}`
-    case 'room':
-      return desk ? `${base}/rooms/${hit.id}` : '/admin/buildings'
-    case 'invoice':
-      return desk ? `${base}/payments?q=${encodeURIComponent(hit.id)}` : null
-    case 'application':
-      return role === 'manager' ? `${base}/applications/${hit.id}` : null
-    case 'maintenance':
-      return desk ? `${base}/maintenance/${hit.id}` : null
-    case 'room-change':
-      return desk ? `${base}/room-changes?id=${encodeURIComponent(hit.id)}` : null
-    case 'swap':
-      return desk ? `${base}/room-changes/swaps` : null
-    case 'stay-request':
-      return desk ? `${base}/next-term/extensions` : null
-    default:
-      return null
-  }
-}
-
-const HIT_KINDS = {
-  student: 'Student',
-  room: 'Room',
-  invoice: 'Invoice',
-  application: 'Application',
-  maintenance: 'Maintenance',
-  'room-change': 'Room change',
-  swap: 'Swap',
-  'stay-request': 'Stay request',
-}
-
-// Pages of the menu, and from two characters the records of the user's Blocks: student code or name, Room,
-// Invoice, Application and request codes (GET /search, spec §11.3).
-function QuickSearch({ role }) {
-  const [query, setQuery] = useState('')
-  const [debounced, setDebounced] = useState('')
-  const navigate = useNavigate()
-  // Screens joined under one entry (tabs) stay findable by their own names.
-  const items = useMemo(
-    () => backOffice[role].sections.flatMap((s) => s.items.flatMap((i) => (i.tabs ? i.tabs.map((tab) => ({ ...tab, icon: i.icon, section: s.title })) : [{ ...i, section: s.title }]))),
-    [role],
-  )
-  const q = query.trim().toLowerCase()
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
-      const el = e.target
-      if (el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return
-      e.preventDefault()
-      document.getElementById('quick-search')?.click()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(query.trim()), 250)
-    return () => clearTimeout(id)
-  }, [query])
-  const records = useQuery(['search', debounced], ({ signal }) => api.search(debounced, { signal }), { enabled: debounced.length >= 2 })
-  const pages = items.filter((i) => t(i.label).toLowerCase().includes(q) || i.label.toLowerCase().includes(q)).slice(0, q ? 5 : items.length)
-  const hits = debounced.length >= 2 ? (records.data?.items ?? []).map((h) => ({ ...h, to: hitLink(role, h) })).filter((h) => h.to) : []
-  const go = (to, close) => {
-    close()
-    setQuery('')
-    navigate(to)
-  }
-  return (
-    <Popover
-      width={380}
-      trigger={({ toggle, props }) => (
-        <button
-          id="quick-search"
-          type="button"
-          onClick={toggle}
-          aria-keyshortcuts="/"
-          title={t('Search pages, students, rooms, codes…')}
-          className="flex h-9 w-72 items-center gap-2 rounded-lg border border-transparent bg-surface px-3.5 text-base whitespace-nowrap text-fg-tertiary shadow-card transition-colors hover:bg-primary-subtle hover:text-fg-secondary"
-          {...props}
-        >
-          <Search size={16} aria-hidden="true" className="shrink-0" />
-          <span className="min-w-0 flex-1 truncate text-left">{t('Search…')}</span>
-          <kbd aria-hidden="true" className="shrink-0 rounded-md border border-line bg-subtle px-1.5 font-sans text-sm text-fg-tertiary">/</kbd>
-        </button>
-      )}
-    >
-      {({ close }) => (
-        <div className="flex flex-col">
-          <div className="border-b border-line p-2">
-            <input
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t('Student code or name, room, MR-…, INV-…')}
-              aria-label={t('Search')}
-              className="h-8 w-full rounded-md px-2 text-base outline-none placeholder:text-fg-tertiary"
-            />
-          </div>
-          <ul className="scrollbar-none max-h-96 overflow-y-auto py-1">
-            {hits.map((h) => (
-              <li key={`${h.kind}:${h.id}`}>
-                <button type="button" onClick={() => go(h.to, close)} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-subtle">
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-base text-fg">{h.title}</span>
-                    {h.detail && <span className="truncate text-sm text-fg-tertiary">{tr(h.detail)}</span>}
-                  </span>
-                  <span className="shrink-0 text-sm text-fg-tertiary">{t(HIT_KINDS[h.kind] ?? h.kind)}</span>
-                </button>
-              </li>
-            ))}
-            {debounced.length >= 2 && records.loading && !records.data && <li className="px-3 py-2 text-base text-fg-tertiary">{t('Searching…')}</li>}
-            {hits.length > 0 && pages.length > 0 && <li aria-hidden="true" className="my-1 border-t border-line" />}
-            {pages.map((item) => {
-              const Glyph = item.icon
-              return (
-                <li key={item.to}>
-                  <button type="button" onClick={() => go(item.to, close)} className="flex w-full items-center gap-3 px-3 py-2 text-left text-base text-fg hover:bg-subtle">
-                    <Glyph size={16} aria-hidden="true" className="text-fg-secondary" />
-                    <span className="min-w-0 flex-1 truncate">{t(item.label)}</span>
-                    {item.section && <span className="shrink-0 text-sm text-fg-tertiary">{t(item.section)}</span>}
-                  </button>
-                </li>
-              )
-            })}
-            {hits.length === 0 && pages.length === 0 && !records.loading && <li className="px-3 py-2 text-base text-fg-tertiary">{t('Nothing found')}</li>}
-          </ul>
-        </div>
       )}
     </Popover>
   )
@@ -394,7 +191,8 @@ function DutyIndicator({ role }) {
 
 // Term selector for every role. Block scope: Managers choose among every Block (ADR-19); Staff with several Blocks
 // choose among theirs; Staff with one Block see it as a fixed label, since a Manager sets their Blocks.
-function BackOfficeTopBar({ role }) {
+/** Term and Block pickers: on the band from 768 px, at the top of the menu drawer on a phone. */
+function ScopePickers({ role, className }) {
   const { terms, term, setTermId, blocks, block, setBlock } = useSession()
   const termOptions = terms.map((x) => ({ value: x.id, label: t('Term: {name}', { name: x.name }), note: termWhen(x) }))
   const blockOptions = [
@@ -403,29 +201,51 @@ function BackOfficeTopBar({ role }) {
   ]
   const fixedBlock = role === 'staff' && blocks.length === 1
   return (
-    <header data-band className="z-30 flex h-14 shrink-0 items-center gap-4 border-b border-band-line bg-band pr-5">
-      <Link to={`/${role}`} aria-label={t('Home')} className="flex h-full w-62 shrink-0 items-center px-4">
+    <div className={cx('flex min-w-0 items-center gap-3', className)}>
+      <SelectorButton icon={Calendar} label={t('Term')} value={term?.id} options={termOptions} onChange={setTermId} disabled={!termOptions.length} />
+      {fixedBlock ? (
+        <span
+          title={t('Your block. A manager sets the blocks of your account.')}
+          className="flex h-9 items-center gap-2 rounded-lg border border-transparent bg-surface px-3.5 text-base font-medium whitespace-nowrap text-fg shadow-card"
+        >
+          <Building size={16} aria-hidden="true" className="text-fg-brand" />
+          {t('Block {code}', { code: blocks[0] })}
+        </span>
+      ) : (
+        role !== 'admin' &&
+        blockOptions.length > 0 && <SelectorButton icon={Building} label={t('Block scope')} value={block} options={blockOptions} onChange={setBlock} />
+      )}
+    </div>
+  )
+}
+
+function BackOfficeTopBar({ role, menuOpen, onMenu }) {
+  const { user } = useSession()
+  return (
+    <header data-band className="z-30 flex h-14 shrink-0 items-center gap-2 border-b border-band-line bg-band pr-3 sm:gap-4 sm:pr-5">
+      <button
+        type="button"
+        onClick={onMenu}
+        aria-label={t(menuOpen ? 'Close menu' : 'Open menu')}
+        aria-expanded={menuOpen}
+        aria-controls="main-menu"
+        className="ml-2 flex size-10 shrink-0 items-center justify-center rounded-lg text-band-fg hover:bg-band-hover lg:hidden"
+      >
+        {menuOpen ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
+      </button>
+      <Link to={`/${role}`} aria-label={t('Home')} className="flex h-full shrink-0 items-center px-2 lg:w-62 lg:px-4 max-sm:[&_div>span:last-child]:hidden">
         <Logo tone="band" subtitle={t(backOffice[role].portal)} />
       </Link>
-      <div className="flex min-w-0 flex-1 items-center gap-3 pl-6">
-        <SelectorButton icon={Calendar} label={t('Term')} value={term?.id} options={termOptions} onChange={setTermId} disabled={!termOptions.length} />
-        {fixedBlock ? (
-          <span
-            title={t('Your block. A manager sets the blocks of your account.')}
-            className="flex h-9 items-center gap-2 rounded-lg border border-transparent bg-surface px-3.5 text-base font-medium whitespace-nowrap text-fg shadow-card"
-          >
-            <Building size={16} aria-hidden="true" className="text-fg-brand" />
-            {t('Block {code}', { code: blocks[0] })}
-          </span>
-        ) : (
-          role !== 'admin' &&
-          blockOptions.length > 0 && <SelectorButton icon={Building} label={t('Block scope')} value={block} options={blockOptions} onChange={setBlock} />
-        )}
-      </div>
-      <div className="flex items-center gap-3">
-        <QuickSearch role={role} />
-        <LanguageSwitch />
+      <ScopePickers role={role} className="flex-1 lg:pl-6 max-md:hidden" />
+      <div className="flex items-center gap-2 max-md:ml-auto sm:gap-3">
+        {/* The system clock sits where the quick search was (removed 30/11/2026: hardly used). */}
+        <span className="max-md:hidden"><DemoClockChip to={role === 'admin' ? '/admin/demo' : undefined} /></span>
+        <span className="md:hidden"><DemoClockChip compact to={role === 'admin' ? '/admin/demo' : undefined} /></span>
         <NotificationsButton onBand />
+        {/* Language, My profile, password and sign out sit in the account menu, as on the student web
+            (user decision 01/12/2026); Staff and Managers keep their duty dot beside it. */}
+        {role !== 'admin' && <DutyIndicator role={role} />}
+        <AccountMenu profileTo={`/${role}/profile`} subtitle={tx(user?.title) || t(backOffice[role].roleTitle)} className="size-10" />
       </div>
     </header>
   )
@@ -436,12 +256,23 @@ function BackOfficeTopBar({ role }) {
 export function BackOfficeLayout({ role }) {
   // Focus mode (app/focus.js): a page reading reports side by side takes the sidebar's width.
   const focus = useFocusModeOn()
+  // The menu drawer below 1024 px: closes on every move to another page and with Escape.
+  const [menuOpen, setMenuOpen] = useState(false)
+  const { pathname } = useLocation()
+  useEffect(() => setMenuOpen(false), [pathname])
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const onKey = (e) => e.key === 'Escape' && setMenuOpen(false)
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [menuOpen])
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-canvas">
-      <BackOfficeTopBar role={role} />
+      <BackOfficeTopBar role={role} menuOpen={menuOpen} onMenu={() => setMenuOpen((o) => !o)} />
       <div className="flex min-h-0 flex-1">
-        {!focus && <Sidebar role={role} />}
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
+        {menuOpen && <div aria-hidden="true" onClick={() => setMenuOpen(false)} className="fixed inset-0 top-14 z-30 animate-fade-in bg-gray-900/45 lg:hidden" />}
+        {!focus && <Sidebar role={role} open={menuOpen} />}
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:p-6">
           {/* The Term stage trail (FlowTrail) is no longer shown above every page: the screens get its height back
               (user decision 24/11/2026). The dashboards still use its stage steps. */}
           {!focus && <SectionTabs role={role} />}
@@ -482,7 +313,7 @@ export function PageHeader({ title, tip, description, actions, badge, breadcrumb
       <div className="flex min-w-[220px] flex-1 flex-col gap-0.5">
         {breadcrumb}
         <div className={cx('flex items-center', compact ? 'gap-2' : 'gap-3')}>
-          <h1 className={cx('font-bold tracking-tight text-fg', compact ? 'text-[22px] leading-8 whitespace-nowrap' : 'text-h1')}>{tx(title)}</h1>
+          <h1 className={cx('font-bold tracking-tight text-fg', compact ? 'text-[22px] leading-8 sm:whitespace-nowrap' : 'text-h1')}>{tx(title)}</h1>
           {tipLabel && <InfoTip label={tipLabel} ariaLabel={tipName} size={16} side="bottom" align="start" />}
           {badge}
         </div>

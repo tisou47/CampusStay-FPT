@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { GraduationCap, Upload, UserCheck } from 'lucide-react'
+import { GraduationCap, UserCheck } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useQuery } from '@/api/hooks'
 import { useSession } from '@/app/session'
@@ -26,20 +26,23 @@ export const accountTone = { Active: 'success', Locked: 'error', 'Not signed in 
 export default function Students() {
   const navigate = useNavigate()
   const base = useRoleBase()
-  const { user } = useSession()
+  const { user, block: scopeBlock } = useSession()
   const manages = user?.role === 'manager' || user?.role === 'admin'
+  // Staff and Managers pick the Block in the top bar; only the Admin, who has no Block picker there, filters here.
+  const ownBlockFilter = user?.role === 'admin'
   const [params, setParams] = useSearchParams()
   const [q, setQ] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+  useEffect(() => setPage(1), [scopeBlock])
   const filters = {
     verification: params.get('verification') ?? '',
     enrollment: params.get('enrollment') ?? '',
     gender: params.get('gender') ?? '',
     cohort: params.get('cohort') ?? '',
     resident: params.get('resident') ?? '',
-    block: params.get('block') ?? '',
+    block: (ownBlockFilter ? params.get('block') : scopeBlock) ?? '',
   }
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -74,9 +77,6 @@ export default function Students() {
                   {t('{n} waiting for verification', { n: pending })}
                 </Button>
               )}
-              <Button variant="primary" icon={Upload} onClick={() => navigate(`${base}/student-import`)}>
-                Import student list
-              </Button>
             </>
           )
         }
@@ -100,7 +100,9 @@ export default function Students() {
               { value: 'no', label: t('Resident: No') },
             ]}
           />
-          <Select fit wrapperClassName="max-w-80" aria-label={t('Block')} value={filters.block} onChange={setFilter('block')} options={[{ value: '', label: 'Block: All' }, ...(d?.options?.blocks ?? []).map((b) => ({ value: b, label: t('Block: {b}', { b }) }))]} />
+          {ownBlockFilter && (
+            <Select fit wrapperClassName="max-w-80" aria-label={t('Block')} value={filters.block} onChange={setFilter('block')} options={[{ value: '', label: 'Block: All' }, ...(d?.options?.blocks ?? []).map((b) => ({ value: b, label: t('Block: {b}', { b }) }))]} />
+          )}
         </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3">

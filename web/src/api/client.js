@@ -13,6 +13,7 @@
 import { sessionStore } from '@/lib/sessionStore'
 import { getLang, t } from '@/i18n'
 import { parseSse } from '@/lib/sse'
+import { setDemoOffset } from '@/lib/demoTime'
 
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '')
 const SESSION_KEY = 'campusstay-session'
@@ -99,12 +100,20 @@ function confirmShift(details) {
   return pendingConfirm
 }
 
+// Every API answer says how far the demo clock runs ahead (no header: real time), so the app's dates follow it.
+async function apiFetch(url, init) {
+  const res = await fetch(url, init)
+  const offset = res.headers.get('X-Demo-Offset')
+  setDemoOffset(Number(offset ?? 0), { demoServer: offset != null })
+  return res
+}
+
 export async function request(path, { method = 'GET', query, body, signal, headers } = {}) {
   const token = readSession()?.token
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData
   let res
   try {
-    res = await fetch(buildUrl(path, query), {
+    res = await apiFetch(buildUrl(path, query), {
       method,
       signal,
       headers: {
@@ -156,7 +165,7 @@ export async function recordExport(path, { query } = {}) {
   const token = readSession()?.token
   let res
   try {
-    res = await fetch(buildUrl(path, query), {
+    res = await apiFetch(buildUrl(path, query), {
       headers: { 'Accept-Language': getLang(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     })
   } catch {
@@ -170,7 +179,7 @@ export async function download(path, { query, fallbackName = 'export.csv' } = {}
   const token = readSession()?.token
   let res
   try {
-    res = await fetch(buildUrl(path, query), {
+    res = await apiFetch(buildUrl(path, query), {
       headers: { 'Accept-Language': getLang(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     })
   } catch {
@@ -196,7 +205,7 @@ export async function stream(path, body, { signal, onEvent } = {}) {
   const token = readSession()?.token
   let res
   try {
-    res = await fetch(buildUrl(path), {
+    res = await apiFetch(buildUrl(path), {
       method: 'POST',
       signal,
       headers: {
@@ -224,7 +233,15 @@ export async function stream(path, body, { signal, onEvent } = {}) {
   const decoder = new TextDecoder()
   let buffer = ''
   for (;;) {
-    const { value, done } = await reader.read()
+    let chunk
+    try {
+      chunk = await reader.read()
+    } catch (err) {
+      // The connection dropped mid-stream: the browser's own words ("NetworkError when attempting…") mean nothing here.
+      if (err.name === 'AbortError') throw err
+      throw new ApiError(t('The answer was cut off. Ask again in a moment.'))
+    }
+    const { value, done } = chunk
     buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done })
     const { events, rest } = parseSse(done ? `${buffer}\n\n` : buffer)
     buffer = rest

@@ -20,7 +20,7 @@ function pageList(page, pages) {
 }
 
 const cell =
-  'inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-md px-2 text-base tabular transition-colors ' +
+  'inline-flex h-10 min-w-10 shrink-0 lg:h-8 lg:min-w-8 items-center justify-center rounded-md px-2 text-base tabular transition-colors ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1'
 const idle = 'text-fg hover:bg-subtle hover:text-fg-brand'
 const arrow = 'text-fg-secondary hover:bg-subtle hover:text-fg-brand disabled:cursor-not-allowed disabled:bg-transparent disabled:text-fg-disabled'
@@ -50,7 +50,7 @@ function JumpTo({ page, pages, go }) {
         }}
         onBlur={commit}
         style={{ width: `${Math.max(3, String(pages).length) + 3}ch` }}
-        className="h-8 rounded-md border border-line-strong bg-surface px-2 text-center text-base text-fg tabular placeholder:text-fg-disabled hover:border-primary focus:border-focus focus:outline-none focus:shadow-focus"
+        className="h-10 rounded-md border border-line-strong bg-surface px-2 text-center lg:h-8 text-base text-fg tabular placeholder:text-fg-disabled hover:border-primary focus:border-focus focus:outline-none focus:shadow-focus"
       />
       <span className="tabular">/ {formatNumber(pages)}</span>
     </label>

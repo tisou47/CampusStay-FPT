@@ -54,7 +54,7 @@ export default function Terms() {
           <TableStatus query={query} colSpan={6} emptyIcon={Calendar} emptyTitle="No terms yet" emptyText="Start with New term, or build one from a manager's request." />
           {items.map((term) => {
             const draft = term.status === 'Draft'
-            const steps = Math.min(term.wizardStep ?? 7, 6)
+            const steps = Math.min(term.wizardStep ?? 7, 7)
             return (
               <Tr key={term.id} onClick={() => navigate(`/admin/terms/${term.id}`)} className="cursor-pointer">
                 <Td className="font-medium whitespace-nowrap">{term.name}</Td>
@@ -70,8 +70,8 @@ export default function Terms() {
                 <Td>
                   {draft ? (
                     <div className="flex items-center gap-2">
-                      <ProgressBar value={steps} max={6} className="w-20" />
-                      <span className="text-sm text-fg-secondary">{t('{n} of {total} steps', { n: steps, total: 6 })}</span>
+                      <ProgressBar value={steps} max={7} className="w-20" />
+                      <span className="text-sm text-fg-secondary">{t('{n} of {total} steps', { n: steps, total: 7 })}</span>
                     </div>
                   ) : (
                     <span className="text-sm text-fg-tertiary">{t('Published')}</span>

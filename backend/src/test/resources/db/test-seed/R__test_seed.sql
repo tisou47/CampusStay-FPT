@@ -239,3 +239,7 @@ UPDATE auth_user SET demo = TRUE WHERE NOT demo AND email LIKE '%campusstay.test
 -- The check-in inventory gate (V78) is off in the tests that do not exercise it: residents receive their door code
 -- when they pay, as before. HandoverIT turns it on for its own tests.
 UPDATE cfg_parameter SET value = 'false' WHERE key = 'handover.required';
+
+-- No free Utility allowance in the tests that do not exercise it (V155 sets the Hoa Lac figures): amounts stay as
+-- the tests expect them.
+UPDATE cfg_utility_policy SET free_kwh_per_person = 0, free_m3_per_person = 0 WHERE id = 1;

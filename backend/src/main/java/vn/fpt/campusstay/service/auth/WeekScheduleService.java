@@ -1,5 +1,6 @@
 package vn.fpt.campusstay.service.auth;
 
+import vn.fpt.campusstay.common.job.CatchUpJob;
 import vn.fpt.campusstay.common.job.ScheduledJobs;
 
 import java.sql.Date;
@@ -47,7 +48,7 @@ import vn.fpt.campusstay.service.setting.Parameters;
  * the Managers are reminded once while some Block's schedule is not sent.
  */
 @Service
-public class WeekScheduleService {
+public class WeekScheduleService implements CatchUpJob.Source {
 
     private static final Logger log = LoggerFactory.getLogger(WeekScheduleService.class);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM");
@@ -183,9 +184,13 @@ public class WeekScheduleService {
     @Scheduled(cron = "0 5 * * * *", zone = "Asia/Ho_Chi_Minh")
     @Transactional
     public void remindJob() {
-        jobs.run("auth.schedule-reminder", () -> {
-            remind(now());
-        });
+        jobs.runCounting("auth.schedule-reminder", () -> remind(now()) ? 1 : 0);
+    }
+
+    @Override
+    public List<CatchUpJob> catchUpJobs() {
+        return List.of(new CatchUpJob("auth.schedule-reminder", 110, "Nhắc gửi lịch trực", "Duty schedule reminders",
+                () -> remind(now()) ? 1 : 0));
     }
 
     /** The reminder at {@code at}; returns whether the Managers were reminded. */

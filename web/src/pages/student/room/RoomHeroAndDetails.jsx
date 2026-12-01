@@ -112,11 +112,8 @@ export function RoomHeroCard({ data, furnitureItems }) {
           <p className="text-h1 font-semibold text-fg tabular">
             {t('Room')} {a.room} · {t('Bed {bed}', { bed: a.bed })}
           </p>
-          <p className="text-base text-fg-secondary">{[a.blockLabel ?? (a.block && t('Block {code}', { code: a.block })), a.floor != null && t('Floor {n}', { n: a.floor })].filter(Boolean).join(' · ')}</p>
+          <p className="text-base text-fg-secondary">{[tr(a.blockLabel) || (a.block && t('Block {code}', { code: a.block })), a.floor != null && t('Floor {n}', { n: a.floor })].filter(Boolean).join(' · ')}</p>
         </div>
-        <span className="ml-auto shrink-0">
-          <StatusTag status={a.status ?? 'Allocated'} />
-        </span>
       </div>
 
       <div className="flex flex-col gap-5 p-5 lg:px-6">
@@ -137,7 +134,7 @@ export function RoomHeroCard({ data, furnitureItems }) {
             {a.residentSince ? formatDate(a.residentSince) : t('Not yet')}
           </Fact>
           <Fact icon={Clock} label={t('Terms of stay')}>
-            {data.stay ? t('{used} of {total} terms', { used: data.stay.termsUsed, total: data.stay.committedTerms }) : data.stayTerms ? t('{n} terms', { n: data.stayTerms }) : '—'}
+            {data.stay && a.residentSince ? t('{used} of {total} terms', { used: data.stay.termsUsed, total: data.stay.committedTerms }) : data.stay?.committedTerms || data.stayTerms ? t('{n} terms', { n: data.stay?.committedTerms || data.stayTerms }) : '—'}
           </Fact>
         </dl>
 

@@ -15,8 +15,8 @@ const variants = {
 }
 
 const sizes = {
-  sm: 'h-7 gap-1.5 px-3',
-  md: 'h-8 gap-2 px-4',
+  sm: 'h-9 gap-1.5 px-3 lg:h-7',
+  md: 'h-10 gap-2 px-4 lg:h-8',
   lg: 'h-10 gap-2 px-5',
 }
 
@@ -108,7 +108,7 @@ export function IconButton({ tip, tipSide = 'top', tipAlign = 'center', ...props
 }
 
 function BaseIconButton({ icon: Glyph, size = 'md', iconSize, variant = 'ghost', className, ...props }) {
-  const box = { sm: 'size-7', md: 'size-8', lg: 'size-10' }[size]
+  const box = { sm: 'size-7', md: 'size-10 lg:size-8', lg: 'size-10' }[size]
   const look = {
     ghost: 'text-fg-secondary hover:bg-subtle hover:text-fg',
     outline: 'border border-line-strong bg-surface text-fg-secondary hover:border-primary hover:text-fg-brand',

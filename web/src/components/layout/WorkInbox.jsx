@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { CircleCheck, TriangleAlert } from 'lucide-react'
+import { CircleCheck, Clock, TriangleAlert } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { invalidate, useQuery } from '@/api/hooks'
 import { isNavActive } from '@/app/navigation'
@@ -17,7 +17,7 @@ import { formatNumber, formatRelative } from '@/lib/format'
 const KEY = 'work-summary'
 
 /** What each kind of work is, in the words of the list (the kinds of GET /work/summary). */
-const KINDS = {
+export const KINDS = {
   maintenance: 'Maintenance Requests assigned to you',
   'maintenance-unassigned': 'Maintenance Requests nobody has taken',
   inspection: 'Inspections assigned to you',
@@ -90,21 +90,26 @@ export function NavWorkBadge({ item, work }) {
 /** "Waiting for you": the kinds of work open now, overdue first, each opening its screen. */
 export function WorkInboxPanel({ className }) {
   const query = useQuery([KEY], (opts) => api.workSummary(opts))
-  const items = (query.data?.items ?? []).map((w) => ({
-    id: w.kind,
-    icon: w.overdue ? TriangleAlert : CircleCheck,
-    tone: { error: 'error', warning: 'warning', neutral: 'info' }[tone(w)],
-    title: t(KINDS[w.kind] ?? w.kind),
-    badge: { label: formatNumber(w.count), tone: tone(w) },
-    meta: w.overdue
-      ? t('{n} overdue', { n: w.overdue })
-      : w.dueSoon
-        ? t('{n} due within 24 hours', { n: w.dueSoon })
-        : w.oldestAt
-          ? t('Waiting since {date}', { date: formatRelative(w.oldestAt) })
-          : null,
-    action: { label: t('Open'), to: w.link },
-  }))
+  // Overdue, then due soon, then the biggest queue: 199 transfers to confirm come before one late check-in.
+  const rank = (w) => [w.overdue > 0, w.dueSoon > 0, w.count]
+  const items = [...(query.data?.items ?? [])]
+    .sort((a, b) => { const x = rank(a), y = rank(b); return (y[0] - x[0]) || (y[1] - x[1]) || (y[2] - x[2]) })
+    .map((w) => ({
+      id: w.kind,
+      // a waiting item is not done: a clock, never a check mark
+      icon: w.overdue ? TriangleAlert : Clock,
+      tone: { error: 'error', warning: 'warning', neutral: 'info' }[tone(w)],
+      title: t(KINDS[w.kind] ?? w.kind),
+      badge: { label: formatNumber(w.count), tone: tone(w) },
+      meta: w.overdue
+        ? t('{n} overdue', { n: w.overdue })
+        : w.dueSoon
+          ? t('{n} due within 24 hours', { n: w.dueSoon })
+          : w.oldestAt
+            ? t('Waiting since {date}', { date: formatRelative(w.oldestAt) })
+            : null,
+      action: { label: t('Open'), to: w.link },
+    }))
   return (
     <Panel title="Waiting for you" subtitle={t('Most urgent first')} className={className}>
       <QueryState query={query} compact isEmpty={() => false}>

@@ -15,6 +15,16 @@ void main() {
     expect(label('Awaiting confirmation'), 'Awaiting confirmation');
   });
 
+  testWidgets('API texts read in Vietnamese on a Vietnamese phone, joined parts too', (tester) async {
+    tester.platformDispatcher.localeTestValue = const Locale('vi', 'VN');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
+    expect(label('Balance · Spring 2027'), 'Tiền phòng còn lại · Spring 2027');
+    expect(label('2-bed · Premium'), '2 giường · Cao cấp');
+    expect(label('Block D'), 'Tòa D');
+    expect(label('Reception, Block D'), 'Lễ tân, Tòa D');
+    expect(label('Spring 2027'), 'Spring 2027');
+  });
+
   test('JSON reading treats blanks and nulls alike', () {
     final Json json = {'a': '', 'b': null, 'c': 'x', 'd': {'e': 1}, 'f': [{'g': true}]};
     expect(json.str('a'), isNull);
@@ -33,5 +43,10 @@ void main() {
     await tester.enterText(find.byType(TextField).at(1), 'secret123');
     await tester.pump();
     expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+  });
+
+  testWidgets('sign-in offers Google without build settings', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: SignInScreen(onSignedIn: (_, _) async {})));
+    expect(find.widgetWithText(OutlinedButton, 'Sign in with Google (@fpt.edu.vn)'), findsOneWidget);
   });
 }

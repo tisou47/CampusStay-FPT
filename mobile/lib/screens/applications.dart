@@ -49,7 +49,8 @@ class ApplicationsList extends StatelessWidget {
                         icon: Icons.description_outlined,
                         title: r.str('termName') ?? r.text('id'),
                         note: joinDot([label(r.str('roomTypeName')), label(r.str('roomClassName')), r.str('id')]),
-                        trailing: StatusChip(r.str('status')),
+                        // An Allocated Application whose stay is over (stayEnded, BE-4) no longer reads Allocated.
+                        trailing: StatusChip(r.flag('stayEnded') ? 'Stay ended' : r.str('status')),
                         onTap: () => open(ApplicationScreen(id: r.text('id'))),
                       ),
                   ],
@@ -247,7 +248,6 @@ class _Detail extends StatelessWidget {
     final events = app.objects('events');
     final description = joinDot([app.str('id'), label(app.str('roomTypeName')), label(app.str('roomClassName'))]);
     final done = events.where((e) => e.str('state') == 'done').length;
-    final rate = app.number('surchargeRate');
 
     Future<void> open(Widget page) async {
       await push(context, page);
@@ -322,7 +322,7 @@ class _Detail extends StatelessWidget {
             Expanded(
               child: Text(app.text('termName'), style: const TextStyle(color: Tokens.fgSecondary)),
             ),
-            StatusChip(app.str('status')),
+            Flexible(child: StatusChip(app.str('status'))),
           ],
         ),
         Alert(
@@ -390,7 +390,6 @@ class _Detail extends StatelessWidget {
               Icons.auto_awesome_outlined,
               t('Room tier', 'Hạng phòng'),
               app.str('roomClassName') == null ? '—' : label(app.str('roomClassName')),
-              rate == null ? null : surcharge(rate),
             ),
             spec(Icons.date_range_outlined, t('Stay length', 'Thời gian ở'), terms(app.number('stayTerms') ?? 1)),
             spec(Icons.people_outline, t('Roommate', 'Bạn cùng phòng'), _roommate()),
@@ -800,7 +799,7 @@ class _InvitationState extends State<_Invitation> {
             ),
             Line(
               t('Room Class', 'Hạng phòng'),
-              '${label(inv.str('roomClassName'))}${inv.number('surchargeRate') != null ? ' (${surcharge(inv.number('surchargeRate'))})' : ''}',
+              label(inv.str('roomClassName')),
             ),
             Line(t('Your Term price per Bed', 'Giá kỳ mỗi giường của bạn'), money(inv.number('termPrice'))),
             Line(

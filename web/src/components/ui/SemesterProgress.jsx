@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { Check } from 'lucide-react'
 import { t, tx } from '@/i18n'
 import { cx } from '@/lib/cx'
+import { daysFromToday } from '@/lib/format'
 import { Tooltip } from './Tooltip'
 
 /*
@@ -26,12 +27,12 @@ export function stageTiming(step, now = new Date()) {
   if (!from || !to || to <= from) return null
   const at = now.getTime()
   const total = Math.max(1, Math.round((to - from) / DAY))
-  if (at < from) return { before: true, startsIn: Math.max(1, Math.ceil((from - at) / DAY)), total }
+  if (at < from) return { before: true, startsIn: Math.max(1, daysFromToday(step.from, now)), total }
   if (at >= to) return { after: true, total }
   return {
     total,
     day: Math.min(total, Math.floor((at - from) / DAY) + 1),
-    left: Math.max(0, Math.ceil((to - at) / DAY)),
+    left: Math.max(0, daysFromToday(step.to, now)), // calendar days, like every countdown (QA B13)
     pct: Math.min(100, Math.max(0, ((at - from) / (to - from)) * 100)),
   }
 }

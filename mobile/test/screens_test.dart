@@ -48,12 +48,19 @@ void useApi(Map<String, Object?> answers) {
   });
 }
 
+/// `flutter test --dart-define=NARROW=true` runs every screen on a small phone (320 dp) with text at 130 %, so a
+/// row that does not fit fails its test with a RenderFlex overflow.
+const _narrow = bool.fromEnvironment('NARROW');
+
 Future<void> show(WidgetTester tester, Widget screen) async {
-  tester.view.physicalSize = const Size(1080, 4000);
+  tester.view.physicalSize = Size(_narrow ? 320 * 2.6 : 1080, _narrow ? 9000 : 4000);
   tester.view.devicePixelRatio = 2.6;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
+      builder: _narrow
+          ? (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)), child: child!)
+          : null,
       theme: campusTheme(),
       scaffoldMessengerKey: messenger,
       home: screen is SubPage || screen is RegistrationPeriodScreen || screen is ApplyScreen
@@ -89,6 +96,9 @@ void main() {
       expect(timeLeft('2026-11-16T12:00:00Z', now), '3 days');
       expect(timeLeft('2026-11-12T12:00:00Z', now), isNull);
       expect(dueIn('2026-11-12T12:00:00Z', now), 'Overdue');
+      // calendar days on campus time, as the web counts them (not hours rounded up)
+      expect(dueIn('2026-11-16T10:00:00Z', DateTime.utc(2026, 11, 13, 9)), 'Due in 3 days');
+      expect(dueIn('2026-11-13T16:00:00Z', now), 'Due today');
       expect(
         countLines([
           {'name': 'Bed', 'quantity': 2},
@@ -298,7 +308,7 @@ void main() {
     });
     await show(tester, const InvoiceScreen(id: 'INV-1'));
     expect(find.text('CS INV1'), findsOneWidget);
-    expect(find.text('OR TRANSFER MANUALLY'), findsOneWidget);
+    expect(find.text('Or transfer manually'), findsOneWidget);
     await tester.tap(find.text('I have transferred'));
     await tester.pumpAndSettle();
     // The student checks the amount and the transfer content before the claim is sent.
@@ -570,7 +580,7 @@ void main() {
     final next = find.widgetWithText(FilledButton, 'Continue');
     expect(tester.widget<FilledButton>(next).onPressed, isNull);
     await tester.tap(find.text('4-bed'));
-    await tester.tap(find.text('Standard  +0%'));
+    await tester.tap(find.text('Standard'));
     await tester.pumpAndSettle();
     expect(tester.widget<FilledButton>(next).onPressed, isNotNull);
     expect(find.textContaining('deposit 900,000 VND', findRichText: true), findsOneWidget);
@@ -840,7 +850,7 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 900);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
-    final keyboardTop = (4000 - 900) / tester.view.devicePixelRatio;
+    final keyboardTop = (tester.view.physicalSize.height - 900) / tester.view.devicePixelRatio;
     expect(tester.getRect(find.byType(TextField)).bottom, lessThanOrEqualTo(keyboardTop));
   });
 

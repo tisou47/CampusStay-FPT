@@ -411,7 +411,7 @@ public class TermWizardService {
                 }
                 errors.throwIfAny();
                 jdbc.sql("""
-                        UPDATE cfg_term SET name = :name, stay_start = :start, stay_end = :end, updated_at = now(),
+                        UPDATE cfg_term SET name = :name, stay_start = :start, stay_end = :end, updated_at = app_now(),
                                version = version + 1
                         WHERE id = :id
                         """)

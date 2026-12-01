@@ -27,14 +27,15 @@ export function StudentPage({ breadcrumb, title, mobileTitle, phoneTop, badge, b
   useMobileBar(mobileTitle ?? title, back)
   const phoneHeader = (badge && badgeOnPhone) || actions
   return (
-    <StudentContainer className="flex flex-col pt-2 pb-4 lg:h-full lg:min-h-0 lg:py-4">
+    // The page grows with its content and the window scrolls (no card scrolls inside another on a computer, 29/11/2026).
+    <StudentContainer className="flex flex-col pt-2 pb-4 lg:py-4">
       <div className={cx('mx-auto flex w-full flex-col gap-3 lg:min-h-0 lg:flex-1 lg:gap-4', width, className)}>
         {phoneTop}
         <header className={cx('flex flex-col gap-3 lg:shrink-0 lg:flex-row lg:items-end lg:justify-between lg:gap-6', (headerless || !phoneHeader) && 'max-lg:sr-only', headerless && 'lg:sr-only')}>
           <div className="flex min-w-0 flex-col gap-1">
             {breadcrumb && <Breadcrumb items={breadcrumb} className="max-lg:hidden" />}
             <div className="flex items-center gap-3">
-              <h1 className="text-h1 font-semibold text-fg max-lg:sr-only">{tx(title)}</h1>
+              <h1 className="text-h1 font-bold tracking-tight text-fg max-lg:sr-only">{tx(title)}</h1>
               {badge}
             </div>
             {description && <p className="text-lg text-fg-secondary max-lg:hidden">{tx(description)}</p>}
@@ -92,11 +93,12 @@ export function StatusRow({ icon: Glyph, value, note, tag, below, to, onClick })
         <Glyph size={20} aria-hidden="true" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-base font-medium text-fg">{tx(value)}</span>
+        <span className="text-base font-medium text-pretty text-fg">{tx(value)}</span>
         {note && <span className="text-sm text-fg-secondary">{tx(note)}</span>}
+        {tag && <span className="flex pt-1">{tag}</span>}
         {below && <span className="flex flex-wrap items-center gap-2 pt-1">{below}</span>}
       </span>
-      {tag ?? ((to || onClick) && <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-fg-secondary" />)}
+      {(to || onClick) && <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-fg-secondary" />}
     </>
   )
   const classes = cx('flex gap-3 py-2.5 text-left', below ? 'items-start' : 'items-center')

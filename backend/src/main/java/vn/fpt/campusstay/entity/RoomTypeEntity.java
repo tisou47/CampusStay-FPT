@@ -1,5 +1,7 @@
 package vn.fpt.campusstay.entity;
 
+import vn.fpt.campusstay.config.DemoClock;
+
 import java.time.Instant;
 
 import jakarta.persistence.Column;
@@ -45,7 +47,7 @@ public class RoomTypeEntity {
     private int sortOrder;
 
     @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt = Instant.now();
+    private Instant updatedAt = Instant.now(DemoClock.current());
 
     @Version
     private long version;
@@ -60,7 +62,7 @@ public class RoomTypeEntity {
 
     @PreUpdate
     public void touch() {
-        updatedAt = Instant.now();
+        updatedAt = Instant.now(DemoClock.current());
     }
 
     public void update(String name, int beds, long basePrice, Selection selection, ActiveStatus status) {

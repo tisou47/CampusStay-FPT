@@ -76,7 +76,10 @@ class AssignmentIT {
         return mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, auth));
     }
 
-    /** TC-APP-010: the queue, the review view (opening it starts the review), rejection needs a note, once only. */
+    /**
+     * TC-APP-010: the queue, the review view (opening it only reads; the Manager starts the review), rejection needs a
+     * note, once only.
+     */
     @Test
     void reviewQueueAndRejection() throws Exception {
         String auth = bearer(mvc, student(4));
@@ -87,6 +90,13 @@ class AssignmentIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[*].id", hasItem(id)))
                 .andExpect(jsonPath("$.counts.Submitted").isNumber());
+        getAs("/applications/" + id, staff)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("Submitted"));
+        postJson("/applications/" + id + "/start-review", staff, "{}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("Under Review"));
+        postJson("/applications/" + id + "/start-review", staff, "{}").andExpect(status().isOk());
         getAs("/applications/" + id, staff)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Under Review"))
@@ -264,6 +274,8 @@ class AssignmentIT {
                 .andReturn().getResponse().getContentAsString();
         getAs("/students/me/home", first)
                 .andExpect(jsonPath("$.allocation.room").value((String) JsonPath.read(room, "$.allocation.room")))
+                .andExpect(jsonPath("$.allocation.block").value("Block A"))
+                .andExpect(jsonPath("$.allocation.floor").isNumber())
                 .andExpect(jsonPath("$.checkedIn").value(false));
         getAs("/notifications", first)
                 .andExpect(jsonPath("$.items[0].title").value("Your room is ready"))

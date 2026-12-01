@@ -1,6 +1,7 @@
 package vn.fpt.campusstay;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -261,5 +262,34 @@ class MeterIT {
                 .andExpect(jsonPath("$.code").value("PERIOD_CLOSED"));
         mvc.perform(get("/meter-periods").param("block", "B").header(HttpHeaders.AUTHORIZATION, staff))
                 .andExpect(jsonPath("$.items[0].closed").value(true));
+    }
+
+    /** TC-BIL-615: residents pay only above their free allowance, and the Room's detail states the allowance. */
+    @Test
+    void sharesAreChargedAboveTheFreeAllowance() throws Exception {
+        residentsWithLastMonth("A", "A-104", 7, 8);
+        // Both lived in the Room the whole month, so each gets the full allowance.
+        jdbc.sql("""
+                UPDATE asg_allocation
+                SET resident_at = date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh',
+                    allocated_at = date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+                WHERE student_id IN (SELECT id FROM auth_user WHERE email IN (:a, :b))
+                """).param("a", StayFlow.student(7)).param("b", StayFlow.student(8)).update();
+        jdbc.sql("UPDATE cfg_utility_policy SET free_kwh_per_person = 30, free_m3_per_person = 3 WHERE id = 1").update();
+        try {
+            String staff = bearer(mvc, STAFF_A2);
+            String period = currentPeriod(staff, "A");
+            readings(staff, period).andExpect(status().isOk());
+            // 100 kWh and 5 m³ this month: 50 kWh and 2.5 m³ each, 20 kWh above the allowance, water under it.
+            putReading(staff, period, "A-104", "{\"electricity\":1100,\"water\":45}").andExpect(status().isNoContent());
+            mvc.perform(get("/meter-periods/" + period + "/readings/A-104").header(HttpHeaders.AUTHORIZATION, staff))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.freeKwhPerPerson").value(30))
+                    .andExpect(jsonPath("$.freeM3PerPerson").value(3))
+                    .andExpect(jsonPath("$.shares[*].amount").value(contains(70_000, 70_000)));
+        } finally {
+            jdbc.sql("UPDATE cfg_utility_policy SET free_kwh_per_person = 0, free_m3_per_person = 0 WHERE id = 1")
+                    .update();
+        }
     }
 }

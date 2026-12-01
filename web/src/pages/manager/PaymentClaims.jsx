@@ -205,9 +205,9 @@ export default function PaymentClaims() {
         ]}
       />
 
-      {/* Filter Bar & Prominent Bulk Selection Action Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+      {/* Filter bar, and under it the bulk action bar once rows are chosen: the filters never move (QA B34). */}
+      <div className="flex shrink-0 flex-col gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           <SearchInput wrapperClassName="min-w-72 flex-1" aria-label={t('Search')} placeholder="Search invoice, student, transfer content or reference" value={q} onChange={(e) => setQ(e.target.value)} />
           <Select
             fit wrapperClassName="max-w-80"
@@ -255,8 +255,15 @@ export default function PaymentClaims() {
               <Button size="sm" icon={X} onClick={() => setDialog('reject')}>
                 {t('Reject ({n})', { n: chosen.length })}
               </Button>
-              <Button size="sm" variant="primary" icon={Check} onClick={() => setDialog('confirm')}>
-                {t('Confirm ({n})', { n: chosen.length })}
+              <Button
+                size="sm"
+                variant="primary"
+                icon={Check}
+                tip={ready.length < chosen.length ? t('{n} selected claims have no receipt', { n: chosen.length - ready.length }) : undefined}
+                onClick={() => setDialog('confirm')}
+                disabled={!ready.length}
+              >
+                {t('Confirm ({n})', { n: ready.length })}
               </Button>
             </div>
           </div>
@@ -328,6 +335,11 @@ export default function PaymentClaims() {
                 <Td className="whitespace-nowrap">
                   <div className="flex flex-col items-start gap-1">
                     <span className="text-xs font-medium text-fg tabular">{formatDateTime(c.claimedAt)}</span>
+                    {c.reference && (
+                      <span className="max-w-40 truncate font-mono text-xs text-fg-secondary" title={c.reference}>
+                        {c.reference}
+                      </span>
+                    )}
                     <span
                       className={cx(
                         'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium',
@@ -496,7 +508,7 @@ export default function PaymentClaims() {
             items={[
               ['Amount', <span key="a" className="font-semibold tabular">{formatVnd(shown.amount)}</span>],
               ['Transfer content', <span key="c" className="font-mono font-semibold text-fg-brand">{shown.transferContent ?? '—'}</span>],
-              shown.reference && ['Bank reference', <span key="r" className="font-mono">{shown.reference}</span>],
+              shown.reference && ['Bank reference', <span key="r" className="font-mono break-all">{shown.reference}</span>],
               ['Claimed', formatDateTime(shown.claimedAt)],
               shown.dueAt && ['Due', formatDateTime(shown.dueAt)],
               ['Time left', duration(shown.timeLeftSeconds)],

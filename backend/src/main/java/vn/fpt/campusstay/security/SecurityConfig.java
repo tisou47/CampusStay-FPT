@@ -3,6 +3,8 @@ package vn.fpt.campusstay.security;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import jakarta.servlet.DispatcherType;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -57,8 +59,13 @@ public class SecurityConfig {
                         .authenticationEntryPoint(JsonSecurityHandlers.unauthorized())
                         .accessDeniedHandler(JsonSecurityHandlers.forbidden()))
                 .authorizeHttpRequests(auth -> auth
+                        // The second dispatch that ends a streamed answer (SseEmitter.complete) carries no bearer
+                        // token (the token filter runs once per request); its request was authorized when it came
+                        // in. Denying it cut the connection after the last event: the browser said "NetworkError"
+                        // under a whole answer, and a proxy in front kept the chat waiting.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/sign-in", "/auth/google", "/auth/password/forgot",
-                                "/auth/password/reset")
+                                "/auth/password/reset", "/auth/password/check-link")
                         .permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
@@ -111,7 +118,7 @@ public class SecurityConfig {
         config.setAllowedOriginPatterns(entries.stream().filter(o -> !o.startsWith(REGEX)).toList());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", ShiftGate.ACK_HEADER));
-        config.setExposedHeaders(List.of("Content-Disposition"));
+        config.setExposedHeaders(List.of("Content-Disposition", "X-Demo-Offset"));
         config.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);

@@ -11,7 +11,7 @@ bool isToday(String? iso) {
   final at = DateTime.tryParse(iso ?? '');
   if (at == null) return false;
   final campus = at.toUtc().add(const Duration(hours: 7));
-  final now = DateTime.now().toUtc().add(const Duration(hours: 7));
+  final now = serverNow().toUtc().add(const Duration(hours: 7));
   return campus.year == now.year && campus.month == now.month && campus.day == now.day;
 }
 
@@ -58,7 +58,7 @@ class NotificationsScreen extends StatelessWidget {
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Tokens.fgTertiary),
                     ),
                   ),
-                  ?action,
+                  if (action != null) Flexible(child: action),
                 ],
               ),
               StatusList(

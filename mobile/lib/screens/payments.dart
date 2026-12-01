@@ -354,20 +354,23 @@ class _Row extends StatelessWidget {
                 ],
               ),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              spacing: 4,
-              children: [
-                Text(
-                  amount,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: paid ? Tokens.fgSecondary : Tokens.fg,
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                spacing: 4,
+                children: [
+                  Text(
+                    amount,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: paid ? Tokens.fgSecondary : Tokens.fg,
+                    ),
                   ),
-                ),
-                tag,
-              ],
+                  tag,
+                ],
+              ),
             ),
           ],
         ),
@@ -564,14 +567,24 @@ class InvoiceDetailScreen extends StatelessWidget {
   }
 
   Widget _lines(Json inv) {
+    final lines = inv.objects('lines');
+    // A Balance includes the Utility Deposit: its own line, so Deposit + Balance adds up to the Term price (as on the web).
+    final ud = lines.isEmpty ? (inv.number('utilityDeposit') ?? 0) : 0;
     return Section(
       title: label(inv.str('typeLabel')).isEmpty ? t('Invoice', 'Hoá đơn') : label(inv.str('typeLabel')),
       children: [
-        for (final l in inv.objects('lines')) Line(label(l.str('label')), money(l.number('amount'))),
+        for (final l in lines) Line(label(l.str('label')), money(l.number('amount'))),
+        if (ud > 0) ...[
+          Line(label(inv.str('typeLabel') ?? inv.str('title')), money((inv.number('amount') ?? 0) - ud)),
+          Line(label('Utility Deposit (held until check-out)'), money(ud)),
+        ],
         Line(t('Total', 'Tổng'), money(inv.number('amount')), strong: true),
       ],
     );
   }
+
+  /// Meter usage: 18 → "18", 12.5 → "12.5".
+  static String _qty(num? v) => v == null ? '0' : (v % 1 == 0 ? v.toInt().toString() : v.toStringAsFixed(1));
 
   Widget _breakdown(Json inv, Json b) {
     final period = inv.obj('period');
@@ -632,6 +645,20 @@ class InvoiceDetailScreen extends StatelessWidget {
             ),
           ),
         const Divider(),
+        // Free electricity and water per person (01/12/2026); older Invoices have no allowance part.
+        if (b.obj('allowance') case final a?) ...[
+          Line(
+            t(
+              'Free allowance: ${_qty(a.number('freeKwh'))} kWh · ${_qty(a.number('freeM3'))} m³',
+              'Miễn phí: ${_qty(a.number('freeKwh'))} kWh · ${_qty(a.number('freeM3'))} m³',
+            ),
+            '− ${money(a.number('discount'))}',
+          ),
+          Line(
+            t('Charged usage', 'Tính tiền'),
+            '${_qty(a.number('chargedKwh'))} kWh · ${_qty(a.number('chargedM3'))} m³',
+          ),
+        ],
         Line(t('Subtotal', 'Tạm tính'), money(b.number('subtotal'))),
         Line(
           label(b.str('roundingNote')).isEmpty ? t('Total', 'Tổng') : label(b.str('roundingNote')),
@@ -887,7 +914,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
           ? Center(
               child: ErrorBox(message: '$_error', retry: _load),
             )
-          : const Center(child: CircularProgressIndicator());
+          : const SkeletonList();
     }
     final invoice = d.obj('invoice') ?? {};
     final qr = d.obj('qr');
@@ -897,7 +924,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
     final paid = invoice.str('status') == 'Paid';
     final waiting = _waiting;
     final expiresAt = DateTime.tryParse(qr?.text('expiresAt') ?? '');
-    final left = expiresAt?.difference(DateTime.now()).inSeconds;
+    final left = expiresAt?.difference(serverNow()).inSeconds;
     final expired = !paid && qr != null && left != null && left <= 0;
     final mmss = left == null || left <= 0
         ? null
@@ -1094,13 +1121,11 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
                     spacing: 6,
                     children: [
                       const Icon(Icons.apartment_outlined, size: 15, color: Tokens.fgTertiary),
-                      Text(
-                        t('Or transfer manually', 'Hoặc chuyển khoản thủ công').toUpperCase(),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.6,
-                          color: Tokens.fgTertiary,
+                      // Sentence case, free to wrap: no small upper-case tracked label (DESIGN.md).
+                      Flexible(
+                        child: Text(
+                          t('Or transfer manually', 'Hoặc chuyển khoản thủ công'),
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Tokens.fgSecondary),
                         ),
                       ),
                     ],
@@ -1324,7 +1349,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
   static String _leftText(String? iso) {
     final at = DateTime.tryParse(iso ?? '');
     if (at == null) return '';
-    final ms = at.difference(DateTime.now()).inMilliseconds;
+    final ms = at.difference(serverNow()).inMilliseconds;
     if (ms <= 0) return t(' · overdue', ' · quá hạn');
     final hours = ms ~/ 3600000;
     return hours >= 48

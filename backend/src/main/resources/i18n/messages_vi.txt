@@ -275,6 +275,7 @@ This Block is with the Manager; it cannot change now. ⟶ Tòa này đang chờ 
 Resolve the {0} conflict in Block {1} before you submit it. ⟶ Hãy xử lý {0} xung đột ở Tòa {1} trước khi chốt.
 Resolve the {0} conflicts in Block {1} before you submit it. ⟶ Hãy xử lý {0} xung đột ở Tòa {1} trước khi chốt.
 Blocks of {0} are already committed. Finish that run before starting a new one. ⟶ Một số tòa của {0} đã được chốt. Hãy hoàn tất lượt đó trước khi chạy lượt mới.
+No approved application of {0} is waiting for a Bed. Approve applications first, then run the assignment. ⟶ Không còn đơn đã duyệt nào của {0} chờ xếp giường. Hãy duyệt đơn trước rồi mới chạy xếp phòng.
 Tell Staff what to change. ⟶ Hãy ghi rõ cần thay đổi gì.
 Choose a run. ⟶ Hãy chọn lượt xếp phòng.
 
@@ -351,6 +352,7 @@ Confirm the {0} readings marked Check value first. ⟶ Hãy xác nhận {0} ch�
 # ---------- requests: room changes, swaps, routing, escalations ----------
 This Room-Change Request does not exist. ⟶ Yêu cầu đổi phòng này không tồn tại.
 This request was already decided. ⟶ Yêu cầu này đã được quyết định.
+Only an extension is decided here. ⟶ Ở đây chỉ duyệt yêu cầu gia hạn.
 This request is no longer open. ⟶ Yêu cầu này không còn mở.
 This request is closed and cannot change. ⟶ Yêu cầu đã đóng và không thể thay đổi.
 You already have an open Room-Change Request for this Term. ⟶ Bạn đã có một yêu cầu đổi phòng đang mở trong học kỳ này.
@@ -886,7 +888,11 @@ Enter a damage amount of 0 or more. ⟶ Hãy nhập tiền hư hỏng từ 0 tr�
 Keep each damage note under 300 characters. ⟶ Mỗi ghi chú hư hỏng không quá 300 ký tự.
 The file has more than 5,000 Room codes. ⟶ Tệp có hơn 5.000 mã phòng.
 The file has no Room codes below its header line. ⟶ Tệp không có mã phòng nào dưới dòng tiêu đề.
-Choose stage 0, A, B, C or D. ⟶ Hãy chọn giai đoạn 0, A, B, C hoặc D.
+Choose stage 0, A, B, C, D or E. ⟶ Hãy chọn giai đoạn 0, A, B, C, D hoặc E.
+Type TUA to confirm. ⟶ Gõ TUA để xác nhận.
+Choose a milestone that has not passed. ⟶ Chọn một mốc chưa qua.
+A jump is running. Wait for it to end, then try again. ⟶ Đang tua, chờ xong rồi thử lại.
+A stage is being loaded. Wait for it to end, then try again. ⟶ Đang nạp giai đoạn, chờ xong rồi thử lại.
 Type RESET to confirm. ⟶ Hãy gõ RESET để xác nhận.
 The demo tools are off on this server. ⟶ Công cụ demo đang tắt trên máy chủ này.
 The demo accounts of the base data are missing. Load the base data (db/seed) first. ⟶ Thiếu các tài khoản demo của dữ liệu nền. Hãy nạp dữ liệu nền (db/seed) trước.
@@ -956,6 +962,7 @@ A published Term keeps the Room Types and Room Classes it offers. ⟶ Học kỳ
 
 # ---------- assistant (ADR-28) ----------
 The assistant is offline right now. Try again later. ⟶ Trợ lý đang offline. Hãy thử lại sau.
+The answer was cut off. Ask again in a moment. ⟶ Câu trả lời bị gián đoạn. Bạn hãy hỏi lại sau giây lát.
 End the conversation with your question. ⟶ Hãy kết thúc cuộc trò chuyện bằng câu hỏi của bạn.
 You have asked many questions in the last hour. Try again later. ⟶ Bạn đã hỏi nhiều câu trong một giờ qua. Hãy thử lại sau.
 The assistant could not answer. Ask in other words. ⟶ Trợ lý chưa trả lời được. Hãy hỏi bằng cách khác.
@@ -1209,3 +1216,8 @@ Staff are checking your disagreement; agree once they answer. ⟶ Nhân viên đ
 Only an active schedule can start a run. ⟶ Chỉ lịch đang hoạt động mới chạy được đợt kiểm tra.
 This schedule already has a run in progress: it must be submitted before another starts. ⟶ Lịch này đang có một đợt kiểm tra chưa nộp: phải nộp đợt đó trước khi chạy đợt mới.
 No Room is in the scope of this schedule today. ⟶ Hôm nay không có phòng nào thuộc phạm vi của lịch này.
+Only a submitted application can be taken into review. ⟶ Chỉ đơn đã nộp mới có thể đưa vào xét duyệt.
+Enter the free electricity per person from 0 to 100,000 kWh. ⟶ Nhập lượng điện miễn phí mỗi người từ 0 đến 100.000 kWh.
+Enter the free water per person from 0 to 100,000 m³. ⟶ Nhập lượng nước miễn phí mỗi người từ 0 đến 100.000 m³.
+Free electricity per person per month (kWh) ⟶ Điện miễn phí mỗi người mỗi tháng (kWh)
+Free water per person per month (m³) ⟶ Nước miễn phí mỗi người mỗi tháng (m³)

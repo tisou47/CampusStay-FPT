@@ -8,8 +8,10 @@ import { Tooltip } from './Tooltip'
  * Underline tabs (Requests, Approvals, Inventories, Check-out, Inspections…):
  * 2 px primary underline on the active tab, optional count pill badge, and optional hint tooltip.
  * Items: { key, label, count?, hint?, to? }.
+ * `panelId`: the id of the panel the page renders for the selected tab (role="tabpanel", aria-labelledby
+ * `${panelId}-${value}`); each tab then names it (aria-controls) and gets the id `${panelId}-${key}`.
  */
-export function Tabs({ items, value, onChange, label, className }) {
+export function Tabs({ items, value, onChange, label, className, panelId }) {
   // Tabs that are links go to other pages: they are navigation (the active one is the current page), not a tablist.
   const isNav = items.some((item) => item.to)
   const Box = isNav ? 'nav' : 'div'
@@ -30,7 +32,7 @@ export function Tabs({ items, value, onChange, label, className }) {
       role={isNav ? undefined : 'tablist'}
       aria-label={label}
       onKeyDown={isNav ? undefined : onKeyDown}
-      className={cx('flex shrink-0 items-center gap-6 overflow-x-auto border-b border-line scrollbar-none', className)}
+      className={cx('flex max-w-full min-w-0 shrink-0 items-center gap-6 overflow-x-auto border-b border-line scrollbar-none', className)}
     >
       {items.map((item) => {
         const active = item.key === value
@@ -64,6 +66,8 @@ export function Tabs({ items, value, onChange, label, className }) {
             type="button"
             role={isNav ? undefined : 'tab'}
             data-tab-key={item.key}
+            id={panelId && !isNav ? `${panelId}-${item.key}` : undefined}
+            aria-controls={panelId && !isNav && active ? panelId : undefined}
             tabIndex={isNav || active || !items.some((x) => x.key === value) ? undefined : -1}
             aria-selected={isNav ? undefined : active}
             aria-current={isNav && active ? 'true' : undefined}
@@ -86,12 +90,11 @@ export function Tabs({ items, value, onChange, label, className }) {
   )
 }
 
-export const UnderlineTabs = Tabs
 
 /** Segmented control (pill group) for compact filters. */
 export function Segmented({ options, value, onChange, className }) {
   return (
-    <div role="radiogroup" className={cx('inline-flex rounded-md border border-line-strong bg-surface p-0.5', className)}>
+    <div role="radiogroup" className={cx('scrollbar-none inline-flex max-w-full overflow-x-auto rounded-md border border-line-strong bg-surface p-0.5', className)}>
       {options.map((opt) => {
         const o = typeof opt === 'string' ? { value: opt, label: opt } : opt
         const active = o.value === value

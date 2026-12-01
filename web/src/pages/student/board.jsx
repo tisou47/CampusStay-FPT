@@ -6,7 +6,7 @@ import { useMutation, useQuery } from '@/api/hooks'
 import { Card } from '@/components/ui/Display'
 import { Tag } from '@/components/ui/Tag'
 import { cx } from '@/lib/cx'
-import { formatDate, formatRelative } from '@/lib/format'
+import { daysFromToday, formatDate, formatRelative } from '@/lib/format'
 import { categoryTone } from '@/pages/common/Announcements'
 import { showValue } from '@/pages/registration/shared'
 import { scheduleRows } from './schedule'
@@ -21,14 +21,14 @@ import { t, tr } from '@/i18n'
 
 const periodTone = { Open: 'success', 'Opens soon': 'info', Closed: 'neutral' }
 
-/** "3 days" / "5 hours" until the moment, days rounded up like Student Home's next step; null once it passed. */
+/** "3 days" / "5 hours" until the moment, in calendar days on the campus clock like Student Home's next step; null once it passed. */
 export function timeLeft(iso) {
   if (!iso) return null
   const ms = new Date(iso) - new Date()
   if (ms <= 0) return null
   const hours = Math.ceil(ms / 3_600_000)
-  if (hours < 24) return t(hours === 1 ? '{n} hour' : '{n} hours', { n: hours })
-  const days = Math.ceil(ms / 86_400_000)
+  const days = daysFromToday(iso)
+  if (hours < 24 || days < 1) return t(hours === 1 ? '{n} hour' : '{n} hours', { n: hours })
   return t(days === 1 ? '{n} day' : '{n} days', { n: days })
 }
 
@@ -79,7 +79,7 @@ export function PeriodStrip() {
   const rows = core.length ? core : all.slice(0, 4)
   const currentIdx = rows.findIndex((r) => (r.end ?? r.start) > now)
   return (
-    <Card padding="none" className="flex shrink-0 flex-col gap-3 px-5 py-3.5 shadow-xs lg:flex-row lg:items-center lg:gap-5">
+    <Card padding="none" className={cx('flex shrink-0 flex-col gap-3 px-5 py-3.5 shadow-xs lg:flex-row lg:items-center lg:gap-5', card.status === 'Closed' && 'max-sm:order-last')}>
       <div className="flex min-w-0 shrink-0 flex-col gap-1 lg:w-52">
         <span className="flex flex-wrap items-center gap-2">
           <Link to={`/student/registration-periods/${card.termId}`} className="text-h3 font-semibold text-fg hover:text-fg-link hover:underline">
@@ -223,7 +223,7 @@ export function BoardPanel({ className }) {
         <h2 className="flex items-center gap-2 text-h2 font-semibold text-fg">
           <Megaphone size={22} aria-hidden="true" className="text-fg-brand" />
           {t('Dormitory board')}
-          {board.data?.unread > 0 && <span className="rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-fg-on-brand">{t('{n} unread', { n: board.data.unread })}</span>}
+          {board.data?.unread > 0 && <span className="shrink-0 rounded-full bg-primary px-2.5 whitespace-nowrap py-0.5 text-sm font-semibold text-fg-on-brand">{t('{n} unread', { n: board.data.unread })}</span>}
         </h2>
         {categories.length > 1 && (
           <div role="tablist" aria-label={t('Category')} className="flex flex-wrap gap-1.5">
@@ -235,7 +235,7 @@ export function BoardPanel({ className }) {
                 aria-selected={category === c}
                 onClick={() => setCategory(c)}
                 className={cx(
-                  'rounded-full border px-3 py-1 text-sm font-medium transition-colors',
+                  'h-9 rounded-full border px-3 text-sm font-medium transition-colors lg:h-auto lg:py-1',
                   category === c ? 'border-primary bg-primary-subtle text-fg-brand' : 'border-line text-fg-secondary hover:border-line-strong hover:text-fg',
                 )}
               >

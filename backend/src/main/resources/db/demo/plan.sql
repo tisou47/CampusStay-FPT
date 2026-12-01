@@ -171,11 +171,13 @@ FROM everyone e JOIN auth_student s ON s.user_id = e.student_id JOIN auth_user u
 JOIN inv_bed b ON b.id = e.bed_id JOIN inv_room r ON r.id = b.room_id JOIN inv_building bl ON bl.id = r.building_id;
 
 -- What the next-Term Allocation is at this stage:
---   AWAITING (A only), CONTINUING, NOT_EXTENDED (released at M3), END_OF_STAY (approved), FEE_NOT_PAID (C, at M7).
+--   AWAITING (A only), CONTINUING, NOT_EXTENDED (released at M3), END_OF_STAY (approved when filed), FEE_NOT_PAID
+--   (C, at M7).
 UPDATE demo_res r SET x_state = CASE
     WHEN r.fate = 'NONE' THEN NULL
-    WHEN t.stage = 'A' THEN CASE WHEN r.fate = 'LAST' THEN 'AWAITING' ELSE 'CONTINUING' END
+    -- An end of stay is approved when it is filed (M2 + 6 hours), so from stage A on (StayRequestService.end).
     WHEN r.scenario = 'S11' THEN 'END_OF_STAY'
+    WHEN t.stage = 'A' THEN CASE WHEN r.fate = 'LAST' THEN 'AWAITING' ELSE 'CONTINUING' END
     WHEN r.fate = 'LAST' AND (r.scenario = 'S10' OR (r.scenario IS NULL AND r.h % 2 = 0)) THEN 'CONTINUING'
     WHEN r.fate = 'LAST' THEN 'NOT_EXTENDED'
     ELSE 'CONTINUING' END
@@ -308,12 +310,13 @@ FROM demo_res d CROSS JOIN demo_t t JOIN demo_util_month m ON m.period_end >= t.
 -- Term N residents pay until its stay ends (D: the months after it are the next Term's).
 WHERE m.period_start <= t.n_end;
 
--- Each lived-in Room's use (only those get a reading, as Close period does): about 1.2–1.6 kWh and 0.1 m³ per
--- resident a day; readings chained from month to month.
+-- Each lived-in Room's use (only those get a reading, as Close period does): about 8–8.9 kWh and 0.5 m³ per
+-- resident a day (about 240–270 kWh and 15 m³ a month, a little above the free 200 kWh and 12 m³ of V155, so most
+-- residents still owe something); readings chained from month to month.
 CREATE TEMP TABLE demo_util_room ON COMMIT DROP AS
 WITH u AS (
     SELECT r.id AS room_id, r.code AS room_code, r.building_id, m.label, m.age, m.period_start,
-           o.hours, o.residents, 5 + o.hours * (12 + r.id % 5) / 240 AS kwh, 1 + o.hours / 240 AS m3
+           o.hours, o.residents, 5 + o.hours * (80 + r.id % 10) / 240 AS kwh, 1 + o.hours * 5 / 240 AS m3
     FROM inv_room r CROSS JOIN demo_util_month m
     JOIN (SELECT room_id, label, sum(hours) AS hours, count(*) AS residents FROM demo_util_stay
           GROUP BY room_id, label) o ON o.room_id = r.id AND o.label = m.label)
@@ -324,20 +327,38 @@ FROM u
 WINDOW w AS (PARTITION BY u.room_id ORDER BY u.period_start ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING);
 
 -- Each resident's share, rounded as Admin › Utility says; S19 owes last month, S20 and S21 also the month before.
+-- As Close period does (UtilitySplit): the free allowance per person follows the hours lived in the month, and each
+-- utility's own share is netted (all of it under the allowance, else cost × allowance ÷ usage).
 CREATE TEMP TABLE demo_util_share ON COMMIT DROP AS
 WITH p AS (
-    SELECT price_kwh, price_m3,
+    SELECT price_kwh, price_m3, free_kwh_per_person AS free_kwh_per_month, free_m3_per_person AS free_m3_per_month,
            CASE WHEN rounding LIKE 'ROUND\_UP\_%' THEN greatest(1, substring(rounding FROM 10)::bigint) ELSE 1 END AS step
     FROM cfg_utility_policy),
 x AS (
     SELECT s.student_id, s.room_id, s.room_code, s.scenario, s.h, s.label, s.age, r.residents, r.kwh, r.m3,
            r.kwh * p.price_kwh AS electricity_cost, r.m3 * p.price_m3 AS water_cost, p.price_kwh, p.price_m3, p.step,
-           (r.kwh * p.price_kwh + r.m3 * p.price_m3)::numeric * s.hours / r.hours AS exact
-    FROM demo_util_stay s CROSS JOIN p JOIN demo_util_room r ON r.room_id = s.room_id AND r.label = s.label)
-SELECT x.*, round(x.exact)::bigint AS share, (ceil(ceil(x.exact) / x.step) * x.step)::bigint AS amount,
-       coalesce((x.scenario IN ('S19', 'S20', 'S21') AND x.age = 1) OR (x.scenario IN ('S20', 'S21') AND x.age = 2),
+           (r.kwh * p.price_kwh)::numeric * s.hours / r.hours AS e_share,
+           (r.m3 * p.price_m3)::numeric * s.hours / r.hours AS w_share,
+           p.free_kwh_per_month, p.free_m3_per_month,
+           r.kwh::numeric * s.hours / r.hours AS kwh_share, r.m3::numeric * s.hours / r.hours AS m3_share,
+           p.free_kwh_per_month::numeric * s.hours / ((m.period_end + 1 - m.period_start) * 24) AS free_kwh,
+           p.free_m3_per_month::numeric * s.hours / ((m.period_end + 1 - m.period_start) * 24) AS free_m3
+    FROM demo_util_stay s CROSS JOIN p JOIN demo_util_room r ON r.room_id = s.room_id AND r.label = s.label
+    JOIN demo_util_month m ON m.label = s.label),
+y AS (
+    SELECT x.*,
+           CASE WHEN x.kwh_share <= 0 OR x.free_kwh <= 0 THEN 0 WHEN x.kwh_share <= x.free_kwh THEN x.e_share
+                ELSE x.e_share * x.free_kwh / x.kwh_share END
+           + CASE WHEN x.m3_share <= 0 OR x.free_m3 <= 0 THEN 0 WHEN x.m3_share <= x.free_m3 THEN x.w_share
+                  ELSE x.w_share * x.free_m3 / x.m3_share END AS discount
+    FROM x),
+z AS (
+    SELECT y.*, greatest(0, y.e_share + y.w_share - y.discount) AS exact FROM y)
+SELECT z.*, round(z.e_share + z.w_share)::bigint AS share, round(z.discount)::bigint AS discount_vnd,
+       (ceil(ceil(z.exact) / z.step) * z.step)::bigint AS amount,
+       coalesce((z.scenario IN ('S19', 'S20', 'S21') AND z.age = 1) OR (z.scenario IN ('S20', 'S21') AND z.age = 2),
                 FALSE) AS overdue
-FROM x;
+FROM z;
 
 -- ---------- check-in week (D): the Room handover of Term N+1 ----------
 -- The Room's latest meters (the last confirmed monthly reading); the pre-arrival inspection read a little more.

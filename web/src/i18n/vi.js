@@ -82,7 +82,7 @@ const vi = {
   'Add contact': 'Thêm người liên hệ',
   'Recording your shift': 'Đang ghi nhận trong ca',
   'Shift off': 'Đã tắt ca',
-  'On duty while you are signed in': 'Đang trực khi bạn đăng nhập',
+  'On duty while you are signed in': 'Nhận việc khi bạn đăng nhập',
   'Signing out ends your shift.': 'Đăng xuất là kết thúc ca.',
   'Cancelled: nothing was changed.': 'Đã hủy: không có gì thay đổi.',
   'Staff activity': 'Nhật ký thao tác nhân viên',
@@ -105,7 +105,7 @@ const vi = {
   'Fri': 'T6',
   'Sat': 'T7',
   'Sun': 'CN',
-  'On duty: new requests can be routed to you. Signing out ends your shift.': 'Đang trực: yêu cầu mới có thể được chuyển cho bạn. Đăng xuất là kết thúc ca.',
+  'On duty: new requests can be routed to you. Signing out ends your shift.': 'Đang đăng nhập: yêu cầu mới có thể được chuyển cho bạn, kể cả ngoài ca. Đăng xuất để ngừng nhận.',
   'Sign out': 'Đăng xuất',
   'Not signed in': 'Chưa đăng nhập',
   'Staff portal': 'Cổng nhân viên',
@@ -130,6 +130,11 @@ const vi = {
   'Rooms and beds': 'Phòng và giường',
   'Corridor': 'Hành lang',
   'Floor plan': 'Sơ đồ tầng',
+  'Open menu': 'Mở menu',
+  'Close menu': 'Đóng menu',
+  'This page ran into a problem': 'Trang này gặp sự cố',
+  'Try again. If it keeps happening, tell the dormitory office what you were doing.': 'Hãy thử lại. Nếu vẫn lỗi, báo văn phòng ký túc xá bạn đang làm gì.',
+  'You have unsaved changes. Leave and lose them?': 'Bạn có thay đổi chưa lưu. Rời đi và bỏ các thay đổi này?',
   'Bed states': 'Trạng thái giường',
   'List': 'Danh sách',
   'Search results': 'Kết quả tìm kiếm',
@@ -157,6 +162,7 @@ const vi = {
   'Room types': 'Loại phòng',
   'Room Classes': 'Hạng phòng',
   'Room tiers': 'Hạng phòng',
+  'Room types and tiers': 'Loại và hạng phòng',
   'Deposit and refunds': 'Tiền đặt cọc và hoàn tiền',
   'Utility': 'Điện nước',
   'Rules': 'Quy tắc',
@@ -398,6 +404,7 @@ const vi = {
   "Check what is still missing, then publish: students see the term and managers are told.": "Kiểm tra những gì còn thiếu rồi công bố: sinh viên thấy học kỳ và Quản lý được báo.",
   "{n} to fix in this step": "{n} mục cần sửa ở bước này",
   "Still to fix in this step": "Còn cần sửa ở bước này",
+  "Checked on the saved draft: save the step to check it again.": "Kiểm tra trên bản nháp đã lưu: lưu bước này để kiểm tra lại.",
   // Manager flow guide: the Term stages, their screens and the trail above each screen.
   "Students apply and pay their deposit; their accounts must be verified before they can apply.": "Sinh viên nộp đơn và đóng tiền đặt cọc; tài khoản phải được xác minh trước khi nộp đơn.",
   "Ask the admin to open the term with its dates, rooms, places and prices.": "Đề nghị Quản trị mở học kỳ với ngày, phòng, số chỗ và giá.",
@@ -487,6 +494,10 @@ const vi = {
   'Which invoices do I still have to pay?': 'Mình còn hóa đơn nào chưa thanh toán?',
   'How do I report a broken item in my room?': 'Làm sao báo hỏng đồ trong phòng?',
   'The assistant is writing…': 'Trợ lý đang trả lời…',
+  'The assistant is writing the answer again…': 'Trợ lý đang viết lại câu trả lời…',
+  'The answer was cut off. Ask again in a moment.': 'Câu trả lời bị gián đoạn. Bạn hãy hỏi lại sau giây lát.',
+  'Stopped. Ask again for a whole answer.': 'Đã dừng. Hãy hỏi lại để có câu trả lời đầy đủ.',
+  'Stop this answer and send': 'Dừng câu trả lời này và gửi',
   'Type your question': 'Nhập câu hỏi của bạn',
 
   // Wave 1 fixes: numbers with a decimal comma, refunds marked paid, inspection schedules, turnover
@@ -512,6 +523,12 @@ const vi = {
   "Some photos were not added": "Một số ảnh không được thêm",
   "System health": "Sức khỏe hệ thống",
   "Erasure requests": "Yêu cầu xóa dữ liệu",
+  // System clock chip of a demo server (spec "demo page redesign" §5.3)
+  "+{days} d": "+{days} ngày",
+  "+{hours} h": "+{hours} giờ",
+  "demo {shift}": "demo {shift}",
+  "System time on this demo server, {shift} ahead of real time": "Giờ hệ thống của máy chủ demo, chạy trước giờ thật {shift}",
+  "System time on this demo server (real time)": "Giờ hệ thống của máy chủ demo (giờ thật)",
 }
 
 export default vi
