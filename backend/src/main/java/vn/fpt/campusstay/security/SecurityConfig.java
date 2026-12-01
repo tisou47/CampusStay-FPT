@@ -74,7 +74,7 @@ public class SecurityConfig {
                         .requestMatchers("/students/**").hasRole("STUDENT")
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         .requestMatchers("/auth/**", "/notifications", "/notifications/**", "/terms", "/banks",
-                                "/catalog", "/registration-periods/**", "/devices", "/devices/unregister")
+                                "/catalog", "/campus/blocks", "/registration-periods/**", "/devices", "/devices/unregister")
                         .authenticated()
                         .requestMatchers(HttpMethod.GET, STUDENT_GETS).authenticated()
                         .requestMatchers(HttpMethod.POST, STUDENT_POSTS).authenticated()
