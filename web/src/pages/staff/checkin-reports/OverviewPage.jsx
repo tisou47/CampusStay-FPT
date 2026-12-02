@@ -186,9 +186,11 @@ function BulkView({ base }) {
     setHidden((h) => new Set([...h, ...ids]))
     setPending(null)
     const failed = []
+    const createdCodes = []
     for (const id of ids) {
       try {
-        await api.handover.confirm(id, {})
+        const res = await api.handover.confirm(id, {})
+        if (res?.createdRequests?.length) createdCodes.push(...res.createdRequests)
       } catch (e) {
         failed.push({ id, e })
       }
@@ -202,9 +204,13 @@ function BulkView({ base }) {
       notifyError(failed[0].e, t('Could not accept {n} of {total}', { n: failed.length, total: ids.length }))
     }
     if (failed.length < ids.length) {
-      notify({ title: t('Accepted {n} inventories', { n: ids.length - failed.length }), message: t('They are final: Utility counts from the students’ readings.') })
+      const mntMsg = createdCodes.length ? ` ${t('{ids} created in maintenance.', { ids: [...new Set(createdCodes)].join(', ') })}` : ''
+      notify({
+        title: t('Accepted {n} inventories', { n: ids.length - failed.length }),
+        message: `${t('They are final: Utility counts from the students’ readings.')}${mntMsg}`,
+      })
     }
-    invalidate('handovers', 'check-in')
+    invalidate('handovers', 'check-in', 'maintenance', 'furniture')
   }
 
   // Leaving the page during the countdown sends what was accepted (only Undo cancels it).

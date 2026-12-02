@@ -108,7 +108,7 @@ public class InspectionReportService {
                        (SELECT count(*) FROM mnt_inspection_result x
                         WHERE x.inspection_room_id = ir.id AND x.result = 'FAIL')
                      + (SELECT count(*) FROM mnt_inspection_room_check k
-                        WHERE k.inspection_room_id = ir.id AND (k.result = 'FAIL' OR k.condition IN ('DAMAGED', 'MISSING')))
+                        WHERE k.inspection_room_id = ir.id AND (k.result = 'FAIL' OR k.condition IN ('WORN', 'DAMAGED', 'MISSING')))
                        AS failed
                 FROM mnt_inspection_room ir
                 JOIN mnt_inspection_run r ON r.id = ir.run_id
@@ -140,9 +140,11 @@ public class InspectionReportService {
             }
             kept.add(r);
         }
-        // Report 1 (pre-arrival) is a type of its own: a checklist counts and filters the other inspections.
+        // Report 1 (pre-arrival) is a type of its own: a checklist counts and filters the other inspections (by distinct run / đợt).
         Map<String, Long> perFamily = kept.stream().filter(r -> !"PRE_ARRIVAL".equals(r.kind()))
-                .collect(Collectors.groupingBy(Row::family, Collectors.counting()));
+                .collect(Collectors.groupingBy(Row::family,
+                        Collectors.mapping(Row::runId,
+                                Collectors.collectingAndThen(Collectors.toSet(), s -> (long) s.size()))));
         Map<String, String> familyNames = publishedChecklists();
         List<ChecklistOption> options = familyNames.entrySet().stream()
                 .map(e -> new ChecklistOption(e.getKey(), e.getValue(), perFamily.getOrDefault(e.getKey(), 0L))).toList();

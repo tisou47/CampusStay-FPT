@@ -32,9 +32,11 @@ class FurnitureFoundListener {
     private final RequestStore requests;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final MaintenanceLevels levels;
 
     FurnitureFoundListener(JdbcClient jdbc, Inventory inventory, RequestStore requests, ApplicationEventPublisher events,
-            Clock clock) {
+            Clock clock, MaintenanceLevels levels) {
+        this.levels = levels;
         this.jdbc = jdbc;
         this.inventory = inventory;
         this.requests = requests;
@@ -68,32 +70,39 @@ class FurnitureFoundListener {
         }
         Room room = jdbc.sql("SELECT building_id, code FROM inv_room WHERE id = :id").param("id", e.roomId())
                 .query((rs, i) -> new Room(rs.getLong("building_id"), rs.getString("code"))).single();
+        // Admin › Maintenance levels: the rule for the item's type and condition, urgent when that level is.
+        String priority = levels.priorityForFurniture(line.typeId(), e.condition());
+        String urgency = levels.urgencyOf(priority);
         Instant now = Instant.now(clock);
         String title = line.type() + " " + line.assetCode() + (e.condition().equals("MISSING") ? " is missing"
                 : " needs a repair");
         String description = (e.note() == null || e.note().isBlank() ? "" : e.note().trim() + " · ")
                 + "Found in " + e.source() + ".";
+        Long termId = jdbc.sql("""
+                SELECT id FROM cfg_term WHERE status = 'PUBLISHED' ORDER BY stay_start DESC, id DESC LIMIT 1
+                """).query(Long.class).optional().orElse(null);
         record Created(long id, String code) {
         }
         Created row = jdbc.sql("""
                 WITH next AS (SELECT nextval(pg_get_serial_sequence('mnt_request', 'id')) AS id)
                 INSERT INTO mnt_request (id, code, room_id, building_id, room_code, reporter_id, source, title,
                                          description, category, location, urgency, priority, staff_may_enter,
-                                         reported_at, furniture_item_id)
+                                         reported_at, furniture_item_id, term_id, rule_condition)
                 OVERRIDING SYSTEM VALUE
                 SELECT id, 'MR-' || lpad(id::text, greatest(6, length(id::text)), '0'), :room, :building, :roomCode,
-                       :reporter, 'STAFF', :title, :description, 'FURNITURE', 'ROOM', 'NORMAL', 'MEDIUM', TRUE, :now,
-                       :item
+                       :reporter, 'STAFF', :title, :description, 'FURNITURE', 'ROOM', :urgency, :priority, TRUE, :now,
+                       :item, :term, :ruleCondition
                 FROM next
                 RETURNING id, code
                 """)
                 .param("room", e.roomId()).param("building", room.buildingId()).param("roomCode", room.code())
                 .param("reporter", e.reporterId()).param("title", title.length() > 150 ? title.substring(0, 150) : title)
                 .param("description", description.length() > 2000 ? description.substring(0, 2000) : description)
-                .param("now", Timestamp.from(now)).param("item", e.furnitureItemId())
+                .param("now", Timestamp.from(now)).param("item", e.furnitureItemId()).param("term", termId)
+                .param("urgency", urgency).param("priority", priority).param("ruleCondition", MaintenanceLevels.ruleCondition(e.condition()))
                 .query((rs, i) -> new Created(rs.getLong("id"), rs.getString("code"))).single();
         requests.event(row.id(), e.reporterId(), "STAFF", "Created from " + e.source(), null, false, now);
-        events.publishEvent(new MaintenanceReported(row.id(), row.code(), room.buildingId(), "FURNITURE", "NORMAL"));
+        events.publishEvent(new MaintenanceReported(row.id(), row.code(), room.buildingId(), "FURNITURE", urgency));
         events.publishEvent(new FurnitureRepairLogged(e.furnitureItemId(), row.code(), title, "Reported", e.reporterId()));
     }
 }

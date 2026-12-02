@@ -62,16 +62,21 @@ public class MaintenanceDeskService {
     public record FurnitureRef(String id, String assetCode, String type, String typeVi) {
     }
 
-    public record Summary(long open, long urgent, long urgentUnassigned, long unassigned, Instant oldestUnassignedAt,
-            long resolvedThisWeek, long waitingConfirmation) {
+    public record Summary(long open, long assigned, long inProgress, long closed, long urgent, long urgentUnassigned,
+            long unassigned, Instant oldestUnassignedAt, long resolvedThisWeek, long waitingConfirmation) {
     }
 
     public record QueuePage(List<QueueItem> items, long total, Summary summary) {
     }
 
-    /** {@code status}: {@code open} or labels, comma-separated; {@code assigneeId}: an id or {@code none}. */
+    /** {@code status}: {@code open} or labels, comma-separated; {@code assigneeId}: an id or {@code none}; {@code sort}: {@code newest} (default) or {@code oldest}. */
     public record Filter(Long termId, String block, String q, String status, String priority, String category,
-            String assigneeId) {
+            String assigneeId, String sort) {
+
+        public Filter(Long termId, String block, String q, String status, String priority, String category,
+                String assigneeId) {
+            this(termId, block, q, status, priority, category, assigneeId, null);
+        }
     }
 
     public record Reporter(String name, String role) {
@@ -83,7 +88,11 @@ public class MaintenanceDeskService {
     public record DeskEvent(String who, String role, Instant at, String text, String message, boolean internal) {
     }
 
-    public record RoomSummary(int residents, int capacity, long otherOpen, long pastThisTerm) {
+    public record RoomResident(String studentCode, String name, String bed, String phone, String status) {
+    }
+
+    public record RoomSummary(int residents, int capacity, long otherOpen, long pastThisTerm,
+            List<RoomResident> residentList) {
     }
 
     /**
@@ -97,7 +106,16 @@ public class MaintenanceDeskService {
             String suggestedAssigneeId, String visitWindow, List<DeskEvent> events, RoomSummary roomSummary,
             Instant slaDueAt, FurnitureRef furnitureItem, List<MaintenanceService.FurnitureOption> furnitureOptions,
             InspectionFinding inspectionFinding, List<MaintenanceService.StaffOption> staff,
-            boolean furnitureItemFixed, VisitHours visitHours) {
+            boolean furnitureItemFixed, VisitHours visitHours, PriorityRule priorityRule) {
+    }
+
+    /**
+     * What gave the request its priority (Admin › Maintenance levels): {@code kind} STUDENT (by {@code category} and
+     * {@code urgency}, codes), SEVERITY (a failed checklist item, {@code severity} code), FURNITURE ({@code condition}
+     * and {@code furnitureTypeId}) or MANUAL (an older request whose priority was chosen by hand).
+     */
+    public record PriorityRule(String kind, String category, String urgency, String severity, String condition,
+            String furnitureTypeId) {
     }
 
     /** The hours a visit may be planned in: the Block's desk hours ("HH:mm"), or null when the Block has none set. */
@@ -165,12 +183,14 @@ public class MaintenanceDeskService {
     private final RequestAudience audience;
     private final BlockSettings blockSettings;
     private final ReportOneRepairs reportOne;
+    private final MaintenanceLevels levels;
 
     public MaintenanceDeskService(JdbcClient jdbc, RequestStore requests, MaintenanceService labels,
             CurrentUser currentUser, BlockScope blockScope, Residences residences, Inventory inventory,
             UserDirectory users, Lookups lookups, FileStore files, FileLinks links, ApplicationEventPublisher events,
             AuditLog audit, Clock clock, RequestAudience audience, BlockSettings blockSettings,
-            ReportOneRepairs reportOne) {
+            ReportOneRepairs reportOne, MaintenanceLevels levels) {
+        this.levels = levels;
         this.reportOne = reportOne;
         this.audience = audience;
         this.blockSettings = blockSettings;
@@ -227,8 +247,8 @@ public class MaintenanceDeskService {
         }
         if (f.priority() != null && !f.priority().isBlank()) {
             where.append(" AND priority = :priority");
-            params.put("priority", RequestStore.priorityCode(f.priority())
-                    .orElseThrow(() -> FieldErrors.single("priority", "Choose High, Medium or Low.")));
+            params.put("priority", levels.priorityCode(f.priority())
+                    .orElseThrow(() -> FieldErrors.single("priority", "Choose a priority from the list.")));
         }
         if (f.category() != null && !f.category().isBlank()) {
             where.append(" AND category = :category");
@@ -249,15 +269,16 @@ public class MaintenanceDeskService {
         long total = jdbc.sql("SELECT count(*) FROM mnt_request" + where).params(params).query(Long.class).single();
         params.put("limit", page.limit());
         params.put("offset", page.offset());
-        List<RequestStore.Request> rows = jdbc.sql("SELECT * FROM mnt_request" + where + """
-                 ORDER BY (status IN ('SUBMITTED', 'ASSIGNED', 'IN_PROGRESS')) DESC,
-                          CASE priority WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END, reported_at DESC, id DESC
-                 LIMIT :limit OFFSET :offset
-                """).params(params).query(RequestStore::request).list();
+        boolean oldestFirst = "oldest".equalsIgnoreCase(f.sort() == null ? "" : f.sort().trim());
+        String orderBy = " ORDER BY CASE WHEN status IN ('SUBMITTED', 'ASSIGNED', 'IN_PROGRESS') THEN 0"
+                + " WHEN status = 'RESOLVED' THEN 1 ELSE 2 END ASC, "
+                + (oldestFirst ? "reported_at ASC, id ASC" : "reported_at DESC, id DESC");
+        List<RequestStore.Request> rows = jdbc.sql("SELECT * FROM mnt_request" + where + orderBy
+                + " LIMIT :limit OFFSET :offset").params(params).query(RequestStore::request).list();
         Map<Long, String> names = users.displayNames(rows.stream().map(RequestStore.Request::assigneeId)
                 .filter(Objects::nonNull).collect(Collectors.toSet()));
         List<QueueItem> items = rows.stream().map(r -> new QueueItem(r.code(), r.roomCode(), r.title(),
-                labels.label("MAINTENANCE_CATEGORY", r.category()), RequestStore.priorityLabel(r.priority()),
+                labels.label("MAINTENANCE_CATEGORY", r.category()), levels.priorityLabel(r.priority()),
                 r.reportedAt(), assignee(r.assigneeId(), names), RequestStore.statusLabel(r.status()), r.slaDueAt()))
                 .toList();
         return new QueuePage(items, total, summary(base.toString(), params));
@@ -271,8 +292,11 @@ public class MaintenanceDeskService {
         p.put("weekStart", Timestamp.from(weekStart));
         return jdbc.sql("""
                 SELECT count(*) FILTER (WHERE status IN ('SUBMITTED', 'ASSIGNED', 'IN_PROGRESS')) AS open,
-                       count(*) FILTER (WHERE status IN ('SUBMITTED', 'ASSIGNED', 'IN_PROGRESS') AND priority = 'HIGH') AS urgent,
-                       count(*) FILTER (WHERE status IN ('SUBMITTED', 'ASSIGNED', 'IN_PROGRESS') AND priority = 'HIGH'
+                       count(*) FILTER (WHERE status = 'ASSIGNED') AS assigned,
+                       count(*) FILTER (WHERE status = 'IN_PROGRESS') AS in_progress,
+                       count(*) FILTER (WHERE status = 'CLOSED') AS closed,
+                       count(*) FILTER (WHERE status IN ('SUBMITTED', 'ASSIGNED', 'IN_PROGRESS') AND priority IN (SELECT code FROM mnt_priority_level WHERE urgent)) AS urgent,
+                       count(*) FILTER (WHERE status IN ('SUBMITTED', 'ASSIGNED', 'IN_PROGRESS') AND priority IN (SELECT code FROM mnt_priority_level WHERE urgent)
                                           AND assignee_id IS NULL) AS urgent_unassigned,
                        count(*) FILTER (WHERE status = 'SUBMITTED' AND assignee_id IS NULL) AS unassigned,
                        min(reported_at) FILTER (WHERE status = 'SUBMITTED' AND assignee_id IS NULL) AS oldest,
@@ -280,7 +304,8 @@ public class MaintenanceDeskService {
                        count(*) FILTER (WHERE status = 'RESOLVED') AS waiting
                 FROM mnt_request""" + where)
                 .params(p)
-                .query((rs, i) -> new Summary(rs.getLong("open"), rs.getLong("urgent"), rs.getLong("urgent_unassigned"),
+                .query((rs, i) -> new Summary(rs.getLong("open"), rs.getLong("assigned"), rs.getLong("in_progress"),
+                        rs.getLong("closed"), rs.getLong("urgent"), rs.getLong("urgent_unassigned"),
                         rs.getLong("unassigned"), RequestStore.instant(rs, "oldest"), rs.getLong("resolved_week"),
                         rs.getLong("waiting")))
                 .single();
@@ -313,8 +338,24 @@ public class MaintenanceDeskService {
         long pastThisTerm = r.termId() == null ? 0 : jdbc.sql("""
                 SELECT count(*) FROM mnt_request WHERE room_id = :room AND id <> :id AND term_id = :term
                 """).param("room", r.roomId()).param("id", r.id()).param("term", r.termId()).query(Long.class).single();
-        RoomSummary room = new RoomSummary(r.termId() == null ? 0 : residences.residents(r.roomId(), r.termId()),
-                inventory.bedsOfRoom(r.roomId()).size(), otherOpen, pastThisTerm);
+        List<Inventory.BedSlot> roomBeds = inventory.bedsOfRoom(r.roomId());
+        Map<Long, Long> bedResidents = residences.residentsOfBeds(
+                roomBeds.stream().map(Inventory.BedSlot::bedId).toList());
+        Map<Long, UserDirectory.StudentProfile> residentProfiles = users.studentProfiles(bedResidents.values());
+        List<RoomResident> residentList = new ArrayList<>();
+        for (Inventory.BedSlot slot : roomBeds) {
+            Long sid = bedResidents.get(slot.bedId());
+            if (sid != null) {
+                UserDirectory.StudentProfile p = residentProfiles.get(sid);
+                if (p != null) {
+                    residentList.add(new RoomResident(p.studentCode(), p.name(), slot.bedLabel(), p.phone(), "Đang ở"));
+                }
+            }
+        }
+        int residentCount = Math.max(residentList.size(),
+                r.termId() == null ? 0 : residences.residents(r.roomId(), r.termId()));
+        RoomSummary room = new RoomSummary(residentCount,
+                roomBeds.size(), otherOpen, pastThisTerm, residentList);
         List<MaintenanceService.FurnitureOption> furniture = labels.furnitureOf(r.roomId());
         FurnitureRef item = r.furnitureItemId() == null ? null : furniture.stream()
                 .filter(f -> f.id().equals(String.valueOf(r.furnitureItemId()))).findFirst()
@@ -323,7 +364,7 @@ public class MaintenanceDeskService {
         return new Detail(r.code(), r.title(), RequestStore.statusLabel(r.status()), r.roomCode(), bed,
                 labels.label("MAINTENANCE_CATEGORY", r.category()), labels.label("MAINTENANCE_LOCATION", r.location()),
                 r.reportedAt(), new Reporter(names.get(r.reporterId()), SOURCES.get(r.source())),
-                RequestStore.urgencyLabel(r.urgency()), RequestStore.priorityLabel(r.priority()), r.staffMayEnter(),
+                RequestStore.urgencyLabel(r.urgency()), levels.priorityLabel(r.priority()), r.staffMayEnter(),
                 r.description(), photos, assignee(r.assigneeId(), names),
                 r.assigneeId() == null ? suggestedAssignee(r.buildingId()).map(String::valueOf).orElse(null) : null,
                 RequestStore.visitWindow(r.visitStart(), r.visitEnd()),
@@ -331,7 +372,17 @@ public class MaintenanceDeskService {
                         e.actorRole() == null ? "System" : ROLES.getOrDefault(e.actorRole(), e.actorRole()), e.at(),
                         e.text(), e.message(), e.internal())).toList(),
                 room, r.slaDueAt(), item, furniture, "INSPECTION".equals(r.source()) ? finding(r.id()) : null,
-                labels.staffOptions(List.of(r.buildingId())), furnitureItemFixed(r), visitHours(r.buildingId()));
+                labels.staffOptions(List.of(r.buildingId())), furnitureItemFixed(r), visitHours(r.buildingId()),
+                priorityRule(r.id()));
+    }
+
+    private PriorityRule priorityRule(long requestId) {
+        MaintenanceLevels.Basis b = levels.bases("m.id = :id", Map.of("id", requestId)).get(requestId);
+        if (b == null) {
+            return null;
+        }
+        return new PriorityRule(b.kind(), b.category(), b.urgency(), b.severity(), b.condition(),
+                b.furnitureTypeId() == null ? null : String.valueOf(b.furnitureTypeId()));
     }
 
     /** A request an inspection created for a furniture item keeps that item: the finding is about it. */
@@ -377,17 +428,14 @@ public class MaintenanceDeskService {
         Long assignee = r.assigneeId();
         boolean studentVisible = false;
         String visitText = null;
+        boolean visitPlanned = false;
 
-        if (body.containsKey("priority") && body.get("priority") != null) {
-            String priority = RequestStore.priorityCode(String.valueOf(body.get("priority")))
-                    .orElseThrow(() -> FieldErrors.single("priority", "Choose High, Medium or Low."));
-            if (!priority.equals(r.priority())) {
-                jdbc.sql("UPDATE mnt_request SET priority = :p WHERE id = :id").param("p", priority).param("id", r.id())
-                        .update();
-                requests.event(r.id(), user.userId(), role, "Priority set to " + RequestStore.priorityLabel(priority),
-                        null, true, now);
-                changes.put("priority", RequestStore.priorityLabel(priority));
-            }
+        // Admin › Maintenance levels alone set the priority (user decision 02/12/2026): the request's own value may be
+        // sent back unchanged, any other is refused.
+        if (body.containsKey("priority") && body.get("priority") != null
+                && !levels.priorityCode(String.valueOf(body.get("priority"))).map(r.priority()::equals).orElse(false)) {
+            throw ApiException.conflict("PRIORITY_FROM_LEVELS",
+                    "The priority follows the maintenance levels Admin sets and cannot be changed on the request.");
         }
         Long furnitureItem = r.furnitureItemId();
         if (body.containsKey("furnitureItemId")) {
@@ -472,7 +520,11 @@ public class MaintenanceDeskService {
                 requests.event(r.id(), user.userId(), role, visitText == null ? "Visit window removed"
                         : "Visit planned " + visitText, null, false, now);
                 changes.put("visitWindow", visitText == null ? "none" : visitText);
-                studentVisible = true;
+                if (visitText == null) {
+                    studentVisible = true;
+                } else {
+                    visitPlanned = true;
+                }
             }
         }
         if (body.containsKey("status") && body.get("status") != null) {
@@ -505,6 +557,10 @@ public class MaintenanceDeskService {
         if (!changes.isEmpty()) {
             audit.record("MAINTENANCE_UPDATED", AuditLog.Tone.INFO, "Maintenance Request", r.id(), r.code(), changes);
         }
+        // A planned visit tells everyone living in the Room (and the reporter) when Staff come, so they are there.
+        if (visitPlanned) {
+            audience.visitPlanned(r, visitText);
+        }
         if (studentVisible) {
             audience.notify(r, RequestStore.statusLabel(status), visitText == null ? null : "Visit planned " + visitText);
         }
@@ -516,12 +572,24 @@ public class MaintenanceDeskService {
                 if (assignee == null) {
                     throw FieldErrors.single("assigneeId", "Assign someone first.");
                 }
+                // Work in a Room somebody lives in starts only once its residents were told when Staff come; an empty
+                // Room needs no visit time. Read again: the same change may have just set the window.
+                if (to.equals("IN_PROGRESS") && !audience.residentsOf(r.roomId()).isEmpty()
+                        && jdbc.sql("SELECT visit_window_start IS NULL FROM mnt_request WHERE id = :id")
+                                .param("id", r.id()).query(Boolean.class).single()) {
+                    throw ApiException.conflict("VISIT_TIME_REQUIRED",
+                            "This room currently has residents. Plan the visit time before you start the work.");
+                }
                 jdbc.sql("UPDATE mnt_request SET status = :s, resolved_at = NULL WHERE id = :id").param("s", to)
                         .param("id", r.id()).update();
             }
             case "RESOLVED" -> {
                 if (!from.equals("ASSIGNED") && !from.equals("IN_PROGRESS")) {
                     throw ApiException.conflict("NOT_STARTED", "Assign the request before you mark it resolved.");
+                }
+                if (from.equals("ASSIGNED") && !audience.residentsOf(r.roomId()).isEmpty()) {
+                    throw ApiException.conflict("MUST_START_WORK_FIRST",
+                            "This room currently has residents. Start work (In progress) before marking the request resolved.");
                 }
                 jdbc.sql("UPDATE mnt_request SET status = 'RESOLVED', resolved_at = :now WHERE id = :id")
                         .param("now", Timestamp.from(now)).param("id", r.id()).update();

@@ -47,9 +47,7 @@ public class RequestStore {
 
     private static final Map<String, String> STATUSES = Map.of("SUBMITTED", "Submitted", "ASSIGNED", "Assigned",
             "IN_PROGRESS", "In progress", "RESOLVED", "Resolved", "CLOSED", "Closed");
-    private static final Map<String, String> PRIORITIES = Map.of("HIGH", "High", "MEDIUM", "Medium", "LOW", "Low");
     private static final Map<String, String> URGENCIES = Map.of("NORMAL", "Normal", "URGENT", "Urgent");
-    public static final List<String> PRIORITY_LABELS = List.of("High", "Medium", "Low");
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
@@ -67,10 +65,6 @@ public class RequestStore {
         return STATUSES.get(code);
     }
 
-    public static String priorityLabel(String code) {
-        return PRIORITIES.get(code);
-    }
-
     public static String urgencyLabel(String code) {
         return URGENCIES.get(code);
     }
@@ -78,10 +72,6 @@ public class RequestStore {
     /** Label or code, case-insensitive ({@code In progress}, {@code IN_PROGRESS}). */
     public static Optional<String> statusCode(String value) {
         return code(STATUSES, value);
-    }
-
-    public static Optional<String> priorityCode(String value) {
-        return code(PRIORITIES, value);
     }
 
     public static Optional<String> urgencyCode(String value) {

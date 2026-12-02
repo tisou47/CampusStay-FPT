@@ -213,7 +213,7 @@ public class DashboardService {
                 .list();
         long urgent = count("""
                 SELECT count(*) FROM rpt_v_maintenance WHERE building_id IN (:b)
-                  AND status IN ('SUBMITTED', 'ASSIGNED', 'IN_PROGRESS') AND priority = 'HIGH'
+                  AND status IN ('SUBMITTED', 'ASSIGNED', 'IN_PROGRESS') AND priority_urgent
                 """, p);
         p.put("since", Timestamp.from(Instant.now(clock).minus(Duration.ofDays(7))));
         long expired = count("""

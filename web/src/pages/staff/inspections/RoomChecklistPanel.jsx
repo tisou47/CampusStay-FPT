@@ -4,7 +4,6 @@ import { api } from '@/api/endpoints'
 import { useMutation } from '@/api/hooks'
 import { useToast } from '@/app/toast'
 import { Button } from '@/components/ui/Button'
-import { Checkbox } from '@/components/ui/Choice'
 import { Card } from '@/components/ui/Display'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { Table, TBody, THead, Td, Th, Tr } from '@/components/ui/Table'
@@ -17,6 +16,7 @@ import { photoAllowed } from '@/lib/inspection'
 import { PHOTO_ACCEPT, PHOTO_MAX_MB, photoProblem } from '@/lib/uploads'
 import { t, tr } from '@/i18n'
 import { printRoom, roomItems } from './inspectionPrint'
+import { SparePicker, SpareTags, canTakeSpare } from './SparePicker'
 
 const resultTone = { Pass: 'success', Fail: 'error', 'Not checked': 'neutral' }
 const statusTone = { 'In progress': 'info', Done: 'success', 'To do': 'neutral' }
@@ -30,8 +30,8 @@ export function RoomChecklistPanel({ run, room }) {
       return [
         it.id,
         saved
-          ? { ...saved, note: saved.note ?? '', condition: saved.condition ?? null, restock: false }
-          : { result: 'Not checked', note: '', condition: null, restock: false },
+          ? { ...saved, note: saved.note ?? '', condition: saved.condition ?? null, restock: false, spareId: null }
+          : { result: 'Not checked', note: '', condition: null, restock: false, spareId: null },
       ]
     }),
   )
@@ -48,7 +48,9 @@ export function RoomChecklistPanel({ run, room }) {
   // A run whose schedule a Manager paused is read only until it is resumed.
   const held = run.status === 'Paused'
   const done = sent || held || !mine || room.status === 'Done'
-  const failed = Object.values(results).filter((r) => r.result === 'Fail').length
+  const failed = Object.values(results).filter(
+    (r) => r.result === 'Fail' || r.condition === 'Worn' || r.condition === 'Damaged' || r.condition === 'Missing',
+  ).length
   const untouched = Object.values(results).every((r) => r.result === 'Not checked') && meters.electricity === '' && meters.water === ''
   const metersMissing = room.metersNeeded && (meters.electricity === '' || meters.water === '')
 
@@ -89,8 +91,9 @@ export function RoomChecklistPanel({ run, room }) {
     setResults((rs) => {
       const next = { ...rs }
       for (const it of items) {
+        if (it.replacedBy) continue // already went to the store: its answer stays
         next[it.id] = it.furniture
-          ? { ...next[it.id], condition: 'Good', result: 'Pass', restock: false }
+          ? { ...next[it.id], condition: 'Good', result: 'Pass', restock: false, spareId: null }
           : { ...next[it.id], result: 'Pass' }
       }
       return next
@@ -103,7 +106,13 @@ export function RoomChecklistPanel({ run, room }) {
         results: items.map((it) => {
           const r = results[it.id]
           return it.furniture && r.condition
-            ? { itemId: it.id, condition: r.condition, note: r.note || undefined, restock: r.condition === 'Missing' ? r.restock : undefined }
+            ? {
+                itemId: it.id,
+                condition: r.condition,
+                note: r.note || undefined,
+                restock: canTakeSpare(r.condition) && !it.replacedBy ? r.restock : undefined,
+                spareId: canTakeSpare(r.condition) && r.restock && r.spareId ? r.spareId : undefined,
+              }
             : { itemId: it.id, result: r.result, note: r.note || undefined }
         }),
         meters:
@@ -264,14 +273,22 @@ export function RoomChecklistPanel({ run, room }) {
                   )}
                 >
                   <Td>
-                    <span className="text-sm text-fg">{item.label}</span>
+                    <div className="flex flex-col items-start gap-1">
+                      <span className="text-sm text-fg">{item.label}</span>
+                      <SpareTags item={item} />
+                    </div>
                   </Td>
                   <Td>
                     {item.furniture ? (
-                      done ? (
-                        <Tag tone={conditionTone[r.condition] ?? resultTone[r.result] ?? 'neutral'}>
-                          {r.condition ? conditionName(r.condition, run.conditionLevels) : r.result}
-                        </Tag>
+                      done || item.replacedBy ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Tag tone={conditionTone[r.condition] ?? resultTone[r.result] ?? 'neutral'}>
+                            {r.condition ? conditionName(r.condition, run.conditionLevels) : r.result}
+                          </Tag>
+                          {r.repairedAt && (
+                            <Tag tone="success">Đã bảo trì</Tag>
+                          )}
+                        </div>
                       ) : (
                         <div className="flex flex-col gap-1.5">
                           <Select
@@ -288,17 +305,24 @@ export function RoomChecklistPanel({ run, room }) {
                               </option>
                             ))}
                           </Select>
-                          {r.condition === 'Missing' && (
-                            <Checkbox
-                              label="Take a spare from the Block store"
-                              checked={!!r.restock}
-                              onChange={(e) => setResults((rs) => ({ ...rs, [item.id]: { ...rs[item.id], restock: e.target.checked } }))}
+                          {canTakeSpare(r.condition) && (
+                            <SparePicker
+                              run={run}
+                              room={room}
+                              item={item}
+                              value={r}
+                              onChange={(patch) => setResults((rs) => ({ ...rs, [item.id]: { ...rs[item.id], ...patch } }))}
                             />
                           )}
                         </div>
                       )
                     ) : done ? (
-                      <Tag tone={resultTone[r.result] ?? 'neutral'}>{r.result}</Tag>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Tag tone={resultTone[r.result] ?? 'neutral'}>{r.result}</Tag>
+                        {r.repairedAt && (
+                          <Tag tone="success">Đã bảo trì</Tag>
+                        )}
+                      </div>
                     ) : (
                       <div className="flex flex-wrap gap-2">
                         {[
@@ -325,7 +349,14 @@ export function RoomChecklistPanel({ run, room }) {
                   </Td>
                   <Td>
                     {done ? (
-                      <span className="text-sm text-fg">{r.note || '—'}</span>
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm text-fg">{r.note || '—'}</span>
+                        {r.repairedAt && (
+                          <span className="text-xs text-success-fg tabular">
+                            {`Cập nhật bảo trì (${r.requestCode ?? 'Đã xử lý'}): ${formatDateTime(r.repairedAt)}`}
+                          </span>
+                        )}
+                      </div>
                     ) : (
                       <div className="flex flex-col gap-1">
                         <Input

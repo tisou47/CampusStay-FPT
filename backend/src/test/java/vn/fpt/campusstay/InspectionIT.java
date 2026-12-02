@@ -255,7 +255,12 @@ class InspectionIT {
         getAs("/inspection-runs/current?block=A", staff).andExpect(jsonPath("$.run.id").value(startsWith("INS-")))
                 .andExpect(jsonPath("$.run.inspected").value(0));
 
-        // Manager marks the schedule Completed once finished.
+        // Not ended while Staff are still working that run (user decision 02/12/2026)…
+        putAs("/inspection-schedules/" + id, manager, "{\"status\":\"Completed\"}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RUN_IN_PROGRESS"));
+        // …the Manager marks the schedule Completed once its run is submitted.
+        jdbc.sql("UPDATE mnt_inspection_run SET status = 'SUBMITTED' WHERE schedule_id = :id")
+                .param("id", Long.parseLong(id)).update();
         putAs("/inspection-schedules/" + id, manager, "{\"status\":\"Completed\"}")
                 .andExpect(status().isNoContent());
         getAs("/inspection-schedules?block=A", manager)
@@ -527,6 +532,91 @@ class InspectionIT {
         long scheduleId = Long.parseLong(id.replaceAll("[^0-9]", ""));
         jdbc.sql("DELETE FROM mnt_inspection_run WHERE schedule_id = :id").param("id", scheduleId).update();
         jdbc.sql("DELETE FROM mnt_inspection_schedule WHERE id = :id").param("id", scheduleId).update();
+    }
+
+    /**
+     * TC-MNT-021: a Missing item is replaced at once by the spare Staff choose from the Block store (user decision
+     * 01/12/2026): the spare moves into the Room In use, the item goes to the store Broken, the Maintenance Request
+     * says the item is missing and names the spare, and the Room's checks show both; a spare of another type is
+     * refused.
+     */
+    @Test
+    void aSpareFromTheStoreReplacesAMissingItem() throws Exception {
+        String roomCode = jdbc.sql("""
+                SELECT r.code FROM inv_room r JOIN inv_building b ON b.id = r.building_id
+                JOIN inv_furniture_item i ON i.room_id = r.id JOIN inv_furniture_type t ON t.id = i.furniture_type_id
+                WHERE b.code = 'A' AND t.code = 'FRG' ORDER BY r.code DESC LIMIT 1
+                """).query(String.class).single();
+        long run = jdbc.sql("""
+                INSERT INTO mnt_inspection_run (building_id, checklist_id, run_date, due_at, inspector_id, status)
+                SELECT b.id, (SELECT id FROM mnt_checklist WHERE status = 'PUBLISHED' ORDER BY id LIMIT 1), current_date,
+                       now() + interval '1 day', u.id, 'IN_PROGRESS'
+                FROM inv_building b, auth_user u WHERE b.code = 'A' AND u.email = :staff
+                RETURNING id
+                """).param("staff", STAFF_A).query(Long.class).single();
+        jdbc.sql("""
+                INSERT INTO mnt_inspection_room (run_id, room_id, status)
+                SELECT :run, id, 'PENDING' FROM inv_room WHERE code = :room
+                """).param("run", run).param("room", roomCode).update();
+        String staff = bearer(mvc, STAFF_A);
+        String base = "/inspection-runs/INS-" + run + "/rooms/" + roomCode;
+        java.util.function.Function<String, String> itemOf = code -> jdbc.sql("""
+                SELECT 'furniture-' || i.id FROM inv_furniture_item i JOIN inv_room r ON r.id = i.room_id
+                JOIN inv_furniture_type t ON t.id = i.furniture_type_id WHERE r.code = :room AND t.code = :type
+                """).param("room", roomCode).param("type", code).query(String.class).single();
+        String fridge = itemOf.apply("FRG");
+        String ac = itemOf.apply("AC");
+        java.util.function.Function<String, String> spareId = code -> jdbc.sql(
+                "SELECT id::text FROM inv_furniture_item WHERE asset_code = :c").param("c", code)
+                .query(String.class).single();
+
+        getAs(base + "/spares?itemId=" + fridge, staff).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].assetCode").value(hasItem("FRG-ASTORE-2")))
+                .andExpect(jsonPath("$.items[*].assetCode").value(not(hasItem("AC-ASTORE-1"))));
+        putAs(base, staff, """
+                {"results":[{"itemId":"%s","condition":"Missing","restock":true,"spareId":"%s"}]}"""
+                .formatted(ac, spareId.apply("FRG-ASTORE-1")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SPARE_NOT_AVAILABLE"));
+
+        String saved = putAs(base, staff, """
+                {"results":[{"itemId":"%s","condition":"Missing","restock":true,"spareId":"%s"}]}"""
+                .formatted(fridge, spareId.apply("FRG-ASTORE-2")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.createdRequests", hasSize(1)))
+                .andReturn().getResponse().getContentAsString();
+        String request = JsonPath.read(saved, "$.createdRequests[0]");
+        long oldId = Long.parseLong(fridge.substring("furniture-".length()));
+        String oldCode = jdbc.sql("SELECT asset_code FROM inv_furniture_item WHERE id = :id").param("id", oldId)
+                .query(String.class).single();
+        Map<String, Object> mr = jdbc.sql("SELECT title, description, furniture_item_id FROM mnt_request WHERE code = :c")
+                .param("c", request).query().singleRow();
+        assertThat(mr.get("title")).isEqualTo("Fridge " + oldCode + " is missing");
+        assertThat((String) mr.get("description")).contains("Replaced by FRG-ASTORE-2 from the Block A store");
+        assertThat(((Number) mr.get("furniture_item_id")).longValue()).isEqualTo(oldId);
+        Map<String, Object> spare = jdbc.sql("""
+                SELECT i.status, r.code AS room FROM inv_furniture_item i LEFT JOIN inv_room r ON r.id = i.room_id
+                WHERE i.asset_code = 'FRG-ASTORE-2'""").query().singleRow();
+        assertThat(spare).containsEntry("status", "IN_USE").containsEntry("room", roomCode);
+        Map<String, Object> old = jdbc.sql("""
+                SELECT i.status, i.room_id, b.code AS store FROM inv_furniture_item i
+                LEFT JOIN inv_building b ON b.id = i.store_building_id WHERE i.id = :id""").param("id", oldId)
+                .query().singleRow();
+        assertThat(old).containsEntry("status", "BROKEN").containsEntry("store", "A");
+        assertThat(old.get("room_id")).isNull();
+        assertThat(jdbc.sql("SELECT count(*) FROM inv_furniture_move WHERE status = 'DONE' AND item_id IN (:ids)")
+                .param("ids", List.of(oldId, Long.parseLong(spareId.apply("FRG-ASTORE-2")))).query(Long.class).single())
+                .isEqualTo(2);
+
+        String newCheck = "furniture-" + spareId.apply("FRG-ASTORE-2");
+        getAs("/inspection-runs/INS-" + run + "/rooms?pageSize=100", staff)
+                .andExpect(jsonPath("$.items[0].checks[?(@.id == '" + fridge + "')].replacedBy").value(hasItem("FRG-ASTORE-2")))
+                .andExpect(jsonPath("$.items[0].checks[?(@.id == '" + newCheck + "')].replaces").value(hasItem(oldCode)))
+                .andExpect(jsonPath("$.items[0].results[?(@.itemId == '" + newCheck + "')].condition").value(hasItem("Good")))
+                .andExpect(jsonPath("$.items[0].results[?(@.itemId == '" + fridge + "')].condition").value(hasItem("Missing")));
+        // Saving the Room again keeps the replacement as it is: no second request, no second move.
+        putAs(base, staff, """
+                {"results":[{"itemId":"%s","condition":"Missing","restock":true},{"itemId":"%s","condition":"Good"}]}"""
+                .formatted(fridge, newCheck))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.createdRequests", hasSize(0)));
     }
 
     /**

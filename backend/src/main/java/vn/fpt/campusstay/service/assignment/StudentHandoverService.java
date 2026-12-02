@@ -59,7 +59,8 @@ public class StudentHandoverService {
      */
     public record Item(String itemId, String assetCode, String type, String typeVi, String bed, boolean personal,
             String condition, String note, String roommateCondition, String staffCondition, String staffNote,
-            List<Photo> photos) {
+            List<Photo> photos, String maintenanceCode, String maintenanceStatus, String maintenanceCondition,
+            Instant maintenanceRepairedAt) {
     }
 
     /**
@@ -72,7 +73,7 @@ public class StudentHandoverService {
             Instant utilityFrom, String source, BigDecimal electricity, BigDecimal water, BigDecimal staffElectricity,
             BigDecimal staffWater, List<Photo> meterPhotos, List<Item> items, boolean photosRequired, int maxPhotos,
             String studentComment, boolean lateAllowed, String lateNote,
-            List<Inventory.ConditionLevel> conditionLevels, int submitHours) {
+            List<Inventory.ConditionLevel> conditionLevels, int submitHours, boolean metersRequired) {
     }
 
     public record ItemAnswer(String itemId, String condition, String note) {
@@ -228,7 +229,7 @@ public class StudentHandoverService {
     }
 
     /**
-     * Files the inventory: every item answered and both meters read (not lower than the Room's latest reading). The
+     * Files the inventory: every item answered and both meters read. The
      * comparison with the Room's record decides what happens: Matched is final at once, a difference waits for
      * Staff. The student cannot change it afterwards.
      */
@@ -244,21 +245,24 @@ public class StudentHandoverService {
         FieldErrors errors = new FieldErrors();
         errors.check(items.stream().allMatch(i -> i.condition() != null), "items",
                 "Answer every item before you submit.");
-        errors.check(h.electricity() != null, "electricity", "Enter the electricity reading (kWh).");
-        errors.check(h.water() != null, "water", "Enter the water reading (m³).");
+        // Past the late check-in timeline the meters are report 1's: the student files the furniture only.
+        boolean metersRequired = !core.metersFromReportOne(h, core.allocation(h.allocationId()).orElseThrow(),
+                Instant.now(clock));
+        errors.check(!metersRequired || h.electricity() != null, "electricity", "Enter the electricity reading (kWh).");
+        errors.check(!metersRequired || h.water() != null, "water", "Enter the water reading (m³).");
         if (parameters.boolValue("handover.photos_required")) {
             List<HandoverCore.PhotoRow> photos = core.photos(h.id());
             Set<Long> withPhoto = photos.stream().map(HandoverCore.PhotoRow::itemId).filter(Objects::nonNull)
                     .collect(Collectors.toSet());
-            errors.check(photos.stream().anyMatch(p -> p.itemId() == null), "meterPhotos", "Add a photo of the meters.");
+            errors.check(!metersRequired || photos.stream().anyMatch(p -> p.itemId() == null), "meterPhotos",
+                    "Add a photo of the meters.");
             errors.check(items.stream().filter(i -> "DAMAGED".equals(i.condition()) || "MISSING".equals(i.condition()))
                     .allMatch(i -> withPhoto.contains(i.itemId())), "items",
                     "Add a photo of every Damaged or Missing item.");
         }
         errors.throwIfAny();
-        // Against Report 1 (Staff's inspection before arrival) and Billing's latest reading; never reveals the Room's
-        // baseline numbers or date to a student in the error response.
-        core.checkReadings(h, h.electricity(), h.water(), false);
+        // A reading is never refused here (user decision 01/12/2026): a lower or unusual one is compared as a Major
+        // difference, which Staff check in the Room. The student is told nothing about the Room's record.
         Instant now = Instant.now(clock);
         jdbc.sql("UPDATE asg_handover SET status = 'SUBMITTED', submitted_at = :now, version = version + 1 WHERE id = :id")
                 .param("now", Timestamp.from(now)).param("id", h.id()).update();
@@ -379,20 +383,58 @@ public class StudentHandoverService {
                 || bed != null && inventory.doorCodeReady(List.of(bed.roomId())).contains(bed.roomId());
         checks.add(new Check("doorCode", "The Room's door code is set", codeReady));
         LocalDate end = term == null ? null : term.checkInEnd();
-        Optional<LocalDate> late = jdbc.sql("""
-                SELECT deadline FROM asg_late_check_in
-                WHERE allocation_id = :id AND status = 'APPROVED' AND deadline IS NOT NULL
-                ORDER BY deadline DESC LIMIT 1
-                """).param("id", a.id()).query(LocalDate.class).optional();
+        record LateRow(String status, LocalDate deadline) {
+        }
+        Optional<LateRow> lateRow = jdbc.sql("""
+                SELECT status, deadline FROM asg_late_check_in
+                WHERE allocation_id = :id
+                ORDER BY created_at DESC, id DESC LIMIT 1
+                """).param("id", a.id())
+                .query((rs, i) -> new LateRow(rs.getString("status"), rs.getObject("deadline", LocalDate.class)))
+                .optional();
+        if (lateRow.isPresent() && "PENDING".equals(lateRow.get().status())) {
+            checks.add(new Check("notLate", "Đơn xin nhận phòng muộn đang chờ Quản lý phê duyệt", false));
+            return checks;
+        }
+        if (lateRow.isPresent() && "REJECTED".equals(lateRow.get().status())) {
+            checks.add(new Check("notLate", "Đơn xin nhận phòng muộn đã bị từ chối (vui lòng liên hệ Quầy tiếp nhận KTX)", false));
+            return checks;
+        }
+        // An approved late check-in opens the door code and the inventory on the day the student asked to arrive
+        // (user decision 02/12/2026); Staff open it earlier when the student turns up at the desk.
+        Optional<LocalDate> heldUntil = release.lateArrivalHeldUntil(a.id());
+        if (heldUntil.isPresent()) {
+            checks.add(new Check("lateArrival", "Nhận phòng muộn: mã cửa và biên bản kiểm kê mở từ ngày "
+                    + DAY.format(heldUntil.get()) + " (đến sớm hơn thì báo Quầy tiếp nhận KTX)", false));
+            return checks;
+        }
+        Optional<LocalDate> late = lateRow.filter(r -> "APPROVED".equals(r.status()) && r.deadline() != null)
+                .map(LateRow::deadline);
         LocalDate deadline = late.filter(d -> end == null || d.isAfter(end)).orElse(end);
-        checks.add(new Check("notLate", deadline == null ? "Within the check-in period"
-                : "Within the check-in period (until " + DAY.format(deadline) + ")",
-                a.codeReleasedAt() != null || deadline == null || !today.isAfter(deadline)));
+        LocalDate maxAllowed = end == null ? null : end.plusDays(Math.max(0, parameters.intValue("late_check_in.max_days")));
+        boolean beyondWindow = deadline != null && today.isAfter(deadline)
+                || (maxAllowed != null && (today.isAfter(maxAllowed) || (late.isPresent() && late.get().isAfter(maxAllowed))));
+        String windowLabel = beyondWindow
+                ? "Nhận phòng muộn quá thời gian cho phép (vẫn được nhận mã cửa & làm biên bản kiểm kê, nhưng điện nước tính từ ngày đầu nhận phòng "
+                        + (start == null ? "" : DAY.format(start)) + ")"
+                : deadline == null ? "Within the check-in period"
+                : "Within the check-in period (until " + DAY.format(deadline) + ")";
+        checks.add(new Check("notLate", windowLabel, true));
         return checks;
     }
 
     private HandoverCore.Row draft(long studentId) {
         HandoverCore.Alloc a = focus(studentId).orElseThrow(() -> ApiException.notFound("You have no inventory."));
+        Optional<String> unapprovedLate = jdbc.sql("""
+                SELECT status FROM asg_late_check_in WHERE allocation_id = :id AND status IN ('PENDING', 'REJECTED')
+                ORDER BY created_at DESC, id DESC LIMIT 1
+                """).param("id", a.id()).query(String.class).optional();
+        if (unapprovedLate.isPresent()) {
+            throw ApiException.conflict("LATE_CHECK_IN_NOT_APPROVED",
+                    "PENDING".equals(unapprovedLate.get())
+                            ? "Đơn xin nhận phòng muộn của bạn đang chờ Quản lý phê duyệt. Bạn chưa thể thực hiện kiểm kê nhận phòng."
+                            : "Đơn xin nhận phòng muộn của bạn đã bị từ chối. Vui lòng liên hệ Quầy tiếp nhận KTX.");
+        }
         HandoverCore.Row h = core.ofAllocation(a.id(), true)
                 .orElseThrow(() -> ApiException.conflict("INVENTORY_NOT_STARTED", "Start the check-in inventory first."));
         if (!h.status().equals("DRAFT")) {
@@ -432,7 +474,8 @@ public class StudentHandoverService {
                     UPDATE asg_handover_item SET condition = :c, note = :n WHERE handover_id = :h AND furniture_item_id = :i
                     """).param("c", condition).param("n", note).param("h", h.id()).param("i", item).update();
         });
-        if (cmd.electricity() != null || cmd.water() != null) {
+        if ((cmd.electricity() != null || cmd.water() != null)
+                && !core.metersFromReportOne(h, core.allocation(h.allocationId()).orElseThrow(), Instant.now(clock))) {
             jdbc.sql("""
                     UPDATE asg_handover SET electricity = coalesce(:e, electricity), water = coalesce(:w, water),
                            version = version + 1
@@ -467,7 +510,7 @@ public class StudentHandoverService {
         return new View(null, status, bed == null ? null : bed.roomCode(), bed == null ? null : bed.bedLabel(), checks,
                 null, due, null, null, false, null, null, null, null, null, null, null, List.of(), List.of(),
                 parameters.boolValue("handover.photos_required"), parameters.intValue("handover.max_photos"), null, false,
-                null, inventory.conditionLevels(), parameters.intValue("handover.submit_hours"));
+                null, inventory.conditionLevels(), parameters.intValue("handover.submit_hours"), true);
     }
 
     /** The student's view: never the Room's record nor the comparison (Staff only). */
@@ -477,16 +520,60 @@ public class StudentHandoverService {
         List<HandoverCore.PhotoRow> photos = core.photos(h.id());
         Map<Long, String> roommates = core.roommateAnswers(h.roomId(), a.id());
         boolean visited = h.verifiedAt() != null;
-        List<Item> items = core.items(h.id()).stream().map(i -> {
+        boolean meters = !core.metersFromReportOne(h, a, Instant.now(clock));
+        List<HandoverCore.ItemRow> rawItems = core.items(h.id());
+        List<Long> allItemIds = rawItems.stream().map(HandoverCore.ItemRow::itemId).toList();
+        record MaintRow(long itemId, String code, String status, Instant repairedAt, int residents) {
+        }
+        Map<Long, MaintRow> maintByItem = new HashMap<>();
+        if (!allItemIds.isEmpty()) {
+            String tag = "%check-in inventory " + HandoverCore.code(h.id()) + "%";
+            jdbc.sql("""
+                    SELECT DISTINCT ON (r.furniture_item_id) r.furniture_item_id, r.code, r.status,
+                           coalesce(r.closed_at, r.resolved_at) AS repaired_at,
+                           (SELECT count(*) FROM asg_allocation a
+                            JOIN inv_bed b ON b.id = a.bed_id
+                            WHERE b.room_id = r.room_id AND a.status = 'ACTIVE' AND a.resident_at IS NOT NULL) AS residents
+                    FROM mnt_request r
+                    WHERE r.room_id = :room AND r.furniture_item_id IN (:items)
+                      AND (r.description LIKE :tag OR r.reported_at >= :since)
+                    ORDER BY r.furniture_item_id, (r.description LIKE :tag) DESC, r.id DESC
+                    """)
+                    .param("room", h.roomId())
+                    .param("items", allItemIds)
+                    .param("tag", tag)
+                    .param("since", Timestamp.from(h.openedAt() != null ? h.openedAt() : Instant.EPOCH))
+                    .query((rs, i) -> new MaintRow(rs.getLong("furniture_item_id"), rs.getString("code"),
+                            rs.getString("status"),
+                            rs.getTimestamp("repaired_at") == null ? null : rs.getTimestamp("repaired_at").toInstant(),
+                            rs.getInt("residents")))
+                    .list().forEach(m -> maintByItem.put(m.itemId(), m));
+        }
+        List<Item> items = rawItems.stream().map(i -> {
             Inventory.FurnitureLine line = lines.get(i.itemId());
             boolean personal = line != null && line.personal() && line.bedId() != null;
+            String finalCond = label(i.finalCondition());
+            MaintRow m = maintByItem.get(i.itemId());
+            boolean mFixed = m != null && ("CLOSED".equals(m.status())
+                    || ("RESOLVED".equals(m.status()) && m.residents() == 0));
+            String mStatusLabel = m == null ? null : switch (m.status()) {
+                case "SUBMITTED" -> "Submitted";
+                case "ASSIGNED" -> "Assigned";
+                case "IN_PROGRESS" -> "In progress";
+                case "RESOLVED" -> "Resolved";
+                case "CLOSED" -> "Closed";
+                default -> m.status();
+            };
+            String mCond = mFixed ? "Good" : finalCond;
+            Instant mRepairedAt = mFixed ? m.repairedAt() : null;
             return new Item("furniture-" + i.itemId(), line == null ? null : line.assetCode(),
                     line == null ? null : line.type(), line == null ? null : line.typeVi(),
                     line == null ? null : line.bedLabel(), personal, label(i.condition()), i.note(),
                     personal ? null : label(roommates.get(i.itemId())), visited ? label(i.verified()) : null,
                     visited ? i.verifiedNote() : null,
                     photos.stream().filter(p -> Objects.equals(p.itemId(), i.itemId()))
-                            .map(p -> new Photo(String.valueOf(p.id()), links.link(p.fileId()))).toList());
+                            .map(p -> new Photo(String.valueOf(p.id()), links.link(p.fileId()))).toList(),
+                    m == null ? null : m.code(), mStatusLabel, mCond, mRepairedAt);
         }).toList();
         List<Photo> meterPhotos = photos.stream().filter(p -> p.itemId() == null)
                 .map(p -> new Photo(String.valueOf(p.id()), links.link(p.fileId()))).toList();
@@ -498,11 +585,12 @@ public class StudentHandoverService {
                     case "AUTO" -> "Deadline passed";
                     case "VERIFIED" -> "Checked with Staff";
                     default -> "As you filed it";
-                }, h.electricity(), h.water(), visited ? h.verifiedElectricity() : null,
-                visited ? h.verifiedWater() : null, meterPhotos, items,
+                }, meters ? h.electricity() : null, meters ? h.water() : null,
+                meters && visited ? h.verifiedElectricity() : null, meters && visited ? h.verifiedWater() : null,
+                meters ? meterPhotos : List.of(), items,
                 parameters.boolValue("handover.photos_required"), parameters.intValue("handover.max_photos"),
                 h.studentComment(), h.status().equals("FINAL") && "AUTO".equals(h.source()) && h.lateSubmittedAt() == null,
-                h.lateNote(), inventory.conditionLevels(), parameters.intValue("handover.submit_hours"));
+                h.lateNote(), inventory.conditionLevels(), parameters.intValue("handover.submit_hours"), meters);
     }
 
     static String label(String condition) {

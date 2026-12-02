@@ -6,6 +6,7 @@
  */
 const one = {
   "{n} damaged items": "{n} damaged item",
+  "{n} checks failed": "{n} check failed",
   "{n} items left": "{n} item left",
   "{n} days ago": "{n} day ago",
   "{n} days left": "{n} day left",

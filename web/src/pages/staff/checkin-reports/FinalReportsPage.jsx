@@ -491,9 +491,23 @@ export function InspectionReportTable({ query, items, onOpen, showRoom = true })
 export default function FinalReportsPage() {
   const scope = useScopeQuery()
   const [params, setParams] = useSearchParams()
-  // Every checklist the Admin published is a report type of its own (with how many reports used it).
-  const options = useQuery(['inspection-reports', 'checklists', scope], ({ signal }) => api.inspections.reports({ ...scope, pageSize: 1 }, { signal }))
+  // Every checklist the Admin published is a report type of its own (with how many runs / đợt used it).
+  const options = useQuery(['inspection-reports', 'checklists', scope], ({ signal }) =>
+    api.inspections.reports({ ...scope, pageSize: 100 }, { signal }),
+  )
   const checklists = options.data?.checklists ?? []
+  const optionItems = options.data?.items ?? []
+  // Count distinct runs (đợt) rather than individual rooms so the number in parentheses always matches the run table.
+  const report1RunCount = new Set(optionItems.filter((r) => r.kind === 'Pre-arrival').map((r) => r.runId)).size
+  const runCountsByChecklist = (() => {
+    const map = new Map()
+    for (const r of optionItems) {
+      if (r.kind === 'Pre-arrival' || !r.checklist) continue
+      if (!map.has(r.checklist)) map.set(r.checklist, new Set())
+      map.get(r.checklist).add(r.runId)
+    }
+    return map
+  })()
   // Two groups (user decision 26/11/2026), so a report is easy to find: what the students filed (their check-in
   // inventories and the rooms' final reports) and what the dormitory filed (report 1 and every other inspection).
   const studentTypes = [
@@ -501,8 +515,16 @@ export default function FinalReportsPage() {
     { value: 'final', label: t('Final room reports') },
   ]
   const dormTypes = [
-    { value: 'report1', label: t('Report 1 · Staff pre-arrival check') },
-    ...checklists.map((c) => ({ value: `cl:${c.key}`, label: `${tr(c.name)} (${formatNumber(c.reports)})` })),
+    {
+      value: 'report1',
+      label: options.data
+        ? `${t('Report 1 · Staff pre-arrival check')} (${formatNumber(report1RunCount)})`
+        : t('Report 1 · Staff pre-arrival check'),
+    },
+    ...checklists.map((c) => {
+      const runCount = options.data ? (runCountsByChecklist.get(c.key)?.size ?? 0) : c.reports
+      return { value: `cl:${c.key}`, label: `${tr(c.name)} (${formatNumber(runCount)})` }
+    }),
   ]
   const asked = params.get('type') ?? 'student'
   const type = asked.startsWith('cl:') || [...studentTypes, ...dormTypes].some((x) => x.value === asked) ? asked : 'student'

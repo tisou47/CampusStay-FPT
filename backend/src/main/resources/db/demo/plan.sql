@@ -433,6 +433,13 @@ UPDATE demo_checkin SET state = 'OPENED' WHERE state IN ('READY', 'AUTO');
 -- A report 2 still being filed is the student's to fill in (user decision 25/11/2026): nothing is answered in advance,
 -- so every draft is an OPENED inventory with no answer and no meter reading.
 UPDATE demo_checkin SET state = 'OPENED' WHERE state = 'DRAFT';
+-- Paid approved late check-ins (SE210679 beyond 2 weeks, SE220251 within 2 weeks) have their door code released and
+-- check-in inventory opened (OPENED); pending late check-ins (SE210079, SE210215) and unpaid cases (SE210249, SS220086)
+-- stay WAITING without door codes until approved & paid.
+UPDATE demo_checkin SET state = 'OPENED'
+WHERE code IN ('SE210679', 'SE220251');
+UPDATE demo_checkin SET state = 'WAITING'
+WHERE code IN ('SE210079', 'SE210215', 'SE210249', 'SS220086');
 
 -- What the pre-arrival inspection found in those Rooms (read by asg.sql as the record and written by mnt.sql): most
 -- items Good, a few Worn or Damaged (already reported for repair), never charged to the new residents.

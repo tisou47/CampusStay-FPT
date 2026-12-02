@@ -218,11 +218,14 @@ class MaintenanceIT {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.fields.visitWindow").isString());
         String day = LocalDate.now(TimeConfig.CAMPUS_ZONE).plusDays(1).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-        patchAs(path, manager, "{\"priority\":\"Medium\",\"assigneeId\":\"%d\",\"visitWindow\":\"%s 14:00 - 16:00\"}"
+        patchAs(path, manager, "{\"priority\":\"Low\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRIORITY_FROM_LEVELS"));
+        patchAs(path, manager, "{\"priority\":\"High\",\"assigneeId\":\"%d\",\"visitWindow\":\"%s 14:00 - 16:00\"}"
                 .formatted(a2, day)).andExpect(status().isNoContent());
         getAs(path, staff)
                 .andExpect(jsonPath("$.status").value("Assigned"))
-                .andExpect(jsonPath("$.priority").value("Medium"))
+                .andExpect(jsonPath("$.priority").value("High"))
                 .andExpect(jsonPath("$.assignee.id").value(String.valueOf(a2)))
                 .andExpect(jsonPath("$.assignee.name").value("Vo Thanh Tung"))
                 .andExpect(jsonPath("$.visitWindow").value(day + " 14:00 – 16:00"))
@@ -230,7 +233,11 @@ class MaintenanceIT {
         getAs(path, bearer(mvc, STAFF_A)).andExpect(status().isNotFound());
         getAs("/maintenance-requests?status=open", staff).andExpect(jsonPath("$.items[*].assignee.id",
                 everyItem(org.hamcrest.Matchers.is(String.valueOf(a2)))));
-        getAs("/notifications", auth).andExpect(jsonPath("$.items[0].title").value("Maintenance update"));
+        getAs("/notifications", auth)
+                .andExpect(jsonPath("$.items[*].title", hasItem("Maintenance update")))
+                .andExpect(jsonPath("$.items[*].title", hasItem("Repair visit · Room A-303")))
+                .andExpect(jsonPath("$.items[*].body", hasItem(
+                        "Staff will come to Room A-303 on " + day + " 14:00 – 16:00 for: Shower leaks. Please be in the Room at that time.")));
 
         postJson(path + "/updates", staff, "{\"message\":\"Order the valve first.\",\"internal\":true}")
                 .andExpect(status().isNoContent());
@@ -254,6 +261,7 @@ class MaintenanceIT {
         postJson(path + "/confirm", auth, "{\"fixed\":false,\"comment\":\"Still leaking at night.\"}")
                 .andExpect(status().isNoContent());
         getAs(path, auth).andExpect(jsonPath("$.status").value("Assigned"));
+        patchAs(path, assigneeAuth, "{\"status\":\"In progress\"}").andExpect(status().isNoContent());
         patchAs(path, assigneeAuth, "{\"status\":\"Resolved\"}").andExpect(status().isNoContent());
         postJson(path + "/confirm", auth, "{\"fixed\":true}").andExpect(status().isNoContent());
         getAs(path, auth).andExpect(jsonPath("$.status").value("Closed"));
@@ -291,7 +299,14 @@ class MaintenanceIT {
         patchAs(path, other, "{\"assigneeId\":\"%d\"}".formatted(a1))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("STAFF_ASSIGN_SELF_ONLY"));
-        patchAs(path, other, "{\"status\":\"In progress\"}").andExpect(status().isNoContent());
+        // A resident lives there: no work without a visit time.
+        patchAs(path, other, "{\"status\":\"In progress\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VISIT_TIME_REQUIRED"));
+        String visit = java.time.LocalDate.now(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE).plusDays(1)
+                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        patchAs(path, other, "{\"status\":\"In progress\",\"visitWindow\":\"%s 09:00 - 10:00\"}".formatted(visit))
+                .andExpect(status().isNoContent());
 
         // The Manager moves it: the new person in charge works it, the former one no longer sees it.
         patchAs(path, manager, "{\"assigneeId\":\"%d\"}".formatted(a1)).andExpect(status().isNoContent());
@@ -342,12 +357,12 @@ class MaintenanceIT {
         jdbc.sql("UPDATE mnt_request SET visit_window_start = now() - interval '2 hours', "
                 + "visit_window_end = now() - interval '1 hour' WHERE code = :c").param("c", id).update();
         String kept = JsonPath.read(getAs(path, staff).andReturn().getResponse().getContentAsString(), "$.visitWindow");
-        patchAs(path, staff, "{\"priority\":\"Low\",\"visitWindow\":\"%s\"}".formatted(kept))
+        patchAs(path, staff, "{\"priority\":\"High\",\"visitWindow\":\"%s\"}".formatted(kept))
                 .andExpect(status().isNoContent());
         getAs(path, staff)
                 .andExpect(jsonPath("$.visitHours.from").value("07:30"))
                 .andExpect(jsonPath("$.visitHours.until").value("21:00"))
-                .andExpect(jsonPath("$.priority").value("Low"));
+                .andExpect(jsonPath("$.priority").value("High"));
     }
 
     /**
@@ -379,6 +394,8 @@ class MaintenanceIT {
 
         String day = LocalDate.now(TimeConfig.CAMPUS_ZONE).plusDays(1).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         patchAs(path, staff, "{\"visitWindow\":\"%s 14:00 - 15:00\"}".formatted(day)).andExpect(status().isNoContent());
+        // Everyone living in the Room hears when Staff come (user decision 02/12/2026).
+        getAs("/notifications", resident).andExpect(jsonPath("$.items[*].title", hasItem("Repair visit · Room A-307")));
         postJson(path + "/updates", staff, "{\"message\":\"Bringing a new drawer.\"}").andExpect(status().isNoContent());
 
         getAs("/students/me/requests?kind=maintenance", resident)
@@ -402,6 +419,9 @@ class MaintenanceIT {
         getAs(path, neighbour).andExpect(status().isNotFound());
 
         // Once resolved, a student living in the Room ends the flow by confirming the fix.
+        String visit = LocalDate.now(TimeConfig.CAMPUS_ZONE).plusDays(1).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        patchAs(path, staff, "{\"status\":\"In progress\",\"visitWindow\":\"%s 09:00 - 10:00\"}".formatted(visit))
+                .andExpect(status().isNoContent());
         patchAs(path, staff, "{\"status\":\"Resolved\"}").andExpect(status().isNoContent());
         postJson(path + "/confirm", neighbour, "{\"fixed\":true}").andExpect(status().isNotFound());
         postJson(path + "/confirm", resident, "{\"fixed\":true}").andExpect(status().isNoContent());
@@ -429,7 +449,7 @@ class MaintenanceIT {
         getAs("/maintenance-requests?q=" + id, bearer(mvc, MANAGER_B))
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].room").value("A-304"))
-                .andExpect(jsonPath("$.items[0].priority").value("Medium"))
+                .andExpect(jsonPath("$.items[0].priority").value("High"))
                 .andExpect(jsonPath("$.items[0].assignee").value((Object) null));
         getAs("/maintenance-requests?status=Waiting", bearer(mvc, STAFF_A))
                 .andExpect(status().isBadRequest())

@@ -166,7 +166,7 @@ export default function EvidencePage() {
                   <span className={cx('truncate text-sm', active ? 'font-semibold text-fg-brand' : 'text-fg')}>{e.label}</span>
                   <span className="text-xs text-fg-secondary">
                     {e.item
-                      ? `${conditionName(e.item.base) || t('No record')} → ${conditionName(e.item.student) || '—'}`
+                      ? `${conditionName(e.item.baseAtFiling ?? e.item.base) || t('No record')} → ${conditionName(e.item.student) || '—'}`
                       : e.meters.filter((m) => m.isDiff).map((m) => `${t(m.label)} ${signedDelta(m.delta, m.unit)}`).join(' · ') || t('Same as the record')}
                   </span>
                 </span>

@@ -1600,4 +1600,5 @@ export default {
   "Shared furniture": "Nội thất dùng chung",
   "Photo {n} of {total}": "Ảnh {n} / {total}",
   "Furniture · Room {room}": "Nội thất · Phòng {room}",
+  "Maintenance levels": "Mức độ bảo trì",
 }

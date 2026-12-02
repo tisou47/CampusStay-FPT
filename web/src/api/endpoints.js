@@ -145,6 +145,10 @@ export const api = {
   maintenance: {
     /** Form options (categories, locations, priorities, staff). */
     options: g('/maintenance-requests/options'),
+    /** Admin-configured priority and severity levels with their Vietnamese names and colours. */
+    levels: g('/maintenance-requests/levels'),
+    /** Staff, Managers, Admins: every level with its criteria and what gives a request each one (read only). */
+    levelGuide: g('/maintenance-requests/level-guide'),
     /** Student or Staff creates a request (multipart: fields + photos[]). */
     create: (formData) => http.post('/maintenance-requests', formData),
     get: (id, opts) => http.get(`/maintenance-requests/${id}`, undefined, opts),
@@ -299,6 +303,8 @@ export const api = {
     checkInToday: g('/check-in/today'),
     /** Find a student by code, name or QR pass payload. */
     checkInLookup: g('/check-in/lookup'),
+    /** The student of an approved late check-in arrived early: { termId, studentCode } → { student }. */
+    lateArrival: (body) => http.post('/check-in/late-arrival', body),
     checkIn: (body) => http.post('/check-in', body),
     // Reminds students to file the check-in inventory: studentCodes, or every one of the Blocks still to file.
     checkInReminders: (body) => http.post('/check-in/reminders', body),
@@ -345,6 +351,8 @@ export const api = {
     upcoming: g('/inspection-runs/upcoming'),
     rooms: (runId, query, opts) => http.get(`/inspection-runs/${runId}/rooms`, query, opts),
     saveRoom: (runId, room, body) => http.put(`/inspection-runs/${runId}/rooms/${room}`, body),
+    /** itemId "furniture-<id>" → { items: [{ id, assetCode, type, typeVi, condition, note, block }] }: free store items of its type. */
+    spares: (runId, room, itemId, opts) => http.get(`/inspection-runs/${runId}/rooms/${room}/spares`, { itemId }, opts),
     unreachable: (runId, room) => http.post(`/inspection-runs/${runId}/rooms/${room}/unreachable`),
     /** { confirmed: true } once the inspector reviewed the results and committed to them. */
     submit: (runId, body) => http.post(`/inspection-runs/${runId}/submit`, body),
@@ -614,6 +622,14 @@ export const api = {
       updateBlock: (id, body) => http.put(`/admin/buildings/${id}`, body),
       bulkRooms: (id, body) => http.post(`/admin/buildings/${id}/rooms/bulk`, body),
       floorRooms: (id, floor, opts) => http.get(`/admin/buildings/${id}/floors/${floor}/rooms`, undefined, opts),
+    },
+    /** Admin › Maintenance levels: priority levels, severity levels and priority rules. */
+    maintenanceLevels: {
+      get: g('/admin/maintenance-levels'),
+      setPriorities: (body) => http.put('/admin/maintenance-levels/priorities', body),
+      setSeverities: (body) => http.put('/admin/maintenance-levels/severities', body),
+      setRules: (body) => http.put('/admin/maintenance-levels/rules', body),
+      setSigns: (body) => http.put('/admin/maintenance-levels/signs', body),
     },
     furnitureTypes: {
       list: g('/admin/furniture-types'),

@@ -317,6 +317,11 @@ public class InspectionScheduleService {
                 errors.check(status != null, "status", "Choose Active, Paused or Completed.");
             }
             errors.throwIfAny();
+            // A schedule is not ended while Staff are still working a run of it: the run would be left half done.
+            if (status.equals("COMPLETED") && !s.status().equals("COMPLETED") && hasOpenRun(s.id())) {
+                throw ApiException.conflict("RUN_IN_PROGRESS",
+                        "This schedule has a run Staff have not submitted yet: end it once that run is submitted.");
+            }
             if (status.equals("ACTIVE") && !s.status().equals("ACTIVE") && checklists.published(family).isEmpty()) {
                 throw ApiException.conflict("CHECKLIST_NOT_PUBLISHED",
                         "The checklist of this schedule is not published.");
@@ -450,18 +455,14 @@ public class InspectionScheduleService {
                 return false;
             }
             // One run at a time: the next waits until the previous one is submitted (BE-3RD-12).
-            if (jdbc.sql("SELECT count(*) FROM mnt_inspection_run WHERE schedule_id = :s AND status <> 'SUBMITTED'")
-                    .param("s", s.id()).query(Long.class).single() > 0) {
+            if (hasOpenRun(s.id())) {
                 return false;
             }
             LocalDate today = LocalDate.ofInstant(now, TimeConfig.CAMPUS_ZONE);
             boolean started = createRun(s, now).isPresent();
-            // A one-off schedule is done after its run (BE-3RD-12).
-            jdbc.sql("""
-                    UPDATE mnt_inspection_schedule SET next_run_at = :next,
-                           status = CASE WHEN repeat = 'ONCE' THEN 'COMPLETED' ELSE status END
-                    WHERE id = :id
-                    """)
+            // A one-off schedule has no next run; it stays Active while Staff work its run and the Manager ends it
+            // once the run is submitted (BE-3RD-12, user decision 02/12/2026: never ended under a run half done).
+            jdbc.sql("UPDATE mnt_inspection_schedule SET next_run_at = :next WHERE id = :id")
                     .param("next", next(s, today).map(Timestamp::from).orElse(null)).param("id", s.id()).update();
             return started;
         }
@@ -485,10 +486,7 @@ public class InspectionScheduleService {
             if (checklists.published(s.family()).isEmpty()) {
                 throw ApiException.conflict("CHECKLIST_NOT_PUBLISHED", "The checklist of this schedule is not published.");
             }
-            boolean open = jdbc.sql("""
-                    SELECT EXISTS (SELECT 1 FROM mnt_inspection_run WHERE schedule_id = :id AND status <> 'SUBMITTED')
-                    """).param("id", s.id()).query(Boolean.class).single();
-            if (open) {
+            if (hasOpenRun(s.id())) {
                 throw ApiException.conflict("RUN_IN_PROGRESS",
                         "This schedule already has a run in progress: it must be submitted before another starts.");
             }
@@ -499,6 +497,13 @@ public class InspectionScheduleService {
             audit.record("INSPECTION_RUN_STARTED", AuditLog.Tone.INFO, "Inspection schedule", s.id(), s.name(),
                     Map.of("run", code(run), "rooms", rooms));
             return new RunStarted(code(run), rooms);
+        }
+
+        /** Whether the schedule has a run Staff have not submitted yet. */
+        private boolean hasOpenRun(long scheduleId) {
+            return jdbc.sql("""
+                    SELECT EXISTS (SELECT 1 FROM mnt_inspection_run WHERE schedule_id = :id AND status <> 'SUBMITTED')
+                    """).param("id", scheduleId).query(Boolean.class).single();
         }
 
         /** One run of the schedule today with the Rooms in scope; empty without a published checklist or Rooms. */

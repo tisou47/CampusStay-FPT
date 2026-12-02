@@ -3,6 +3,7 @@ import { Bed, Calendar, ChevronRight, Clock, CreditCard, ExternalLink, Eye, EyeO
 import { Link } from 'react-router'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
+import { useSession } from '@/app/session'
 import { useToast } from '@/app/toast'
 import { Button } from '@/components/ui/Button'
 import { Alert, Card, Note } from '@/components/ui/Display'
@@ -175,13 +176,51 @@ export function DoorCodeCard({ compact = false } = {}) {
 }
 
 /**
- * Late check-in (spec §6.9): a student who cannot arrive in the check-in window asks online with the day and a
- * document; a Manager decides. An approved day also moves the Balance deadline.
+ * Compact summary card on My Room: keeps the narrow right sidebar balanced and links straight to the horizontal
+ * detailed view under Requests › Other requests.
  */
 export function LateCheckInCard() {
-  const { notify } = useToast()
   const query = useQuery(['late-check-in'], ({ signal }) => api.me.lateCheckIn(undefined, { signal }))
-  const [open, setOpen] = useState(false)
+  const d = query.data
+  if (!d || (!d.request && !d.canRequest)) return null
+  const r = d.request
+  return (
+    <Card padding="lg" className="flex shrink-0 flex-col gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-h3 font-semibold text-fg">{t('Late check-in')}</h2>
+        {r && <StatusTag status={r.status} />}
+      </div>
+      {r ? (
+        <>
+          <InfoRow icon={Calendar} label="Arrival asked for" value={formatDate(r.requestedFor)} />
+          {r.status === 'Approved' && <InfoRow icon={Clock} label="Approved until" value={formatDate(r.deadline)} />}
+          <Button block size="sm" to="/student/requests?tab=other">
+            {t('View details in Requests')}
+          </Button>
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-fg-secondary">
+            {t('Cannot arrive by {date}? Ask for a late check-in with a document that explains why.', { date: formatDate(d.checkInEnd) })}
+          </p>
+          <Button block size="sm" to="/student/requests?tab=other&compose=1">
+            {t('Ask for a late check-in')}
+          </Button>
+        </>
+      )}
+    </Card>
+  )
+}
+
+/**
+ * Horizontal detailed panel for Requests › Other requests: places the request details / form on the left and the
+ * check-in & utility rules / warnings side-by-side on the right.
+ */
+export function LateCheckInPanel({ initialCompose = false }) {
+  const { notify } = useToast()
+  const { term } = useSession()
+  const query = useQuery(['late-check-in'], ({ signal }) => api.me.lateCheckIn(undefined, { signal }))
+  const [open, setOpen] = useState(initialCompose)
   const [reason, setReason] = useState('')
   const [day, setDay] = useState('')
   const [file, setFile] = useState(null)
@@ -203,55 +242,174 @@ export function LateCheckInCard() {
       onError: () => {},
     },
   )
+  if (query.loading && !query.data) {
+    return (
+      <Card padding="lg" className="text-sm text-fg-secondary">
+        {t('Loading…')}
+      </Card>
+    )
+  }
   const d = query.data
-  if (!d || (!d.request && !d.canRequest)) return null
+  if (!d || (!d.request && !d.canRequest)) {
+    return (
+      <Card padding="lg" className="flex flex-col items-center gap-2 py-10 text-center">
+        <Calendar size={24} className="text-fg-tertiary" aria-hidden="true" />
+        <p className="text-base font-semibold text-fg">{t('No other requests yet')}</p>
+        <p className="max-w-md text-sm text-fg-secondary">{t('Late check-in requests and other stay requests appear here.')}</p>
+      </Card>
+    )
+  }
   const r = d.request
   const fields = send.error?.details?.fields ?? {}
+  const checkInStart = d.checkInStart ?? term?.checkInStart
+  const checkInEnd = d.checkInEnd ?? term?.checkInEnd
+  const latestAllowed = d.latestDay ?? (checkInEnd ? (() => {
+    const dt = new Date(`${checkInEnd}T00:00:00Z`)
+    dt.setUTCDate(dt.getUTCDate() + 14)
+    return dt.toISOString().slice(0, 10)
+  })() : null)
+  const dayExceedsAllowed = Boolean(day && latestAllowed && day > latestAllowed)
+  const dayWithinAllowedLate = Boolean(day && checkInEnd && day > checkInEnd && (!latestAllowed || day <= latestAllowed))
+  const reqTargetDay = r?.deadline ?? r?.requestedFor
+  const reqExceedsAllowed = Boolean(reqTargetDay && latestAllowed && reqTargetDay > latestAllowed)
+  const reqIsLate = Boolean(reqTargetDay && checkInEnd && reqTargetDay > checkInEnd)
+
   return (
-    <Card padding="lg" className="flex shrink-0 flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-h3 font-semibold text-fg">{t('Late check-in')}</h2>
-        {r && <StatusTag status={r.status} />}
-      </div>
-      {r && (
-        <>
-          <InfoRow icon={Calendar} label="Arrival asked for" value={formatDate(r.requestedFor)} />
-          {r.status === 'Approved' && <InfoRow icon={Clock} label="Approved until" value={formatDate(r.deadline)} />}
-          {r.status === 'Rejected' && r.decisionReason && <Alert type="warning" title="Not approved">{r.decisionReason}</Alert>}
-          {r.status === 'Approved' && <Note>{t('Your balance deadline and your arrival move to the end of that day.')}</Note>}
-        </>
-      )}
-      {d.canRequest &&
-        (open ? (
-          <div className="flex flex-col gap-3">
-            {send.error && !send.error.details?.fields && <Alert type="error" title="Could not send the request">{send.error.message}</Alert>}
-            <Field label="Why do you arrive late?" required error={fields.reason}>
-              {(id) => <Textarea id={id} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}
-            </Field>
-            <Field label="Day you will arrive" required error={fields.requestedFor} helper={d.latestDay ? t('Up to {date}', { date: formatDate(d.latestDay) }) : undefined}>
-              {(id) => <DatePicker id={id} clearable value={day} maxDate={d.latestDay ?? undefined} onChange={setDay} />}
-            </Field>
-            <Field label="Document (ticket, letter …)" required error={fields.evidence}>
-              {(id) => <FilePicker id={id} size="lg" file={file} onChange={setFile} accept="image/*,application/pdf" placeholder="Choose a photo or PDF" />}
-            </Field>
-            <div className="flex gap-2">
-              <Button onClick={() => setOpen(false)}>Cancel</Button>
-              <Button variant="primary" disabled={send.pending || !reason.trim() || !day || !file} onClick={() => send.run()}>
-                {send.pending ? t('Sending…') : t('Send request')}
-              </Button>
-            </div>
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
+      <Card padding="lg" className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-h3 font-semibold text-fg">{t('Late check-in')}</h2>
+            {r && <StatusTag status={r.status} />}
           </div>
-        ) : (
-          <>
-            <p className="text-sm text-fg-secondary">
-              {t('Cannot arrive by {date}? Ask for a late check-in with a document that explains why.', { date: formatDate(d.checkInEnd) })}
-            </p>
-            <Button block onClick={() => setOpen(true)}>
-              Ask for a late check-in
+          {d.canRequest && !open && (
+            <Button size="sm" variant="primary" onClick={() => setOpen(true)}>
+              {t('Ask for a late check-in')}
             </Button>
-          </>
-        ))}
-    </Card>
+          )}
+        </div>
+
+        {r && (
+          <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-1 gap-3 rounded-lg border border-line bg-subtle/40 p-3.5 sm:grid-cols-3">
+              <InfoRow icon={Calendar} label="Arrival asked for" value={formatDate(r.requestedFor)} />
+              {r.status === 'Approved' ? (
+                <InfoRow icon={Clock} label="Approved until" value={formatDate(r.deadline)} />
+              ) : (
+                <InfoRow icon={Clock} label="Request sent" value={r.createdAt ? formatDateTime(r.createdAt) : '—'} />
+              )}
+              {r.status === 'Approved' ? (
+                <InfoRow icon={Clock} label="Request sent" value={r.createdAt ? formatDateTime(r.createdAt) : '—'} />
+              ) : (
+                checkInEnd && <InfoRow icon={Calendar} label="Standard check-in end" value={formatDate(checkInEnd)} />
+              )}
+            </div>
+
+            <div className="flex flex-col gap-1.5 rounded-lg border border-line bg-subtle/60 p-3.5 text-sm">
+              <span className="font-medium text-fg-secondary">{t('Your reason')}</span>
+              <p className="leading-relaxed whitespace-pre-wrap break-words text-fg">{r.reason || '—'}</p>
+            </div>
+
+            {(r.evidence?.url || (r.status === 'Approved' && r.decisionReason)) && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {r.evidence?.url && (
+                  <div className="flex flex-col gap-1 rounded-lg border border-line px-3.5 py-2.5 text-sm">
+                    <span className="text-fg-secondary">{t('Attached document')}</span>
+                    <a href={r.evidence.url} target="_blank" rel="noreferrer" className="font-medium break-all text-fg-link hover:underline">
+                      {r.evidence.name}
+                    </a>
+                  </div>
+                )}
+                {r.status === 'Approved' && r.decisionReason && (
+                  <div className="flex flex-col gap-1 rounded-lg border border-line px-3.5 py-2.5 text-sm">
+                    <span className="text-fg-secondary">{t("Manager's note")}</span>
+                    <span className="text-fg">{r.decisionReason}</span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {d.canRequest &&
+          (open ? (
+            <div className="flex flex-col gap-3 border-t border-line pt-3">
+              {send.error && !send.error.details?.fields && <Alert type="error" title="Could not send the request">{send.error.message}</Alert>}
+              <Field label="Why do you arrive late?" required error={fields.reason}>
+                {(id) => <Textarea id={id} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}
+              </Field>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field
+                  label="Day you will arrive"
+                  required
+                  error={fields.requestedFor}
+                  helper={
+                    checkInStart && checkInEnd
+                      ? `Đợt chuẩn: ${formatDate(checkInStart)} – ${formatDate(checkInEnd)}${latestAllowed ? ` · Gia hạn tối đa: ${formatDate(latestAllowed)}` : ''}`
+                      : latestAllowed
+                        ? t('Up to {date}', { date: formatDate(latestAllowed) })
+                        : undefined
+                  }
+                >
+                  {(id) => <DatePicker id={id} clearable value={day} onChange={setDay} />}
+                </Field>
+                <Field label="Document (ticket, letter …)" required error={fields.evidence}>
+                  {(id) => <FilePicker id={id} size="lg" file={file} onChange={setFile} accept="image/*,application/pdf" placeholder="Choose a photo or PDF" />}
+                </Field>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2 pt-1">
+                <Button onClick={() => setOpen(false)}>Cancel</Button>
+                <Button variant="primary" disabled={send.pending || !reason.trim() || !day || !file} onClick={() => send.run()}>
+                  {send.pending ? t('Sending…') : t('Send request')}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            !r && (
+              <p className="text-sm text-fg-secondary">
+                {t('Cannot arrive by {date}? Ask for a late check-in with a document that explains why.', { date: formatDate(d.checkInEnd) })}
+              </p>
+            )
+          ))}
+      </Card>
+
+      <div className="flex flex-col gap-3">
+        {r?.status === 'Rejected' && r.decisionReason && (
+          <Alert type="warning" title="Not approved">
+            {r.decisionReason}
+          </Alert>
+        )}
+        {dayExceedsAllowed && (
+          <Alert type="warning" title="Cảnh báo: Quá thời gian gia hạn check-in cho phép">
+            Ngày dự kiến nhận phòng của bạn ({formatDate(day)}) vượt quá khung thời gian gia hạn nhận phòng tối đa mà Quản lý cấu hình ({formatDate(latestAllowed)}). Bạn vẫn được nhận mã cửa và làm biên bản kiểm kê phòng khi đến, nhưng <strong>bạn sẽ chịu thiệt về điện nước vì hệ thống sẽ tính điện nước từ ngày đầu tiên bắt đầu đợt nhận phòng ({formatDate(checkInStart)})</strong>.
+          </Alert>
+        )}
+        {dayWithinAllowedLate && (
+          <Alert type="info" title="Trong khung thời gian gia hạn nhận phòng muộn cho phép">
+            Ngày bạn chọn ({formatDate(day)}) nằm trong khung gia hạn nhận phòng muộn cho phép (tối đa đến {formatDate(latestAllowed)}). Khi đến nhận phòng và làm biên bản kiểm kê + chốt công tơ đúng hạn này, điện nước sẽ được ghi nhận tính từ thời điểm biên bản Final của bạn. Lưu ý: nếu bạn đến muộn quá hạn cho phép, hệ thống sẽ tính điện nước từ ngày đầu tiên nhận phòng ({formatDate(checkInStart)}).
+          </Alert>
+        )}
+        {reqExceedsAllowed ? (
+          <Alert type="warning" title="Cảnh báo: Nhận phòng muộn vượt quá thời gian hệ thống cho phép">
+            Bạn đăng ký nhận phòng muộn ({formatDate(reqTargetDay)}) vượt quá khung gia hạn tối đa của hệ thống ({formatDate(latestAllowed)}). Bạn vẫn được cấp mã cửa và làm biên bản kiểm kê tài sản phòng khi đến KTX, tuy nhiên bạn sẽ chịu thiệt phần điện nước: <strong>hệ thống sẽ tính tiền điện nước từ ngày đầu tiên bắt đầu nhận phòng ({formatDate(checkInStart)})</strong>.
+          </Alert>
+        ) : reqIsLate ? (
+          <Alert type="info" title="Lưu ý về tính điện nước khi nhận phòng muộn">
+            Bạn đăng ký nhận phòng muộn sau ngày kết thúc nhận phòng chuẩn ({formatDate(checkInEnd)}). Nếu bạn đến nhận phòng và nộp biên bản kiểm kê cùng chỉ số công tơ đúng hạn gia hạn ({formatDate(reqTargetDay)}), điện nước sẽ tính từ thời điểm bạn hoàn tất kiểm kê. Nếu bạn đến trễ hơn thời gian hệ thống cho phép ({formatDate(latestAllowed)}), bạn sẽ chịu thiệt vì hệ thống sẽ lấy mốc tính điện nước từ ngày đầu tiên nhận phòng ({formatDate(checkInStart)}).
+          </Alert>
+        ) : (
+          <Card padding="lg" className="flex flex-col gap-2">
+            <h3 className="text-base font-semibold text-fg">{t('Check-in and utility rules')}</h3>
+            <p className="text-sm leading-relaxed text-fg-secondary">
+              {checkInStart && checkInEnd
+                ? `Đợt nhận phòng chuẩn: ${formatDate(checkInStart)} – ${formatDate(checkInEnd)}${latestAllowed ? ` · Gia hạn tối đa: ${formatDate(latestAllowed)}` : ''}.`
+                : t('Cannot arrive by {date}? Ask for a late check-in with a document that explains why.', { date: formatDate(d.checkInEnd) })}
+            </p>
+            {r?.status === 'Approved' && <Note>{t('Your balance deadline and your arrival move to the end of that day.')}</Note>}
+          </Card>
+        )}
+      </div>
+    </div>
   )
 }
 

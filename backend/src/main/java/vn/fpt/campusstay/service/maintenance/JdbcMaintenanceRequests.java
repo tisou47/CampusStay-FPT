@@ -116,7 +116,7 @@ class JdbcMaintenanceRequests implements MaintenanceRequests {
         String room = "";
         if (home != null) {
             room = " OR (source <> 'STUDENT' AND room_id = :room"
-                    + " AND (status IN ('SUBMITTED', 'ASSIGNED', 'IN_PROGRESS') OR term_id = :homeTerm))";
+                    + " AND (status IN ('SUBMITTED', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED') OR term_id = :homeTerm OR term_id IS NULL))";
             params.put("room", home.roomId());
             params.put("homeTerm", home.termId());
         }
@@ -124,7 +124,7 @@ class JdbcMaintenanceRequests implements MaintenanceRequests {
             params.put("term", termId);
         }
         List<RequestStore.Request> rows = jdbc.sql("SELECT * FROM mnt_request WHERE (reporter_id = :student" + room
-                + ")" + (termId != null ? " AND term_id = :term" : "") + " ORDER BY reported_at DESC, id DESC")
+                + ")" + (termId != null ? " AND (term_id = :term OR term_id IS NULL)" : "") + " ORDER BY reported_at DESC, id DESC")
                 .params(params).query(RequestStore::request).list();
         Map<Long, String> names = users.displayNames(rows.stream().map(RequestStore.Request::assigneeId)
                 .filter(Objects::nonNull).collect(Collectors.toSet()));

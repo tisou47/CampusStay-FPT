@@ -291,10 +291,6 @@ function RunDetail({ run }) {
         <dd className="text-fg">{run.date ? formatDate(run.date) : '—'}</dd>
         <dt className="text-fg-secondary">{t('Due')}</dt>
         <dd className={run.overdue ? 'font-semibold text-error-fg' : 'text-fg'}>{run.dueAt ? formatDateTime(run.dueAt) : '—'}</dd>
-        <dt className="text-fg-secondary">{t('Rooms inspected')}</dt>
-        <dd className="text-fg tabular">{run.inspected}</dd>
-        <dt className="text-fg-secondary">{t('Items not passed')}</dt>
-        <dd className={run.failed ? 'font-semibold text-error-fg tabular' : 'text-fg tabular'}>{run.failed}</dd>
       </dl>
       <p className="text-sm text-fg-tertiary">{t('Items not passed became maintenance requests (or a spare from the store for a missing item).')}</p>
       <RunStats run={run} />
@@ -314,39 +310,31 @@ async function allRooms(runId, signal) {
 }
 
 /**
- * The statistics of a run: Rooms by state, furniture found Worn, Damaged or Missing by type, and every Room's report. Read from the run's Rooms, so a run sent by Staff shows its final results at once.
+ * The statistics of a run: how many items were found Damaged, Missing, Worn or not passed, and every Room's report. Read from the run's Rooms, so a run sent by Staff shows its final results at once.
  */
 function RunStats({ run }) {
   const query = useQuery(['inspections', 'rooms', run.id, 'stats'], ({ signal }) => allRooms(run.id, signal))
   const rooms = query.data ?? []
-  const stat = { done: 0, unreachable: 0, open: 0, Worn: 0, Damaged: 0, Missing: 0, failedChecks: 0 }
-  const byType = new Map()
+  const stat = { Worn: 0, Damaged: 0, Missing: 0, failedChecks: 0 }
   // Every Room of the run: what Staff found wrong (0 when fine), not reachable, or not inspected yet.
   const checked = []
   for (const r of rooms) {
-    if (r.status === 'Done') stat.done += 1
-    else if (r.status === 'Not reachable') stat.unreachable += 1
-    else stat.open += 1
     const checks = Object.fromEntries((r.checks ?? []).map((c) => [c.id, c]))
     const items = []
     for (const x of r.results ?? []) {
       const check = checks[x.itemId]
       if (check?.kind === 'furniture' && x.condition && x.condition !== 'Good') {
         stat[x.condition] += 1
-        const key = typeName(check)
-        const row = byType.get(key) ?? { type: key, Worn: 0, Damaged: 0, Missing: 0 }
-        row[x.condition] += 1
-        byType.set(key, row)
-        items.push({ name: typeName(check), condition: x.condition, label: conditionName(x.condition), note: x.note, damaged: x.condition !== 'Worn' })
+        items.push({ kind: 'furniture', name: typeName(check), condition: x.condition, label: conditionName(x.condition), note: x.note, damaged: x.condition !== 'Worn' })
       } else if (!check && x.result === 'Fail') {
         stat.failedChecks += 1
         const label = run.checklist?.items?.find((i) => String(i.id) === String(x.itemId))?.label
-        items.push({ name: tr(label) ?? t('Checklist item'), condition: 'Fail', label: t('Fail'), note: x.note, damaged: true })
+        // A check with no label found falls back to "Checklist item" (tr gives '' for a missing label, not null).
+        items.push({ kind: 'check', name: tr(label) || t('Checklist item'), condition: 'Fail', label: t('Fail'), note: x.note, damaged: true })
       }
     }
     checked.push({ room: r.room, state: r.status === 'Done' ? 'done' : r.status === 'Not reachable' ? 'unreachable' : 'open', items })
   }
-  const types = [...byType.values()].sort((a, b) => b.Damaged + b.Missing - (a.Damaged + a.Missing))
   return (
     <section className="flex flex-col gap-3 border-t border-line pt-3">
       <h3 className="text-base font-semibold text-fg">{t(run.status === 'Completed' ? 'Results of the completed run' : 'Results so far')}</h3>
@@ -354,39 +342,19 @@ function RunStats({ run }) {
         <p className="text-sm text-fg-secondary">{t('Loading…')}</p>
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="grid grid-cols-4 gap-2 text-center">
             {[
-              { label: 'Rooms done', value: stat.done },
-              { label: 'Rooms not finished', value: stat.open },
-              { label: 'Damaged', value: stat.Damaged, warn: true },
-              { label: 'Missing', value: stat.Missing, warn: true },
-              { label: 'Worn', value: stat.Worn },
-              { label: 'Items not passed', value: stat.failedChecks, warn: true },
+              { key: 'Damaged', label: conditionName('Damaged'), value: stat.Damaged, warn: true },
+              { key: 'Missing', label: conditionName('Missing'), value: stat.Missing, warn: true },
+              { key: 'Worn', label: conditionName('Worn'), value: stat.Worn },
+              { key: 'Fail', label: t('Items not passed'), value: stat.failedChecks, warn: true },
             ].map((x) => (
-              <div key={x.label} className="rounded-lg bg-subtle/60 px-2 py-2">
+              <div key={x.key} className="rounded-lg bg-subtle/60 px-1 py-2">
                 <p className={x.warn && x.value ? 'text-h3 font-semibold text-error-fg tabular' : 'text-h3 font-semibold text-fg tabular'}>{x.value}</p>
-                <p className="text-xs text-fg-secondary">{x.label === 'Damaged' || x.label === 'Missing' || x.label === 'Worn' ? conditionName(x.label) : t(x.label)}</p>
+                <p className="text-xs text-fg-secondary">{x.label}</p>
               </div>
             ))}
           </div>
-          {stat.failedChecks > 0 && <p className="text-sm text-fg-secondary">{t('{n} checklist items failed.', { n: stat.failedChecks })}</p>}
-          {types.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <span className="text-sm font-medium text-fg">{t('By furniture type')}</span>
-              <ul className="flex flex-col divide-y divide-line/70 rounded-lg border border-line text-sm">
-                {types.map((x) => (
-                  <li key={x.type} className="flex items-center justify-between gap-2 px-3 py-1.5">
-                    <span className="truncate text-fg">{x.type}</span>
-                    <span className="flex shrink-0 gap-1">
-                      {x.Damaged > 0 && <Tag tone={conditionTone.Damaged}>{`${conditionName('Damaged')} ${x.Damaged}`}</Tag>}
-                      {x.Missing > 0 && <Tag tone={conditionTone.Missing}>{`${conditionName('Missing')} ${x.Missing}`}</Tag>}
-                      {x.Worn > 0 && <Tag tone={conditionTone.Worn}>{`${conditionName('Worn')} ${x.Worn}`}</Tag>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
           <RoomReportList run={run} rooms={checked} />
         </>
       )}
@@ -396,33 +364,34 @@ function RunStats({ run }) {
 
 
 /**
- * Every Room of the run, one line each: the damaged items (Damaged, Missing or a failed check) counted apart from the
- * Worn ones, "0 damaged items" when fine, "Not reachable" or "Not inspected yet", and a short chip per item found
- * (its note in the tooltip). A finished Room opens its report.
+ * Every Room of the run, one overview line each: how many items need repair (Damaged or Missing), checks not passed and
+ * Worn items; "Nothing to repair", "Not reachable" or "Not inspected yet". A finished Room opens its report.
  */
 function RoomReportList({ run, rooms }) {
   const navigate = useNavigate()
   if (!rooms.length) return null
   const order = { done: 0, unreachable: 1, open: 2 }
-  const damagedOf = (r) => r.items.filter((i) => i.damaged).length
+  const damagedOf = (r) => r.items.filter((i) => i.kind === 'furniture' && i.damaged).length
+  const failedOf = (r) => r.items.filter((i) => i.kind === 'check').length
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-sm font-medium text-fg">{t('Room reports ({n})', { n: rooms.length })}</span>
       <ul className="flex max-h-96 flex-col divide-y divide-line/70 overflow-y-auto rounded-lg border border-line text-sm">
         {[...rooms]
-          .sort((a, b) => order[a.state] - order[b.state] || damagedOf(b) - damagedOf(a) || b.items.length - a.items.length || a.room.localeCompare(b.room))
+          .sort((a, b) => order[a.state] - order[b.state] || damagedOf(b) + failedOf(b) - (damagedOf(a) + failedOf(a)) || b.items.length - a.items.length || a.room.localeCompare(b.room))
           .map((r) => {
             const damaged = damagedOf(r)
-            const worn = r.items.length - damaged
+            const failed = failedOf(r)
+            const worn = r.items.length - damaged - failed
             return (
               <li key={r.room}>
                 <button
                   type="button"
                   disabled={r.state === 'open'}
                   onClick={() => navigate(`/manager/inspections/${encodeURIComponent(run.id)}/rooms/${encodeURIComponent(r.room)}?from=schedule`)}
-                  className="flex w-full flex-col gap-1.5 px-3 py-2 text-left enabled:hover:bg-subtle"
+                  className="flex w-full px-3 py-2 text-left enabled:hover:bg-subtle"
                 >
-                  <span className="flex flex-wrap items-center gap-1.5">
+                  <span className="flex w-full flex-wrap items-center gap-1.5">
                     <span className="mr-auto font-semibold text-fg tabular">{r.room}</span>
                     {r.state === 'open' ? (
                       <Tag tone="neutral">{t('Not inspected yet')}</Tag>
@@ -430,24 +399,13 @@ function RoomReportList({ run, rooms }) {
                       <Tag tone="warning">{t('Not reachable')}</Tag>
                     ) : (
                       <>
-                        <Tag tone={damaged ? 'error' : 'success'}>{t('{n} damaged items', { n: damaged })}</Tag>
+                        {damaged > 0 && <Tag tone="error">{t('{n} to repair', { n: damaged })}</Tag>}
+                        {r.items.length === 0 && <Tag tone="success">{t('Nothing to repair')}</Tag>}
+                        {failed > 0 && <Tag tone="error">{t('{n} checks failed', { n: failed })}</Tag>}
                         {worn > 0 && <Tag tone="info">{t('{n} worn', { n: worn })}</Tag>}
                       </>
                     )}
                   </span>
-                  {r.items.length > 0 && (
-                    <span className="flex flex-wrap gap-1">
-                      {r.items.map((i, k) => (
-                        <span
-                          key={`${i.name}-${k}`}
-                          title={i.note ? tr(i.note) : undefined}
-                          className={`rounded-md px-1.5 py-0.5 text-xs ${i.damaged ? 'bg-error-bg text-error-fg' : 'bg-subtle text-fg-secondary'}`}
-                        >
-                          {`${i.name} · ${i.label}`}
-                        </span>
-                      ))}
-                    </span>
-                  )}
                 </button>
               </li>
             )
@@ -458,14 +416,12 @@ function RoomReportList({ run, rooms }) {
 }
 
 export default function InspectionSchedule() {
-  const { block: scopeBlock, blocks } = useSession()
-  const [filter, setFilter] = useState(scopeBlock ?? ALL)
-  const effectiveFilter = scopeBlock ?? filter
+  const { block: scopeBlock, setBlock } = useSession()
+  const effectiveFilter = scopeBlock ?? ALL
   const [selectedId, setSelectedId] = useState(null)
   const [selectedRun, setSelectedRun] = useState(null)
   const [editing, setEditing] = useState(false)
   useEffect(() => {
-    setFilter(scopeBlock ?? ALL)
     setSelectedId(null)
     setSelectedRun(null)
     setEditing(false)
@@ -515,9 +471,9 @@ export default function InspectionSchedule() {
     setView('runs')
   }
   const run = runs.find((r) => r.id === selectedRun) ?? runs[0]
-  const blockOptions = [{ value: ALL, label: t('Every Block in use') }, ...(query.data?.blocks ?? blocks).map((b) => ({ value: b, label: t('Block {code}', { code: b }) }))]
+  // The Block is chosen in the top bar only (one Block picker per screen).
   const openBlock = (code) => {
-    setFilter(code)
+    setBlock?.(code)
     setSelectedId(null)
     setSelectedRun(null)
     setEditing(false)
@@ -542,20 +498,6 @@ export default function InspectionSchedule() {
             { value: 'runs', label: t('Inspection runs · {n}', { n: query.data?.runs?.length ?? 0 }) },
           ]}
         />
-        {!scopeBlock && (
-          <Select
-            fit wrapperClassName="max-w-80"
-            aria-label={t('Block')}
-            value={effectiveFilter}
-            onChange={(e) => {
-              setFilter(e.target.value)
-              setSelectedId(null)
-              setSelectedRun(null)
-              setEditing(false)
-            }}
-            options={blockOptions}
-          />
-        )}
         <SearchInput wrapperClassName="w-72" aria-label={t('Search')} placeholder={view === 'runs' ? 'Run code, staff or schedule' : 'Schedule name or scope'} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 

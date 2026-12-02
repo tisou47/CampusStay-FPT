@@ -137,7 +137,10 @@ class OperationsIT {
                 .andExpect(status().isNoContent());
         // The person in charge does the work (TC-MNT-009).
         String assignee = bearer(mvc, STAFF_A2);
-        patchAs("/maintenance-requests/" + urgent, assignee, "{\"status\":\"In progress\"}").andExpect(status().isNoContent());
+        String visit = java.time.LocalDate.now(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE).plusDays(1)
+                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        patchAs("/maintenance-requests/" + urgent, assignee, "{\"status\":\"In progress\",\"visitWindow\":\"%s 09:00 - 10:00\"}".formatted(visit))
+                .andExpect(status().isNoContent());
         patchAs("/maintenance-requests/" + urgent, assignee, "{\"status\":\"Resolved\"}").andExpect(status().isNoContent());
         getAs("/furniture/" + ac, staff).andExpect(status().isOk())
                 .andExpect(jsonPath("$.history[?(@.kind == 'Repair')].from", hasItem(urgent)))

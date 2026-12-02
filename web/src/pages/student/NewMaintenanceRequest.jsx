@@ -7,7 +7,7 @@ import { useMutation, useQuery } from '@/api/hooks'
 import { useToast } from '@/app/toast'
 import { allowLeave, useUnsavedChanges } from '@/app/unsaved'
 import { Button } from '@/components/ui/Button'
-import { Checkbox, Radio } from '@/components/ui/Choice'
+import { Radio } from '@/components/ui/Choice'
 import { Alert, Card, StepIndicator } from '@/components/ui/Display'
 import { EmptyBlock } from '@/components/ui/States'
 import { Field, Input, Select, StaticField, Textarea } from '@/components/ui/Field'
@@ -195,8 +195,6 @@ export default function NewMaintenanceRequest() {
                 <input ref={fileInput} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={addPhotos} />
               </div>
             </div>
-
-            <Checkbox label="Staff may enter the room to fix this when I am not there" checked={form.entry} onChange={(e) => setForm((f) => ({ ...f, entry: e.target.checked }))} />
           </div>
 
           <div className="flex shrink-0 justify-end gap-3">

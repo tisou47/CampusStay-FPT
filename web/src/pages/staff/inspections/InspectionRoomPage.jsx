@@ -6,7 +6,6 @@ import { useMutation, useQuery } from '@/api/hooks'
 import { useScopeQuery } from '@/app/session'
 import { useToast } from '@/app/toast'
 import { Button } from '@/components/ui/Button'
-import { Checkbox } from '@/components/ui/Choice'
 import { DetailFacts } from '@/components/ui/DetailFacts'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { ErrorState, LoadingState } from '@/components/ui/States'
@@ -14,11 +13,10 @@ import { Table, TBody, THead, Td, Th, Tr } from '@/components/ui/Table'
 import { Tag } from '@/components/ui/Tag'
 import { cx } from '@/lib/cx'
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format'
-import { parseReading } from '@/lib/numbers'
 import { conditionName, conditionOptions, conditionTone } from '@/lib/furniture'
 import { t, tr } from '@/i18n'
 import { printRoom, roomItems } from './inspectionPrint'
-import { PausedRunNote } from './RunHeaderAndStats'
+import { SparePicker, SpareTags, canTakeSpare } from './SparePicker'
 
 const resultTone = { Pass: 'success', Fail: 'error', 'Not checked': 'neutral' }
 const statusTone = { 'In progress': 'info', Done: 'success', 'To do': 'neutral', 'Not reachable': 'warning' }
@@ -39,8 +37,8 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
       return [
         it.id,
         saved
-          ? { ...saved, note: saved.note ?? '', condition: saved.condition ?? null, restock: false }
-          : { result: 'Not checked', note: '', condition: null, restock: false },
+          ? { ...saved, note: saved.note ?? '', condition: saved.condition ?? null, restock: false, spareId: null }
+          : { result: 'Not checked', note: '', condition: null, restock: false, spareId: null },
       ]
     }),
   )
@@ -67,18 +65,19 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
   const sent = run.status === 'Submitted'
   const mine = Boolean(run.mine)
   const assignee = run.assigneeName ?? run.inspectorName
-  // A run whose schedule a Manager paused is read only until it is resumed.
-  const held = run.status === 'Paused'
-  const done = sent || held || !mine || room.status === 'Done'
-  const failed = Object.values(results).filter((r) => r.result === 'Fail').length
+  const done = sent || !mine || room.status === 'Done'
+  const failed = Object.values(results).filter(
+    (r) => r.result === 'Fail' || r.condition === 'Worn' || r.condition === 'Damaged' || r.condition === 'Missing',
+  ).length
   const untouched = Object.values(results).every((r) => r.result === 'Not checked') && meters.electricity === '' && meters.water === ''
   const metersMissing = room.metersNeeded && (meters.electricity === '' || meters.water === '')
 
   const meterError = (key, unit) => {
     const raw = String(meters[key] ?? '').trim()
     if (raw === '') return t('Enter the reading ({unit}).', { unit })
-    const value = parseReading(raw)
-    if (Number.isNaN(value)) return Number(raw) < 0 ? t('The reading cannot be negative.') : t('Enter a valid number.')
+    const value = Number(raw)
+    if (!Number.isFinite(value)) return t('Enter a valid number.')
+    if (value < 0) return t('The reading cannot be negative.')
     const last = room.previousMeters?.[key]
     if (!meters.replaced && last != null && value < Number(last)) {
       return t('Lower than the last reading ({value} {unit}). Read the meter again.', { value: formatNumber(last), unit })
@@ -111,8 +110,9 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
     setResults((rs) => {
       const next = { ...rs }
       for (const it of items) {
+        if (it.replacedBy) continue // already went to the store: its answer stays
         next[it.id] = it.furniture
-          ? { ...next[it.id], condition: 'Good', result: 'Pass', restock: false }
+          ? { ...next[it.id], condition: 'Good', result: 'Pass', restock: false, spareId: null }
           : { ...next[it.id], result: 'Pass' }
       }
       return next
@@ -125,12 +125,18 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
         results: items.map((it) => {
           const r = results[it.id]
           return it.furniture && r.condition
-            ? { itemId: it.id, condition: r.condition, note: r.note || undefined, restock: r.condition === 'Missing' ? r.restock : undefined }
+            ? {
+                itemId: it.id,
+                condition: r.condition,
+                note: r.note || undefined,
+                restock: canTakeSpare(r.condition) && !it.replacedBy ? r.restock : undefined,
+                spareId: canTakeSpare(r.condition) && r.restock && r.spareId ? r.spareId : undefined,
+              }
             : { itemId: it.id, result: r.result, note: r.note || undefined }
         }),
         meters:
           meters.electricity !== '' || meters.water !== ''
-            ? { electricity: parseReading(meters.electricity), water: parseReading(meters.water), replaced: meters.replaced }
+            ? { electricity: Number(meters.electricity), water: Number(meters.water), replaced: meters.replaced }
             : undefined,
       }),
     {
@@ -164,7 +170,6 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
 
   return (
     <div className="flex flex-col gap-5 pb-8">
-      {held && <PausedRunNote />}
       {/* Sticky Header Segment Bar */}
       <div className="sticky -top-6 z-20 -mx-1 flex flex-wrap items-center justify-between gap-3 rounded-b-lg border border-line bg-surface px-3 py-2.5 shadow-xs">
         <Button size="sm" icon={ArrowLeft} onClick={() => (new URLSearchParams(window.location.search).get('from') ? navigate(-1) : navigate('/staff/inspections'))}>
@@ -289,14 +294,16 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
               helper={
                 room.previousMeters
                   ? t('Previous reading: {value} kWh (recorded {date})', {
-                      value: formatNumber(room.previousMeters.electricity),
-                      date: formatDate(room.previousMeters.date),
-                    })
+                    value: formatNumber(room.previousMeters.electricity),
+                    date: formatDate(room.previousMeters.date),
+                  })
                   : undefined
               }
             >
               <Input
-                inputMode="decimal"
+                type="number"
+                min="0"
+                step="0.1"
                 disabled={done}
                 invalid={!done && touched.electricity && Boolean(electricityError)}
                 value={meters.electricity}
@@ -316,14 +323,16 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
               helper={
                 room.previousMeters
                   ? t('Previous reading: {value} m³ (recorded {date})', {
-                      value: formatNumber(room.previousMeters.water),
-                      date: formatDate(room.previousMeters.date),
-                    })
+                    value: formatNumber(room.previousMeters.water),
+                    date: formatDate(room.previousMeters.date),
+                  })
                   : undefined
               }
             >
               <Input
-                inputMode="decimal"
+                type="number"
+                min="0"
+                step="0.1"
                 disabled={done}
                 invalid={!done && touched.water && Boolean(waterError)}
                 value={meters.water}
@@ -392,6 +401,11 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
                         {item.assetCode && (
                           <span className="font-mono text-xs text-fg-tertiary">{item.assetCode}</span>
                         )}
+                        {(item.replacedBy || item.replaces) && (
+                          <span className="mt-1">
+                            <SpareTags item={item} />
+                          </span>
+                        )}
                       </div>
                     ) : (
                       <span className="text-sm font-medium text-fg">{item.label}</span>
@@ -399,10 +413,15 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
                   </Td>
                   <Td>
                     {item.furniture ? (
-                      done ? (
-                        <Tag tone={conditionTone[r.condition] ?? resultTone[r.result] ?? 'neutral'}>
-                          {r.condition ? conditionName(r.condition, run.conditionLevels) : r.result}
-                        </Tag>
+                      done || item.replacedBy ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Tag tone={conditionTone[r.condition] ?? resultTone[r.result] ?? 'neutral'}>
+                            {r.condition ? conditionName(r.condition, run.conditionLevels) : r.result}
+                          </Tag>
+                          {r.repairedAt && (
+                            <Tag tone="success">Đã bảo trì</Tag>
+                          )}
+                        </div>
                       ) : (
                         <div className="flex flex-col gap-1.5">
                           <Select
@@ -419,17 +438,24 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
                               </option>
                             ))}
                           </Select>
-                          {r.condition === 'Missing' && (
-                            <Checkbox
-                              label="Take a spare from the Block store"
-                              checked={!!r.restock}
-                              onChange={(e) => setResults((rs) => ({ ...rs, [item.id]: { ...rs[item.id], restock: e.target.checked } }))}
+                          {canTakeSpare(r.condition) && (
+                            <SparePicker
+                              run={run}
+                              room={room}
+                              item={item}
+                              value={r}
+                              onChange={(patch) => setResults((rs) => ({ ...rs, [item.id]: { ...rs[item.id], ...patch } }))}
                             />
                           )}
                         </div>
                       )
                     ) : done ? (
-                      <Tag tone={resultTone[r.result] ?? 'neutral'}>{r.result}</Tag>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Tag tone={resultTone[r.result] ?? 'neutral'}>{r.result}</Tag>
+                        {r.repairedAt && (
+                          <Tag tone="success">Đã bảo trì</Tag>
+                        )}
+                      </div>
                     ) : (
                       <div className="flex flex-wrap gap-2">
                         {[
@@ -456,7 +482,14 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
                   </Td>
                   <Td>
                     {done ? (
-                      <span className="text-sm text-fg">{r.note ? tr(r.note) : '—'}</span>
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm text-fg">{r.note ? tr(r.note) : '—'}</span>
+                        {r.repairedAt && (
+                          <span className="text-xs text-success-fg tabular">
+                            {`Cập nhật bảo trì (${r.requestCode ?? 'Đã xử lý'}): ${formatDateTime(r.repairedAt)}`}
+                          </span>
+                        )}
+                      </div>
                     ) : (
                       <Input
                         size="sm"
@@ -501,18 +534,14 @@ export default function InspectionRoomPage() {
     api.inspections.rooms(runId, { page: 1, pageSize: 100 }, { signal }),
     { enabled: Boolean(runId) },
   )
-  // A run of another Staff (opened from a Room's reports) is not in my list: read it by its code, read only.
-  const runQuery = useQuery(['inspections', 'run', runId], ({ signal }) => api.inspections.run(runId, { signal }), {
-    enabled: Boolean(runId),
-  })
 
-  if ((runsQuery.loading && !runsQuery.data) || (roomsQuery.loading && !roomsQuery.data) || (runQuery.loading && !runQuery.data)) {
+  if ((runsQuery.loading && !runsQuery.data) || (roomsQuery.loading && !roomsQuery.data)) {
     return <LoadingState className="min-h-80" />
   }
   if (runsQuery.error && !runsQuery.data) return <ErrorState error={runsQuery.error} onRetry={runsQuery.reload} />
   if (roomsQuery.error && !roomsQuery.data) return <ErrorState error={roomsQuery.error} onRetry={roomsQuery.reload} />
 
-  const run = (runsQuery.data?.items ?? []).find((r) => String(r.id) === String(runId)) ?? runQuery.data?.run
+  const run = (runsQuery.data?.items ?? []).find((r) => String(r.id) === String(runId))
   const rooms = roomsQuery.data?.items ?? []
   const room = rooms.find((r) => String(r.room) === String(roomCode))
   if (!run || !room) {

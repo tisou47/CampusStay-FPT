@@ -115,6 +115,40 @@ public class DoorCodeRelease {
         return release("allocation_id_list", List.of(allocationId), allocationId) > 0;
     }
 
+    /**
+     * An approved late check-in waits for the student: the door code and the check-in inventory open on the day they
+     * asked to arrive (or the approved deadline, if earlier), unless Staff recorded that they arrived (V162).
+     * {@code a} is the Allocation's alias; the query binds {@code :today} (campus date).
+     */
+    static final String LATE_ARRIVAL_HELD = """
+            EXISTS (SELECT 1 FROM asg_late_check_in l WHERE l.allocation_id = a.id AND l.status = 'APPROVED'
+                      AND l.arrived_at IS NULL
+                      AND least(l.requested_for, coalesce(l.deadline, l.requested_for)) > :today)""";
+
+    /** The day an approved late check-in opens the Allocation's door code and inventory, while it still waits. */
+    Optional<LocalDate> lateArrivalHeldUntil(long allocationId) {
+        LocalDate today = LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE));
+        return jdbc.sql("""
+                SELECT least(l.requested_for, coalesce(l.deadline, l.requested_for)) FROM asg_late_check_in l
+                WHERE l.allocation_id = :id AND l.status = 'APPROVED' AND l.arrived_at IS NULL
+                  AND least(l.requested_for, coalesce(l.deadline, l.requested_for)) > :today
+                ORDER BY l.created_at DESC, l.id DESC LIMIT 1
+                """).param("id", allocationId).param("today", today).query(LocalDate.class).optional();
+    }
+
+    /**
+     * The student of an approved late check-in arrived before their day (Staff at the desk): the wait ends and the
+     * code is released if everything else holds. Runs in the caller's transaction. @return codes released
+     */
+    int lateArrived(long allocationId, long staffId) {
+        jdbc.sql("""
+                UPDATE asg_late_check_in SET arrived_at = :now, arrived_by = :by, version = version + 1
+                WHERE allocation_id = :id AND status = 'APPROVED' AND arrived_at IS NULL
+                """).param("now", Timestamp.from(Instant.now(clock))).param("by", staffId).param("id", allocationId)
+                .update();
+        return release("allocation_id_list", List.of(allocationId));
+    }
+
     /** Hours from now to the end of the Term's last check-in day (at least 1), for the "file your inventory" notice. */
     static int hoursUntilCheckInEnd(Optional<TermSummary> term, Instant now) {
         LocalDate end = term.map(TermSummary::checkInEnd).orElse(null);
@@ -159,7 +193,9 @@ public class DoorCodeRelease {
                 FROM asg_allocation a
                 WHERE a.status = 'ACTIVE' AND a.code_released_at IS NULL
                   AND NOT EXISTS (SELECT 1 FROM asg_termination t WHERE t.allocation_id = a.id AND t.status = 'OVERDUE')
-                """ + filter + " ORDER BY a.id FOR UPDATE OF a SKIP LOCKED");
+                  AND NOT EXISTS (SELECT 1 FROM asg_late_check_in l WHERE l.allocation_id = a.id AND l.status IN ('PENDING', 'REJECTED'))
+                  AND NOT """ + " " + LATE_ARRIVAL_HELD + filter + " ORDER BY a.id FOR UPDATE OF a SKIP LOCKED");
+        spec = spec.param("today", LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE)));
         if (by != null) {
             spec = spec.param("ids", ids);
         }

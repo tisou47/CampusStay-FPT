@@ -22,8 +22,10 @@ class InventoryDemoData implements DemoData {
 
     private final JdbcTemplate jdbc;
     private final DoorCodeCipher cipher;
+    private final FurnitureBeds beds;
 
-    InventoryDemoData(JdbcTemplate jdbc, DoorCodeCipher cipher) {
+    InventoryDemoData(JdbcTemplate jdbc, DoorCodeCipher cipher, FurnitureBeds beds) {
+        this.beds = beds;
         this.jdbc = jdbc;
         this.cipher = cipher;
     }
@@ -36,6 +38,25 @@ class InventoryDemoData implements DemoData {
     @Override
     public void clear() {
         jdbc.execute("DELETE FROM inv_furniture_move WHERE status = 'PLANNED'");
+        // Items moved while trying a stage (a spare taken from the store in an inspection, an Admin move) go back where
+        // the base data put them: the place their first move left (the base data has no move).
+        jdbc.execute("""
+                UPDATE inv_furniture_item i SET room_id = f.from_room_id, store_building_id = f.from_store_building_id,
+                       bed_id = NULL, condition = 'GOOD',
+                       status = CASE WHEN i.status = 'DISPOSED' THEN 'DISPOSED'
+                                     WHEN f.from_room_id IS NULL THEN 'IN_STORE' ELSE 'IN_USE' END,
+                       updated_at = app_now(), version = i.version + 1
+                FROM (SELECT DISTINCT ON (item_id) item_id, from_room_id, from_store_building_id
+                      FROM inv_furniture_move WHERE status = 'DONE' ORDER BY item_id, closed_at, id) f
+                WHERE i.id = f.item_id
+                """);
+        jdbc.execute("""
+                DELETE FROM inv_furniture_event WHERE kind = 'MOVED'
+                  AND item_id IN (SELECT item_id FROM inv_furniture_move WHERE status = 'DONE')
+                """);
+        boolean moved = Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM inv_furniture_move)", Boolean.class));
+        jdbc.execute("DELETE FROM inv_furniture_move");
         jdbc.execute("DELETE FROM inv_door_code_task");
         jdbc.execute("DELETE FROM inv_door_code");
         jdbc.execute("DELETE FROM inv_room_class_term");
@@ -48,6 +69,9 @@ class InventoryDemoData implements DemoData {
                        condition = 'GOOD', updated_at = app_now(), version = version + 1
                 WHERE status IN ('BROKEN', 'IN_REPAIR') OR condition <> 'GOOD'
                 """);
+        if (moved) {
+            beds.relink(null); // personal items back in their Room take their Bed again
+        }
     }
 
     @Override

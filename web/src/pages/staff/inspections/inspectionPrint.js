@@ -19,9 +19,11 @@ const printOptions = () => ({
 
 export function summary(r, total) {
   const results = r.results ?? []
-  const failed = results.filter((x) => x.result === 'Fail').length
+  const failed = results.filter(
+    (x) => x.result === 'Fail' || x.condition === 'Worn' || x.condition === 'Damaged' || x.condition === 'Missing',
+  ).length
   const checked = results.filter((x) => x.result && x.result !== 'Not checked').length
-  if (!checked) return t('Not started')
+  if (!checked) return t('Not inspected yet')
   if (failed) return t(failed === 1 ? '{n} item failed' : '{n} items failed', { n: failed })
   return checked < total ? t('In progress') : t('All passed')
 }
@@ -44,6 +46,9 @@ export function roomItems(run, room) {
         name,
         assetCode: c.assetCode,
         scopeLabel,
+        // Replaced in this inspection by a spare from the store (the item left the Room), or the spare that came in.
+        replacedBy: c.replacedBy ?? null,
+        replaces: c.replaces ?? null,
         label:
           c.kind === 'people'
             ? name

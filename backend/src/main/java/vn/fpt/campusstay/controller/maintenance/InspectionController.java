@@ -191,6 +191,13 @@ class InspectionController {
         return runs.rooms(id, PageQuery.of(page, pageSize));
     }
 
+    /** Free items of the Block store that can replace a furniture item of the Room (itemId "furniture-<id>"). */
+    @GetMapping("/inspection-runs/{id}/rooms/{room}/spares")
+    InspectionRunService.SparesPage spares(@PathVariable String id, @PathVariable String room,
+            @RequestParam String itemId) {
+        return runs.spares(id, room, itemId);
+    }
+
     @PutMapping("/inspection-runs/{id}/rooms/{room}")
     InspectionRunService.Saved saveRoom(@PathVariable String id, @PathVariable String room,
             @Valid @RequestBody RoomRequest body) {

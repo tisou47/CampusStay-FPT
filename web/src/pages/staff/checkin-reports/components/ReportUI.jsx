@@ -2,7 +2,7 @@
 // toast, the bar of the focus screens, and every action on an inventory with its dialogs.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowLeft, CalendarClock, CircleCheck, Columns3, FileText, RotateCcw } from 'lucide-react'
+import { ArrowLeft, CalendarClock, CircleCheck, Columns3, FileText, RotateCcw, Wrench } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useMutation } from '@/api/hooks'
 import { useToast } from '@/app/toast'
@@ -18,6 +18,7 @@ import { t, tx } from '@/i18n'
 import { cx } from '@/lib/cx'
 import { conditionOptions, typeName } from '@/lib/furniture'
 import { parseReading } from '@/lib/numbers'
+import { MaintenanceCode } from './MaintenanceCode'
 import { campusToday, formatDate, formatDateTime, formatNumber, formatTime } from '@/lib/format'
 import { StatusBadge } from './Badges'
 
@@ -291,24 +292,38 @@ export function VerificationModal({ detail, prefill = {}, onClose }) {
   const [present, setPresent] = useState(false)
   const eBad = Number.isNaN(parseReading(electricity))
   const wBad = Number.isNaN(parseReading(water))
+  const damagedCount = Object.values(items).filter((v) => v.condition && v.condition !== 'Good').length
   const save = useMutation(
     (mode) =>
       api.handover.verification(detail.row.id, {
         items: Object.entries(items).map(([itemId, v]) => ({ itemId, condition: v.condition, note: v.note || undefined })),
-        electricity: parseReading(electricity) ?? undefined,
-        water: parseReading(water) ?? undefined,
+        electricity: detail.metersFromReportOne ? undefined : parseReading(electricity) ?? undefined,
+        water: detail.metersFromReportOne ? undefined : parseReading(water) ?? undefined,
         send: mode === 'send',
         finalizeOnSite: mode === 'final',
       }),
     {
-      invalidates: ['handovers', 'check-in'],
-      onSuccess: (_, mode) => {
+      invalidates: ['handovers', 'check-in', 'maintenance', 'furniture'],
+      onSuccess: (res, mode) => {
+        const codes = res?.createdRequests ?? []
+        const mntMsg = codes.length ? ` ${t('{ids} created in maintenance.', { ids: codes.join(', ') })}` : ''
         if (mode === 'final') {
-          notify({ title: 'Final report signed in the Room', message: 'The student is checked in. The Final report is kept until check-out.' })
+          notify({
+            title: 'Final report signed in the Room',
+            message: `${t('The student is checked in. The Final report is kept until check-out.')}${mntMsg}`,
+          })
           onClose()
           return
         }
-        notify({ title: mode === 'send' ? 'Sent to the student' : 'Saved', message: mode === 'send' ? 'The student agrees on the app; the inventory is then final.' : undefined })
+        notify({
+          title: mode === 'send' ? 'Sent to the student' : 'Saved',
+          message:
+            mode === 'send'
+              ? `${t('The student agrees on the app; the inventory is then final.')}${mntMsg}`
+              : codes.length
+                ? t('{ids} created in maintenance.', { ids: codes.join(', ') })
+                : undefined,
+        })
         if (mode === 'send') onClose()
       },
       onError: (e) => notifyError(e, 'Could not save what you found'),
@@ -392,7 +407,8 @@ export function VerificationModal({ detail, prefill = {}, onClose }) {
             ))}
           </TBody>
         </Table>
-        <div className="flex flex-wrap gap-3">
+        {detail.metersFromReportOne && <LateMetersNote detail={detail} />}
+        <div className={detail.metersFromReportOne ? 'hidden' : 'flex flex-wrap gap-3'}>
           <Field label="Electricity (kWh)" className="w-64" helper={helper(detail.electricity, 'kWh')}>
             <Input inputMode="decimal" invalid={eBad} value={electricity} onChange={(e) => setElectricity(e.target.value)} />
           </Field>
@@ -400,6 +416,12 @@ export function VerificationModal({ detail, prefill = {}, onClose }) {
             <Input inputMode="decimal" invalid={wBad} value={water} onChange={(e) => setWater(e.target.value)} />
           </Field>
         </div>
+        {damagedCount > 0 && (
+          <div className="flex items-center gap-2 rounded-lg border border-orange-200 bg-brand-subtle px-3.5 py-2.5 text-sm font-medium text-fg-brand">
+            <Wrench size={16} aria-hidden="true" className="shrink-0" />
+            <span>{t('{n} failed items will create maintenance requests', { n: damagedCount })}</span>
+          </div>
+        )}
       </div>
     </Modal>
   )
@@ -547,11 +569,13 @@ export function useReportActions(detail, { onDone, prefill } = {}) {
   const major = detail?.row?.comparison === 'Major difference'
   const close = () => setDialog(null)
   const confirm = useMutation((reason) => api.handover.confirm(id, { reason: reason || undefined }), {
-    invalidates: ['handovers', 'check-in'],
-    onSuccess: () => {
+    invalidates: ['handovers', 'check-in', 'maintenance', 'furniture'],
+    onSuccess: (res) => {
+      const codes = res?.createdRequests ?? []
+      const mntMsg = codes.length ? ` ${t('{ids} created in maintenance.', { ids: codes.join(', ') })}` : ''
       notify({
         title: 'Inventory confirmed',
-        message: 'The student was present and confirmed. This Final report will be used as the final reference when checking out.',
+        message: `${t('The student was present and confirmed. This Final report will be used as the final reference when checking out.')}${mntMsg}`,
       })
       onDone?.('confirmed')
     },
@@ -575,9 +599,14 @@ export function useReportActions(detail, { onDone, prefill } = {}) {
     onError: (e) => notifyError(e, 'Could not cancel the inventory'),
   })
   const late = useMutation((items) => api.handover.acceptLate(id, { items }), {
-    invalidates: ['handovers'],
-    onSuccess: () => {
-      notify({ title: 'Late report reviewed', message: 'The accepted items are recorded as there before the student.' })
+    invalidates: ['handovers', 'maintenance', 'furniture'],
+    onSuccess: (res) => {
+      const codes = res?.createdRequests ?? []
+      const mntMsg = codes.length ? ` ${t('{ids} created in maintenance.', { ids: codes.join(', ') })}` : ''
+      notify({
+        title: 'Late report reviewed',
+        message: `${t('The accepted items are recorded as there before the student.')}${mntMsg}`,
+      })
       close()
     },
     onError: (e) => notifyError(e, 'Could not review the late report'),
@@ -605,7 +634,7 @@ export function useReportActions(detail, { onDone, prefill } = {}) {
  * The action block of a screen (the student's reports, one report): what can be done now, the primary first.
  * layout 'stack' for the side column, 'row' for a header.
  */
-export function ReportActionPanel({ detail, actions, layout = 'stack' }) {
+export function ReportActionPanel({ detail, actions, layout = 'stack', showRequests = true }) {
   const { can, major, open, run, pending } = actions
   const status = detail.row.status
   const stack = layout === 'stack'
@@ -686,7 +715,37 @@ export function ReportActionPanel({ detail, actions, layout = 'stack' }) {
           {t('Final ({source}) on {at}; Utility counts from {from}.', { source: t(detail.source), at: formatDateTime(detail.finalizedAt), from: formatDateTime(detail.utilityFrom) })}
         </p>
       )}
+      {showRequests && detail.createdRequests?.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-orange-200 bg-brand-subtle px-3 py-2 text-xs font-medium text-fg-brand">
+          <Wrench size={14} aria-hidden="true" className="shrink-0" />
+          <span>{t('Maintenance requests: {ids}', { ids: '' })}</span>
+          {detail.createdRequests.map((code) => (
+            <RequestCode key={code} code={code} items={detail.items} />
+          ))}
+        </div>
+      )}
       {buttons.length > 0 && <div className={stack ? 'flex flex-col gap-2' : 'flex flex-wrap justify-end gap-2'}>{buttons}</div>}
     </div>
   )
+}
+
+/** Past the late check-in timeline the student files the furniture only: the meters are report 1's. */
+export function LateMetersNote({ detail }) {
+  return (
+    <div role="note" className="shrink-0 rounded-lg border border-line bg-warning-bg px-3.5 py-2.5 text-sm">
+      <p className="font-semibold text-warning-fg">{t('Late check-in: the meters are taken from report 1')}</p>
+      <p className="text-fg">
+        {t('The student checked in late and recorded the furniture only. Electricity {electricity} kWh, water {water} m³ (report 1, recorded before arrival).', {
+          electricity: detail.electricity?.baseline ?? '—',
+          water: detail.water?.baseline ?? '—',
+        })}
+      </p>
+    </div>
+  )
+}
+
+/** A request code of the side panel, with who handles it when an item of the inventory names it. */
+function RequestCode({ code, items }) {
+  const item = (items ?? []).find((i) => i.maintenanceCode === code)
+  return <MaintenanceCode code={code} icon={false} assigneeId={item?.maintenanceAssigneeId} assignee={item?.maintenanceAssignee} />
 }

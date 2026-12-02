@@ -10,6 +10,7 @@ import {
   ClipboardList,
   Clock,
   KeyRound,
+  LogIn,
   Search,
   Send,
   UserX,
@@ -29,7 +30,7 @@ import { Tag } from '@/components/ui/Tag'
 import { Segmented } from '@/components/ui/Tabs'
 import { InfoTip } from '@/components/ui/Tooltip'
 import { cx } from '@/lib/cx'
-import { formatDate, formatDateTime, formatNumber, formatTime, formatVnd, toDateInput } from '@/lib/format'
+import { formatDate, formatDateTime, formatNumber, formatShortDate, formatTime, formatVnd, toDateInput } from '@/lib/format'
 import { t, tr } from '@/i18n'
 import { DatePicker } from '@/components/ui/date-time'
 
@@ -75,12 +76,23 @@ function EligibilityCheckTile({ ok, label, hint }) {
   )
 }
 
-function LateCheckInModal({ person, termId, onClose }) {
+function LateCheckInModal({ person, termId, period, onClose }) {
   const { notify } = useToast()
   const today = toDateInput(new Date())
   const [requestedFor, setRequestedFor] = useState(today)
   const [reason, setReason] = useState('')
   const [file, setFile] = useState(null)
+  const checkInStart = period?.checkInStart
+  const checkInEnd = period?.checkInEnd
+  const latestAllowed = checkInEnd
+    ? (() => {
+        const dt = new Date(`${checkInEnd}T00:00:00Z`)
+        dt.setUTCDate(dt.getUTCDate() + 14)
+        return dt.toISOString().slice(0, 10)
+      })()
+    : null
+  const exceedsAllowed = Boolean(requestedFor && latestAllowed && requestedFor > latestAllowed)
+  const withinAllowedLate = Boolean(requestedFor && checkInEnd && requestedFor > checkInEnd && (!latestAllowed || requestedFor <= latestAllowed))
   const record = useMutation(
     () => {
       const data = new FormData()
@@ -92,7 +104,7 @@ function LateCheckInModal({ person, termId, onClose }) {
       return api.desk.recordLateCheckIn(data)
     },
     {
-      invalidates: ['approvals', 'dashboard'],
+      invalidates: ['approvals', 'dashboard', 'check-in', 'late-check-ins'],
       onSuccess: () => {
         notify({ title: 'Late check-in recorded', message: t('{name} arrives on {date}. A manager decides it in Decisions › Late check-in.', { name: person.name, date: formatDate(requestedFor) }) })
         onClose()
@@ -117,9 +129,27 @@ function LateCheckInModal({ person, termId, onClose }) {
       }
     >
       {record.error && <p className="rounded-md bg-error-bg px-3 py-2 text-base text-error-fg">{record.error.message}</p>}
-      <Field label="Arrives on" required>
+      <Field
+        label="Arrives on"
+        required
+        helper={
+          checkInStart && checkInEnd
+            ? `Đợt nhận phòng: ${formatDate(checkInStart)} – ${formatDate(checkInEnd)}${latestAllowed ? ` · Gia hạn tối đa: ${formatDate(latestAllowed)}` : ''}`
+            : undefined
+        }
+      >
         {(id) => <DatePicker id={id} clearable minDate={today} value={requestedFor} onChange={setRequestedFor} />}
       </Field>
+      {exceedsAllowed && (
+        <Alert type="warning" title="Quá hạn gia hạn">
+          Ngày đến ({formatDate(requestedFor)}) sau hạn {formatDate(latestAllowed)}. Vẫn được nhận mã cửa và làm biên bản, nhưng <strong>điện nước tính từ {formatDate(checkInStart)}</strong>.
+        </Alert>
+      )}
+      {withinAllowedLate && (
+        <Alert type="info" title="Trong hạn gia hạn">
+          Đến trước hết {formatDate(latestAllowed)}: điện nước tính từ lúc biên bản được chốt.
+        </Alert>
+      )}
       <Field label="Reason" required hint={`${reason.length}/500`}>
         {(id) => <Textarea id={id} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why the student arrives after the check-in window" />}
       </Field>
@@ -137,14 +167,32 @@ function daysUntil(day) {
 }
 
 /** The standard reminder, as the student reads it (NTF template CHECK_IN_REPORT_REMINDER). */
-function standardReminder(period, room) {
+function standardReminder(period, room, one) {
+  const start = period.checkInStart ? formatDate(period.checkInStart) : '—'
+  const end = period.checkInEnd ? formatDate(period.checkInEnd) : '—'
+  const term = period.termName ?? ''
+  const targetRoom = room ?? t('(the student’s Room)')
+  const owing = one ? [one.owes?.balance, one.owes?.utilityDeposit].filter((v) => v > 0).length : 0
+  if (one?.lateStatus) {
+    const lateDay = one.lateDeadline ? formatDate(one.lateDeadline) : one.lateRequestedFor ? formatDate(one.lateRequestedFor) : end
+    if (owing > 0) {
+      return `Thông báo nhận phòng muộn ${term} (hạn nhận phòng đến ngày ${lateDay}): Bạn vui lòng hoàn tất thanh toán tiền phòng còn lại / cọc điện nước cho phòng ${targetRoom} để nhận mã cửa và thực hiện các thủ tục biên bản kiểm kê nhận phòng khi đến KTX.`
+    }
+    return `Thông báo nhận phòng muộn ${term} (hạn nhận phòng đến ngày ${lateDay}): Khi đến KTX, hãy mở Phòng của tôi › Kiểm kê nhận phòng của phòng ${targetRoom} để nhận mã cửa, kiểm tra đối chiếu tình trạng phòng & chỉ số công tơ với biên bản kiểm tra trước đó rồi nộp trước hạn ${lateDay}.`
+  }
+  if (owing > 0) {
+    return `Đợt nhận phòng ${term} từ ngày ${start} đến hết ngày ${end}. Bạn vui lòng hoàn tất thanh toán tiền phòng còn lại / cọc điện nước cho phòng ${targetRoom} để nhận mã cửa và tiến hành làm biên bản kiểm kê nhận phòng.`
+  }
+  if (one && !one.handoverId && one.handoverStatus !== 'Draft') {
+    return `Đợt nhận phòng ${term} từ ngày ${start} đến hết ngày ${end}. Hãy mở Phòng của tôi › Kiểm kê nhận phòng của phòng ${targetRoom} để bắt đầu nhận mã cửa, khai tình trạng từng món và chỉ số công tơ rồi nộp trước ngày ${end}.`
+  }
   return t(
     'The check-in period of {term} runs from {start} to {end}. Open My Room › Check-in inventory for Room {room}, answer every item and enter the meters, then submit. If nothing is filed by the end of {end}, the Room’s inspection by Staff (report 1) becomes your final report and Utility counts from when you received the door code.',
     {
-      term: period.termName ?? '',
-      start: period.checkInStart ? formatDate(period.checkInStart) : '—',
-      end: period.checkInEnd ? formatDate(period.checkInEnd) : '—',
-      room: room ?? t('(the student’s Room)'),
+      term,
+      start,
+      end,
+      room: targetRoom,
     },
   )
 }
@@ -153,11 +201,11 @@ function standardReminder(period, room) {
  * Staff do not confirm a check-in: the student's inventory does (report 1 once the period is over). The desk reminds
  * students who have not filed it: one (students = [person]) or every one of the Blocks still to file (students = null).
  */
-function ReminderModal({ students, period, scope, onReminded, onClose }) {
+function ReminderModal({ students, recipientCount, period, scope, onReminded, onClose }) {
   const { notify, notifyError } = useToast()
   const [mode, setMode] = useState('standard')
   const one = students?.length === 1 ? students[0] : null
-  const preset = standardReminder(period, one?.room)
+  const preset = standardReminder(period, one?.room, one)
   const [text, setText] = useState(preset)
   const send = useMutation(
     () =>
@@ -186,23 +234,24 @@ function ReminderModal({ students, period, scope, onReminded, onClose }) {
     <Modal
       open
       onClose={onClose}
-      width={600}
+      width={620}
       title="Remind to file the check-in inventory"
       description={
         one
           ? `${one.name} · ${one.studentCode}${one.room ? ` · ${one.room}` : ''}`
-          : t('Every student of the Block whose check-in inventory is open and not submitted yet.')
+          : 'SV chưa nộp biên bản, chưa bắt đầu kiểm kê, đến muộn hoặc chưa thanh toán.'
       }
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" icon={Send} disabled={send.pending || (mode === 'custom' && !text.trim())} onClick={() => send.run()}>
-            {send.pending ? t('Sending…') : one ? t('Send reminder') : t('Send to everyone')}
+            {send.pending ? t('Sending…') : one ? t('Send reminder') : recipientCount != null ? `${t('Send to everyone')} (${formatNumber(recipientCount)})` : t('Send to everyone')}
           </Button>
         </>
       }
     >
       <Segmented
+        fullWidth
         value={mode}
         onChange={setMode}
         options={[
@@ -211,22 +260,31 @@ function ReminderModal({ students, period, scope, onReminded, onClose }) {
         ]}
       />
       {mode === 'standard' ? (
-        <div className="flex flex-col gap-1.5 rounded-lg bg-subtle/60 p-3.5">
+        <div className="flex min-h-42 flex-col gap-2 rounded-lg border border-line bg-subtle/60 p-4">
           <span className="text-xs font-semibold tracking-wider text-fg-tertiary uppercase">{t('The student reads')}</span>
           <p className="text-sm leading-relaxed text-fg">{preset}</p>
         </div>
       ) : (
         <Field label="Message" required hint={`${text.length}/1000`}>
-          {(id) => <Textarea id={id} rows={6} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} />}
+          {(id) => (
+            <Textarea
+              id={id}
+              rows={6}
+              maxLength={1000}
+              placeholder={t('Write the reminder message for students…')}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+          )}
         </Field>
       )}
-      <p className="text-xs text-fg-secondary">{t('Sent as an in-app notification and a push to the phone. It opens My Room › Check-in inventory.')}</p>
+      <p className="text-xs leading-relaxed text-fg-secondary">{t('Sent as an in-app notification and a push to the phone. It opens My Room › Check-in inventory.')}</p>
     </Modal>
   )
 }
 
 /** The Term's check-in period (set by the Admin) and how long the student has left to file. */
-function CheckInPeriod({ period, filed, onRemind }) {
+function CheckInPeriod({ period, filed, onRemind, remindLabel, onRecordLate }) {
   const left = daysUntil(period.checkInEnd)
   const toStart = daysUntil(period.checkInStart)
   const state =
@@ -263,11 +321,18 @@ function CheckInPeriod({ period, filed, onRemind }) {
           ? t('The student has filed the check-in inventory: nothing to remind.')
           : t('Staff do not confirm the check-in: the student files the inventory in the app. If nothing is filed by the end of the period, report 1 becomes the final report and Utility counts from when the door code was received.')}
       </p>
-      {onRemind && (
-        <div>
-          <Button icon={BellRing} onClick={onRemind}>
-            Remind to file the inventory
-          </Button>
+      {(onRemind || onRecordLate) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {onRemind && (
+            <Button icon={BellRing} onClick={onRemind}>
+              {remindLabel ?? t('Remind to file the inventory')}
+            </Button>
+          )}
+          {onRecordLate && (
+            <Button icon={CalendarClock} onClick={onRecordLate}>
+              Ghi nhận nhận phòng muộn
+            </Button>
+          )}
         </div>
       )}
     </section>
@@ -279,6 +344,14 @@ function StudentPanel({ person, period, scope, onReminded }) {
   const [late, setLate] = useState(false)
   const [remind, setRemind] = useState(false)
   const termId = scope.termId
+  const { notify, notifyError } = useToast()
+  // An approved late check-in waits for the arrival day (user decision 02/12/2026); Staff open it when the student
+  // turns up earlier.
+  const arrived = useMutation(() => api.desk.lateArrival({ termId, studentCode: person.studentCode }), {
+    invalidates: ['check-in', 'late-check-ins', 'handovers'],
+    onSuccess: () => notify({ title: t('{name} can receive the Room now', { name: person.name }), message: 'The door code and the check-in inventory are open on the student app.' }),
+    onError: (e) => notifyError(e, 'Could not open the check-in'),
+  })
 
   const owing = [person.owes?.balance, person.owes?.utilityDeposit].filter((v) => v > 0).length
   const hStatus = person.handoverStatus
@@ -301,6 +374,8 @@ function StudentPanel({ person, period, scope, onReminded }) {
   const headerBadge =
     person.status === 'checked-in' || hStatus === 'Final' ? (
       <Tag tone="success">{t('Checked in · Utility counting')}</Tag>
+    ) : person.status === 'late' ? (
+      <Tag tone="info">{t('Late check-in · arrives {date}', { date: formatDate(person.lateArrivalOn) })}</Tag>
     ) : inRoomWithReport ? (
       hStatus === 'Submitted' ? (
         <Tag tone="info">{t('Inventory submitted · Awaiting Staff review')}</Tag>
@@ -311,6 +386,10 @@ function StudentPanel({ person, period, scope, onReminded }) {
       )
     ) : continuingResident ? (
       <Tag tone="success">{t('Continuing resident · Door code active')}</Tag>
+    ) : person.lateStatus === 'Approved' ? (
+      <Tag tone="info">{person.lateDeadline ? `Đến muộn · Hạn ${formatShortDate(person.lateDeadline)}` : 'Đến muộn · Đã duyệt'}</Tag>
+    ) : person.lateStatus === 'Pending' ? (
+      <Tag tone="warning">Đến muộn · Chờ duyệt</Tag>
     ) : awaitingStartInventory ? (
       <Tag tone="warning">{t('Awaiting room inventory')}</Tag>
     ) : (
@@ -318,8 +397,13 @@ function StudentPanel({ person, period, scope, onReminded }) {
     )
   // Filed = submitted, being checked in the Room or final: nothing left for the student to do.
   const filed = person.status === 'checked-in' || ['Submitted', 'Verifying', 'Final'].includes(hStatus)
+  const hasLateWindow = person.lateStatus === 'Approved' || person.lateStatus === 'Pending'
   const canRemind =
-    hStatus === 'Draft' && !filed && owing === 0 && period.checkInEnd != null && daysUntil(period.checkInEnd) >= 0
+    !filed &&
+    !continuingResident &&
+    person.status !== 'not-allocated' &&
+    (hStatus === 'Draft' || owing > 0 || awaitingStartInventory || !person.doorCodeReleased || hasLateWindow) &&
+    ((period.checkInEnd != null && daysUntil(period.checkInEnd) >= 0) || hasLateWindow)
 
   return (
     <Card padding="none" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -379,6 +463,64 @@ function StudentPanel({ person, period, scope, onReminded }) {
           </section>
         )}
 
+        {person.lateStatus && (() => {
+          const checkInStart = period.checkInStart ?? term?.checkInStart
+          const checkInEnd = period.checkInEnd ?? term?.checkInEnd
+          const latestAllowed = checkInEnd
+            ? (() => {
+                const dt = new Date(`${checkInEnd}T00:00:00Z`)
+                dt.setUTCDate(dt.getUTCDate() + 14)
+                return dt.toISOString().slice(0, 10)
+              })()
+            : null
+          const targetLateDay = person.lateDeadline ?? person.lateRequestedFor
+          const exceedsAllowed = Boolean(targetLateDay && latestAllowed && targetLateDay > latestAllowed)
+          return (
+            <Alert
+              type={exceedsAllowed ? 'warning' : person.lateStatus === 'Approved' ? 'info' : person.lateStatus === 'Pending' ? 'warning' : 'error'}
+              action={
+                person.status === 'late' ? (
+                  <Button
+                    variant="primary"
+                    icon={LogIn}
+                    tip="The student is at the desk before their day: their door code and check-in inventory open now."
+                    disabled={arrived.pending}
+                    onClick={() => arrived.run()}
+                  >
+                    Student arrived
+                  </Button>
+                ) : undefined
+              }
+              title={
+                exceedsAllowed
+                  ? `Đến muộn quá hạn (${formatDate(targetLateDay)} > ${formatDate(latestAllowed)})`
+                  : person.lateStatus === 'Approved'
+                    ? `Đã duyệt đến muộn${person.lateDeadline ? ` · Hạn ${formatDate(person.lateDeadline)}` : ''}`
+                    : person.lateStatus === 'Pending'
+                      ? `Đến muộn · Chờ Quản lý duyệt${person.lateRequestedFor ? ` · Dự kiến ${formatDate(person.lateRequestedFor)}` : ''}`
+                      : 'Đơn đến muộn bị từ chối'
+              }
+            >
+              <div className="flex flex-col gap-1.5">
+                {person.lateReason && (
+                  <p>
+                    <span className="font-medium text-fg">Lý do:</span> {person.lateReason}
+                  </p>
+                )}
+                {exceedsAllowed ? (
+                  <p className="text-warning-fg">
+                    <strong>Điện nước:</strong> quá hạn {formatDate(latestAllowed)} nên <strong>tính từ {formatDate(checkInStart)}</strong>. Vẫn được nhận mã cửa và làm biên bản.
+                  </p>
+                ) : (
+                  <p>
+                    <strong>Điện nước:</strong> tính từ lúc <strong>biên bản được chốt</strong> nếu đến trước hết {formatDate(latestAllowed)}; sau đó tính từ {formatDate(checkInStart)}.
+                  </p>
+                )}
+              </div>
+            </Alert>
+          )
+        })()}
+
         {windowClosed && (
           <Alert
             type="warning"
@@ -392,7 +534,7 @@ function StudentPanel({ person, period, scope, onReminded }) {
             {t('Record when {name} will arrive. Once a manager approves it, check-in opens here until the approved day.', { name: person.name })}
           </Alert>
         )}
-        {late && <LateCheckInModal person={person} termId={termId ?? term?.id} onClose={() => setLate(false)} />}
+        {late && <LateCheckInModal person={person} termId={termId ?? term?.id} period={period} onClose={() => setLate(false)} />}
 
         {person.status === 'blocked' && owing > 0 && (
           <Alert type="error" title="Check-in blocked">
@@ -461,8 +603,8 @@ function StudentPanel({ person, period, scope, onReminded }) {
         )}
 
         {continuingResident && (
-          <Alert type="success" title="Sinh viên ở tiếp giường từ học kỳ trước · Đã có mã cửa">
-            Sinh viên gia hạn ở tiếp trên cùng giường của học kỳ trước nên không cần lập lại biên bản kiểm kê nhận phòng. Mã cửa phòng đã được cấp{person.doorCodeReleasedAt ? ` (${formatDateTime(person.doorCodeReleasedAt)})` : ''}.
+          <Alert type="success" title="Ở tiếp giường cũ · Đã có mã cửa">
+            Không cần làm lại biên bản nhận phòng. Mã cửa đã cấp{person.doorCodeReleasedAt ? ` (${formatDateTime(person.doorCodeReleasedAt)})` : ''}.
           </Alert>
         )}
 
@@ -499,7 +641,23 @@ function StudentPanel({ person, period, scope, onReminded }) {
         )}
 
         {person.status !== 'not-allocated' && (
-          <CheckInPeriod period={period} filed={filed} onRemind={canRemind ? () => setRemind(true) : null} />
+          <CheckInPeriod
+            period={period}
+            filed={filed}
+            onRemind={canRemind ? () => setRemind(true) : null}
+            onRecordLate={!filed && !continuingResident && !person.lateStatus && !windowClosed ? () => setLate(true) : null}
+            remindLabel={
+              hasLateWindow && owing > 0
+                ? 'Nhắc đến muộn & thanh toán'
+                : hasLateWindow
+                  ? 'Gửi hướng dẫn nhận muộn'
+                  : owing > 0
+                    ? 'Nhắc thanh toán & làm biên bản'
+                    : awaitingStartInventory
+                      ? 'Nhắc bắt đầu kiểm kê'
+                      : t('Remind to file the inventory')
+            }
+          />
         )}
         {remind && <ReminderModal students={[person]} period={period} scope={scope} onReminded={onReminded} onClose={() => setRemind(false)} />}
       </div>
@@ -508,22 +666,83 @@ function StudentPanel({ person, period, scope, onReminded }) {
 }
 
 const sideTitles = {
-  recent: 'Checked in (finalized)',
-  inProgress: 'In room · Inventory in progress',
-  draft: 'Chưa nộp biên bản (được nhắc nhở)',
-  waiting: 'Awaiting room inventory',
-  blocked: 'Blocked (unpaid)',
+  recent: 'Đã nhận phòng',
+  inProgress: 'Đang làm biên bản',
+  draft: 'Chưa nộp biên bản',
+  waiting: 'Chờ kiểm kê',
+  blocked: 'Chưa thanh toán',
+  late: 'Nhận phòng muộn',
 }
 const sideEmpty = {
   recent: 'No check-ins yet today.',
   inProgress: 'No student is currently filing or awaiting inventory review.',
-  draft: 'Không còn sinh viên nào chưa nộp biên bản kiểm kê.',
+  draft: 'Tất cả đã nộp biên bản.',
   waiting: 'No student is waiting to start the inventory.',
   blocked: 'Nobody is blocked.',
+  late: 'Chưa có ai xin nhận muộn.',
 }
 
-function sideStudentBadge(r, side) {
+function sideStudentBadge(r, side, latestAllowed) {
+  const targetDay = r.lateDeadline ?? r.lateRequestedFor
+  const overTimeline = Boolean(targetDay && latestAllowed && targetDay > latestAllowed)
+  if (side === 'late') {
+    if (overTimeline) {
+      return (
+        <span title={`Quá hạn ${formatDate(targetDay)}: tính điện nước từ ngày đầu kỳ`}>
+          <Tag tone="error">{`Quá hạn · ${formatShortDate(targetDay)}`}</Tag>
+        </span>
+      )
+    }
+    if (r.lateStatus === 'Approved' && r.lateArrivalOn) {
+      return <Tag tone="info">{`Đến ${formatShortDate(r.lateArrivalOn)}`}</Tag>
+    }
+    if (r.lateStatus === 'Approved') {
+      return (
+        <Tag tone={r.unpaid ? 'warning' : 'info'}>
+          {r.lateDeadline ? `Hạn ${formatShortDate(r.lateDeadline)}` : 'Đã duyệt'}
+          {r.unpaid ? ' · Chưa trả' : ''}
+        </Tag>
+      )
+    }
+    if (r.lateStatus === 'Pending') {
+      return (
+        <Tag tone="warning">
+          {r.lateRequestedFor ? `Chờ duyệt · ${formatShortDate(r.lateRequestedFor)}` : 'Chờ duyệt'}
+        </Tag>
+      )
+    }
+    if (r.lateStatus === 'Rejected') {
+      return <Tag tone="error">Bị từ chối</Tag>
+    }
+  }
   if (side === 'draft') {
+    if (r.lateStatus) {
+      return (
+        <Tag tone={r.reminded ? 'info' : 'warning'}>
+          {r.reminded
+            ? 'Đã nhắc · Đến muộn'
+            : r.unpaid
+              ? 'Đến muộn · Chưa trả'
+              : r.lateDeadline
+                ? `Đến muộn · Hạn ${formatShortDate(r.lateDeadline)}`
+                : 'Đến muộn'}
+        </Tag>
+      )
+    }
+    if (r.remindKind === 'blocked') {
+      return (
+        <Tag tone={r.reminded ? 'info' : 'error'}>
+          {r.reminded ? 'Đã nhắc · Chưa trả' : t('Unpaid')}
+        </Tag>
+      )
+    }
+    if (r.remindKind === 'waiting') {
+      return (
+        <Tag tone={r.reminded ? 'info' : 'neutral'}>
+          {r.reminded ? 'Đã nhắc · Chờ bắt đầu' : t('Not started')}
+        </Tag>
+      )
+    }
     return (
       <Tag tone={r.reminded ? 'info' : 'warning'}>
         {r.reminded ? 'Đã nhắc · Chưa nộp' : t('Filing draft')}
@@ -533,7 +752,7 @@ function sideStudentBadge(r, side) {
   if (r.handoverStatus === 'Draft') return <Tag tone="warning">{t('Filing draft')}</Tag>
   if (r.handoverStatus === 'Submitted') return <Tag tone="info">{t('Awaiting review')}</Tag>
   if (r.handoverStatus === 'Verifying') return <Tag tone="warning">{t('Room visit')}</Tag>
-  if (r.handoverStatus === 'Final' || side === 'recent') return <Tag tone="success">{t('Final · Utility active')}</Tag>
+  if (r.handoverStatus === 'Final' || side === 'recent') return <Tag tone="success">Đã chốt</Tag>
   if (side === 'inProgress' && r.doorCodeReleased) return <Tag tone="warning">{t('Door code received')}</Tag>
   if (side === 'waiting') return <Tag tone="neutral">{t('Not started')}</Tag>
   if (side === 'blocked') return <Tag tone="error">{t('Unpaid')}</Tag>
@@ -541,7 +760,7 @@ function sideStudentBadge(r, side) {
 }
 
 /** Shared row item for both the desk sidebar list and its "View all" modal. */
-function SideStudentRow({ r, side, active, onSelect }) {
+function SideStudentRow({ r, side, active, onSelect, latestAllowed }) {
   return (
     <li>
       <button
@@ -555,6 +774,8 @@ function SideStudentRow({ r, side, active, onSelect }) {
       >
         {side === 'draft' ? (
           <BellRing size={15} aria-hidden="true" className={cx('shrink-0', r.reminded ? 'text-fg-brand' : 'text-warning-fg')} />
+        ) : side === 'late' ? (
+          <CalendarClock size={15} aria-hidden="true" className="shrink-0 text-warning-fg" />
         ) : side === 'inProgress' ? (
           <KeyRound size={15} aria-hidden="true" className="shrink-0 text-warning-fg" />
         ) : (
@@ -565,7 +786,7 @@ function SideStudentRow({ r, side, active, onSelect }) {
           <span className="truncate text-xs text-fg-secondary">{[r.studentCode, r.bed, r.handoverId].filter(Boolean).join(' · ')}</span>
         </span>
         <div className="ml-auto flex shrink-0 flex-col items-end gap-1">
-          {sideStudentBadge(r, side)}
+          {sideStudentBadge(r, side, latestAllowed)}
           {r.at && <span className="text-xs text-fg-tertiary tabular">{formatTime(r.at)}</span>}
         </div>
       </button>
@@ -634,9 +855,13 @@ export default function CheckInDesk() {
   const handovers = useQuery(['handovers', 'desk-sync', scope], ({ signal }) =>
     api.handover.list({ ...scope, status: 'All', page: 1, pageSize: 100 }, { signal }),
   )
+  const lateCheckIns = useQuery(['late-check-ins', 'desk-sync', scope], ({ signal }) =>
+    api.desk.lateCheckIns(scope, { signal }),
+  )
   const lookup = useQuery(['check-in', 'lookup', scope.termId, search], ({ signal }) => api.desk.checkInLookup({ termId: scope.termId, q: search }, { signal }), { enabled: Boolean(search), keepPrevious: false })
   const d0 = today.data
   const handoverItems = handovers.data?.items ?? []
+  const lateItems = lateCheckIns.data?.items ?? []
 
   // Map real handover records (from Check-in Inventories) so the desk tiles & lists always show real students with actual inventory reports.
   const statusOrder = { Submitted: 0, Verifying: 1, Draft: 2, Final: 3 }
@@ -688,12 +913,77 @@ export default function CheckInDesk() {
     }
   })
 
-  const draftList = inProgressMerged
+  const lateList = (() => {
+    const fromToday = d0?.lateCheckInList ?? []
+    const fromApi = lateItems.map((item) => {
+      const m = item.allocation?.match(/Room\s+([^\s·]+)\s*·\s*Bed\s+([^\s·]+)/i)
+      const bedCode = m ? `${m[1]}-${m[2]}` : item.allocation
+      const ho = handoverItems.find((h) => h.studentCode === item.studentCode)
+      const status = item.decision ? item.decision.status : 'Pending'
+      return {
+        name: item.name,
+        studentCode: item.studentCode,
+        bed: bedCode,
+        handoverId: ho?.id ?? null,
+        handoverStatus: ho?.status ?? null,
+        handoverComparison: ho?.comparison ?? null,
+        doorCodeReleased: Boolean(ho),
+        lateStatus: status,
+        lateDeadline: item.decision?.deadline ?? null,
+        lateRequestedFor: item.requestedFor ?? null,
+        lateReason: item.reason ?? null,
+        unpaid: !item.paid,
+      }
+    })
+    const merged = []
+    const seen = new Set()
+    for (const r of [...fromApi, ...fromToday]) {
+      const key = r.studentCode || `${r.name}-${r.bed}`
+      if (!seen.has(key)) {
+        seen.add(key)
+        merged.push(r)
+      }
+    }
+    return merged
+  })()
+  const lateRemindList = lateList
+    .filter((r) => !['Submitted', 'Verifying', 'Final'].includes(r.handoverStatus))
+    .map((r) => ({
+      ...r,
+      remindKind: 'late',
+    }))
+  const draftOnlyList = inProgressMerged
     .filter((r) => r.handoverStatus === 'Draft')
     .map((r) => ({
       ...r,
-      reminded: remindedCodes.includes(r.studentCode),
+      remindKind: 'draft',
     }))
+  const waitingRemindList = (d0?.waitingList ?? []).map((r) => ({
+    ...r,
+    remindKind: 'waiting',
+  }))
+  const blockedRemindList = (d0?.blockedList ?? []).map((r) => ({
+    ...r,
+    remindKind: 'blocked',
+  }))
+
+  // All reminder targets: Late check-in + Draft (chưa nộp) + Waiting (chờ bắt đầu kiểm kê) + Blocked (bị chặn/chưa thanh toán),
+  // i.e. everyone except Checked-in (Final) and Submitted/Verifying (đã nộp chờ Staff duyệt).
+  const draftList = (() => {
+    const merged = []
+    const seen = new Set()
+    for (const item of [...lateRemindList, ...draftOnlyList, ...waitingRemindList, ...blockedRemindList]) {
+      const key = item.studentCode || `${item.name}-${item.bed}`
+      if (!seen.has(key)) {
+        seen.add(key)
+        merged.push({
+          ...item,
+          reminded: remindedCodes.includes(item.studentCode),
+        })
+      }
+    }
+    return merged
+  })()
 
   const handleReminded = (codes) => {
     const nextCodes =
@@ -717,19 +1007,24 @@ export default function CheckInDesk() {
     checkInEnd: d0?.checkInEnd ?? term?.checkInEnd,
   }
   const [remindAll, setRemindAll] = useState(false)
-  const periodOpen = period.checkInEnd != null && daysUntil(period.checkInEnd) >= 0
+  const periodOpen = (period.checkInEnd != null && daysUntil(period.checkInEnd) >= 0) || lateRemindList.length > 0
   const rawPerson = search ? lookup.data?.student : null
   const matchedHandover = rawPerson ? handoverItems.find((h) => h.studentCode === rawPerson.studentCode) : null
-  const person =
-    rawPerson && matchedHandover && !rawPerson.handoverId
-      ? {
-          ...rawPerson,
-          handoverId: matchedHandover.id,
-          handoverStatus: matchedHandover.status,
-          handoverComparison: matchedHandover.comparison,
-        }
-      : rawPerson
-  // The side list: checked-in students, in-room inventory in progress, draft/reminded, waiting to start or blocked; a click opens the student here.
+  const matchedLate = rawPerson ? lateList.find((l) => l.studentCode === rawPerson.studentCode) : null
+  const person = rawPerson
+    ? {
+        ...rawPerson,
+        handoverId: rawPerson.handoverId ?? matchedHandover?.id ?? null,
+        handoverStatus: rawPerson.handoverStatus ?? matchedHandover?.status ?? null,
+        handoverComparison: rawPerson.handoverComparison ?? matchedHandover?.comparison ?? null,
+        lateStatus: rawPerson.lateStatus ?? matchedLate?.lateStatus ?? null,
+        lateDeadline: rawPerson.lateDeadline ?? matchedLate?.lateDeadline ?? null,
+        lateRequestedFor: rawPerson.lateRequestedFor ?? matchedLate?.lateRequestedFor ?? null,
+        lateReason: rawPerson.lateReason ?? matchedLate?.lateReason ?? null,
+        lateArrivalOn: rawPerson.lateArrivalOn ?? null,
+      }
+    : null
+  // The side list: checked-in students, in-room inventory in progress, draft/reminded, late check-in, waiting to start or blocked; a click opens the student here.
   const [side, setSide] = useState('inProgress')
   const [listOpen, setListOpen] = useState(false)
   const [listQuery, setListQuery] = useState('')
@@ -738,17 +1033,26 @@ export default function CheckInDesk() {
       ? inProgressMerged
       : side === 'draft'
         ? draftList
-        : side === 'waiting'
-          ? d0?.waitingList
-          : side === 'blocked'
-            ? d0?.blockedList
-            : checkedInMerged) ?? []
+        : side === 'late'
+          ? lateList
+          : side === 'waiting'
+            ? d0?.waitingList
+            : side === 'blocked'
+              ? d0?.blockedList
+              : checkedInMerged) ?? []
   const needle = listQuery.trim().toLowerCase()
   const modalRows = needle
     ? sideRows.filter((r) =>
         [r.name, r.studentCode, r.bed, r.handoverId].filter(Boolean).some((v) => v.toLowerCase().includes(needle)),
       )
     : sideRows
+  const latestAllowedLate = period.checkInEnd
+    ? (() => {
+        const dt = new Date(`${period.checkInEnd}T00:00:00Z`)
+        dt.setUTCDate(dt.getUTCDate() + 14)
+        return dt.toISOString().slice(0, 10)
+      })()
+    : null
   const openStudent = (code) => {
     setQ(code)
     setSearch(code)
@@ -837,6 +1141,7 @@ export default function CheckInDesk() {
                 const inProgressCount = handovers.data ? inProgressMerged.length : d.inProgress ?? 0
                 const draftCount = draftList.length
                 const remindedInDraft = draftList.filter((r) => r.reminded).length
+                const lateCount = Math.max(d.lateCheckIn ?? 0, lateList.length)
                 const checkedInCount = handovers.data ? checkedInMerged.length : d.checkedIn ?? 0
                 const expectedCount = handovers.data
                   ? checkedInCount + inProgressCount + (d.waiting ?? 0) + (d.blocked ?? 0)
@@ -845,13 +1150,19 @@ export default function CheckInDesk() {
                   <>
                     <div className="grid grid-cols-2 gap-2">
                       <SideTile label="Checked in" value={t('{n} of {total}', { n: formatNumber(checkedInCount), total: formatNumber(expectedCount) })} active={side === 'recent'} onClick={() => setSide('recent')} />
-                      <SideTile label="In room · Inventory in progress" value={formatNumber(inProgressCount)} tone="warning" active={side === 'inProgress'} onClick={() => setSide('inProgress')} />
-                      <SideTile label="Awaiting room inventory" value={formatNumber(d.waiting)} active={side === 'waiting'} onClick={() => setSide('waiting')} />
-                      <SideTile label="Blocked (unpaid)" value={formatNumber(d.blocked)} tone="error" active={side === 'blocked'} onClick={() => setSide('blocked')} />
+                      <SideTile label="Đang làm biên bản" value={formatNumber(inProgressCount)} tone="warning" active={side === 'inProgress'} onClick={() => setSide('inProgress')} />
+                      <SideTile label="Chờ kiểm kê" value={formatNumber(d.waiting)} active={side === 'waiting'} onClick={() => setSide('waiting')} />
+                      <SideTile label="Chưa thanh toán" value={formatNumber(d.blocked)} tone="error" active={side === 'blocked'} onClick={() => setSide('blocked')} />
                       <SideTile
-                        className="col-span-2"
+                        tone="warning"
+                        label="Nhận phòng muộn"
+                        value={formatNumber(lateCount)}
+                        active={side === 'late'}
+                        onClick={() => setSide('late')}
+                      />
+                      <SideTile
                         tone="info"
-                        label={remindedInDraft > 0 ? `Chưa nộp biên bản · Đã nhắc nhở (${remindedInDraft}/${draftCount})` : 'Chưa nộp biên bản (đối tượng nhắc nhở)'}
+                        label={remindedInDraft > 0 ? `Chưa nộp · Đã nhắc ${remindedInDraft}/${draftCount}` : 'Chưa nộp biên bản'}
                         value={formatNumber(draftCount)}
                         active={side === 'draft'}
                         onClick={() => setSide('draft')}
@@ -865,7 +1176,7 @@ export default function CheckInDesk() {
                         tip="Remind every student of the Block whose check-in inventory is open and not submitted yet."
                         onClick={() => setRemindAll(true)}
                       >
-                        {`${t('Remind everyone who has not filed')} (${formatNumber(draftCount)})`}
+                        {`Nhắc SV chưa nộp (${formatNumber(draftCount)})`}
                       </Button>
                     )}
                   </>
@@ -873,7 +1184,7 @@ export default function CheckInDesk() {
               }}
             </QueryState>
           </Card>
-          {remindAll && <ReminderModal students={null} period={period} scope={scope} onReminded={handleReminded} onClose={() => setRemindAll(false)} />}
+          {remindAll && <ReminderModal students={null} recipientCount={draftList.length} period={period} scope={scope} onReminded={handleReminded} onClose={() => setRemindAll(false)} />}
 
           <Card className="flex min-h-0 flex-1 flex-col gap-2.5 p-4">
             <div className="flex shrink-0 items-center justify-between gap-2">
@@ -902,6 +1213,7 @@ export default function CheckInDesk() {
                   side={side}
                   active={person?.studentCode === r.studentCode}
                   onSelect={openStudent}
+                  latestAllowed={latestAllowedLate}
                 />
               ))}
               {d0 && !sideRows.length && <li className="text-sm text-fg-secondary">{t(sideEmpty[side])}</li>}
@@ -932,6 +1244,7 @@ export default function CheckInDesk() {
               side={side}
               active={person?.studentCode === r.studentCode}
               onSelect={openStudent}
+              latestAllowed={latestAllowedLate}
             />
           ))}
           {!modalRows.length && (

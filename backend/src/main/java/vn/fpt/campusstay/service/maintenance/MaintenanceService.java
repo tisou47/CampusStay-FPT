@@ -87,11 +87,13 @@ public class MaintenanceService {
     private final Clock clock;
     private final RequestAudience audience;
     private final ReportOneRepairs reportOne;
+    private final MaintenanceLevels levels;
 
     public MaintenanceService(JdbcClient jdbc, RequestStore requests, CurrentUser currentUser, BlockScope blockScope,
             Residences residences, UserDirectory users, Lookups lookups, Parameters parameters, FileStore files,
             Inventory inventory, ApplicationEventPublisher events, Clock clock, RequestAudience audience,
-            ReportOneRepairs reportOne) {
+            ReportOneRepairs reportOne, MaintenanceLevels levels) {
+        this.levels = levels;
         this.reportOne = reportOne;
         this.audience = audience;
         this.jdbc = jdbc;
@@ -120,7 +122,7 @@ public class MaintenanceService {
                             .map(home -> furnitureOf(home.roomId())).orElse(List.of());
             return new Options(categories, locations, List.of(), List.of(), furniture);
         }
-        return new Options(categories, locations, RequestStore.PRIORITY_LABELS, staffOptions(blockScope.resolve(null).ids()),
+        return new Options(categories, locations, levels.activePriorityLabels(), staffOptions(blockScope.resolve(null).ids()),
                 List.of());
     }
 
@@ -209,7 +211,7 @@ public class MaintenanceService {
                 .param("building", home.buildingId()).param("roomCode", home.room()).param("reporter", me)
                 .param("title", title).param("description", description).param("category", category)
                 .param("location", location).param("urgency", urgency)
-                .param("priority", urgency.equals("URGENT") ? "HIGH" : "MEDIUM").param("mayEnter", staffMayEnter)
+                .param("priority", levels.priorityForStudent(category, urgency)).param("mayEnter", staffMayEnter)
                 .param("now", Timestamp.from(now)).param("item", furnitureItem)
                 .query((rs, i) -> new Inserted(rs.getLong("id"), rs.getString("code"))).single();
         for (Photo photo : photos) {
@@ -260,8 +262,11 @@ public class MaintenanceService {
                 """).param("now", Timestamp.from(now))
                 .param("before", Timestamp.from(now.minus(java.time.Duration.ofDays(days))))
                 .query(Long.class).list();
-        closed.forEach(id -> requests.event(id, null, "SYSTEM", "Closed automatically",
-                "Closed automatically " + days + (days == 1 ? " day" : " days") + " after it was resolved.", false, now));
+        closed.forEach(id -> {
+            requests.event(id, null, "SYSTEM", "Closed automatically",
+                    "Closed automatically " + days + (days == 1 ? " day" : " days") + " after it was resolved.", false, now);
+            requests.find(String.valueOf(id), false).ifPresent(reportOne::repaired);
+        });
         return closed.size();
     }
 

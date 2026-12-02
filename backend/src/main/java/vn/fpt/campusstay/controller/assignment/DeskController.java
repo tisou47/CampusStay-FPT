@@ -89,6 +89,16 @@ class DeskController {
         return desk.lookup(termId, q);
     }
 
+    record LateArrivalRequest(Long termId,
+            @NotBlank(message = "Look up the student first.") @Size(max = 20) String studentCode) {
+    }
+
+    /** The student of an approved late check-in arrived early: their door code and check-in inventory open now. */
+    @PostMapping("/check-in/late-arrival")
+    DeskService.Lookup lateArrival(@Valid @RequestBody LateArrivalRequest body) {
+        return desk.lateArrived(body.termId(), body.studentCode());
+    }
+
     @PostMapping("/check-in")
     DeskService.CheckedIn checkIn(@Valid @RequestBody CheckInRequest body) {
         return desk.checkIn(body.termId(), body.studentCode(), body.items(), body.note());

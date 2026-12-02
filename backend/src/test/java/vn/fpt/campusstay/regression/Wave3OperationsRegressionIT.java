@@ -130,18 +130,37 @@ class Wave3OperationsRegressionIT {
                 Long.parseLong(id))).isZero();
     }
 
-    /** TC-MNT-400 (BE-3RD-12): a one-off schedule is Completed after its run. */
+    /**
+     * TC-MNT-400 (BE-3RD-12, user decision 02/12/2026): a one-off schedule has no next run once its run started and
+     * stays Active while Staff work that run; it is ended (Completed) only after the run is submitted.
+     */
     @Test
-    void oneOffScheduleCompletes() throws Exception {
-        schedule("Once check", "ONCE", "FLOOR_2");
-        assertThat(jdbc.sql("SELECT status FROM mnt_inspection_schedule WHERE name = 'Once check'")
-                .query(String.class).single()).isEqualTo("COMPLETED");
+    void oneOffScheduleCompletesAfterItsRun() throws Exception {
+        String id = schedule("Once check", "ONCE", "FLOOR_2");
+        long sid = scheduleId("Once check");
+        assertThat(r.count("SELECT count(*) FROM mnt_inspection_run WHERE schedule_id = ? AND status <> 'SUBMITTED'",
+                sid)).isEqualTo(1);
+        assertThat(r.count("SELECT count(*) FROM mnt_inspection_schedule WHERE id = ? AND status = 'ACTIVE' AND next_run_at IS NULL",
+                sid)).isEqualTo(1);
+        endSchedule(id).andExpect(status().isConflict());
+        jdbc.sql("UPDATE mnt_inspection_run SET status = 'SUBMITTED' WHERE schedule_id = :id").param("id", sid).update();
+        endSchedule(id).andExpect(status().is2xxSuccessful());
+        assertThat(r.count("SELECT count(*) FROM mnt_inspection_schedule WHERE id = ? AND status = 'COMPLETED'", sid))
+                .isEqualTo(1);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions endSchedule(String id) throws Exception {
+        return mvc.perform(put("/inspection-schedules/" + id).header(HttpHeaders.AUTHORIZATION, r.manager())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"Completed\"}"));
     }
 
     /** TC-MNT-401 (BE-3RD-12): a Completed schedule set back to Active is due again. */
     @Test
     void reactivatedScheduleRunsAgain() throws Exception {
         String id = schedule("Weekly reactivated", "WEEKLY", "FLOOR_3");
+        // Its first run is submitted: a schedule is not ended under a run Staff are still working.
+        jdbc.sql("UPDATE mnt_inspection_run SET status = 'SUBMITTED' WHERE schedule_id = :id")
+                .param("id", scheduleId("Weekly reactivated")).update();
         String manager = r.manager();
         for (String s : new String[] { "Completed", "Active" }) {
             mvc.perform(put("/inspection-schedules/" + id).header(HttpHeaders.AUTHORIZATION, manager)

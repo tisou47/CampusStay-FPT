@@ -13,6 +13,7 @@ import { CapacityRows, DetailTip } from '@/components/ui/Work'
 import { campusClock, formatDate, formatDateTime, formatDuration, formatNumber, formatRelative, formatTime, formatTimeLeft, formatWeekdayDate, greeting as greet } from '@/lib/format'
 import { attentionText } from '@/lib/attention'
 import { cx } from '@/lib/cx'
+import { isUrgentPriority, useMaintenanceLevels } from '@/lib/maintenanceLevels'
 import { t, tr } from '@/i18n'
 import { KINDS as WORK_KINDS, useWork } from '@/components/layout/WorkInbox'
 import { Block, CARD, FilterChip, FloorBars, Queue, Section, ShiftPill, Skeleton, Stat, TermLine, Tile, Timeline } from './today/TodayParts'
@@ -107,6 +108,7 @@ const FILTERS = {
 }
 
 export default function StaffDashboard() {
+  useMaintenanceLevels()
   const { user, term, terms, block, blocks } = useSession()
   const { notify, notifyError } = useToast()
   const scope = useScopeQuery()
@@ -171,7 +173,7 @@ export default function StaffDashboard() {
     const left = r.slaDueAt ? new Date(r.slaDueAt) - now : null
     const late = left != null && left < 0
     const soon = left != null && !late && left <= 4 * 3_600_000
-    const urgent = r.priority === 'High'
+    const urgent = isUrgentPriority(r.priority)
     const status = isMine ? (r.status === 'Open' || r.status === 'New' || r.status === 'Unassigned' ? 'Assigned' : r.status) : 'Unassigned'
     const takenAt = taken.get(r.id)
     const group = late ? 'overdue' : !r.slaDueAt || soon || urgent ? 'today' : groupOf(r.slaDueAt, c, now)

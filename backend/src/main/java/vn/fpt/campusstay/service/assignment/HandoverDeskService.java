@@ -59,12 +59,19 @@ public class HandoverDeskService {
 
     /**
      * @param baseline       what the Room's record said; {@code baselineSource} Inspection, Inventory or Check-out
-     * @param differs        the student's answer differs from the record
+     * @param differs        the student's answer differs from the record as it stood when they filed
+     * @param recordRequestCode the request report 1 opened on the item ({@code recordRequestStatus}), and
+     *                        {@code recordRepairedAt} when it repaired the item;
+     *                        {@code recordNow} report 1 today (Good once repaired), {@code recordAtFiling} when the
+     *                        student filed, {@code recordAtFinal} when the inventory was made final (null before)
      */
     public record Item(String itemId, String assetCode, String type, String typeVi, String bed, boolean personal,
             String baseline, String baselineSource, String baselineNote, List<Photo> baselinePhotos, String condition,
             String note, String verified, String verifiedNote, boolean differs, boolean preExisting,
-            List<Photo> photos) {
+            List<Photo> photos, String maintenanceCode, String maintenanceStatus, String maintenanceCondition,
+            Instant maintenanceRepairedAt, String maintenanceAssigneeId, String maintenanceAssignee,
+            String recordRequestCode, String recordRequestStatus, Instant recordRepairedAt, String recordNow, String recordAtFiling,
+            String recordAtFinal, String finalCondition) {
     }
 
     public record Meter(BigDecimal baseline, Instant baselineAt, BigDecimal student, BigDecimal verified) {
@@ -73,7 +80,8 @@ public class HandoverDeskService {
     public record Detail(Row row, List<String> differences, Meter electricity, Meter water,
             List<Photo> baselineMeterPhotos, List<Photo> meterPhotos, List<Item> items, String studentComment,
             String confirmReason, String source, Instant finalizedAt, Instant utilityFrom, String lateNote,
-            String cancelledReason, boolean sentToStudent, VisitWindow visitWindow) {
+            String cancelledReason, boolean sentToStudent, VisitWindow visitWindow, List<String> createdRequests,
+            boolean metersFromReportOne) {
     }
 
     /**
@@ -344,7 +352,8 @@ public class HandoverDeskService {
                     WHERE handover_id = :h AND furniture_item_id = :i
                     """).param("c", condition).param("n", note).param("h", h.id()).param("i", itemId).update();
         }
-        if (v != null && (v.electricity() != null || v.water() != null)) {
+        // Meters taken from report 1 are not re-read in the Room: readings sent for such an inventory are ignored.
+        if (v != null && (v.electricity() != null || v.water() != null) && !metersFromReportOne(h)) {
             FieldErrors errors = new FieldErrors();
             errors.check(v.electricity() == null || v.electricity().signum() >= 0, "electricity",
                     "Enter the electricity reading (kWh).");
@@ -368,13 +377,19 @@ public class HandoverDeskService {
             audit.record("CHECK_IN_VERIFIED", AuditLog.Tone.SUCCESS, "Check-in inventory", h.id(),
                     HandoverCore.code(h.id()), Map.of("finalizedOnSite", true));
             core.finalize(core.byId(h.id(), false).orElseThrow(), a, "VERIFIED", me.userId(), now);
-        } else if (send) {
-            jdbc.sql("UPDATE asg_handover SET verified_at = :now, verified_by = :by WHERE id = :id")
-                    .param("now", Timestamp.from(Instant.now(clock))).param("by", me.userId()).param("id", h.id()).update();
-            HandoverCore.Alloc a = core.allocation(h.allocationId()).orElseThrow();
-            audit.record("CHECK_IN_VERIFIED", AuditLog.Tone.INFO, "Check-in inventory", h.id(), HandoverCore.code(h.id()),
-                    null);
-            events.publishEvent(new CheckInToAgree(a.studentId(), roomCode(a)));
+        } else {
+            // When Staff record findings on-site in a Room visit (save or send to student), open maintenance requests
+            // immediately for any Damaged/Missing/Worn items found, matching the Room inspection behavior.
+            core.recordRepairItems(h.roomId(), core.items(h.id()).stream()
+                    .filter(i -> i.verified() != null).toList(), me.userId(), "check-in inventory " + HandoverCore.code(h.id()));
+            if (send) {
+                jdbc.sql("UPDATE asg_handover SET verified_at = :now, verified_by = :by WHERE id = :id")
+                        .param("now", Timestamp.from(Instant.now(clock))).param("by", me.userId()).param("id", h.id()).update();
+                HandoverCore.Alloc a = core.allocation(h.allocationId()).orElseThrow();
+                audit.record("CHECK_IN_VERIFIED", AuditLog.Tone.INFO, "Check-in inventory", h.id(), HandoverCore.code(h.id()),
+                        null);
+                events.publishEvent(new CheckInToAgree(a.studentId(), roomCode(a)));
+            }
         }
         return detail(core.byId(h.id(), false).orElseThrow());
     }
@@ -410,6 +425,8 @@ public class HandoverDeskService {
         }
         Set<Long> mine = new java.util.HashSet<>(core.items(h.id()).stream().map(HandoverCore.ItemRow::itemId).toList());
         List<String> accepted = new ArrayList<>();
+        String sourceTag = "check-in inventory " + HandoverCore.code(h.id());
+        long actorId = currentUser.id();
         for (VerifyItem item : items == null ? List.<VerifyItem>of() : items) {
             long itemId = StudentHandoverService.parseItem(item.itemId());
             if (!mine.contains(itemId)) {
@@ -424,6 +441,8 @@ public class HandoverDeskService {
                            verified_note = 'Accepted from the late report'
                     WHERE handover_id = :h AND furniture_item_id = :i
                     """).param("c", condition).param("h", h.id()).param("i", itemId).update();
+            events.publishEvent(new vn.fpt.campusstay.event.FurnitureFoundDamaged(h.roomId(), itemId, condition,
+                    h.lateNote(), actorId, sourceTag));
             accepted.add(String.valueOf(itemId));
         }
         jdbc.sql("UPDATE asg_handover SET confirm_reason = :r, version = version + 1 WHERE id = :id")
@@ -479,10 +498,95 @@ public class HandoverDeskService {
         Map<Long, String> baseNotes = inspections.latestNotes(h.roomId());
         List<InspectionRecords.Photo> basePhotos = inspections.latestPhotos(h.roomId());
         List<HandoverCore.PhotoRow> photos = core.photos(h.id());
-        List<Item> items = core.items(h.id()).stream().map(i -> {
+        List<HandoverCore.ItemRow> rawItems = core.items(h.id());
+        record MaintRow(long itemId, String code, String status, Instant repairedAt, int residents, Long assigneeId) {
+        }
+        // The Maintenance Request that answers each item Staff found Damaged, Missing or Worn: the one this inventory
+        // opened (its description carries the inventory's code) or, when the item already had a request open (no
+        // second one is opened, FurnitureFoundListener), that request: filed before the inventory was made final (or
+        // now) and not closed before it was opened. A request filed later for another reason is not it.
+        List<Long> foundItemIds = rawItems.stream().filter(i -> {
+            String c = i.verified() != null ? i.verified() : i.finalCondition();
+            return "DAMAGED".equals(c) || "MISSING".equals(c) || "WORN".equals(c);
+        }).map(HandoverCore.ItemRow::itemId).toList();
+        String tag = "%check-in inventory " + HandoverCore.code(h.id()) + "%";
+        Map<Long, MaintRow> maintByItem = new HashMap<>();
+        if (!foundItemIds.isEmpty()) {
+            Instant until = h.finalizedAt() != null ? h.finalizedAt() : Instant.now(clock);
+            jdbc.sql("""
+                    SELECT DISTINCT ON (r.furniture_item_id) r.furniture_item_id, r.code, r.status, r.assignee_id,
+                           coalesce(r.closed_at, r.resolved_at) AS repaired_at,
+                           (SELECT count(*) FROM asg_allocation a
+                            JOIN inv_bed b ON b.id = a.bed_id
+                            WHERE b.room_id = r.room_id AND a.status = 'ACTIVE' AND a.resident_at IS NOT NULL) AS residents
+                    FROM mnt_request r
+                    WHERE r.room_id = :room AND r.furniture_item_id IN (:items)
+                      AND (r.description LIKE :tag
+                           OR (r.reported_at <= :until
+                               AND (r.status NOT IN ('RESOLVED', 'CLOSED')
+                                    OR coalesce(r.closed_at, r.resolved_at) >= :since)))
+                    ORDER BY r.furniture_item_id, (r.description LIKE :tag) DESC,
+                             (r.status NOT IN ('RESOLVED', 'CLOSED')) DESC, r.id DESC
+                    """)
+                    .param("room", h.roomId())
+                    .param("items", foundItemIds)
+                    .param("tag", tag)
+                    .param("until", Timestamp.from(until))
+                    .param("since", Timestamp.from(h.openedAt() != null ? h.openedAt() : Instant.EPOCH))
+                    .query((rs, i) -> new MaintRow(rs.getLong("furniture_item_id"), rs.getString("code"),
+                            rs.getString("status"),
+                            rs.getTimestamp("repaired_at") == null ? null : rs.getTimestamp("repaired_at").toInstant(),
+                            rs.getInt("residents"), rs.getObject("assignee_id", Long.class)))
+                    .list().forEach(m -> maintByItem.put(m.itemId(), m));
+        }
+        // The request report 1 opened on each item it found Worn, Damaged or Missing (filed before the inventory
+        // opened): the one that repaired it, else the latest one still open.
+        record RecordRequest(long itemId, String code, String status) {
+        }
+        List<Long> recordItemIds = rawItems.stream()
+                .filter(i -> i.repairCode() != null || "DAMAGED".equals(i.baseline()) || "MISSING".equals(i.baseline())
+                        || "WORN".equals(i.baseline()))
+                .map(HandoverCore.ItemRow::itemId).toList();
+        Map<Long, RecordRequest> recordRequests = new HashMap<>();
+        if (!recordItemIds.isEmpty() && h.openedAt() != null) {
+            jdbc.sql("""
+                    SELECT DISTINCT ON (r.furniture_item_id) r.furniture_item_id, r.code, r.status
+                    FROM mnt_request r
+                    WHERE r.room_id = :room AND r.furniture_item_id IN (:items) AND r.reported_at <= :opened
+                      AND r.status NOT IN ('RESOLVED', 'CLOSED')
+                    ORDER BY r.furniture_item_id, r.id DESC
+                    """)
+                    .param("room", h.roomId())
+                    .param("items", recordItemIds)
+                    .param("opened", Timestamp.from(h.openedAt()))
+                    .query((rs, n) -> new RecordRequest(rs.getLong(1), rs.getString(2), rs.getString(3)))
+                    .list().forEach(r -> recordRequests.put(r.itemId(), r));
+        }
+        Map<Long, String> assigneeNames = users.displayNames(maintByItem.values().stream().map(MaintRow::assigneeId)
+                .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet()));
+        List<Item> items = rawItems.stream().map(i -> {
             Inventory.FurnitureLine line = lines.get(i.itemId());
-            boolean differs = i.baseline() != null && i.condition() != null
-                    && !HandoverComparison.same(i.condition(), i.baseline());
+            // Report 2 against the record as it stood when the student filed (a repair before → Good).
+            String recordAtFiling = i.recordAt(h.submittedAt());
+            boolean differs = recordAtFiling != null && i.condition() != null
+                    && !HandoverComparison.same(i.condition(), recordAtFiling);
+            String finalCond = StudentHandoverService.label(i.finalCondition());
+            MaintRow m = maintByItem.get(i.itemId());
+            boolean fromRecord = false;
+            if (m == null && i.repairedBy(h.finalizedAt())) {
+                // Final: the item counts Good because report 1's request repaired it; that request is its link.
+                m = new MaintRow(i.itemId(), i.repairCode(), "CLOSED", i.repairedAt(), 0, null);
+                fromRecord = true;
+            }
+            boolean mFixed = m != null && (fromRecord || "CLOSED".equals(m.status())
+                    || ("RESOLVED".equals(m.status()) && m.residents() == 0));
+            RecordRequest open = recordRequests.get(i.itemId());
+            String recordCode = i.repairCode() != null ? i.repairCode() : open == null ? null : open.code();
+            String recordStatus = i.repairCode() != null ? "Closed" : open == null ? null : statusLabel(open.status());
+            String mStatusLabel = m == null ? null : statusLabel(m.status());
+            String mCond = mFixed ? "Good" : finalCond;
+            Instant mRepairedAt = mFixed ? m.repairedAt() : null;
+            MaintRow mm = m;
             return new Item("furniture-" + i.itemId(), line == null ? null : line.assetCode(),
                     line == null ? null : line.type(), line == null ? null : line.typeVi(),
                     line == null ? null : line.bedLabel(), line != null && line.personal(),
@@ -498,13 +602,27 @@ public class HandoverDeskService {
                     StudentHandoverService.label(i.condition()), i.note(), StudentHandoverService.label(i.verified()),
                     i.verifiedNote(), differs, i.preExisting(),
                     photos.stream().filter(p -> Objects.equals(p.itemId(), i.itemId()))
-                            .map(p -> new Photo(String.valueOf(p.id()), links.link(p.fileId()))).toList());
+                            .map(p -> new Photo(String.valueOf(p.id()), links.link(p.fileId()))).toList(),
+                    mm == null ? null : mm.code(), mStatusLabel, mCond, mRepairedAt,
+                    mm == null || mm.assigneeId() == null ? null : String.valueOf(mm.assigneeId()),
+                    mm == null || mm.assigneeId() == null ? null : assigneeNames.get(mm.assigneeId()),
+                    recordCode, recordStatus, i.repairedAt(), StudentHandoverService.label(i.recordAt(null)),
+                    StudentHandoverService.label(recordAtFiling),
+                    h.finalizedAt() == null ? null : StudentHandoverService.label(i.recordAt(h.finalizedAt())),
+                    finalCond);
         }).toList();
         List<Photo> baselineMeterPhotos = basePhotos.stream().filter(p -> p.itemId() == null)
                 .map(p -> new Photo(String.valueOf(p.id()), links.link(p.fileId()))).toList();
         List<Photo> meterPhotos = photos.stream().filter(p -> p.itemId() == null)
                 .map(p -> new Photo(String.valueOf(p.id()), links.link(p.fileId()))).toList();
         List<String> differences = h.comparisonNote() == null ? List.of() : List.of(h.comparisonNote().split("\n"));
+        // The requests the items show (one per item found Damaged, Missing or Worn) and any other request this
+        // inventory opened, so the side panel and the table never disagree.
+        List<String> createdRequests = java.util.stream.Stream.concat(
+                        items.stream().map(Item::maintenanceCode).filter(Objects::nonNull),
+                        jdbc.sql("SELECT code FROM mnt_request WHERE room_id = :room AND description LIKE :tag ORDER BY id")
+                                .param("room", h.roomId()).param("tag", tag).query(String.class).list().stream())
+                .distinct().sorted().toList();
         return new Detail(row, differences,
                 new Meter(h.baselineElectricity(), h.baselineAt(), h.electricity(), h.verifiedElectricity()),
                 new Meter(h.baselineWater(), h.baselineAt(), h.water(), h.verifiedWater()), baselineMeterPhotos,
@@ -514,7 +632,18 @@ public class HandoverDeskService {
                     case "VERIFIED" -> "Checked in the Room";
                     default -> "As filed";
                 }, h.finalizedAt(), h.utilityFrom(), h.lateNote(), h.cancelledReason(), h.verifiedAt() != null,
-                h.status().equals("SUBMITTED") ? visitWindow() : null);
+                h.status().equals("SUBMITTED") ? visitWindow() : null, createdRequests, metersFromReportOne(h));
+    }
+
+    private static String statusLabel(String status) {
+        return switch (status) {
+            case "SUBMITTED" -> "Submitted";
+            case "ASSIGNED" -> "Assigned";
+            case "IN_PROGRESS" -> "In progress";
+            case "RESOLVED" -> "Resolved";
+            case "CLOSED" -> "Closed";
+            default -> status;
+        };
     }
 
     /** The office hours and days a Room visit may be set in, and the next free hours (every 2 hours). */
@@ -535,5 +664,10 @@ public class HandoverDeskService {
             }
         }
         return new VisitWindow(from, to, last, suggestions);
+    }
+
+    private boolean metersFromReportOne(HandoverCore.Row h) {
+        return core.allocation(h.allocationId()).map(a -> core.metersFromReportOne(h, a, Instant.now(clock)))
+                .orElse(false);
     }
 }

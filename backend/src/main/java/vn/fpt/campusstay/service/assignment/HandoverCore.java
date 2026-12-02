@@ -55,12 +55,41 @@ class HandoverCore {
     }
 
     /** One item of the inventory with what each side said. */
+    /**
+     * One item of the inventory with what each side said.
+     *
+     * @param baseline        report 1 as it was made (the snapshot); {@code repairCode}/{@code repairedAt} the request
+     *                        from report 1 that repaired it since, if any
+     * @param finalizedAt     when the inventory was made final, null before
+     */
     record ItemRow(long itemId, String condition, String note, String baseline, String baselineSource,
-            String verified, String verifiedNote, boolean preExisting) {
+            String verified, String verifiedNote, boolean preExisting, String repairCode, Instant repairedAt,
+            Instant finalizedAt) {
 
-        /** What counts: Staff's answer after a visit, else the student's, else the record's. */
+        /** Whether report 1's request repaired the item at {@code at} (null = by now). */
+        boolean repairedBy(Instant at) {
+            return repairedAt != null && (at == null || !repairedAt.isAfter(at));
+        }
+
+        /** Report 1 as it stood at {@code at} (null = now): Good once its request repaired the item. */
+        String recordAt(Instant at) {
+            return baseline != null && repairedBy(at) ? "GOOD" : baseline;
+        }
+
+        /**
+         * What counts: Staff's answer after a visit, else the student's, else the record's. A student who reported
+         * what the record said (or nothing) while report 1's request was open counts as Good once it was repaired
+         * before the Final (user decision 02/12/2026): the damage was the record's, and it is fixed. A different
+         * condition the student found is theirs to answer for.
+         */
         String finalCondition() {
-            return verified != null ? verified : condition != null ? condition : baseline;
+            if (verified != null) {
+                return verified;
+            }
+            if (repairedBy(finalizedAt) && (condition == null || condition.equals(baseline))) {
+                return "GOOD";
+            }
+            return condition != null ? condition : baseline;
         }
     }
 
@@ -121,11 +150,16 @@ class HandoverCore {
     }
 
     List<ItemRow> items(long handoverId) {
-        return jdbc.sql("SELECT * FROM asg_handover_item WHERE handover_id = :h ORDER BY furniture_item_id")
+        return jdbc.sql("""
+                SELECT i.*, h.finalized_at FROM asg_handover_item i JOIN asg_handover h ON h.id = i.handover_id
+                WHERE i.handover_id = :h ORDER BY i.furniture_item_id
+                """)
                 .param("h", handoverId)
                 .query((rs, i) -> new ItemRow(rs.getLong("furniture_item_id"), rs.getString("condition"),
                         rs.getString("note"), rs.getString("baseline_condition"), rs.getString("baseline_source"),
-                        rs.getString("verified_condition"), rs.getString("verified_note"), rs.getBoolean("pre_existing")))
+                        rs.getString("verified_condition"), rs.getString("verified_note"), rs.getBoolean("pre_existing"),
+                        rs.getString("baseline_repair_code"), instant(rs, "baseline_repaired_at"),
+                        instant(rs, "finalized_at")))
                 .list();
     }
 
@@ -276,7 +310,7 @@ class HandoverCore {
      * who receives the Room after that day (an approved late check-in) has {@code handover.submit_hours}.
      */
     long open(Alloc a, Inventory.BedSlot bed, Instant now) {
-        Instant due = dueOf(a.termId(), now);
+        Instant due = dueOf(a, now);
         Optional<InspectionRecords.Meters> meters = baselineMeters(bed.roomId());
         long id = jdbc.sql("""
                 INSERT INTO asg_handover (allocation_id, room_id, status, opened_at, due_at, baseline_electricity,
@@ -298,11 +332,11 @@ class HandoverCore {
         return id;
     }
 
-    /** Report 2 is due at the end of the Term's check-in period (23:59 of its last day), else after submit_hours. */
-    private Instant dueOf(long termId, Instant now) {
+    /** Report 2 is due at the end of the Term's check-in period or approved late check-in day (23:59), else after submit_hours. */
+    private Instant dueOf(Alloc a, Instant now) {
         Instant fallback = now.plus(Duration.ofHours(parameters.intValue("handover.submit_hours")));
-        return terms.findPublished(termId).map(t -> t.checkInEnd())
-                .map(end -> end.plusDays(1).atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant().minusSeconds(1))
+        return dueFor(a)
+                .map(end -> end.minusSeconds(1))
                 .filter(end -> end.isAfter(now)).orElse(fallback);
     }
 
@@ -318,8 +352,17 @@ class HandoverCore {
         return Optional.ofNullable(day).map(d -> d.plusDays(1).atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant());
     }
 
-    /** The arrival deadline of the Allocation's approved late check-in, if any. */
+    /** The arrival deadline of the Allocation's approved or pending late check-in, if any (prevents auto-close while pending Manager decision). */
     Optional<LocalDate> lateArrival(long allocationId) {
+        return jdbc.sql("""
+                SELECT max(coalesce(deadline, requested_for)) FROM asg_late_check_in
+                WHERE allocation_id = :a AND status IN ('APPROVED', 'PENDING')
+                """).param("a", allocationId).query((rs, i) -> rs.getObject(1, LocalDate.class)).optional()
+                .flatMap(Optional::ofNullable);
+    }
+
+    /** The arrival deadline of the Allocation's approved late check-in only. */
+    Optional<LocalDate> approvedLateArrival(long allocationId) {
         return jdbc.sql("""
                 SELECT max(deadline) FROM asg_late_check_in WHERE allocation_id = :a AND status = 'APPROVED'
                 """).param("a", allocationId).query((rs, i) -> rs.getObject(1, LocalDate.class)).optional()
@@ -327,6 +370,40 @@ class HandoverCore {
     }
 
     /** Compares the student's answers with the baseline and stores the result. */
+    /**
+     * The first check-in day, when the student checks in later than the allowed late check-in timeline (checkInEnd +
+     * late_check_in.max_days), was approved past it, or arrives after checkInEnd without an approval; empty otherwise.
+     * Only for Beds given before the check-in window ended: a Bed given during the Term is never charged backwards.
+     */
+    Optional<LocalDate> lateFirstDay(Alloc a, Instant at) {
+        var term = terms.findPublished(a.termId()).orElse(null);
+        if (term == null || term.checkInEnd() == null) {
+            return Optional.empty();
+        }
+        Instant allocatedAt = jdbc.sql("SELECT allocated_at FROM asg_allocation WHERE id = :id").param("id", a.id())
+                .query((rs, i) -> instant(rs, "allocated_at")).optional().orElse(null);
+        if (allocatedAt != null && LocalDate.ofInstant(allocatedAt, TimeConfig.CAMPUS_ZONE).isAfter(term.checkInEnd())) {
+            return Optional.empty();
+        }
+        LocalDate maxAllowed = term.checkInEnd()
+                .plusDays(Math.max(0, parameters.intValue("late_check_in.max_days")));
+        LocalDate day = LocalDate.ofInstant(at, TimeConfig.CAMPUS_ZONE);
+        Optional<LocalDate> approved = approvedLateArrival(a.id());
+        boolean beyond = day.isAfter(maxAllowed) || approved.map(d -> d.isAfter(maxAllowed)).orElse(false)
+                || day.isAfter(term.checkInEnd()) && approved.isEmpty();
+        return beyond ? Optional.ofNullable(term.checkInStart() != null ? term.checkInStart() : term.stayStart())
+                : Optional.empty();
+    }
+
+    /**
+     * Whether this inventory takes the Room's meters from report 1 (user decision 01/12/2026): the student past the
+     * late check-in timeline records the furniture only and never sees the readings; Staff and Managers do.
+     */
+    boolean metersFromReportOne(Row h, Alloc a, Instant now) {
+        return h.baselineElectricity() != null && h.baselineWater() != null
+                && lateFirstDay(a, h.submittedAt() != null ? h.submittedAt() : now).isPresent();
+    }
+
     HandoverComparison.Result compare(Row h, Alloc a) {
         List<HandoverComparison.Item> items = new ArrayList<>();
         Map<Long, Inventory.FurnitureLine> lines = new HashMap<>();
@@ -335,7 +412,8 @@ class HandoverCore {
             Inventory.FurnitureLine line = lines.get(i.itemId());
             items.add(new HandoverComparison.Item(i.itemId(),
                     line == null ? "Item " + i.itemId() : line.type() + " " + line.assetCode(), i.condition(),
-                    i.baseline()));
+                    // Report 2 against the record as it stood when the student filed (repaired before → Good).
+                    i.recordAt(h.submittedAt())));
         }
         // The Room may stay empty for days between the inspection and the first arrival: only the hours someone lived
         // there can have used the meters, so the limit counts person-hours since each resident's arrival.
@@ -392,27 +470,29 @@ class HandoverCore {
      * @param by     the Staff member, the student who agreed, or null for the system
      */
     void finalize(Row h, Alloc a, String source, Long by, Instant now) {
+        String sourceTag = "check-in inventory " + code(h.id());
+        long reporter = by != null ? by : a.studentId();
         List<ItemRow> items = items(h.id());
         for (ItemRow i : items) {
             String condition = i.finalCondition();
             boolean found = condition != null && (condition.equals("DAMAGED") || condition.equals("MISSING"));
+            boolean needsRepair = found || "WORN".equals(condition);
             jdbc.sql("""
                     UPDATE asg_handover_item SET pre_existing = :pre WHERE handover_id = :h AND furniture_item_id = :item
                     """).param("pre", found).param("h", h.id()).param("item", i.itemId()).update();
-            boolean wasInUse = i.baseline() == null || i.baseline().equals("GOOD") || i.baseline().equals("WORN");
-            if (found && wasInUse) {
+            if (needsRepair) {
                 events.publishEvent(new FurnitureFoundDamaged(h.roomId(), i.itemId(), condition,
-                        i.verifiedNote() != null ? i.verifiedNote() : i.note(), by != null ? by : a.studentId(),
-                        "check-in inventory " + code(h.id())));
-            } else if ("WORN".equals(condition) && (i.baseline() == null || "GOOD".equals(i.baseline()))) {
-                events.publishEvent(new vn.fpt.campusstay.event.FurnitureDamaged(i.itemId(), "WORN",
-                        "Worn in check-in inventory " + code(h.id()), by != null ? by : a.studentId()));
+                        i.verifiedNote() != null ? i.verifiedNote() : i.note(), reporter, sourceTag));
             }
         }
+        recordRepairItems(h.roomId(), items.stream().filter(i -> {
+            String c = i.finalCondition();
+            return "DAMAGED".equals(c) || "MISSING".equals(c) || "WORN".equals(c);
+        }).toList(), reporter, sourceTag);
         BigDecimal electricity = source.equals("VERIFIED") && h.verifiedElectricity() != null ? h.verifiedElectricity()
-                : source.equals("AUTO") ? null : h.electricity();
+                : source.equals("AUTO") ? h.baselineElectricity() : h.electricity();
         BigDecimal water = source.equals("VERIFIED") && h.verifiedWater() != null ? h.verifiedWater()
-                : source.equals("AUTO") ? null : h.water();
+                : source.equals("AUTO") ? h.baselineWater() : h.water();
         Instant readAt = switch (source) {
             case "VERIFIED" -> h.verifiedAt() != null ? h.verifiedAt() : now;
             case "STUDENT" -> h.submittedAt() != null ? h.submittedAt() : now;
@@ -420,16 +500,41 @@ class HandoverCore {
             // arrival is not charged before its arrival day (owner decision 25/11/2026).
             default -> {
                 Instant released = a.codeReleasedAt() != null ? a.codeReleasedAt() : h.openedAt();
-                Instant arrival = lateArrival(a.id()).map(d -> d.atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant())
+                Instant arrival = approvedLateArrival(a.id()).map(d -> d.atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant())
                         .orElse(null);
                 yield arrival != null && arrival.isAfter(released) ? arrival : released;
             }
         };
+        // Later than the allowed late check-in timeline: Utility counts from the first day of the check-in window and
+        // the meters are report 1's, so the dormitory and the roommates are not penalized (lateFirstDay).
+        Optional<LocalDate> firstDay = lateFirstDay(a, readAt);
+        if (firstDay.isPresent()) {
+            Instant firstCheckInInstant = firstDay.get().atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant();
+            if (firstCheckInInstant.isBefore(readAt)) {
+                readAt = firstCheckInInstant;
+            }
+            if (h.baselineElectricity() != null && h.baselineWater() != null) {
+                electricity = h.baselineElectricity();
+                water = h.baselineWater();
+            }
+        }
+        // The Final report is never blank: a meter nobody read (the student's form had none, nor the Room visit)
+        // keeps report 1's reading.
+        if (electricity == null) {
+            electricity = h.baselineElectricity();
+        }
+        if (water == null) {
+            water = h.baselineWater();
+        }
         Inventory.BedSlot bed = inventory.beds(a.termId(), List.of(a.bedId())).get(a.bedId());
         if (electricity != null && water != null && bed != null) {
             try {
                 billing.recordMeterCutOn(h.roomId(), bed.roomCode(), LocalDate.ofInstant(readAt, TimeConfig.CAMPUS_ZONE),
                         electricity, water, "CHECK_IN", a.id(), by != null ? by : a.studentId());
+                jdbc.sql("""
+                        UPDATE bil_meter_cut SET created_at = :at
+                        WHERE allocation_id = :id AND reason = 'CHECK_IN'
+                        """).param("at", Timestamp.from(readAt)).param("id", a.id()).update();
             } catch (ApiException e) {
                 // A later reading of the Room is higher (someone else's cut): the split uses that one.
             }
@@ -455,6 +560,22 @@ class HandoverCore {
                     Map.of("source", source));
         }
         events.publishEvent(new CheckInInventoryFinal(a.studentId(), bed == null ? "" : bed.roomCode(), readAt));
+    }
+
+    /**
+     * Publishes {@link FurnitureFoundDamaged} for any verified items that are Damaged, Missing or Worn so a
+     * Maintenance Request is created immediately when Staff record what they found in the Room (even before
+     * finalization), or when the inventory is finalized. Duplicate calls are idempotent because
+     * {@code FurnitureFoundListener} skips items that already have an open Maintenance Request.
+     */
+    void recordRepairItems(long roomId, List<ItemRow> items, long reporterId, String sourceTag) {
+        for (ItemRow i : items) {
+            String condition = i.verified() != null ? i.verified() : i.finalCondition();
+            if ("DAMAGED".equals(condition) || "MISSING".equals(condition) || "WORN".equals(condition)) {
+                events.publishEvent(new FurnitureFoundDamaged(roomId, i.itemId(), condition,
+                        i.verifiedNote() != null ? i.verifiedNote() : i.note(), reporterId, sourceTag));
+            }
+        }
     }
 
     static String code(long id) {

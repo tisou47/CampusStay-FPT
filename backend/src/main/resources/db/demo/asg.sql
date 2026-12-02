@@ -112,6 +112,29 @@ SELECT al.id,
 FROM demo_app a CROSS JOIN demo_t t JOIN asg_allocation al ON al.term_id = t.x_id AND al.student_id = a.student_id
 WHERE a.late IS NOT NULL;
 
+-- Stage D: additional late check-in cases in Block A covering both within-timeline (<= 14 days after checkInEnd)
+-- and beyond-timeline (> 14 days after checkInEnd, where utility counts from the first check-in day x_ci_start).
+INSERT INTO asg_late_check_in (allocation_id, reason, requested_for, window_closed_at, suggested_deadline, status,
+                               deadline, decided_by, decided_at, created_at, source)
+SELECT al.id, v.reason, t.x_ci_end + v.req_add, ((t.x_ci_end) + TIME '23:59') AT TIME ZONE 'Asia/Ho_Chi_Minh',
+       t.x_ci_end + v.sug_add, v.status,
+       CASE WHEN v.status = 'APPROVED' THEN t.x_ci_end + v.sug_add END,
+       CASE WHEN v.status = 'APPROVED' THEN (SELECT id FROM demo_staff WHERE account = 'manager01') END,
+       CASE WHEN v.status = 'APPROVED' THEN t.now - interval '3 hours' END,
+       t.now - interval '1 day', 'ONLINE'
+FROM (VALUES
+    ('SE210215', 'Chuyến bay từ Đà Nẵng vào TP.HCM bị dời lịch do thời tiết xấu; em xin phép nhận phòng muộn (trong hạn 2 tuần).', 3, 3, 'PENDING'),
+    ('SE210249', 'Em vừa hoàn tất thủ tục chuyển khoản học phí & tiền phòng, xin nhận phòng muộn vào cuối tuần này (trong hạn 2 tuần).', 2, 3, 'APPROVED'),
+    ('SE220251', 'Tham gia đội tuyển thi lập trình ICPC cấp Quốc gia cùng trường, đã đóng đủ tiền phòng và xin nhận phòng muộn (trong hạn 2 tuần, tính điện nước từ lúc nộp biên bản kiểm kê).', 3, 4, 'APPROVED'),
+    ('SE210679', 'Đi thực tập doanh nghiệp OJT xa dài ngày, xin nhận phòng muộn vượt quá hạn 2 tuần cho phép (chấp nhận tính điện nước từ ngày đầu tiên mở đợt nhận phòng).', 18, 18, 'APPROVED'),
+    ('SE210079', 'Điều trị sức khỏe tại quê dài ngày, xin nhận phòng muộn quá khung 2 tuần của hệ thống (chấp nhận tính điện nước từ ngày đầu đợt nhận phòng).', 20, 20, 'PENDING')
+) v (code, reason, req_add, sug_add, status)
+CROSS JOIN demo_t t
+JOIN auth_student s ON s.student_code = v.code
+JOIN asg_allocation al ON al.term_id = t.x_id AND al.student_id = s.user_id AND al.status = 'ACTIVE'
+WHERE t.stage = 'D'
+  AND NOT EXISTS (SELECT 1 FROM asg_late_check_in l WHERE l.allocation_id = al.id);
+
 -- A termination for Utility debt (S21): notice sent, move out within days.
 INSERT INTO asg_termination (allocation_id, term_id, student_id, reason, note, debt, status, started_at, started_by,
                              move_out_by)
@@ -359,12 +382,51 @@ JOIN inv_furniture_type ft ON ft.id = f.furniture_type_id
 WHERE hi.handover_id = ho.id AND ho.comparison_note LIKE '%' || ft.name || ': Good →%'
   AND hi.condition IN ('DAMAGED', 'MISSING') AND hi.baseline_condition IS NOT NULL;
 
+-- Extend due_at on DRAFT check-in inventories for students with an APPROVED late check-in (e.g. SE210679, SE220251),
+-- and ensure students with PENDING/REJECTED late check-ins never have a released door code or open handover.
+UPDATE asg_handover ho
+SET due_at = greatest(ho.due_at, ((l.deadline + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') - interval '1 second')
+FROM asg_late_check_in l
+WHERE l.allocation_id = ho.allocation_id AND l.status = 'APPROVED' AND l.deadline IS NOT NULL AND ho.status = 'DRAFT';
+
+DELETE FROM asg_handover_item WHERE handover_id IN (
+    SELECT ho.id FROM asg_handover ho JOIN asg_late_check_in l ON l.allocation_id = ho.allocation_id
+    WHERE l.status IN ('PENDING', 'REJECTED')
+);
+DELETE FROM asg_handover WHERE allocation_id IN (
+    SELECT l.allocation_id FROM asg_late_check_in l WHERE l.status IN ('PENDING', 'REJECTED')
+);
+UPDATE asg_allocation a
+SET code_released_at = NULL, resident_at = NULL, eligible_at = NULL, handover_needed = FALSE
+FROM asg_late_check_in l
+WHERE l.allocation_id = a.id AND l.status IN ('PENDING', 'REJECTED');
+
+-- An APPROVED late check-in whose arrival day has not come waits too (V162, user decision 02/12/2026): no door code
+-- and no check-in inventory until that day, or until Staff record that the student arrived.
+DELETE FROM asg_handover_item WHERE handover_id IN (
+    SELECT ho.id FROM asg_handover ho JOIN asg_late_check_in l ON l.allocation_id = ho.allocation_id, demo_t t
+    WHERE l.status = 'APPROVED' AND least(l.requested_for, coalesce(l.deadline, l.requested_for)) > t.today
+      AND ho.status <> 'FINAL'
+);
+DELETE FROM asg_handover WHERE id IN (
+    SELECT ho.id FROM asg_handover ho JOIN asg_late_check_in l ON l.allocation_id = ho.allocation_id, demo_t t
+    WHERE l.status = 'APPROVED' AND least(l.requested_for, coalesce(l.deadline, l.requested_for)) > t.today
+      AND ho.status <> 'FINAL'
+);
+UPDATE asg_allocation a
+SET code_released_at = NULL, resident_at = NULL, eligible_at = NULL, handover_needed = FALSE
+FROM asg_late_check_in l, demo_t t
+WHERE l.allocation_id = a.id AND l.status = 'APPROVED' AND a.checked_in_at IS NULL
+  AND least(l.requested_for, coalesce(l.deadline, l.requested_for)) > t.today
+  AND NOT EXISTS (SELECT 1 FROM asg_handover ho WHERE ho.allocation_id = a.id);
+
 -- Sync each FINAL check-in handover's Electricity/Water baseline into bil_meter_cut (reason = CHECK_IN),
--- so Check-out subtracts the exact Report Final readings as the initial meter benchmark.
-INSERT INTO bil_meter_cut (room_id, cut_date, electricity, water, reason, allocation_id, recorded_by)
+-- so Check-out and monthly Utility billing split from the exact Report Final readings and timestamp.
+INSERT INTO bil_meter_cut (room_id, cut_date, created_at, electricity, water, reason, allocation_id, recorded_by)
 SELECT ho.room_id,
        coalesce((ho.utility_from AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
                 (ho.finalized_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, t.today),
+       coalesce(ho.utility_from, ho.finalized_at, t.now),
        coalesce(ho.verified_electricity, ho.electricity, ho.baseline_electricity),
        coalesce(ho.verified_water, ho.water, ho.baseline_water),
        'CHECK_IN', ho.allocation_id, ho.verify_requested_by

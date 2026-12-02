@@ -462,18 +462,19 @@ class DeskIT {
      */
     @Test
     void desksRemindStudentsToFileTheInventory() throws Exception {
-        Placed p = allocate(19).getFirst();
+        Placed p = allocate(21).getFirst();
         String staff = bearer(mvc, STAFF_A);
         String one = "{\"termId\":\"%d\",\"studentCodes\":[\"%s\"]}".formatted(termId, p.studentCode());
+        // Unpaid student: the desk reminds them to pay their Balance / Utility Deposit to proceed with check-in.
         postJson("/check-in/reminders", staff, one)
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("CHECK_IN_NOTHING_TO_REMIND"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sent").value(1));
 
         flow.pay(p.auth(), p.balanceInvoiceId());
-        // Paid but the Room has no door code yet: no inventory is open, so there is nothing to file.
+        // Paid and waiting to receive the door code / start the check-in inventory: reminded as well.
         postJson("/check-in/reminders", staff, one)
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("CHECK_IN_NOTHING_TO_REMIND"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sent").value(1));
         jdbc.sql("""
                 INSERT INTO inv_door_code (room_id, code_cipher, status, source, proposed_by, proposed_at, confirmed_by,
                                            confirmed_at)
@@ -489,7 +490,7 @@ class DeskIT {
         }
         assertThat(jdbc.sql("SELECT count(*) FROM asg_handover h JOIN asg_allocation a ON a.id = h.allocation_id "
                 + "JOIN auth_user u ON u.id = a.student_id WHERE u.email = :e AND h.status = 'DRAFT'")
-                .param("e", student(19)).query(Long.class).single()).isEqualTo(1L);
+                .param("e", student(21)).query(Long.class).single()).isEqualTo(1L);
         postJson("/check-in/reminders", staff, one)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sent").value(1))
@@ -497,8 +498,9 @@ class DeskIT {
         String end = LocalDate.now(TimeConfig.CAMPUS_ZONE).plusDays(5).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         String body = jdbc.sql("""
                 SELECT n.body FROM ntf_notification n JOIN auth_user u ON u.id = n.user_id
-                WHERE u.email = :e AND n.event_key = 'CHECK_IN_REPORT_REMINDER' ORDER BY n.id DESC LIMIT 1
-                """).param("e", student(19)).query(String.class).single();
+                WHERE u.email = :e AND n.event_key IN ('CHECK_IN_REPORT_REMINDER', 'CHECK_IN_REPORT_MESSAGE')
+                ORDER BY n.id DESC LIMIT 1
+                """).param("e", student(21)).query(String.class).single();
         assertThat(body).contains(end).contains(p.room());
 
         postJson("/check-in/reminders", staff, "{\"termId\":\"%d\",\"block\":\"A\",\"message\":\"Please file it today.\"}"
@@ -508,7 +510,7 @@ class DeskIT {
         assertThat(jdbc.sql("""
                 SELECT n.body FROM ntf_notification n JOIN auth_user u ON u.id = n.user_id
                 WHERE u.email = :e AND n.event_key = 'CHECK_IN_REPORT_MESSAGE' ORDER BY n.id DESC LIMIT 1
-                """).param("e", student(19)).query(String.class).single()).isEqualTo("Please file it today.");
+                """).param("e", student(21)).query(String.class).single()).isEqualTo("Please file it today.");
 
         postJson("/check-in/reminders", bearer(mvc, TestAuth.STAFF_B2), one)
                 .andExpect(status().isConflict())

@@ -14,6 +14,7 @@ import { Table, TBody, THead, Td, Th, Tr } from '@/components/ui/Table'
 import { Tag } from '@/components/ui/Tag'
 import { cx } from '@/lib/cx'
 import { formatDate } from '@/lib/format'
+import { useMaintenanceLevels } from '@/lib/maintenanceLevels'
 import { t, tr } from '@/i18n'
 
 // SCR-CFG-21 Inspection Checklists (Figma 100:4252)
@@ -23,13 +24,8 @@ import { t, tr } from '@/i18n'
 // PUT /inspection-checklists/:id { name } · POST /inspection-checklists/:id/restore · DELETE /inspection-checklists/:id
 // Severity of a failed item sets the priority of the Maintenance Request it creates.
 
-const SEVERITY_LABELS = {
-  Critical: 'Severity: Critical',
-  Major: 'Severity: Major',
-  Minor: 'Severity: Minor',
-  Trivial: 'Severity: Trivial',
-}
-const severityLabel = (s) => t(SEVERITY_LABELS[s] ?? s)
+// Severity levels are Admin's (Admin › Maintenance levels): their Vietnamese names come with them.
+const severityLabel = (s) => t(s)
 
 function checklistStatusTag(status) {
   if (status === 'Active') return <Tag tone="success">{t('Checklist active')}</Tag>
@@ -319,6 +315,7 @@ function Editor({ checklist, categories, severities, onRemoved, onDirtyChange })
 }
 
 export default function InspectionChecklists() {
+  useMaintenanceLevels()
   const { notify } = useToast()
   const query = useQuery(['admin-checklists'], ({ signal }) => api.inspections.checklists(undefined, { signal }))
   const all = query.data?.items ?? []
