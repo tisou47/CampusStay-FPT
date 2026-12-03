@@ -1910,13 +1910,16 @@ class _DemoClockChipState extends State<DemoClockChip> {
         final hours = (seconds % 86400 / 3600).round();
         final shift = days > 0 ? t('+${days}d', '+${days}n') : t('+${hours < 1 ? 1 : hours}h', '+${hours < 1 ? 1 : hours}g');
         final ahead = seconds > 0;
-        final text = '⏱ ${two(c.day)}/${two(c.month)} ${two(c.hour)}:${two(c.minute)}${ahead ? ' · $shift' : ''}';
+        // No '· +45d' after the time: it cut page titles on a 360 dp phone. The amber chip says the clock runs ahead, and
+        // a long press (and screen readers) say by how much.
+        final text = '⏱ ${two(c.day)}/${two(c.month)} ${two(c.hour)}:${two(c.minute)}';
+        final said = ahead
+            ? t('System time, $shift ahead of real time', 'Giờ hệ thống, chạy trước giờ thật $shift')
+            : t('System time (real time)', 'Giờ hệ thống (giờ thật)');
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Semantics(
-            label: ahead
-                ? t('System time, $shift ahead of real time', 'Giờ hệ thống, chạy trước giờ thật $shift')
-                : t('System time (real time)', 'Giờ hệ thống (giờ thật)'),
+          child: Tooltip(
+            message: said,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
