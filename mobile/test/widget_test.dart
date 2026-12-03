@@ -15,6 +15,31 @@ void main() {
     expect(label('Awaiting confirmation'), 'Awaiting confirmation');
   });
 
+  testWidgets('a field with a new error scrolls into view', (tester) async {
+    final controller = TextEditingController();
+    final scroll = ScrollController();
+    addTearDown(controller.dispose);
+    addTearDown(scroll.dispose);
+    Widget form(String? error) => MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          controller: scroll,
+          child: Column(
+            children: [
+              Input(controller: controller, label: 'Name', error: error),
+              const SizedBox(height: 3000),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(form(null));
+    scroll.jumpTo(2000);
+    await tester.pumpWidget(form('Enter your name.'));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, 0);
+  });
+
   testWidgets('API texts read in Vietnamese on a Vietnamese phone, joined parts too', (tester) async {
     tester.platformDispatcher.localeTestValue = const Locale('vi', 'VN');
     addTearDown(tester.platformDispatcher.clearLocaleTestValue);
@@ -29,7 +54,15 @@ void main() {
   });
 
   test('JSON reading treats blanks and nulls alike', () {
-    final Json json = {'a': '', 'b': null, 'c': 'x', 'd': {'e': 1}, 'f': [{'g': true}]};
+    final Json json = {
+      'a': '',
+      'b': null,
+      'c': 'x',
+      'd': {'e': 1},
+      'f': [
+        {'g': true},
+      ],
+    };
     expect(json.str('a'), isNull);
     expect(json.str('b'), isNull);
     expect(json.text('c'), 'x');
