@@ -3128,4 +3128,7 @@ export default {
   "This Term only; all Terms in Payment confirmations": "Chỉ học kỳ này; mọi học kỳ xem ở Xác nhận thanh toán",
   // Pages without a Block filter, 01/12/2026
   "Every Block: this page does not follow the Block picked in the top bar.": "Toàn ký túc xá: trang này không lọc theo tòa đã chọn ở thanh trên.",
+  // Send email: recipient groups sent by the API, 03/12/2026
+  "Residents who checked in": "Cư dân đã nhận phòng",
+  "Waitlisted students": "Sinh viên trong danh sách chờ",
 }
