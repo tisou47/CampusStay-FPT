@@ -304,9 +304,9 @@ class _ShellState extends State<Shell> {
               },
               icon: Badge(
                 isLabelVisible: _unread > 0,
-                label: Text('$_unread'),
+                label: Text('$_unread', semanticsLabel: t('$_unread unread', '$_unread chưa đọc')),
                 backgroundColor: Tone.error.mark,
-                child: const Icon(Icons.notifications, size: 28),
+                child: Icon(Icons.notifications, size: 28, semanticLabel: t('Notifications', 'Thông báo')),
               ),
             ),
           ),
