@@ -1104,7 +1104,7 @@ class Choice<V> extends StatelessWidget {
 }
 
 /// A text field with a label and an error (multi-line when [lines] > 1).
-class Input extends StatelessWidget {
+class Input extends StatefulWidget {
   const Input({
     super.key,
     required this.controller,
@@ -1133,24 +1133,43 @@ class Input extends StatelessWidget {
   final ValueChanged<String>? onChanged;
 
   @override
+  State<Input> createState() => _InputState();
+}
+
+class _InputState extends State<Input> {
+  /// The first field with a new error of this frame is the one shown.
+  static bool _revealing = false;
+
+  @override
+  void didUpdateWidget(covariant Input old) {
+    super.didUpdateWidget(old);
+    if (widget.error == null || old.error != null || _revealing) return;
+    _revealing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _revealing = false;
+      if (mounted) Scrollable.ensureVisible(context, alignment: 0.2, duration: const Duration(milliseconds: 250));
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return TextField(
-      controller: controller,
-      minLines: lines,
-      maxLines: obscure ? 1 : (lines > 1 ? lines + 3 : 1),
-      maxLength: maxLength,
-      obscureText: obscure,
-      keyboardType: keyboard ?? (lines > 1 ? TextInputType.multiline : null),
-      textCapitalization: capitalize ? TextCapitalization.characters : TextCapitalization.none,
-      onChanged: onChanged,
+      controller: widget.controller,
+      minLines: widget.lines,
+      maxLines: widget.obscure ? 1 : (widget.lines > 1 ? widget.lines + 3 : 1),
+      maxLength: widget.maxLength,
+      obscureText: widget.obscure,
+      keyboardType: widget.keyboard ?? (widget.lines > 1 ? TextInputType.multiline : null),
+      textCapitalization: widget.capitalize ? TextCapitalization.characters : TextCapitalization.none,
+      onChanged: widget.onChanged,
       // The character counter only for long texts; a short field's limit needs no counter on a small screen.
       decoration: InputDecoration(
-        labelText: label,
-        errorText: error,
-        helperText: helper,
-        hintText: hint,
+        labelText: widget.label,
+        errorText: widget.error,
+        helperText: widget.helper,
+        hintText: widget.hint,
         helperMaxLines: 3,
-        counterText: (maxLength ?? 0) >= 500 ? null : '',
+        counterText: (widget.maxLength ?? 0) >= 500 ? null : '',
       ),
     );
   }
