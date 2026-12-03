@@ -41,7 +41,6 @@ export default {
   "{n} rooms billed.": "Đã lập hóa đơn cho {n} phòng.",
   "Could not close the period": "Không chốt được kỳ",
   "Monthly readings per room. Every check-in, check-out, room change and swap also cuts a reading.": "Chỉ số hằng tháng của từng phòng. Mỗi lần nhận phòng, trả phòng, đổi phòng và hoán đổi cũng chốt một chỉ số.",
-  "Period closed": "Kỳ đã chốt",
   "Close period and bill": "Chốt kỳ và lập hóa đơn",
   "Show every room": "Hiện tất cả phòng",
   "Show only rooms without a reading. Bills held until entered.": "Chỉ hiện các phòng chưa có chỉ số. Hóa đơn chờ đến khi có chỉ số.",
