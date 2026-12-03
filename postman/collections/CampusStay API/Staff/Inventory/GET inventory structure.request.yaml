@@ -2,7 +2,7 @@ $kind: http-request
 name: '/inventory/structure'
 method: GET
 url: '{{baseUrl}}/inventory/structure?block={{block}}'
-order: 1000
+order: 2000
 description: |-
   `GET /inventory/structure?block` → `{ blocks: [{ block, floors: [number] }], outOfServiceReasons: [string] }`
 
