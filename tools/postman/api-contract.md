@@ -203,6 +203,7 @@ Scope, review rules and errors: C-21; payment filters, summary and confirmation 
 
 ### Inventory
 
+- `GET /inventory/floors?termId&block` → `{ items: [{ floor, data }] }`: every floor of a Block, `data` as `GET /inventory/rooms` gives for that floor
 - `GET /inventory/structure?block` → `{ blocks: [{ block, floors: [number] }], outOfServiceReasons: [string] }`
 - `GET /inventory/rooms?termId&block&floor` → `{ roomClassName, rooms: [{ code, block, floor, roomTypeName, roomClassName, capacity, outOfService: { since, reason, by, note } | null, beds: [{ id, state: 'unpaid'|'paid'|'resident'|'leaving'|'next_term'|'available'|'oos', occupant: { name, studentCode } | null }] }], summary: { beds, allocated, available, outOfService, residents } }` (B-06, B-10)
 - `GET /inventory/rooms/{code}` → `{ code, block, floor }`
