@@ -419,14 +419,18 @@ class SubPage extends StatelessWidget {
 
 /// A list of cards with the screens' spacing.
 class Cards extends StatelessWidget {
-  const Cards({super.key, required this.children, this.bottom = 24});
+  const Cards({super.key, required this.children, this.bottom = 24, this.scrollKey});
 
   final List<Widget> children;
   final double bottom;
 
+  /// A PageStorageKey keeps the scroll offset when the screen is built again (Home after a page over it).
+  final Key? scrollKey;
+
   @override
   Widget build(BuildContext context) {
     return ListView.separated(
+      key: scrollKey,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(16, 12, 16, bottom),
       itemCount: children.length,

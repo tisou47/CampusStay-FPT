@@ -311,7 +311,6 @@ class _RoomHero extends StatelessWidget {
     final a = data.obj('allocation')!;
     final term = data.obj('term');
     final stay = data.obj('stay');
-    String or(String? v) => label(v).isEmpty ? '—' : label(v);
     final groups = <String, int>{};
     for (final f in furniture ?? const <Json>[]) {
       groups.update(furnitureName(f), (n) => n + 1, ifAbsent: () => 1);
@@ -356,7 +355,12 @@ class _RoomHero extends StatelessWidget {
                       ),
                       Text(
                         joinDot(
-                          [a.str('block'), a.str('floor'), a.str('roomTypeName'), a.str('roomClassName')].map(label),
+                          [
+                            if (a.str('block') != null) t('Block ${a.text('block')}', 'Tòa ${a.text('block')}'),
+                            if (a.str('floor') != null) t('Floor ${a.text('floor')}', 'Tầng ${a.text('floor')}'),
+                            label(a.str('roomTypeName')),
+                            label(a.str('roomClassName')),
+                          ],
                         ),
                         style: const TextStyle(color: Tokens.fgSecondary),
                       ),
@@ -376,10 +380,7 @@ class _RoomHero extends StatelessWidget {
                 if (term != null) Line(t('Term', 'Học kỳ'), term.text('name')),
                 if (term?.str('stayStart') != null)
                   Line(t('Stay', 'Thời gian ở'), range(term!.str('stayStart'), term.str('stayEnd'))),
-                Line(t('Block', 'Tòa'), or(a.str('block') ?? a.str('blockLabel'))),
-                Line(t('Floor', 'Tầng'), or(a.str('floor'))),
-                Line(t('Room type', 'Loại phòng'), or(a.str('roomTypeName'))),
-                Line(t('Room tier', 'Hạng phòng'), or(a.str('roomClassName'))),
+                // Block, floor, type and tier are the line under the Room above, not repeated here.
                 Line(t('Furniture', 'Nội thất'), furnitureText),
                 Line(t('Allocated on', 'Ngày xếp phòng'), day(a.str('allocatedAt'))),
                 if (stay != null) ...[

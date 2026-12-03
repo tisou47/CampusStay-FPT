@@ -242,7 +242,11 @@ class HandoverScreen extends StatelessWidget {
                 EmptyState(
                   icon: Icons.assignment_outlined,
                   title: t('No check-in inventory to file', 'Không có biên bản kiểm kê cần nộp'),
-                  body: t('You file one when you receive a Room.', 'Bạn sẽ nộp biên bản khi nhận phòng.'),
+                  // Also what a resident who checked in without one sees: not "you will file one".
+                  body: t(
+                    'An inventory is filed when you receive a Room. A final one stays in My Room.',
+                    'Biên bản được nộp lúc nhận phòng. Biên bản đã chốt được lưu trong Phòng của tôi.',
+                  ),
                 )
               else if (status == 'Waiting' || status == 'Ready')
                 _Start(data: h, reload: reload)

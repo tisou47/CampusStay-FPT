@@ -709,7 +709,7 @@ void main() {
     await tester.tap(find.text('Prices (1)'));
     await tester.pumpAndSettle();
     expect(find.text('3,000,000 VND'), findsWidgets);
-    expect(find.text('Fee breakdown'.toUpperCase()), findsOneWidget);
+    expect(find.text('Fee breakdown'), findsOneWidget);
     expect(find.text('2,100,000 VND'), findsOneWidget);
     await tester.tap(find.text('House rules'));
     await tester.pumpAndSettle();
@@ -1081,7 +1081,7 @@ void main() {
     expect(find.text('Your Bed'), findsOneWidget);
     expect(find.text('Shared items'), findsOneWidget);
     expect(find.textContaining('Take the photos still missing'), findsOneWidget);
-    expect(find.text("Waiting for Staff's check"), findsOneWidget);
+    expect(find.text('Next: Staff check at the desk'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Damaged').last);
     await tester.pumpAndSettle();

@@ -203,6 +203,12 @@ class _ShellState extends State<Shell> {
   }
 
   Future<void> _loadUnread() async {
+    // The assistant check may have failed at start (no network): ask again until it answers.
+    if (!_assistant) {
+      assistantEnabled().then((on) {
+        if (mounted && on) setState(() => _assistant = true);
+      });
+    }
     try {
       final n = (await Api.get('/notifications?limit=1')).number('unread')?.toInt() ?? 0;
       if (mounted) setState(() => _unread = n);
@@ -268,9 +274,15 @@ class _ShellState extends State<Shell> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        // A shorter line beside the clock and the icons: the full name fits on a 360 dp phone.
                         Text(
-                          joinDot([widget.session.studentCode?.toUpperCase(), 'CampusStay FPT']),
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                        ),
+                        Text(
+                          widget.session.studentCode?.toUpperCase() ?? '',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w400,

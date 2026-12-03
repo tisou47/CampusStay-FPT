@@ -147,7 +147,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                         amount: money(inv.number('amount')),
                         paid: inv.str('status') == 'Paid',
                         note:
-                            '${inv.text('id')} · ${inv.str('status') == 'Paid' ? t('paid ${day(inv.str('paidAt'))}', 'đã thanh toán ${day(inv.str('paidAt'))}') : t('due ${day(inv.str('dueAt'))}', 'hạn ${day(inv.str('dueAt'))}')}',
+                            '${inv.text('id')} · ${inv.str('status') == 'Paid' ? day(inv.str('paidAt')) : t('due ${day(inv.str('dueAt'))}', 'hạn ${day(inv.str('dueAt'))}')}',
                         tag: inv.str('status') == 'Upcoming'
                             ? Tag(t('Upcoming', 'Sắp tới'))
                             : StatusChip(inv.str('status')),
