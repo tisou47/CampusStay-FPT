@@ -1789,4 +1789,21 @@ export default {
   "Waitlisted students": "Sinh viên trong danh sách chờ",
   // Assignment: legend of the proposal issues, 03/12/2026
   "Disposing an item needs a reason.": "Thanh lý cần có lý do.",
+  // Codes of the API shown as words on any portal (audit log, statuses)
+  "Period closed": "Kỳ đã chốt",
+  "Assignment run started": "Đã bắt đầu lượt xếp phòng",
+  "Swap approved": "Đã duyệt hoán đổi",
+  "Swap rejected": "Đã từ chối hoán đổi",
+  "Repeats": "Lặp lại",
+  "Invitation sent": "Đã gửi lời mời",
+  "Claimed": "Thời điểm báo",
+  "Personal data erased": "Đã xóa dữ liệu cá nhân",
+  "Door code released": "Đã cấp mã cửa",
+  "Running…": "Đang chạy…",
+  "Maintenance category": "Hạng mục bảo trì",
+  "Sections": "Các mục",
+  "Rooms generated": "Đã tạo phòng",
+  "Value (%)": "Giá trị (%)",
+  "Checklist archived": "Đã lưu trữ",
+  "Checklist renamed": "Đã đổi tên danh mục",
 }
