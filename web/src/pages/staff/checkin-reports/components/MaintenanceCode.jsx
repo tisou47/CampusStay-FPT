@@ -52,9 +52,12 @@ export function MaintenanceCode({ code, assigneeId, assignee, icon = true, class
 export function RecordRepair({ item, formatDateTime, conditionName, tr }) {
   const raw = item.raw
   if (!raw.recordRequestCode) return null
+  const sameMaint = raw.maintenanceCode === raw.recordRequestCode
+  const assigneeId = raw.recordAssigneeId ?? (sameMaint ? raw.maintenanceAssigneeId : null)
+  const assignee = raw.recordAssignee ?? (sameMaint ? raw.maintenanceAssignee : null)
   return (
     <div className="flex flex-col items-start gap-0.5 text-xs">
-      <MaintenanceCode code={raw.recordRequestCode} />
+      <MaintenanceCode code={raw.recordRequestCode} assigneeId={assigneeId} assignee={assignee} />
       {item.repaired ? (
         <>
           <span className="inline-flex flex-wrap items-center gap-1 text-success-fg">

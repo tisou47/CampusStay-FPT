@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { Bed, Calendar, ChevronRight, Clock, CreditCard, ExternalLink, Eye, EyeOff, KeyRound, MapPin, QrCode, Repeat, Users } from 'lucide-react'
 import { Link } from 'react-router'
@@ -82,7 +83,7 @@ export function BalanceCard({ balance }) {
 export function DoorCodeCard({ compact = false } = {}) {
   const query = useQuery(['door-code'], ({ signal }) => api.me.doorCode(undefined, { signal }))
   const [code, setCode] = useState(null)
-  const reveal = useMutation(() => api.me.revealDoorCode(), { onSuccess: (res) => setCode(res.code), onError: () => {} })
+  const reveal = useMutation(() => api.me.revealDoorCode(), { onSuccess: (res) => setCode(res.code), onError: () => { } })
   useEffect(() => {
     if (!code) return undefined
     const timer = setTimeout(() => setCode(null), SHOW_SECONDS * 1000)
@@ -239,7 +240,7 @@ export function LateCheckInPanel({ initialCompose = false }) {
         setOpen(false)
         query.reload()
       },
-      onError: () => {},
+      onError: () => { },
     },
   )
   if (query.loading && !query.data) {

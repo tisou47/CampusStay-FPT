@@ -265,6 +265,7 @@ export default {
   "Cleaning": "Vệ sinh",
   "Internet": "Internet",
   "Bathroom": "Phòng tắm",
+  "Sleeping and study area": "Khu giường ngủ, bàn học",
   "Corridor": "Hành lang",
   "Swap board": "Bảng hoán đổi",
   "Describe the problem.": "Hãy mô tả sự cố.",

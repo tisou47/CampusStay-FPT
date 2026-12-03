@@ -4,11 +4,12 @@
 -- overdue and unassigned; residents of every Block reported and closed
 -- requests during Term N, and a few are open now.
 -- =====================================================================
+-- In stage D (Term N+1 is in stay) a request reported since Term N+1 started belongs to Term N+1.
 
 INSERT INTO mnt_request (code, term_id, room_id, bed_id, building_id, room_code, reporter_id, source, title, description,
                          category, location, urgency, priority, staff_may_enter, status, assignee_id, sla_due_at,
                          reported_at, furniture_item_id)
-SELECT 'MR-DEMO-S' || v.n, t.n_id, d.room_id, d.bed_id, d.building_id, d.room_code, d.student_id, 'STUDENT', v.title,
+SELECT 'MR-DEMO-S' || v.n, CASE WHEN t.stage = 'D' AND t.now - v.ago >= t.x_start THEN t.x_id ELSE t.n_id END, d.room_id, d.bed_id, d.building_id, d.room_code, d.student_id, 'STUDENT', v.title,
        v.description, v.category, v.location, v.urgency, CASE v.urgency WHEN 'URGENT' THEN 'HIGH' ELSE 'MEDIUM' END,
        TRUE, v.status, (SELECT id FROM demo_staff WHERE account = v.assignee), t.now + v.due, t.now - v.ago,
        CASE WHEN v.furniture THEN (SELECT i.id FROM inv_furniture_item i JOIN inv_furniture_type ft
@@ -27,7 +28,7 @@ JOIN demo_res d ON d.scenario = v.scenario CROSS JOIN demo_t t;
 INSERT INTO mnt_request (code, term_id, room_id, bed_id, building_id, room_code, reporter_id, source, title, description,
                          category, location, urgency, priority, staff_may_enter, status, assignee_id, sla_due_at,
                          reported_at, resolved_at, closed_at, confirmed_fixed)
-SELECT 'MR-DEMO-H' || x.n, t.n_id, x.room_id, x.bed_id, x.building_id, x.room_code, x.student_id, 'STUDENT', p.title,
+SELECT 'MR-DEMO-H' || x.n, CASE WHEN t.stage = 'D' AND x.reported >= t.x_start THEN t.x_id ELSE t.n_id END, x.room_id, x.bed_id, x.building_id, x.room_code, x.student_id, 'STUDENT', p.title,
        p.description, p.category, p.location, 'NORMAL', 'MEDIUM', TRUE,
        CASE WHEN x.n <= 6 THEN CASE WHEN x.n % 2 = 0 THEN 'IN_PROGRESS' ELSE 'ASSIGNED' END ELSE 'CLOSED' END,
        (SELECT id FROM demo_staff WHERE account = 'staff' || lower(x.block) || '02'),
@@ -595,3 +596,7 @@ JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id
 JOIN inv_furniture_item i ON i.room_id = ir.room_id AND i.status <> 'DISPOSED'
 WHERE ru.status = 'SUBMITTED'
   AND (s.name = 'Kiểm tra an ninh & khóa mã cửa · Tòa A' OR s.name = 'Kiểm tra nhà vệ sinh & nhà tắm · Tòa A');
+
+-- Every request above takes its priority from Admin › Maintenance levels, as a real one does (V166, user decision
+-- 03/12/2026): its basis (category and urgency, severity, or the furniture item's condition) gives the level.
+SELECT mnt_apply_priority_rules();

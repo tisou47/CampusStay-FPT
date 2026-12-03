@@ -37,7 +37,9 @@ function QueueView({ base }) {
 
   const tab = tabOf(params.get('tab')).key
   const severity = params.get('severity') ?? ''
-  const sort = params.get('sort') ?? 'severity'
+  // Final inventories open newest first (user request 03/12/2026); the queues to work on, major differences first.
+  const defaultSort = tab === 'done' ? 'newest' : 'severity'
+  const sort = params.get('sort') ?? defaultSort
   const set = (patch) =>
     setParams((p) => {
       const next = new URLSearchParams(p)
@@ -55,10 +57,14 @@ function QueueView({ base }) {
   const { counts } = useCounts()
   const review = useQueue('review')
   const sorted = useMemo(() => {
-    if (sort !== 'waiting') return rows
     const since = (r) => new Date(r.submittedAt ?? r.openedAt ?? 0).getTime()
-    return [...rows].sort((a, b) => since(a) - since(b))
-  }, [rows, sort])
+    if (sort === 'waiting') return [...rows].sort((a, b) => since(a) - since(b))
+    // The server lists Final inventories newest first and the other tabs major first: re-sort only the other way.
+    if (sort === 'newest') return tab === 'done' ? rows : [...rows].sort((a, b) => since(b) - since(a))
+    if (tab !== 'done') return rows
+    const rank = (r) => ({ 'Major difference': 0, 'Minor difference': 1 })[r.comparison] ?? 2
+    return [...rows].sort((a, b) => rank(a) - rank(b))
+  }, [rows, sort, tab])
 
   const total = counts.review + counts.visit + counts.live + counts.done
   const firstToReview = review.rows[0]?.id
@@ -113,8 +119,9 @@ function QueueView({ base }) {
           icon={ArrowUpDown}
           aria-label={t('Sort')}
           value={sort}
-          onChange={(v) => set({ sort: v === 'severity' ? null : v })}
+          onChange={(v) => set({ sort: v === defaultSort ? null : v })}
           options={[
+            { value: 'newest', label: 'Newest first' },
             { value: 'severity', label: 'Major first' },
             { value: 'waiting', label: 'Longest waiting first' },
           ]}

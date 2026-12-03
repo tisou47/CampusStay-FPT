@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, CheckCheck, ClipboardCheck, FileText, Info, Save, Zap } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
@@ -233,7 +233,21 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
               <Tag tone={statusTone[room.status] ?? 'neutral'}>{room.status}</Tag>
               {room.createdRequests?.length > 0 && (
                 <Tag tone="warning">
-                  {t('Maintenance requests: {ids}', { ids: room.createdRequests.join(', ') })}
+                  <span className="inline-flex flex-wrap items-center gap-1">
+                    <span>{t('Maintenance requests: {ids}', { ids: '' })}</span>
+                    {room.createdRequests.map((code, idx) => (
+                      <span key={code}>
+                        {mine ? (
+                          <Link to={`/staff/maintenance/${code}`} className="font-mono font-semibold underline hover:text-fg">
+                            {code}
+                          </Link>
+                        ) : (
+                          <span className="font-mono font-semibold">{code}</span>
+                        )}
+                        {idx < room.createdRequests.length - 1 ? ',' : ''}
+                      </span>
+                    ))}
+                  </span>
                 </Tag>
               )}
             </div>
@@ -265,6 +279,21 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
               { label: 'Checked', value: `${checkedCount}/${items.length}` },
             ]}
           />
+          {room.photos?.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t border-line pt-4">
+              {room.photos.map((p, idx) => (
+                <a
+                  key={p.id ?? idx}
+                  href={p.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block size-16 overflow-hidden rounded-md border border-line bg-subtle hover:border-primary"
+                >
+                  <img src={p.url} alt={p.name ?? `${room.room} #${idx + 1}`} className="size-full object-cover" />
+                </a>
+              ))}
+            </div>
+          )}
         </section>
       </div>
 
@@ -483,7 +512,15 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
                   <Td>
                     {done ? (
                       <div className="flex flex-col gap-0.5">
-                        <span className="text-sm text-fg">{r.note ? tr(r.note) : '—'}</span>
+                        {(() => {
+                          const cleaned = r.note
+                            ? String(tr(r.note))
+                                .replace(/<[^>]*>/g, '')
+                                .replace(r.repairedAt ? /\s*·\s*(?:Đã sửa xong|Repaired):\s*MR-\d+/gi : /$^/, '')
+                                .trim()
+                            : ''
+                          return <span className="text-sm text-fg">{cleaned || '—'}</span>
+                        })()}
                         {r.repairedAt && (
                           <span className="text-xs text-success-fg tabular">
                             {`Cập nhật bảo trì (${r.requestCode ?? 'Đã xử lý'}): ${formatDateTime(r.repairedAt)}`}

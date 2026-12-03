@@ -678,10 +678,17 @@ public class MaintenanceLevelService {
     // ---------------------------------------------------------------- re-applying the rules
 
     /**
-     * Gives every open request the priority the levels now give it (requests whose basis is unknown keep theirs), with
-     * an internal line in its history.
+     * Gives every open request the priority the levels now give it, with an internal line in its history; then the
+     * finished requests follow too, without one (V166, {@code mnt_apply_priority_rules}), so every screen and report
+     * shows the levels Admin configured.
      */
     private int reapply(AuthenticatedUser user) {
+        int updated = reapplyOpen(user);
+        jdbc.sql("SELECT mnt_apply_priority_rules()").query(Integer.class).single();
+        return updated;
+    }
+
+    private int reapplyOpen(AuthenticatedUser user) {
         Map<Long, MaintenanceLevels.Basis> bases = levels.bases(OPEN, Map.of());
         if (bases.isEmpty()) {
             return 0;
@@ -694,7 +701,7 @@ public class MaintenanceLevelService {
         int updated = 0;
         for (Map.Entry<Long, MaintenanceLevels.Basis> e : bases.entrySet()) {
             String priority = levels.priorityFor(e.getValue());
-            if (priority == null || priority.equals(current.get(e.getKey()))) {
+            if (priority.equals(current.get(e.getKey()))) {
                 continue;
             }
             jdbc.sql("UPDATE mnt_request SET priority = :p WHERE id = :id").param("p", priority)

@@ -481,7 +481,7 @@ class _MaintenanceFormState extends State<_MaintenanceForm> {
 
   Future<void> _send() async {
     setState(() => _touched = true);
-    if (_title.text.trim().isEmpty || _description.text.trim().isEmpty || _category == null) return;
+    if (_title.text.trim().isEmpty || _description.text.trim().isEmpty || _category == null || _location == null) return;
     setState(() => _busy = true);
     try {
       final result = await Api.multipart(
@@ -514,7 +514,19 @@ class _MaintenanceFormState extends State<_MaintenanceForm> {
 
   @override
   Widget build(BuildContext context) {
-    final furniture = widget.options.objects('furniture');
+    // The Room's items the chosen category is about (V167); choosing one fills in where it stands.
+    final allFurniture = widget.options.objects('furniture');
+    final furniture = _category == null
+        ? <Json>[]
+        : allFurniture.where((f) => f.strings('categories').contains(_category)).toList();
+    final groups = widget.options.objects('locationGroups');
+    final places = groups.isEmpty
+        ? widget.options.strings('locations')
+        : [for (final g in groups) ...g.strings('locations')];
+    String place(String l) {
+      final g = groups.where((g) => g.strings('locations').contains(l)).firstOrNull;
+      return g == null || g.str('name') == null ? label(l) : '${label(l)} · ${label(g.str('name'))}';
+    }
     String? required(TextEditingController c, String message) => _touched && c.text.trim().isEmpty ? message : null;
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -531,15 +543,14 @@ class _MaintenanceFormState extends State<_MaintenanceForm> {
               error:
                   _errors['category'] ??
                   (_touched && _category == null ? t('Choose a category.', 'Hãy chọn loại sự cố.') : null),
-              onChanged: (v) => setState(() => _category = v),
-            ),
-            Choice<String>(
-              name: t('Where in the Room', 'Vị trí trong phòng'),
-              values: widget.options.strings('locations'),
-              text: label,
-              value: _location,
-              error: _errors['location'],
-              onChanged: (v) => setState(() => _location = v),
+              onChanged: (v) => setState(() {
+                _category = v;
+                // An item of another category no longer fits: drop it and the location it filled in.
+                if (_furniture != null && !_furniture!.strings('categories').contains(v)) {
+                  _furniture = null;
+                  _location = null;
+                }
+              }),
             ),
             if (furniture.isNotEmpty)
               Choice<Json>(
@@ -548,8 +559,22 @@ class _MaintenanceFormState extends State<_MaintenanceForm> {
                 text: (f) => '${furnitureName(f)} · ${f.text('assetCode')}',
                 value: _furniture,
                 error: _errors['furnitureItemId'],
-                onChanged: (v) => setState(() => _furniture = v),
+                onChanged: (v) => setState(() {
+                  _furniture = v;
+                  if (v?.str('location') != null) _location = v!.str('location');
+                }),
               ),
+            Choice<String>(
+              name: t('Where is the problem?', 'Sự cố ở đâu?'),
+              values: places,
+              text: place,
+              value: _location,
+              enabled: _furniture == null,
+              error:
+                  _errors['location'] ??
+                  (_touched && _location == null ? t('Choose where the problem is.', 'Hãy chọn nơi xảy ra sự cố.') : null),
+              onChanged: (v) => setState(() => _location = v),
+            ),
             Input(
               controller: _title,
               label: t('Title', 'Tiêu đề'),

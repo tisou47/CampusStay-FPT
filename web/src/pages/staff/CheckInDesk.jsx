@@ -936,8 +936,10 @@ export default function CheckInDesk() {
       }
     })
     const merged = []
-    const seen = new Set()
+    // A late arrival whose inventory is final has checked in: it moves to "Checked in" (user request 03/12/2026).
+    const seen = new Set(checkedInMerged.map((r) => r.studentCode).filter(Boolean))
     for (const r of [...fromApi, ...fromToday]) {
+      if (r.handoverStatus === 'Final') continue
       const key = r.studentCode || `${r.name}-${r.bed}`
       if (!seen.has(key)) {
         seen.add(key)
@@ -1141,7 +1143,7 @@ export default function CheckInDesk() {
                 const inProgressCount = handovers.data ? inProgressMerged.length : d.inProgress ?? 0
                 const draftCount = draftList.length
                 const remindedInDraft = draftList.filter((r) => r.reminded).length
-                const lateCount = Math.max(d.lateCheckIn ?? 0, lateList.length)
+                const lateCount = lateCheckIns.data ? lateList.length : Math.max(d.lateCheckIn ?? 0, lateList.length)
                 const checkedInCount = handovers.data ? checkedInMerged.length : d.checkedIn ?? 0
                 const expectedCount = handovers.data
                   ? checkedInCount + inProgressCount + (d.waiting ?? 0) + (d.blocked ?? 0)

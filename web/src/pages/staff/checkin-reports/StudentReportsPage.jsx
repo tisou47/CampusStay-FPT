@@ -47,12 +47,18 @@ function StudentHeaderCard({ detail, severity, actions, footer }) {
                   <Wrench size={12} aria-hidden="true" className="shrink-0" />
                   <span className="inline-flex flex-wrap items-center gap-1">
                     <span>{t('Maintenance requests: {ids}', { ids: '' })}</span>
-                    {detail.createdRequests.map((code, idx) => (
-                      <Link key={code} to={`/staff/maintenance/${code}`} className="font-mono font-semibold underline hover:text-fg">
-                        {code}
-                        {idx < detail.createdRequests.length - 1 ? ',' : ''}
-                      </Link>
-                    ))}
+                    {detail.createdRequests.map((code, idx) => {
+                      const matched = (detail.items ?? []).find((x) => x.maintenanceCode === code || x.recordRequestCode === code)
+                      const isMaint = matched?.maintenanceCode === code
+                      const assigneeId = isMaint ? matched?.maintenanceAssigneeId : matched?.recordAssigneeId
+                      const assignee = isMaint ? matched?.maintenanceAssignee : matched?.recordAssignee
+                      return (
+                        <span key={code} className="inline-flex items-center">
+                          <MaintenanceCode code={code} icon={false} assigneeId={assigneeId} assignee={assignee} />
+                          {idx < detail.createdRequests.length - 1 ? ',' : ''}
+                        </span>
+                      )
+                    })}
                   </span>
                 </Tag>
               )}
@@ -226,7 +232,11 @@ function ReportColumnCard({ kind, kicker, title, meta, to, diff, value, footer, 
               {mCode && (
                 <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-fg-secondary">
                   <span className="inline-flex items-center gap-1">
-                    <MaintenanceCode code={mCode} assigneeId={base ? null : i.raw?.maintenanceAssigneeId} assignee={base ? null : i.raw?.maintenanceAssignee} />
+                    <MaintenanceCode
+                      code={mCode}
+                      assigneeId={base ? (i.raw?.recordAssigneeId ?? (i.raw?.maintenanceCode === mCode ? i.raw?.maintenanceAssigneeId : null)) : i.raw?.maintenanceAssigneeId}
+                      assignee={base ? (i.raw?.recordAssignee ?? (i.raw?.maintenanceCode === mCode ? i.raw?.maintenanceAssignee : null)) : i.raw?.maintenanceAssignee}
+                    />
                     <span>· {mFixed ? t('Repaired') : tr(mStatus ?? 'In progress')}</span>
                   </span>
                   {mRepairedAt && <span className="tabular-nums">{formatDateTime(mRepairedAt)}</span>}

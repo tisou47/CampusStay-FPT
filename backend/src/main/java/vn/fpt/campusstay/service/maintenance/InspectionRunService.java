@@ -431,7 +431,7 @@ public class InspectionRunService {
             String note = e.getValue().note();
             Long requestId = before.containsKey(item.id()) ? before.get(item.id()).requestId() : null;
             if (result.equals("FAIL") && requestId == null && createRequests && info != null) {
-                NewRequest request = createRequest(run, info, item, note, me.userId(), inspector(me), now);
+                NewRequest request = createRequest(run, info, item, note, me.userId(), inspector(me, run), now);
                 requestId = request.id();
                 created.add(request.code());
             }
@@ -487,7 +487,7 @@ public class InspectionRunService {
                 Inventory.FurnitureLine found = lines.get(itemId);
                 NewRequest request = furnitureRequest(run, info, check, found == null ? null : found.typeId(), note,
                         choice.condition(), me.userId(),
-                        inspector(me), now);
+                        inspector(me, run), now);
                 requestId = request.id();
                 created.add(request.code());
             }
@@ -1023,10 +1023,11 @@ public class InspectionRunService {
 
     /**
      * Who a request the inspection creates goes to: the Staff member who inspected the Room does the repair (the
-     * Block's routing rule is not asked). A Manager's inspection leaves it to the routing rule.
+     * Block's routing rule is not asked). When a Manager records it, the run's inspector does (user decision
+     * 03/12/2026: report 1's codes go to the Staff member of the inspection); a run with none is left to routing.
      */
-    private static Long inspector(AuthenticatedUser me) {
-        return me.role() == Role.STAFF ? me.userId() : null;
+    private static Long inspector(AuthenticatedUser me, Run run) {
+        return me.role() == Role.STAFF ? me.userId() : run.inspectorId();
     }
 
     private void assignedToInspector(long requestId, Long assignee, Instant now) {

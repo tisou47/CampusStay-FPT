@@ -76,7 +76,7 @@ public class LateCheckInService {
     }
 
     /**
-     * @param canRequest the student may ask now (a Bed not checked in, no late check-in yet this Term, before the
+     * @param canRequest the student may ask now (a Bed not checked in and not lived in yet, no late check-in yet this Term, before the
      *                   arrival deadline when the Balance is paid)
      * @param latestDay  the latest day that may be asked for (the check-in end + the longest late check-in)
      */
@@ -227,7 +227,7 @@ public class LateCheckInService {
                         sourceLabel(rs.getString("source")),
                         evidenceOf(rs.getObject("evidence_file_id", Long.class))))
                 .optional().orElse(null);
-        return new Mine(request, w.checkedInAt() == null && request == null && open(w), w.term().checkInStart(),
+        return new Mine(request, w.checkedInAt() == null && request == null && !arrived(w) && open(w), w.term().checkInStart(),
                 w.term().checkInEnd(), latestDay(w.term()));
     }
 
@@ -237,7 +237,7 @@ public class LateCheckInService {
         AuthenticatedUser user = currentUser.require(Role.STUDENT);
         Waiting w = waiting(user.userId(), true)
                 .orElseThrow(() -> ApiException.notFound("You do not hold a Bed waiting for check-in."));
-        if (w.checkedInAt() != null) {
+        if (w.checkedInAt() != null || arrived(w)) {
             throw ApiException.conflict("ALREADY_CHECKED_IN", "You have already checked in.");
         }
         if (!open(w)) {
@@ -303,6 +303,15 @@ public class LateCheckInService {
                 .optional()
                 .flatMap(r -> terms.findPublished((Long) r[1]).map(t -> new Waiting((Long) r[0], (Long) r[1],
                         (Long) r[2], (Instant) r[3], t)));
+    }
+
+    /**
+     * The student already lives in the Room (door code released or a desk check-in): nothing to ask for, even while
+     * the check-in inventory is not final yet (user decision 03/12/2026).
+     */
+    private boolean arrived(Waiting w) {
+        return jdbc.sql("SELECT resident_at IS NOT NULL FROM asg_allocation WHERE id = :id").param("id", w.id())
+                .query(Boolean.class).single();
     }
 
     /** A paid student asks before the check-in end; an unpaid one before the Balance deadline (else forfeited). */

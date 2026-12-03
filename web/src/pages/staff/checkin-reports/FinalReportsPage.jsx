@@ -365,7 +365,7 @@ function InspectionReports({ kind, checklist, typeSelect }) {
           <THead>
             <tr>
               <Th className="w-28">{t('Run')}</Th>
-              <Th>{t('Inspection')}</Th>
+              <Th className="w-44">{t('Inspection')}</Th>
               <Th className="w-40">{t('Rooms')}</Th>
               <Th className="w-48">{t('Result')}</Th>
               <Th className="w-44">{t('Inspected by')}</Th>
@@ -450,7 +450,7 @@ export function InspectionReportTable({ query, items, onOpen, showRoom = true })
         <tr>
           <Th className="w-28">{t('Run')}</Th>
           {showRoom && <Th className="w-28">{t('Room')}</Th>}
-          <Th>{t('Inspection')}</Th>
+          <Th className="w-44">{t('Inspection')}</Th>
           <Th className="w-60">{t('Result')}</Th>
           <Th className="w-44">{t('Inspected by')}</Th>
           <Th className="w-40">{t('Inspected')}</Th>
@@ -510,7 +510,15 @@ export default function FinalReportsPage() {
   })()
   // Two groups (user decision 26/11/2026), so a report is easy to find: what the students filed (their check-in
   // inventories and the rooms' final reports) and what the dormitory filed (report 1 and every other inspection).
+  // Report 1 is also listed with the students' reports (user request 03/12/2026): the three check-in reports in their
+  // order, report 1 (Staff before arrival), the students' inventories (report 2) and the rooms' final reports (3).
   const studentTypes = [
+    {
+      value: 'checkin-report1',
+      label: options.data
+        ? `${t('Report 1 · Pre-arrival inventory by Staff')} (${formatNumber(report1RunCount)})`
+        : t('Report 1 · Pre-arrival inventory by Staff'),
+    },
     { value: 'student', label: t('Student check-in inventories') },
     { value: 'final', label: t('Final room reports') },
   ]
@@ -543,7 +551,7 @@ export default function FinalReportsPage() {
       label: 'Dormitory reports',
     },
   ]
-  const inRunDetail = group === 'dorm' && Boolean(params.get('run'))
+  const inRunDetail = (group === 'dorm' || type === 'checkin-report1') && Boolean(params.get('run'))
   return (
     <>
       {!inRunDetail && (
@@ -563,6 +571,7 @@ export default function FinalReportsPage() {
       {type === 'student' && <StudentReports key="student" typeSelect={typeSelect} />}
       {type === 'final' && <StudentReports key="final" finalOnly typeSelect={typeSelect} />}
       {type === 'report1' && <InspectionReports key="report1" kind="Pre-arrival" typeSelect={typeSelect} />}
+      {type === 'checkin-report1' && <InspectionReports key="checkin-report1" kind="Pre-arrival" typeSelect={typeSelect} />}
       {type.startsWith('cl:') && <InspectionReports key={type} checklist={type.slice(3)} typeSelect={typeSelect} />}
     </>
   )

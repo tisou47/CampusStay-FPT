@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
-import { ArrowLeft, ArrowUpDown, Download, Wrench } from 'lucide-react'
+import { ArrowLeft, ArrowUpDown, Download, ListOrdered, Wrench } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
 import { useScopeQuery } from '@/app/session'
@@ -134,13 +134,19 @@ export default function MaintenanceQueue() {
       )}
       <PageHeader
         title="Maintenance"
-        description={atManager ? undefined : 'Students set urgency; staff set the final priority.'}
+        description="Every request takes its priority from the maintenance levels Admin configures."
         actions={
-          tab !== 'overdue' && (
-            <Button icon={Download} onClick={() => exporting.run()} disabled={exporting.pending}>
-              Export
+          <>
+            {/* Admin › Maintenance levels, read-only: priorities, severities, rules and condition signs. */}
+            <Button icon={ListOrdered} to={`${base}/maintenance-levels`}>
+              Maintenance levels
             </Button>
-          )
+            {tab !== 'overdue' && (
+              <Button icon={Download} onClick={() => exporting.run()} disabled={exporting.pending}>
+                Export
+              </Button>
+            )}
+          </>
         }
       />
 

@@ -293,6 +293,9 @@ export function VerificationModal({ detail, prefill = {}, onClose }) {
   const eBad = Number.isNaN(parseReading(electricity))
   const wBad = Number.isNaN(parseReading(water))
   const damagedCount = Object.values(items).filter((v) => v.condition && v.condition !== 'Good').length
+  // Report 3 keeps the request report 1 opened on an item not repaired yet: only the other found items get a new code.
+  const keptCodes = detail.items.filter((i) => items[i.itemId]?.condition && items[i.itemId].condition !== 'Good' && i.recordRequestCode && i.recordRequestStatus !== 'Closed')
+  const newCount = damagedCount - keptCodes.length
   const save = useMutation(
     (mode) =>
       api.handover.verification(detail.row.id, {
@@ -408,18 +411,20 @@ export function VerificationModal({ detail, prefill = {}, onClose }) {
           </TBody>
         </Table>
         {detail.metersFromReportOne && <LateMetersNote detail={detail} />}
-        <div className={detail.metersFromReportOne ? 'hidden' : 'flex flex-wrap gap-3'}>
-          <Field label="Electricity (kWh)" className="w-64" helper={helper(detail.electricity, 'kWh')}>
-            <Input inputMode="decimal" invalid={eBad} value={electricity} onChange={(e) => setElectricity(e.target.value)} />
+        {/* A late check-in's meters are report 1's: Staff and Managers still see them in the Final, read-only (only the
+            student has no meter step; user decision 03/12/2026). */}
+        <div className="flex flex-wrap gap-3">
+          <Field label="Electricity (kWh)" className="w-64" helper={detail.metersFromReportOne ? t('From report 1 (before arrival)') : helper(detail.electricity, 'kWh')}>
+            <Input inputMode="decimal" invalid={!detail.metersFromReportOne && eBad} disabled={detail.metersFromReportOne} value={detail.metersFromReportOne ? String(detail.electricity?.baseline ?? '') : electricity} onChange={(e) => setElectricity(e.target.value)} />
           </Field>
-          <Field label="Water (m³)" className="w-64" helper={helper(detail.water, 'm³')}>
-            <Input inputMode="decimal" invalid={wBad} value={water} onChange={(e) => setWater(e.target.value)} />
+          <Field label="Water (m³)" className="w-64" helper={detail.metersFromReportOne ? t('From report 1 (before arrival)') : helper(detail.water, 'm³')}>
+            <Input inputMode="decimal" invalid={!detail.metersFromReportOne && wBad} disabled={detail.metersFromReportOne} value={detail.metersFromReportOne ? String(detail.water?.baseline ?? '') : water} onChange={(e) => setWater(e.target.value)} />
           </Field>
         </div>
-        {damagedCount > 0 && (
+        {newCount > 0 && (
           <div className="flex items-center gap-2 rounded-lg border border-orange-200 bg-brand-subtle px-3.5 py-2.5 text-sm font-medium text-fg-brand">
             <Wrench size={16} aria-hidden="true" className="shrink-0" />
-            <span>{t('{n} failed items will create maintenance requests', { n: damagedCount })}</span>
+            <span>{t('{n} failed items will create maintenance requests when the Final report is confirmed', { n: newCount })}</span>
           </div>
         )}
       </div>
@@ -746,6 +751,14 @@ export function LateMetersNote({ detail }) {
 
 /** A request code of the side panel, with who handles it when an item of the inventory names it. */
 function RequestCode({ code, items }) {
-  const item = (items ?? []).find((i) => i.maintenanceCode === code)
-  return <MaintenanceCode code={code} icon={false} assigneeId={item?.maintenanceAssigneeId} assignee={item?.maintenanceAssignee} />
+  const item = (items ?? []).find((i) => i.maintenanceCode === code || i.recordRequestCode === code)
+  const isMaint = item?.maintenanceCode === code
+  return (
+    <MaintenanceCode
+      code={code}
+      icon={false}
+      assigneeId={isMaint ? item?.maintenanceAssigneeId : item?.recordAssigneeId}
+      assignee={isMaint ? item?.maintenanceAssignee : item?.recordAssignee}
+    />
+  )
 }

@@ -70,7 +70,8 @@ public class HandoverDeskService {
             String note, String verified, String verifiedNote, boolean differs, boolean preExisting,
             List<Photo> photos, String maintenanceCode, String maintenanceStatus, String maintenanceCondition,
             Instant maintenanceRepairedAt, String maintenanceAssigneeId, String maintenanceAssignee,
-            String recordRequestCode, String recordRequestStatus, Instant recordRepairedAt, String recordNow, String recordAtFiling,
+            String recordRequestCode, String recordRequestStatus, Instant recordRepairedAt, String recordAssigneeId,
+            String recordAssignee, String recordNow, String recordAtFiling,
             String recordAtFinal, String finalCondition) {
     }
 
@@ -192,7 +193,11 @@ public class HandoverDeskService {
                        OR h.status = :state)
                   AND (CAST(:level AS VARCHAR) IS NULL OR h.comparison = :level)
                   AND (CAST(:any AS BOOLEAN) IS NULL OR h.id = :hid OR a.student_id IN (:students) OR a.bed_id IN (:qbeds))
-                ORDER BY CASE h.comparison WHEN 'MAJOR' THEN 0 WHEN 'MINOR' THEN 1 ELSE 2 END,
+                ORDER BY
+                         -- Final inventories: the latest made final first (user request 03/12/2026).
+                         CASE WHEN :state = 'FINAL' THEN coalesce(h.finalized_at, h.submitted_at, h.opened_at) END
+                             DESC NULLS LAST,
+                         CASE h.comparison WHEN 'MAJOR' THEN 0 WHEN 'MINOR' THEN 1 ELSE 2 END,
                          coalesce(h.submitted_at, h.opened_at), h.id
                 LIMIT :limit OFFSET :offset
                 """).param("beds", List.copyOf(beds.keySet())).param("state", state).param("level", level)
@@ -378,10 +383,8 @@ public class HandoverDeskService {
                     HandoverCore.code(h.id()), Map.of("finalizedOnSite", true));
             core.finalize(core.byId(h.id(), false).orElseThrow(), a, "VERIFIED", me.userId(), now);
         } else {
-            // When Staff record findings on-site in a Room visit (save or send to student), open maintenance requests
-            // immediately for any Damaged/Missing/Worn items found, matching the Room inspection behavior.
-            core.recordRepairItems(h.roomId(), core.items(h.id()).stream()
-                    .filter(i -> i.verified() != null).toList(), me.userId(), "check-in inventory " + HandoverCore.code(h.id()));
+            // Report 3 opens its Maintenance Requests once it is confirmed (the student agrees, or on site), not when
+            // Staff save or send what they found (user decision 03/12/2026): HandoverCore.finalize.
             if (send) {
                 jdbc.sql("UPDATE asg_handover SET verified_at = :now, verified_by = :by WHERE id = :id")
                         .param("now", Timestamp.from(Instant.now(clock))).param("by", me.userId()).param("id", h.id()).update();
@@ -541,7 +544,7 @@ public class HandoverDeskService {
         }
         // The request report 1 opened on each item it found Worn, Damaged or Missing (filed before the inventory
         // opened): the one that repaired it, else the latest one still open.
-        record RecordRequest(long itemId, String code, String status) {
+        record RecordRequest(long itemId, String code, String status, Long assigneeId) {
         }
         List<Long> recordItemIds = rawItems.stream()
                 .filter(i -> i.repairCode() != null || "DAMAGED".equals(i.baseline()) || "MISSING".equals(i.baseline())
@@ -550,7 +553,7 @@ public class HandoverDeskService {
         Map<Long, RecordRequest> recordRequests = new HashMap<>();
         if (!recordItemIds.isEmpty() && h.openedAt() != null) {
             jdbc.sql("""
-                    SELECT DISTINCT ON (r.furniture_item_id) r.furniture_item_id, r.code, r.status
+                    SELECT DISTINCT ON (r.furniture_item_id) r.furniture_item_id, r.code, r.status, r.assignee_id
                     FROM mnt_request r
                     WHERE r.room_id = :room AND r.furniture_item_id IN (:items) AND r.reported_at <= :opened
                       AND r.status NOT IN ('RESOLVED', 'CLOSED')
@@ -559,11 +562,25 @@ public class HandoverDeskService {
                     .param("room", h.roomId())
                     .param("items", recordItemIds)
                     .param("opened", Timestamp.from(h.openedAt()))
-                    .query((rs, n) -> new RecordRequest(rs.getLong(1), rs.getString(2), rs.getString(3)))
+                    .query((rs, n) -> new RecordRequest(rs.getLong(1), rs.getString(2), rs.getString(3),
+                            rs.getObject("assignee_id", Long.class)))
                     .list().forEach(r -> recordRequests.put(r.itemId(), r));
         }
-        Map<Long, String> assigneeNames = users.displayNames(maintByItem.values().stream().map(MaintRow::assigneeId)
-                .filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet()));
+        Set<String> repairCodes = rawItems.stream().map(HandoverCore.ItemRow::repairCode).filter(Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        Map<String, Long> repairAssignees = new HashMap<>();
+        if (!repairCodes.isEmpty()) {
+            jdbc.sql("SELECT code, assignee_id FROM mnt_request WHERE code IN (:codes)")
+                    .param("codes", repairCodes)
+                    .query((rs, n) -> Map.entry(rs.getString("code"),
+                            java.util.Optional.ofNullable(rs.getObject("assignee_id", Long.class))))
+                    .list().forEach(e -> e.getValue().ifPresent(id -> repairAssignees.put(e.getKey(), id)));
+        }
+        Set<Long> allAssigneeIds = new java.util.HashSet<>();
+        maintByItem.values().stream().map(MaintRow::assigneeId).filter(Objects::nonNull).forEach(allAssigneeIds::add);
+        recordRequests.values().stream().map(RecordRequest::assigneeId).filter(Objects::nonNull).forEach(allAssigneeIds::add);
+        allAssigneeIds.addAll(repairAssignees.values());
+        Map<Long, String> assigneeNames = users.displayNames(allAssigneeIds);
         List<Item> items = rawItems.stream().map(i -> {
             Inventory.FurnitureLine line = lines.get(i.itemId());
             // Report 2 against the record as it stood when the student filed (a repair before → Good).
@@ -575,7 +592,8 @@ public class HandoverDeskService {
             boolean fromRecord = false;
             if (m == null && i.repairedBy(h.finalizedAt())) {
                 // Final: the item counts Good because report 1's request repaired it; that request is its link.
-                m = new MaintRow(i.itemId(), i.repairCode(), "CLOSED", i.repairedAt(), 0, null);
+                m = new MaintRow(i.itemId(), i.repairCode(), "CLOSED", i.repairedAt(), 0,
+                        repairAssignees.get(i.repairCode()));
                 fromRecord = true;
             }
             boolean mFixed = m != null && (fromRecord || "CLOSED".equals(m.status())
@@ -583,6 +601,8 @@ public class HandoverDeskService {
             RecordRequest open = recordRequests.get(i.itemId());
             String recordCode = i.repairCode() != null ? i.repairCode() : open == null ? null : open.code();
             String recordStatus = i.repairCode() != null ? "Closed" : open == null ? null : statusLabel(open.status());
+            Long recAssigneeId = i.repairCode() != null ? repairAssignees.get(i.repairCode())
+                    : open == null ? null : open.assigneeId();
             String mStatusLabel = m == null ? null : statusLabel(m.status());
             String mCond = mFixed ? "Good" : finalCond;
             Instant mRepairedAt = mFixed ? m.repairedAt() : null;
@@ -606,7 +626,10 @@ public class HandoverDeskService {
                     mm == null ? null : mm.code(), mStatusLabel, mCond, mRepairedAt,
                     mm == null || mm.assigneeId() == null ? null : String.valueOf(mm.assigneeId()),
                     mm == null || mm.assigneeId() == null ? null : assigneeNames.get(mm.assigneeId()),
-                    recordCode, recordStatus, i.repairedAt(), StudentHandoverService.label(i.recordAt(null)),
+                    recordCode, recordStatus, i.repairedAt(),
+                    recAssigneeId == null ? null : String.valueOf(recAssigneeId),
+                    recAssigneeId == null ? null : assigneeNames.get(recAssigneeId),
+                    StudentHandoverService.label(i.recordAt(null)),
                     StudentHandoverService.label(recordAtFiling),
                     h.finalizedAt() == null ? null : StudentHandoverService.label(i.recordAt(h.finalizedAt())),
                     finalCond);

@@ -133,24 +133,7 @@ function InspectionFinding({ finding, item }) {
   )
 }
 
-const CONDITION_KEYS = { WORN: 'Worn', DAMAGED: 'Damaged', MISSING: 'Missing' }
-
-/** Which rule of Admin › Maintenance levels gave the request its priority, in words. */
-function priorityReason(r, levels) {
-  const rule = r.priorityRule
-  if (rule?.kind === 'STUDENT') return t('Set by Admin’s rules: a student request · {category} · {urgency}.', { category: tr(r.category) || '—', urgency: tr(r.urgency ?? 'Normal') })
-  if (rule?.kind === 'SEVERITY') {
-    const severity = (levels?.severities ?? []).find((s) => s.code === rule.severity)
-    return t('Set by Admin’s rules: a failed checklist item of severity {severity}.', { severity: severity ? tr(severity.name) : rule.severity })
-  }
-  if (rule?.kind === 'FURNITURE') {
-    const type = r.furnitureItem ? typeName(r.furnitureItem) : t('furniture')
-    return t('Set by Admin’s rules: {type} found {condition}.', { type, condition: conditionName(CONDITION_KEYS[rule.condition] ?? 'Damaged') })
-  }
-  return t('Older request: its priority was chosen by hand before the rules applied.')
-}
-
-function RequestDetail({ r, staff, levels }) {
+function RequestDetail({ r, staff }) {
   const base = useRoleBase()
   const { notify, notifyError } = useToast()
   const [assigneeId, setAssigneeId] = useState(r.assignee?.id ?? r.suggestedAssigneeId ?? '')
@@ -428,14 +411,11 @@ function RequestDetail({ r, staff, levels }) {
           {/* The priority follows Admin › Maintenance levels alone (user decision 02/12/2026): shown, never chosen here. */}
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium text-fg">{t('Priority')}</span>
-            <div className="flex flex-col gap-1.5 rounded-md border border-line bg-subtle px-3 py-2">
-              <div className="flex items-center justify-between gap-3">
-                <StatusTag tone={priorityVariant(r.priority)}>{tr(r.priority)}</StatusTag>
-                <Link to={`${base}/maintenance-levels`} className="text-sm font-medium text-fg-brand hover:underline">
-                  {t('See the levels')}
-                </Link>
-              </div>
-              <span className="text-sm text-fg-secondary">{priorityReason(r, levels)}</span>
+            <div className="flex min-h-10 items-center justify-between gap-3 rounded-md border border-line bg-subtle px-3 py-2">
+              <StatusTag tone={priorityVariant(r.priority)}>{tr(r.priority)}</StatusTag>
+              <Link to={`${base}/maintenance-levels`} className="text-sm font-medium text-fg-brand hover:underline">
+                {t('See the levels')}
+              </Link>
             </div>
           </div>
           {isStaff ? (
@@ -689,7 +669,7 @@ function nextDay(isoDay) {
 }
 
 export default function MaintenanceDetail() {
-  const levels = useMaintenanceLevels()
+  useMaintenanceLevels()
   const { id } = useParams()
   const base = useRoleBase()
   const navigate = useNavigate()
@@ -764,7 +744,7 @@ export default function MaintenanceDetail() {
   )
   const options = useQuery(['maintenance-options', 'staff'], ({ signal }) => api.maintenance.options({ for: 'staff' }, { signal }))
 
-  if (query.data) return <RequestDetail r={query.data} staff={query.data.staff ?? options.data?.staff ?? []} levels={levels} />
+  if (query.data) return <RequestDetail r={query.data} staff={query.data.staff ?? options.data?.staff ?? []} />
   return (
     <>
       <PageHeader

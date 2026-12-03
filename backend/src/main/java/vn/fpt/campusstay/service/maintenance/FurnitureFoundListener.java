@@ -3,6 +3,8 @@ package vn.fpt.campusstay.service.maintenance;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import org.springframework.context.ApplicationEventPublisher;
@@ -53,11 +55,12 @@ class FurnitureFoundListener {
                 SELECT EXISTS (SELECT 1 FROM mnt_request WHERE furniture_item_id = :item
                                AND status NOT IN ('RESOLVED', 'CLOSED'))
                 """).param("item", e.furnitureItemId()).query(Boolean.class).single();
-        if (open) {
-            return;
-        }
         Inventory.FurnitureLine line = inventory.furnitureLines(e.roomId()).stream()
                 .filter(l -> l.id() == e.furnitureItemId()).findFirst().orElse(null);
+        if (open) {
+            worsen(e, line);
+            return;
+        }
         if (line == null) {
             return;
         }
@@ -104,5 +107,40 @@ class FurnitureFoundListener {
         requests.event(row.id(), e.reporterId(), "STAFF", "Created from " + e.source(), null, false, now);
         events.publishEvent(new MaintenanceReported(row.id(), row.code(), room.buildingId(), "FURNITURE", urgency));
         events.publishEvent(new FurnitureRepairLogged(e.furnitureItemId(), row.code(), title, "Reported", e.reporterId()));
+    }
+
+    private static final List<String> CONDITION_ORDER = List.of("WORN", "DAMAGED", "MISSING");
+
+    /**
+     * The item already has an open request: when this finding is worse than the one the request was opened for
+     * (Worn → Damaged, say), the request takes the worse condition and the priority Admin › Maintenance levels give it
+     * (user decision 03/12/2026). A student's request and a failed checklist item keep their own basis.
+     */
+    private void worsen(FurnitureFoundDamaged e, Inventory.FurnitureLine line) {
+        String found = MaintenanceLevels.ruleCondition(e.condition());
+        record Open(long id, String condition, String priority) {
+        }
+        List<Open> rows = jdbc.sql("""
+                SELECT id, rule_condition, priority FROM mnt_request
+                WHERE furniture_item_id = :item AND status NOT IN ('RESOLVED', 'CLOSED')
+                  AND source <> 'STUDENT' AND rule_severity IS NULL
+                FOR UPDATE
+                """).param("item", e.furnitureItemId())
+                .query((rs, i) -> new Open(rs.getLong("id"), rs.getString("rule_condition"), rs.getString("priority")))
+                .list();
+        Instant now = Instant.now(clock);
+        for (Open o : rows) {
+            String before = MaintenanceLevels.ruleCondition(o.condition());
+            if (CONDITION_ORDER.indexOf(found) <= CONDITION_ORDER.indexOf(before)) {
+                continue;
+            }
+            String priority = levels.priorityForFurniture(line == null ? null : line.typeId(), found);
+            jdbc.sql("UPDATE mnt_request SET rule_condition = :c, priority = :p, urgency = :u WHERE id = :id")
+                    .param("c", found).param("p", priority).param("u", levels.urgencyOf(priority))
+                    .param("id", o.id()).update();
+            String text = "Found " + found.toLowerCase(Locale.ROOT) + " in " + e.source()
+                    + (priority.equals(o.priority()) ? "" : "; priority set to " + levels.priorityLabel(priority));
+            requests.event(o.id(), e.reporterId(), "STAFF", text, null, true, now);
+        }
     }
 }

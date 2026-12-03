@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Plus, Repeat, Users, Wrench } from 'lucide-react'
 import { api } from '@/api/endpoints'
@@ -170,7 +170,20 @@ export default function MyRequests() {
       : 'maintenance'
   const { term } = useSession()
   const { notify, notifyError } = useToast()
-  const [openId, setOpenId] = useState(null)
+  // A maintenance notification links here with ?request=MR-… : that request opens at once.
+  const [openId, setOpenId] = useState(() => params.get('request'))
+  const linked = params.get('request')
+  useEffect(() => {
+    if (linked) setOpenId(linked)
+  }, [linked])
+  const closeRequest = () => {
+    setOpenId(null)
+    if (params.has('request')) {
+      const next = new URLSearchParams(params)
+      next.delete('request')
+      setParams(next, { replace: true })
+    }
+  }
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const query = useQuery(
@@ -423,7 +436,7 @@ export default function MyRequests() {
         </>
       )}
 
-      <RequestDrawer id={openId} onClose={() => setOpenId(null)} onConfirm={(r, fixed) => (fixed ? confirm.run(r, true) : setReopening(r))} confirming={confirm.pending} />
+      <RequestDrawer id={openId} onClose={closeRequest} onConfirm={(r, fixed) => (fixed ? confirm.run(r, true) : setReopening(r))} confirming={confirm.pending} />
       {reopening && <ReopenModal request={reopening} pending={confirm.pending} onClose={() => setReopening(null)} onReopen={(r, comment) => confirm.run(r, false, comment)} />}
     </StudentPage>
   )

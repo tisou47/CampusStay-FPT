@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -31,13 +32,15 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jayway.jsonpath.JsonPath;
 
 import tools.jackson.databind.json.JsonMapper;
+import vn.fpt.campusstay.event.FurnitureFoundDamaged;
 import vn.fpt.campusstay.service.maintenance.MaintenanceLevels;
 
-/** Admin › Maintenance levels: priority levels, severity levels and priority rules (V161; TC-MNT-501…505). */
+/** Admin › Maintenance levels: priority levels, severity levels and priority rules (V161, V166; TC-MNT-501…510). */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -59,6 +62,12 @@ class MaintenanceLevelsIT {
 
     @Autowired
     MaintenanceLevels levels;
+
+    @Autowired
+    ApplicationEventPublisher events;
+
+    @Autowired
+    TransactionTemplate tx;
 
     private MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String auth, String body) {
         return request.header(HttpHeaders.AUTHORIZATION, auth).contentType(MediaType.APPLICATION_JSON).content(body);
@@ -275,7 +284,8 @@ class MaintenanceLevelsIT {
 
     /**
      * TC-MNT-506: a student's request is ranked by its repair category (the category's rule wins over any category);
-     * saving the rules re-applies them to the open requests, with a line in their history, and leaves closed ones.
+     * saving the rules re-applies them to the open requests, with a line in their history, and to the finished ones
+     * without one (V166: every request shows the levels Admin configured).
      */
     @Test
     void rulesByCategoryApplyToOpenRequests() throws Exception {
@@ -301,9 +311,11 @@ class MaintenanceLevelsIT {
         assertThat(jdbc.sql("SELECT priority FROM mnt_request WHERE id = :id").param("id", open)
                 .query(String.class).single()).isEqualTo("HIGH");
         assertThat(jdbc.sql("SELECT priority FROM mnt_request WHERE id = :id").param("id", closed)
-                .query(String.class).single()).isEqualTo("LOW");
+                .query(String.class).single()).isEqualTo("HIGH");
         assertThat(jdbc.sql("SELECT count(*) FROM mnt_request_event WHERE request_id = :id AND internal "
                 + "AND text LIKE 'Priority set to High%'").param("id", open).query(Long.class).single()).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT count(*) FROM mnt_request_event WHERE request_id = :id").param("id", closed)
+                .query(Long.class).single()).isZero();
 
         mvc.perform(json(put("/admin/maintenance-levels/rules"), admin, """
                         {"studentNormal":"MEDIUM","studentUrgent":"HIGH",
@@ -312,6 +324,90 @@ class MaintenanceLevelsIT {
                                       {"condition":"MISSING","priority":"MEDIUM"}]}"""))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.fields.categories").isString());
+    }
+
+    /**
+     * TC-MNT-508: a request of Staff for a furniture item whose finding is unknown (made before the rules) takes its
+     * priority from the rule for a Damaged item, and its page says which rule: no request keeps a priority chosen by
+     * hand.
+     */
+    @Test
+    void requestsWithoutFindingFollowTheRules() throws Exception {
+        long id = openStudentRequest("FURNITURE", "NORMAL", "HIGH");
+        jdbc.sql("""
+                UPDATE mnt_request SET source = 'STAFF', furniture_item_id = (
+                    SELECT f.id FROM inv_furniture_item f JOIN inv_room r ON r.id = f.room_id
+                    JOIN inv_furniture_type t ON t.id = f.furniture_type_id
+                    WHERE r.code = 'A-401' AND t.code <> 'WH' ORDER BY f.id LIMIT 1)
+                WHERE id = :id""").param("id", id).update();
+        assertThat(jdbc.sql("SELECT mnt_apply_priority_rules()").query(Integer.class).single()).isPositive();
+        assertThat(jdbc.sql("SELECT rule_condition || '/' || priority FROM mnt_request WHERE id = :id").param("id", id)
+                .query(String.class).single()).isEqualTo("DAMAGED/MEDIUM");
+        String code = jdbc.sql("SELECT code FROM mnt_request WHERE id = :id").param("id", id).query(String.class).single();
+        mvc.perform(get("/maintenance-requests/" + code).header(HttpHeaders.AUTHORIZATION, bearer(mvc, MANAGER_A)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.priorityRule.kind").value("FURNITURE"))
+                .andExpect(jsonPath("$.priorityRule.condition").value("DAMAGED"));
+    }
+
+    /**
+     * TC-MNT-509: a final inventory finds a worse condition (Worn → Damaged) for an item whose request is already
+     * open: the request takes the worse condition and the priority its rule gives, with an internal history line; a
+     * milder finding later changes nothing, and no second request opens.
+     */
+    @Test
+    void worseFindingRaisesTheOpenRequest() {
+        long id = openStudentRequest("FURNITURE", "NORMAL", "LOW");
+        long item = jdbc.sql("""
+                SELECT f.id FROM inv_furniture_item f JOIN inv_room r ON r.id = f.room_id
+                JOIN inv_furniture_type t ON t.id = f.furniture_type_id
+                WHERE r.code = 'A-401' AND t.code <> 'WH' ORDER BY f.id LIMIT 1""").query(Long.class).single();
+        jdbc.sql("UPDATE mnt_request SET source = 'STAFF', furniture_item_id = :item, rule_condition = 'WORN' WHERE id = :id")
+                .param("item", item).param("id", id).update();
+        long room = jdbc.sql("SELECT room_id FROM mnt_request WHERE id = :id").param("id", id).query(Long.class).single();
+        long type = jdbc.sql("SELECT furniture_type_id FROM inv_furniture_item WHERE id = :i").param("i", item)
+                .query(Long.class).single();
+        long reporter = jdbc.sql("SELECT id FROM auth_user WHERE email = :e").param("e", STAFF_A).query(Long.class).single();
+        int before = jdbc.sql("SELECT count(*) FROM mnt_request").query(Integer.class).single();
+
+        tx.executeWithoutResult(s -> events.publishEvent(
+                new FurnitureFoundDamaged(room, item, "DAMAGED", null, reporter, "check-in inventory")));
+        assertThat(jdbc.sql("SELECT rule_condition || '/' || priority FROM mnt_request WHERE id = :id").param("id", id)
+                .query(String.class).single()).isEqualTo("DAMAGED/" + levels.priorityForFurniture(type, "DAMAGED"));
+        assertThat(jdbc.sql("SELECT count(*) FROM mnt_request_event WHERE request_id = :id AND internal AND text LIKE 'Found damaged%'")
+                .param("id", id).query(Integer.class).single()).isEqualTo(1);
+
+        tx.executeWithoutResult(s -> events.publishEvent(
+                new FurnitureFoundDamaged(room, item, "WORN", null, reporter, "check-in inventory")));
+        assertThat(jdbc.sql("SELECT rule_condition FROM mnt_request WHERE id = :id").param("id", id)
+                .query(String.class).single()).isEqualTo("DAMAGED");
+        assertThat(jdbc.sql("SELECT count(*) FROM mnt_request").query(Integer.class).single()).isEqualTo(before);
+    }
+
+    /**
+     * TC-MNT-510: a student's list for the new Term keeps their requests still open (or resolved and waiting for
+     * their confirmation) from an earlier Term; closed ones of that Term stay in that Term's list.
+     */
+    @Test
+    void openRequestsOfAnEarlierTermStayInTheList() throws Exception {
+        List<Long> terms = jdbc.sql("SELECT id FROM cfg_term ORDER BY id").query(Long.class).list();
+        assertThat(terms).hasSizeGreaterThanOrEqualTo(2);
+        long earlier = terms.get(0);
+        long current = terms.get(terms.size() - 1);
+        long student = jdbc.sql("SELECT id FROM auth_user WHERE email = :e").param("e", STUDENT).query(Long.class).single();
+        long open = openStudentRequest("PLUMBING", "NORMAL", "HIGH");
+        long closed = openStudentRequest("PLUMBING", "NORMAL", "HIGH");
+        jdbc.sql("UPDATE mnt_request SET reporter_id = :s, term_id = :t WHERE id IN (:ids)").param("s", student)
+                .param("t", earlier).param("ids", List.of(open, closed)).update();
+        jdbc.sql("UPDATE mnt_request SET status = 'CLOSED', closed_at = now() WHERE id = :id").param("id", closed).update();
+        String openCode = jdbc.sql("SELECT code FROM mnt_request WHERE id = :id").param("id", open).query(String.class).single();
+        String closedCode = jdbc.sql("SELECT code FROM mnt_request WHERE id = :id").param("id", closed).query(String.class).single();
+
+        mvc.perform(get("/students/me/requests").param("kind", "maintenance").param("termId", String.valueOf(current))
+                        .param("pageSize", "100").header(HttpHeaders.AUTHORIZATION, bearer(mvc, STUDENT)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].id", hasItem(openCode)))
+                .andExpect(jsonPath("$.items[*].id", org.hamcrest.Matchers.not(hasItem(closedCode))));
     }
 
     /**

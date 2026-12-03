@@ -463,7 +463,7 @@ class HandoverCore {
 
     /**
      * Makes the inventory final: each item's final condition is kept (Damaged or Missing ones are recorded as there
-     * before the student, and a new damage opens a request), the meters cut the Room's Utility and the student pays
+     * before the student, and, when verified in the Room, a new damage opens a request), the meters cut the Room's Utility and the student pays
      * Utility from then, and the desk check-in is recorded if it was not.
      *
      * @param source {@code STUDENT} (confirmed as filed), {@code VERIFIED} (checked in the Room) or {@code AUTO}
@@ -473,6 +473,11 @@ class HandoverCore {
         String sourceTag = "check-in inventory " + code(h.id());
         long reporter = by != null ? by : a.studentId();
         List<ItemRow> items = items(h.id());
+        // Only report 3 (Staff and the student checked the Room together) opens Maintenance Requests: report 2 alone
+        // (accepted as filed) and the automatic finalization are the student's word, not verified, so they open none
+        // (user decision 03/12/2026). An item report 1 already has a request for keeps that request
+        // (FurnitureFoundListener): no second code is opened.
+        boolean verified = source.equals("VERIFIED");
         for (ItemRow i : items) {
             String condition = i.finalCondition();
             boolean found = condition != null && (condition.equals("DAMAGED") || condition.equals("MISSING"));
@@ -480,15 +485,17 @@ class HandoverCore {
             jdbc.sql("""
                     UPDATE asg_handover_item SET pre_existing = :pre WHERE handover_id = :h AND furniture_item_id = :item
                     """).param("pre", found).param("h", h.id()).param("item", i.itemId()).update();
-            if (needsRepair) {
+            if (needsRepair && verified) {
                 events.publishEvent(new FurnitureFoundDamaged(h.roomId(), i.itemId(), condition,
                         i.verifiedNote() != null ? i.verifiedNote() : i.note(), reporter, sourceTag));
             }
         }
-        recordRepairItems(h.roomId(), items.stream().filter(i -> {
-            String c = i.finalCondition();
-            return "DAMAGED".equals(c) || "MISSING".equals(c) || "WORN".equals(c);
-        }).toList(), reporter, sourceTag);
+        if (verified) {
+            recordRepairItems(h.roomId(), items.stream().filter(i -> {
+                String c = i.finalCondition();
+                return "DAMAGED".equals(c) || "MISSING".equals(c) || "WORN".equals(c);
+            }).toList(), reporter, sourceTag);
+        }
         BigDecimal electricity = source.equals("VERIFIED") && h.verifiedElectricity() != null ? h.verifiedElectricity()
                 : source.equals("AUTO") ? h.baselineElectricity() : h.electricity();
         BigDecimal water = source.equals("VERIFIED") && h.verifiedWater() != null ? h.verifiedWater()

@@ -31,8 +31,8 @@ public class MaintenanceLevels {
 
     /**
      * What gives a request its priority (V163): a student's request by its category and urgency, a failed checklist
-     * item by its severity, a furniture item by its type and condition; {@code MANUAL} when none is known (older
-     * requests), whose priority then stays as it is.
+     * item by its severity, a furniture item by its type and condition. Every request has one (V166): a
+     * request of Staff or an inspection without a known finding counts as a furniture item found Damaged.
      */
     public record Basis(String kind, String category, String urgency, String severity, String condition,
             Long furnitureTypeId) {
@@ -40,7 +40,6 @@ public class MaintenanceLevels {
         public static final String STUDENT = "STUDENT";
         public static final String SEVERITY = "SEVERITY";
         public static final String FURNITURE = "FURNITURE";
-        public static final String MANUAL = "MANUAL";
     }
 
     private final JdbcClient jdbc;
@@ -168,13 +167,12 @@ public class MaintenanceLevels {
         return List.of("WORN", "DAMAGED", "MISSING").contains(c) ? c : "DAMAGED";
     }
 
-    /** The priority a basis gives, or null for {@link Basis#MANUAL} (the request keeps its own). */
+    /** The priority a basis gives. */
     public String priorityFor(Basis b) {
         return switch (b.kind()) {
             case Basis.STUDENT -> priorityForStudent(b.category(), b.urgency());
             case Basis.SEVERITY -> priorityForSeverity(b.severity());
-            case Basis.FURNITURE -> priorityForFurniture(b.furnitureTypeId(), b.condition());
-            default -> null;
+            default -> priorityForFurniture(b.furnitureTypeId(), b.condition());
         };
     }
 
@@ -189,9 +187,11 @@ public class MaintenanceLevels {
                     Long typeId = rs.wasNull() ? null : type;
                     String kind = "STUDENT".equals(rs.getString("source")) ? Basis.STUDENT
                             : rs.getString("rule_severity") != null ? Basis.SEVERITY
-                            : rs.getString("rule_condition") != null ? Basis.FURNITURE : Basis.MANUAL;
+                            : Basis.FURNITURE;
+                    String condition = Basis.FURNITURE.equals(kind) ? ruleCondition(rs.getString("rule_condition"))
+                            : rs.getString("rule_condition");
                     out.put(rs.getLong("id"), new Basis(kind, rs.getString("category"), rs.getString("urgency"),
-                            rs.getString("rule_severity"), rs.getString("rule_condition"), typeId));
+                            rs.getString("rule_severity"), condition, typeId));
                 });
         return out;
     }

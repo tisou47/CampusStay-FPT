@@ -412,6 +412,33 @@ class HandoverIT {
     }
 
     /**
+     * TC-ASG-706 (user decision 03/12/2026): report 2 alone opens no Maintenance Request. A student files an item
+     * Damaged and the inventory is final as filed: the item is recorded as there before the student, but no request
+     * names it (only report 3, checked in the Room with the student, opens one).
+     */
+    @Test
+    void reportTwoAloneOpensNoRequest() throws Exception {
+        newcomer(38, "A-206", "A");
+        doorCode("A-206");
+        meterCut("A-206", 500, 50);
+        String student = bearer(mvc, StayFlow.student(38));
+        String id = JsonPath.read(json(send(post("/students/me/handover/start"), student, "")), "$.id");
+        String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
+        List<String> items = JsonPath.read(view, "$.items[*].itemId");
+        String damaged = items.getFirst();
+        String list = String.join(",", items.stream().map(item -> "{\"itemId\":\"" + item + "\",\"condition\":\""
+                + (item.equals(damaged) ? "Damaged" : "Good") + "\",\"note\":\"Cracked\"}").toList());
+        send(post("/students/me/handover/submit"), student, "{\"items\":[" + list + "],\"electricity\":500,\"water\":50}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("Final"))
+                .andExpect(jsonPath("$.source").value("As you filed it"));
+        long itemId = Long.parseLong(damaged.replaceAll("[^0-9]", ""));
+        assertThat(jdbc.sql("SELECT status FROM asg_handover WHERE id = :id")
+                .param("id", Long.parseLong(id.replace("HO-", ""))).query(String.class).single()).isEqualTo("FINAL");
+        assertThat(jdbc.sql("SELECT count(*) FROM mnt_request WHERE furniture_item_id = :item")
+                .param("item", itemId).query(Long.class).single()).isZero();
+    }
+
+    /**
      * TC-ASG-061: with the student in the Room, Staff sign the Final report there: the inventory is final at once
      * (no agreement on the app), the student is checked in, and check-out compares with that Final report.
      */

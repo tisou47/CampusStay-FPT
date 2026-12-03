@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { Siren } from 'lucide-react'
+import { ArrowLeft, Siren } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useQuery } from '@/api/hooks'
 import { useSession } from '@/app/session'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
+import { Button } from '@/components/ui/Button'
 import { Alert, Card } from '@/components/ui/Display'
 import { Input } from '@/components/ui/Field'
 import { QueryState } from '@/components/ui/States'
@@ -62,7 +63,9 @@ function Priorities({ data, names }) {
               </Tag>
             )}
           </div>
-          <p className="text-base whitespace-pre-line text-fg">{p.description || t('Admin has not described this level yet.')}</p>
+          <p className="text-base whitespace-pre-line text-fg">
+            {(p.description ? p.description.replaceAll('hạn SLA khẩn', 'hạn xử lý khẩn') : null) || t('Admin has not described this level yet.')}
+          </p>
         </Card>
       ))}
       <Card className="flex flex-col gap-3">
@@ -245,9 +248,16 @@ export default function MaintenanceGuide() {
       <PageHeader
         title="Maintenance levels"
         description="What each priority and severity means and which priority every kind of problem gets. Admin sets them; you use them to inspect and plan repairs."
+        actions={
+          user?.role === 'admin' && (
+            <Button icon={ArrowLeft} to="/admin/maintenance-levels">
+              {t('Back')}
+            </Button>
+          )
+        }
       />
       <Alert title="The priority of a request is set by these rules" className="shrink-0">
-        {t('A new request takes its priority from them, and nobody changes it on the request. When Admin changes a rule, the open requests follow it.')}
+        {t('A new request takes its priority from them, and nobody changes it on the request. When Admin changes a rule, every request follows it, open or finished.')}
         {user?.role === 'admin' && (
           <>
             {' '}
