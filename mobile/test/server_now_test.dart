@@ -32,7 +32,7 @@ void main() {
     expect(find.textContaining('⏱'), findsOneWidget);
     setDemoOffset(86400, demoServer: true);
     await tester.pump();
-    expect(find.textContaining('+1'), findsOneWidget);
+    expect(find.byTooltip('System time, +1d ahead of real time'), findsOneWidget);
   });
 
   test('countdowns use the server time', () {

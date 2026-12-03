@@ -311,7 +311,6 @@ class _RoomHero extends StatelessWidget {
     final a = data.obj('allocation')!;
     final term = data.obj('term');
     final stay = data.obj('stay');
-    String or(String? v) => label(v).isEmpty ? '—' : label(v);
     final groups = <String, int>{};
     for (final f in furniture ?? const <Json>[]) {
       groups.update(furnitureName(f), (n) => n + 1, ifAbsent: () => 1);
@@ -356,7 +355,12 @@ class _RoomHero extends StatelessWidget {
                       ),
                       Text(
                         joinDot(
-                          [a.str('block'), a.str('floor'), a.str('roomTypeName'), a.str('roomClassName')].map(label),
+                          [
+                            if (a.str('block') != null) t('Block ${a.text('block')}', 'Tòa ${a.text('block')}'),
+                            if (a.str('floor') != null) t('Floor ${a.text('floor')}', 'Tầng ${a.text('floor')}'),
+                            label(a.str('roomTypeName')),
+                            label(a.str('roomClassName')),
+                          ],
                         ),
                         style: const TextStyle(color: Tokens.fgSecondary),
                       ),
@@ -376,10 +380,7 @@ class _RoomHero extends StatelessWidget {
                 if (term != null) Line(t('Term', 'Học kỳ'), term.text('name')),
                 if (term?.str('stayStart') != null)
                   Line(t('Stay', 'Thời gian ở'), range(term!.str('stayStart'), term.str('stayEnd'))),
-                Line(t('Block', 'Tòa'), or(a.str('block') ?? a.str('blockLabel'))),
-                Line(t('Floor', 'Tầng'), or(a.str('floor'))),
-                Line(t('Room type', 'Loại phòng'), or(a.str('roomTypeName'))),
-                Line(t('Room tier', 'Hạng phòng'), or(a.str('roomClassName'))),
+                // Block, floor, type and tier are the line under the Room above, not repeated here.
                 Line(t('Furniture', 'Nội thất'), furnitureText),
                 Line(t('Allocated on', 'Ngày xếp phòng'), day(a.str('allocatedAt'))),
                 if (stay != null) ...[
@@ -464,8 +465,8 @@ class _Roommates extends StatelessWidget {
           ),
         Note(
           t(
-            'Only names are shared. Contact details stay private; you meet your roommates at check-in.',
-            'Chỉ chia sẻ họ tên. Thông tin liên hệ được giữ kín; bạn gặp bạn cùng phòng khi nhận phòng.',
+            'Only names are shared here; contact details stay private.',
+            'Chỉ chia sẻ họ tên; thông tin liên hệ được giữ kín.',
           ),
         ),
       ],
@@ -768,13 +769,15 @@ class _CheckOutCardState extends State<_CheckOutCard> {
                   style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                 ),
               ),
-              Tag(
-                checkedOut
-                    ? t('Checked out', 'Đã trả phòng')
-                    : agreed
-                    ? t('Charges agreed', 'Đã đồng ý khoản đền')
-                    : t('Coming up', 'Sắp trả phòng'),
-                tone: checkedOut || agreed ? Tone.success : Tone.warning,
+              EndFit(
+                child: Tag(
+                  checkedOut
+                      ? t('Checked out', 'Đã trả phòng')
+                      : agreed
+                      ? t('Charges agreed', 'Đã đồng ý khoản đền')
+                      : t('Check-out period', 'Đang trong kỳ trả phòng'),
+                  tone: checkedOut || agreed ? Tone.success : Tone.warning,
+                ),
               ),
             ],
           ),
@@ -792,47 +795,7 @@ class _CheckOutCardState extends State<_CheckOutCard> {
             )
           else if (leaving && next?.str('endReason') != null)
             InfoRow(icon: Icons.info_outline, name: t('Reason', 'Lý do'), value: label(next!.str('endReason'))),
-          Container(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-            decoration: BoxDecoration(
-              color: Tokens.subtle.withValues(alpha: 0.6),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Milestones(
-              items: [
-                (
-                  title: t('Final meter reading', 'Chỉ số công tơ cuối'),
-                  text: t(
-                    'Staff read the Room\'s electricity and water meters when you leave.',
-                    'Nhân viên ghi chỉ số điện, nước của phòng khi bạn rời đi.',
-                  ),
-                  time: null,
-                  done: saved,
-                  current: !saved,
-                ),
-                (
-                  title: t('Furniture check', 'Đối chiếu nội thất'),
-                  text: t(
-                    'Each item is compared with your check-in record; only what got worse since is charged.',
-                    'Từng món được so với biên bản nhận phòng; chỉ phần xấu đi sau đó mới bị tính.',
-                  ),
-                  time: null,
-                  done: saved && claims == 0,
-                  current: saved && claims > 0,
-                ),
-                (
-                  title: t('Utility Deposit settlement', 'Quyết toán cọc điện nước'),
-                  text: t(
-                    'The deposit pays the last Utility share and the charges; the rest is refunded to your refund account.',
-                    'Cọc điện nước trừ phần điện nước cuối và khoản đền; phần còn lại được hoàn vào tài khoản nhận hoàn tiền.',
-                  ),
-                  time: c?.str('agreedAt') == null ? null : moment(c!.str('agreedAt')),
-                  done: agreed || checkedOut,
-                  current: saved && claims == 0 && !agreed,
-                ),
-              ],
-            ),
-          ),
+          // The steps of the check-out are on the Check-out page (one list, not a second one here).
           if (claims > 0)
             Alert(
               tone: Tone.warning,
@@ -948,7 +911,7 @@ class _StayContract extends StatelessWidget {
           ),
           InfoRow(
             icon: Icons.bed_outlined,
-            name: t('Room Class & Type', 'Hạng phòng & loại phòng'),
+            name: t('Room type & tier', 'Loại & hạng phòng'),
             value:
                 '${label(a.str('roomTypeName')).isEmpty ? standard : label(a.str('roomTypeName'))} · '
                 '${label(a.str('roomClassName')).isEmpty ? standard : label(a.str('roomClassName'))}',

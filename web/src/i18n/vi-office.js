@@ -3390,4 +3390,7 @@ export default {
   "Default area in room": "Vị trí lắp đặt trong phòng",
   "Auto-filled on the student form when this item is selected.": "Tự động điền vị trí trên biểu mẫu sinh viên khi chọn món đồ này.",
   "Assigned to {name} (found it in the Room)": "Đã giao cho {name} (ghi nhận tại phòng)",
+  // Send email: recipient groups sent by the API, 03/12/2026
+  "Residents who checked in": "Cư dân đã nhận phòng",
+  "Waitlisted students": "Sinh viên trong danh sách chờ",
 }

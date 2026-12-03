@@ -107,6 +107,8 @@ class HomeScreen extends StatelessWidget {
         }
 
         return Cards(
+          // The Shell builds Home again after a page over it: the list keeps where the student had scrolled.
+          scrollKey: const PageStorageKey('home'),
           children: [
             if (invitation != null)
               LinkBar(
@@ -158,7 +160,9 @@ class HomeScreen extends StatelessWidget {
                 FeatureTile(
                   icon: Icons.campaign_rounded,
                   label: t('Dormitory board', 'Bảng tin KTX'),
-                  badge: boardUnread,
+                  // Announcements are also in Notifications, whose count already holds them: a second red count
+                  // here read as more news. The board says how many of them are unread, as a note.
+                  note: boardUnread > 0 ? t('$boardUnread unread', '$boardUnread tin chưa đọc') : null,
                   onTap: () => open(const BoardScreen()),
                 ),
               ],
@@ -312,7 +316,7 @@ class HomeScreen extends StatelessWidget {
             : t('Check out at the desk by ${day(leaveBy)}', 'Trả phòng tại quầy trước ${day(leaveBy)}'),
         body: t(
           'You do not continue next Term. Photograph every item and the meters, declare what is not Good, and submit before you check out at the desk.',
-          'Bạn không ở tiếp kỳ sau. Hãy chụp ảnh mọi món và công tơ, kê khai món không Tốt rồi nộp trước khi trả phòng tại quầy.',
+          'Bạn không ở tiếp kỳ sau. Hãy chụp ảnh mọi món và công tơ, kê khai món không còn nguyên vẹn rồi nộp trước khi trả phòng tại quầy.',
         ),
         action: FilledButton(
           onPressed: () => open(const CheckOutScreen()),

@@ -42,7 +42,7 @@ class _RegistrationPeriodScreenState extends State<RegistrationPeriodScreen> {
   Widget build(BuildContext context) {
     // The top bar stays while the period loads or fails, so the back arrow is always there (MOB-34).
     return SubPage(
-      title: t('Registration period', 'Kỳ đăng ký'),
+      title: t('Registration period', 'Đợt đăng ký'),
       body: Loader<Json>(
         fetch: () => Api.get(
           '/registration-periods/${Uri.encodeComponent(widget.termId)}',
@@ -245,7 +245,7 @@ class _RegistrationPeriodScreenState extends State<RegistrationPeriodScreen> {
               style: const TextStyle(fontSize: 13, color: Tokens.fgSecondary),
             ),
           ),
-          Flexible(
+          EndFit(
             child: Text(
               value,
               textAlign: TextAlign.end,
@@ -266,11 +266,10 @@ class _RegistrationPeriodScreenState extends State<RegistrationPeriodScreen> {
         Icon(icon, size: 14, color: Tokens.fgBrand),
         Expanded(
           child: Text(
-            text.toUpperCase(),
+            text,
             style: const TextStyle(
-              fontSize: 11.5,
+              fontSize: 13,
               fontWeight: FontWeight.w600,
-              letterSpacing: 0.5,
               color: Tokens.fgTertiary,
             ),
           ),
@@ -354,7 +353,7 @@ class _RegistrationPeriodScreenState extends State<RegistrationPeriodScreen> {
                     ),
                   ),
                   // Wraps under its width on a narrow phone instead of squeezing the class and price to nothing.
-                  Flexible(
+                  EndFit(
                     child: Text(
                       open ? t('Hide details', 'Thu gọn') : t('View details', 'Xem chi tiết'),
                       textAlign: TextAlign.end,
@@ -1173,10 +1172,9 @@ class _RegistrationStepsState extends State<RegistrationSteps> {
                         ),
                       ),
                       Text(
-                        t('Step ${i + 1}', 'Bước ${i + 1}').toUpperCase(),
+                        t('Step ${i + 1}', 'Bước ${i + 1}'),
                         style: const TextStyle(
-                          fontSize: 10.5,
-                          letterSpacing: 0.4,
+                          fontSize: 12,
                           color: Tokens.fgTertiary,
                         ),
                       ),

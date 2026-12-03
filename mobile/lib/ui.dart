@@ -419,14 +419,18 @@ class SubPage extends StatelessWidget {
 
 /// A list of cards with the screens' spacing.
 class Cards extends StatelessWidget {
-  const Cards({super.key, required this.children, this.bottom = 24});
+  const Cards({super.key, required this.children, this.bottom = 24, this.scrollKey});
 
   final List<Widget> children;
   final double bottom;
 
+  /// A PageStorageKey keeps the scroll offset when the screen is built again (Home after a page over it).
+  final Key? scrollKey;
+
   @override
   Widget build(BuildContext context) {
     return ListView.separated(
+      key: scrollKey,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(16, 12, 16, bottom),
       itemCount: children.length,
@@ -498,7 +502,7 @@ class Section extends StatelessWidget {
                   ],
                 ),
               ),
-              if (trailing != null) ...[const SizedBox(width: 8), Flexible(child: trailing!)],
+              if (trailing != null) ...[const SizedBox(width: 8), EndFit(child: trailing!)],
             ],
           ),
           for (final child in children) Padding(padding: const EdgeInsets.only(top: 10), child: child),
@@ -868,7 +872,7 @@ class StatusRow extends StatelessWidget {
               ),
             ),
             if (trailing != null)
-              Flexible(child: trailing!)
+              EndFit(child: trailing!)
             else if (onTap != null)
               const Icon(Icons.chevron_right, color: Tokens.fgSecondary),
           ],
@@ -988,7 +992,7 @@ class OptionTile extends StatelessWidget {
                 ),
               ),
               if (trailing != null)
-                Flexible(
+                EndFit(
                   child: Text(
                     trailing!,
                     textAlign: TextAlign.end,
@@ -1906,13 +1910,16 @@ class _DemoClockChipState extends State<DemoClockChip> {
         final hours = (seconds % 86400 / 3600).round();
         final shift = days > 0 ? t('+${days}d', '+${days}n') : t('+${hours < 1 ? 1 : hours}h', '+${hours < 1 ? 1 : hours}g');
         final ahead = seconds > 0;
-        final text = '⏱ ${two(c.day)}/${two(c.month)} ${two(c.hour)}:${two(c.minute)}${ahead ? ' · $shift' : ''}';
+        // No '· +45d' after the time: it cut page titles on a 360 dp phone. The amber chip says the clock runs ahead, and
+        // a long press (and screen readers) say by how much.
+        final text = '⏱ ${two(c.day)}/${two(c.month)} ${two(c.hour)}:${two(c.minute)}';
+        final said = ahead
+            ? t('System time, $shift ahead of real time', 'Giờ hệ thống, chạy trước giờ thật $shift')
+            : t('System time (real time)', 'Giờ hệ thống (giờ thật)');
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Semantics(
-            label: ahead
-                ? t('System time, $shift ahead of real time', 'Giờ hệ thống, chạy trước giờ thật $shift')
-                : t('System time (real time)', 'Giờ hệ thống (giờ thật)'),
+          child: Tooltip(
+            message: said,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
@@ -1934,4 +1941,17 @@ class _DemoClockChipState extends State<DemoClockChip> {
       },
     );
   }
+}
+
+/// The end item of a row whose start is Expanded (a count, a tag, an amount, an action): it may shrink and wrap on a
+/// narrow phone instead of overflowing, and it stays against the end. A bare Flexible split the row in two halves and
+/// left the item in the middle ("0/1" beside "Roommates", "Mark all read").
+class EndFit extends StatelessWidget {
+  const EndFit({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Flexible(child: Align(alignment: AlignmentDirectional.centerEnd, child: child));
 }

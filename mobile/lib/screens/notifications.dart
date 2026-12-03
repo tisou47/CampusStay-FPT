@@ -58,7 +58,7 @@ class NotificationsScreen extends StatelessWidget {
                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Tokens.fgTertiary),
                     ),
                   ),
-                  if (action != null) Flexible(child: action),
+                  if (action != null) EndFit(child: action),
                 ],
               ),
               StatusList(

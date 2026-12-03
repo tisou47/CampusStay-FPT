@@ -226,7 +226,7 @@ class _Period extends StatelessWidget {
                   ],
                 ),
               ),
-              Flexible(child: Tag(tag, tone: tone)),
+              EndFit(child: Tag(tag, tone: tone)),
             ],
           ),
           if (term?.str('stayEnd') != null)
@@ -299,7 +299,7 @@ class _Steps extends StatelessWidget {
                     )
                   : t(
                       'Photograph every item, declare what is not Good, enter the meters and submit.',
-                      'Chụp ảnh mọi món, kê khai món không Tốt, nhập công tơ rồi nộp.',
+                      'Chụp ảnh mọi món, kê khai món không còn nguyên vẹn, nhập công tơ rồi nộp.',
                     ),
               time: submittedAt == null ? null : moment(submittedAt),
               done: submittedAt != null || saved || checkedOut,
@@ -574,7 +574,7 @@ class _DeclarationState extends State<_Declaration> {
               ),
             ),
           if (!locked && _photos[id]!.isEmpty)
-            Note(t('Take at least one photo of this item.', 'Cần chụp ít nhất 1 ảnh cho món này.'), error: true),
+            Note(t('Take at least one photo of this item.', 'Cần chụp ít nhất 1 ảnh cho món này.')),
         ],
       ),
     );
@@ -657,11 +657,11 @@ class _DeclarationState extends State<_Declaration> {
             )
           : t(
               'Take a photo of every item before you leave. Leave it Good, or choose its condition and add a note.',
-              'Chụp ảnh từng món trước khi rời đi. Để Tốt, hoặc chọn tình trạng và ghi chú.',
+              'Chụp ảnh từng món trước khi rời đi. Để Nguyên vẹn, hoặc chọn tình trạng và ghi chú.',
             ),
       trailing: widget.locked
           ? Tag(
-              declared > 0 ? t('$declared not Good', '$declared món không Tốt') : t('All Good', 'Tất cả Tốt'),
+              declared > 0 ? t('$declared not Good', '$declared món không nguyên vẹn') : t('All Good', 'Tất cả nguyên vẹn'),
               tone: declared > 0 ? Tone.warning : Tone.success,
             )
           : (declared > 0 ? Tag('$declared', tone: Tone.warning) : null),
@@ -675,7 +675,7 @@ class _DeclarationState extends State<_Declaration> {
               _stat(
                 Icons.report_gmailerrorred_outlined,
                 '$declared',
-                t('Not Good', 'Không Tốt'),
+                t('Not Good', 'Không nguyên vẹn'),
                 tone: declared > 0 ? Tone.warning : null,
               ),
               _stat(Icons.photo_camera_outlined, '${status.photographed}/${status.total}', t('With a photo', 'Có ảnh')),
@@ -755,7 +755,7 @@ class _StaffCheck extends StatelessWidget {
     }
     return Alert(
       tone: Tone.info,
-      title: t('Waiting for Staff\'s check', 'Chờ nhân viên kiểm tra'),
+      title: t('Next: Staff check at the desk', 'Bước sau: nhân viên kiểm tra tại quầy'),
       body: t(
         'Come to the desk before the deadline with your keys. Staff read the meters and compare each item with your check-in record${declared > 0 ? ' and your $declared declared items' : ''}. You get a notification when the charges are recorded.',
         'Hãy đến quầy trước hạn và mang theo chìa khóa. Nhân viên ghi chỉ số công tơ và đối chiếu từng món với biên bản nhận phòng${declared > 0 ? ' và $declared món bạn đã kê khai' : ''}. Bạn sẽ nhận thông báo khi khoản đền được ghi nhận.',
