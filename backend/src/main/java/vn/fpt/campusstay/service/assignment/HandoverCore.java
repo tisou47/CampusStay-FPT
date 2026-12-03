@@ -24,7 +24,6 @@ import vn.fpt.campusstay.common.audit.AuditLog;
 import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.event.CheckInInventoryFinal;
 import vn.fpt.campusstay.event.FurnitureFoundDamaged;
-import vn.fpt.campusstay.exception.ApiException;
 import vn.fpt.campusstay.exception.FieldErrors;
 import vn.fpt.campusstay.service.billing.Billing;
 import vn.fpt.campusstay.service.inventory.Inventory;
@@ -539,17 +538,17 @@ class HandoverCore {
             water = h.baselineWater();
         }
         Inventory.BedSlot bed = inventory.beds(a.termId(), List.of(a.bedId())).get(a.bedId());
-        if (electricity != null && water != null && bed != null) {
-            try {
-                billing.recordMeterCutOn(h.roomId(), bed.roomCode(), LocalDate.ofInstant(readAt, TimeConfig.CAMPUS_ZONE),
-                        electricity, water, "CHECK_IN", a.id(), by != null ? by : a.studentId());
-                jdbc.sql("""
-                        UPDATE bil_meter_cut SET created_at = :at
-                        WHERE allocation_id = :id AND reason = 'CHECK_IN'
-                        """).param("at", Timestamp.from(readAt)).param("id", a.id()).update();
-            } catch (ApiException e) {
-                // A later reading of the Room is higher (someone else's cut): the split uses that one.
-            }
+        // A later reading of the Room is higher (someone else's cut): the split uses that one. Checked before, not
+        // caught after: the refusal thrown inside this transaction would mark it rollback-only even when caught, and
+        // the deadline job would then close none of the inventories.
+        if (electricity != null && water != null && bed != null
+                && billing.readingProblem(h.roomId(), electricity, water).isEmpty()) {
+            billing.recordMeterCutOn(h.roomId(), bed.roomCode(), LocalDate.ofInstant(readAt, TimeConfig.CAMPUS_ZONE),
+                    electricity, water, "CHECK_IN", a.id(), by != null ? by : a.studentId());
+            jdbc.sql("""
+                    UPDATE bil_meter_cut SET created_at = :at
+                    WHERE allocation_id = :id AND reason = 'CHECK_IN'
+                    """).param("at", Timestamp.from(readAt)).param("id", a.id()).update();
         }
         jdbc.sql("""
                 UPDATE asg_handover SET status = 'FINAL', source = :source, finalized_at = :now, finalized_by = :by,

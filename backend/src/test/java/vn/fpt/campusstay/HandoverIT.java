@@ -610,6 +610,31 @@ class HandoverIT {
     }
 
     /**
+     * A draft whose record reads below a later reading of the Room (a roommate filed a higher meter) still closes by
+     * the deadline, without a reading of its own; the refused reading used to roll back every inventory of the run.
+     */
+    @Test
+    void deadlineClosesTheInventoryBelowALaterReading() throws Exception {
+        long allocation = newcomer(37, "A-205", "B");
+        doorCode("A-205");
+        String student = bearer(mvc, StayFlow.student(37));
+        send(post("/students/me/handover/start"), student, "").andExpect(status().isOk());
+        jdbc.sql("""
+                UPDATE asg_handover SET due_at = now() - interval '1 minute', baseline_electricity = 100,
+                       baseline_water = 10
+                WHERE allocation_id = :a
+                """).param("a", allocation).update();
+        meterCut("A-205", 5000, 500);
+
+        assertThat(jobs.closeDue()).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT status FROM asg_handover WHERE allocation_id = :a").param("a", allocation)
+                .query(String.class).single()).isEqualTo("FINAL");
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM bil_meter_cut WHERE allocation_id = :a AND reason = 'CHECK_IN'
+                """).param("a", allocation).query(Long.class).single()).isZero();
+    }
+
+    /**
      * TC-ASG-058: at check-out a personal item Good at check-in and Damaged now costs its price × the share the
      * Mostly damaged level loses (50 %); the check-out waits for the student's agreement on the app.
      */
