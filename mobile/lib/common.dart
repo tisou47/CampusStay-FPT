@@ -175,6 +175,10 @@ String day(String? value) {
   return parsed == null ? value : _dayOf(parsed);
 }
 
+/// Said for a reading [meterReading] cannot read.
+String unclearReading() =>
+    t('Enter a number such as 1360.5 (1.360 is unclear)', 'Hãy nhập một số như 1360,5 (1.360 không rõ nghĩa)');
+
 /// A meter reading typed in Vietnamese (`1.360,5`, `12,5`) or English (`1,360.5`, `12.5`) style (MOB-29), the web's
 /// `parseDecimal` rule: with both separators the last one is the decimal one; a lone one is the decimal one, except
 /// with exactly three digits after it (`1.360` is ambiguous). Null when it is not a number.

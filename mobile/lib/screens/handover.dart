@@ -2,7 +2,6 @@ import 'dart:convert';
 
 // ignore: deprecated_member_use (MOB-26: material_ui would be a new dependency; the app still builds with 3.47)
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api.dart';
 import '../common.dart';
@@ -733,9 +732,7 @@ class _FormState extends State<_Form> {
   /// The answers the server holds: what differs is lost when the page closes.
   late String _saved = jsonEncode(_body());
 
-  /// The item whose photo the camera was opened for: Android may end the app while the camera is in front, and hands
-  /// the photo over when the app opens again (M6).
-  static const _pendingPhoto = 'handover-pending-photo';
+  String get _photoTarget => 'handover ${widget.data.text('id')}';
 
   @override
   void initState() {
@@ -744,13 +741,10 @@ class _FormState extends State<_Form> {
   }
 
   Future<void> _recoverPhoto() async {
-    final prefs = await SharedPreferences.getInstance();
-    final pending = prefs.getString(_pendingPhoto);
-    if (pending == null) return;
-    await prefs.remove(_pendingPhoto);
-    final shot = await lostPhoto();
-    final [handover, item] = pending.split('|');
-    if (shot != null && mounted && handover == widget.data.text('id')) await _upload(item.isEmpty ? null : item, shot);
+    final lost = await recoverPhoto(_photoTarget);
+    if (lost == null || !mounted) return;
+    final (item, shot) = lost;
+    await _upload(item.isEmpty ? null : item, shot);
   }
 
   Map<String, dynamic> _body() => {
@@ -771,11 +765,7 @@ class _FormState extends State<_Form> {
   bool _readingsOk() {
     final bad = {
       for (final (field, c) in [('electricity', _electricity), ('water', _water)])
-        if (c.text.trim().isNotEmpty && meterReading(c.text) == null)
-          field: t(
-            'Enter a number such as 1360.5 (1.360 is unclear)',
-            'Hãy nhập một số như 1360,5 (1.360 không rõ nghĩa)',
-          ),
+        if (c.text.trim().isNotEmpty && meterReading(c.text) == null) field: unclearReading(),
     };
     if (bad.isNotEmpty) setState(() => _errors = bad);
     return bad.isEmpty;
@@ -788,10 +778,7 @@ class _FormState extends State<_Form> {
     // The draft is saved before the camera opens, inside the error handling (MOB-14): the app may end behind it.
     if (await attempt(() => Api.put('/students/me/handover', _body())) == null) return;
     _saved = jsonEncode(_body());
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_pendingPhoto, '${widget.data.text('id')}|${itemId ?? ''}');
-    final shot = await takePhoto();
-    await prefs.remove(_pendingPhoto);
+    final shot = await takePhotoFor('$_photoTarget|${itemId ?? ''}');
     if (shot != null && mounted) await _upload(itemId, shot);
   }
 
