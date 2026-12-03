@@ -87,6 +87,7 @@ public class StudentHandoverService {
     private static final Map<String, String> CONDITIONS = Map.of("GOOD", "Good", "WORN", "Worn", "DAMAGED", "Damaged",
             "MISSING", "Missing");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final BigDecimal READING_MAX = new BigDecimal("99999999");
     private static final int NOTE_MAX = 300;
 
     private final JdbcClient jdbc;
@@ -421,6 +422,9 @@ public class StudentHandoverService {
         errors.check(cmd.electricity() == null || cmd.electricity().signum() >= 0, "electricity",
                 "Enter the electricity reading (kWh).");
         errors.check(cmd.water() == null || cmd.water().signum() >= 0, "water", "Enter the water reading (m³).");
+        errors.check(cmd.electricity() == null || cmd.electricity().compareTo(READING_MAX) <= 0, "electricity",
+                "Enter a valid reading.");
+        errors.check(cmd.water() == null || cmd.water().compareTo(READING_MAX) <= 0, "water", "Enter a valid reading.");
         errors.throwIfAny();
         answers.forEach((item, answer) -> {
             String condition = condition(answer.condition());
