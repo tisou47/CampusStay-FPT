@@ -214,7 +214,7 @@ public class AdminFurnitureService {
 
     private Map<String, String> lookupCodeToLabel(String listKey, Set<String> filterCodes, boolean exclude) {
         Map<String, String> out = new LinkedHashMap<>();
-        jdbc.sql("SELECT code, label FROM cfg_lookup WHERE list_key = :k AND active = TRUE ORDER BY sort_order, id")
+        jdbc.sql("SELECT code, label FROM cfg_lookup WHERE list_key = :k AND active = TRUE ORDER BY sort_order, code")
                 .param("k", listKey)
                 .query((rs, i) -> Map.entry(rs.getString(1), rs.getString(2))).list()
                 .forEach(e -> {
