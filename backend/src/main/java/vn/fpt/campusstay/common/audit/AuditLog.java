@@ -1,5 +1,7 @@
 package vn.fpt.campusstay.common.audit;
 
+import vn.fpt.campusstay.config.RealClock;
+
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
@@ -28,7 +30,7 @@ public class AuditLog {
     private final JsonMapper json;
     private final Clock clock;
 
-    public AuditLog(JdbcClient jdbc, ActorResolver actorResolver, JsonMapper json, Clock clock) {
+    public AuditLog(JdbcClient jdbc, ActorResolver actorResolver, JsonMapper json, @RealClock Clock clock) {
         this.jdbc = jdbc;
         this.actorResolver = actorResolver;
         this.json = json;

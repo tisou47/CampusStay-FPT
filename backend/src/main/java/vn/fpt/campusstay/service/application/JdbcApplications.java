@@ -23,6 +23,7 @@ import vn.fpt.campusstay.event.ApplicationWaitlisted;
 import vn.fpt.campusstay.event.Round2Offered;
 import vn.fpt.campusstay.service.setting.TermCatalog;
 import vn.fpt.campusstay.dto.setting.TermSummary;
+import vn.fpt.campusstay.exception.ApiException;
 import vn.fpt.campusstay.repository.application.ApplicationStore;
 
 /** Implements {@link Applications} for the assignment engine. */
@@ -50,7 +51,7 @@ class JdbcApplications implements Applications {
         List<Long> ids = jdbc.sql("""
                 SELECT id FROM app_application WHERE term_id = :term AND status = 'APPROVED' ORDER BY id
                 """).param("term", termId).query(Long.class).list();
-        return ids.stream().map(id -> applications.find(id, false).orElseThrow()).map(this::candidate).toList();
+        return applications.findAll(ids).stream().map(this::candidate).toList();
     }
 
     @Override
@@ -62,7 +63,7 @@ class JdbcApplications implements Applications {
                   AND NOT EXISTS (SELECT 1 FROM app_round2_offer o WHERE o.application_id = a.id AND o.status = 'PENDING')
                 ORDER BY a.id
                 """).param("term", termId).query(Long.class).list();
-        return ids.stream().map(id -> applications.find(id, false).orElseThrow()).map(this::candidate).toList();
+        return applications.findAll(ids).stream().map(this::candidate).toList();
     }
 
     @Override
@@ -71,6 +72,15 @@ class JdbcApplications implements Applications {
         return jdbc.sql("""
                 SELECT count(*) FROM app_round2_offer o JOIN app_application a ON a.id = o.application_id
                 WHERE a.term_id = :term AND o.status = 'PENDING'
+                """).param("term", termId).query(Integer.class).single();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int undecided(long termId) {
+        return jdbc.sql("""
+                SELECT count(*) FROM app_application
+                WHERE term_id = :term AND status IN ('AWAITING_DEPOSIT', 'SUBMITTED', 'UNDER_REVIEW')
                 """).param("term", termId).query(Integer.class).single();
     }
 
@@ -90,7 +100,7 @@ class JdbcApplications implements Applications {
     @Transactional(readOnly = true)
     public Map<Long, Candidate> find(Collection<Long> applicationIds) {
         Map<Long, Candidate> result = new HashMap<>();
-        applicationIds.forEach(id -> applications.find(id, false).ifPresent(a -> result.put(id, candidate(a))));
+        applications.findAll(applicationIds).forEach(a -> result.put(a.id(), candidate(a)));
         return result;
     }
 
@@ -114,9 +124,11 @@ class JdbcApplications implements Applications {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void allocated(long applicationId, String room, String bed) {
-        if (applications.transition(applicationId, Set.of("APPROVED", "WAITLISTED"), "ALLOCATED")) {
-            applications.event(applicationId, "ALLOCATED", "Room and Bed assigned", room + " · Bed " + bed, null);
+        // Cancelled a moment ago by the student: a Bed must never be given to a closed Application.
+        if (!applications.transition(applicationId, Set.of("APPROVED", "WAITLISTED"), "ALLOCATED")) {
+            throw ApiException.conflict("APPLICATION_CHANGED", "An application changed a moment ago. Reload the page and try again.");
         }
+        applications.event(applicationId, "ALLOCATED", "Room and Bed assigned", room + " · Bed " + bed, null);
     }
 
     @Override
@@ -173,7 +185,7 @@ class JdbcApplications implements Applications {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void notEnrolled(long applicationId, String note) {
-        if (applications.transition(applicationId, Set.of("ALLOCATED"), "REJECTED")) {
+        if (applications.reject(applicationId, Set.of("ALLOCATED"), "Not enrolled: " + note)) {
             applications.event(applicationId, "REJECTED", "Not enrolled", note, null);
         }
     }

@@ -8,7 +8,7 @@ import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { Button } from '@/components/ui/Button'
 import { KpiTile } from '@/components/ui/Charts'
 import { Checkbox } from '@/components/ui/Choice'
-import { Alert, Breadcrumb, Card, CardHeader } from '@/components/ui/Display'
+import { Alert, Card, CardHeader } from '@/components/ui/Display'
 import { Modal } from '@/components/ui/Overlay'
 import { Pagination } from '@/components/ui/Pagination'
 import { EmptyBlock, QueryState, TableStatus } from '@/components/ui/States'
@@ -16,7 +16,6 @@ import { Table, TBody, THead, Td, Th, Tr, TwoLine } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
 import { StatusTag } from '@/components/ui/Tag'
 import { formatDateTime, formatNumber } from '@/lib/format'
-import { useRoleBase } from '@/lib/useRoleBase'
 import { t, tr } from '@/i18n'
 
 // SCR-AUTH-15 Import student list (D-07, spec §6.2): template → upload CSV or XLSX → preview line by line → confirm.
@@ -211,7 +210,6 @@ function Preview({ id }) {
 }
 
 export default function StudentImport() {
-  const base = useRoleBase()
   const { notify } = useToast()
   const [params, setParams] = useSearchParams()
   const id = params.get('id')
@@ -234,9 +232,7 @@ export default function StudentImport() {
   return (
     <>
       <PageHeader
-        breadcrumb={<Breadcrumb items={[{ label: 'Students', to: `${base}/students` }, { label: 'Import student list' }]} />}
         title="Import student list"
-        description="Upload the list from the training office. Students are matched on the student code; columns the file does not have are kept."
         actions={
           <>
             <Button icon={Download} disabled={template.pending} onClick={() => template.run()}>

@@ -2,6 +2,7 @@ package vn.fpt.campusstay.service.assignment;
 
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import vn.fpt.campusstay.common.audit.AuditLog;
 import vn.fpt.campusstay.config.TimeConfig;
+import vn.fpt.campusstay.service.setting.Parameters;
 import vn.fpt.campusstay.event.EndOfStayNotice;
 import vn.fpt.campusstay.exception.ApiException;
 import vn.fpt.campusstay.security.AuthenticatedUser;
@@ -88,13 +90,14 @@ public class NextTermFeeService {
     private final UserDirectory users;
     private final ApplicationEventPublisher events;
     private final AuditLog audit;
+    private final Parameters parameters;
     private final Clock clock;
 
     public NextTermFeeService(JdbcClient jdbc, CurrentUser currentUser, JdbcStays stays, Inventory inventory,
             Catalog catalog, FeePolicy fees, Billing billing, BlockSettings blockSettings,
             OpenRenewalRequests openRequests, Reconciliations reconciliations,
             UserDirectory users, ApplicationEventPublisher events, AuditLog audit,
-            Clock clock) {
+            Parameters parameters, Clock clock) {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.stays = stays;
@@ -108,6 +111,7 @@ public class NextTermFeeService {
         this.users = users;
         this.events = events;
         this.audit = audit;
+        this.parameters = parameters;
         this.clock = clock;
     }
 
@@ -135,7 +139,7 @@ public class NextTermFeeService {
             return new Group(k[0], k[1], k[2], e.getValue()[0], e.getValue()[1]);
         }).toList();
         long total = candidates.stream().filter(c -> c.price().isPresent()).mapToLong(c -> c.price().getAsLong()).sum();
-        return new Preview(new TermRef(String.valueOf(w.termId()), w.termName()), w.feesDueAt(),
+        return new Preview(new TermRef(String.valueOf(w.termId()), w.termName()), dueAt(w),
                 candidates.stream().filter(c -> c.price().isPresent()).count(), total, groups,
                 blockers(w, candidates), issued(w), leavers(w).size());
     }
@@ -151,10 +155,11 @@ public class NextTermFeeService {
         if (!blockers.isEmpty()) {
             throw ApiException.conflict("FEES_BLOCKED", blockers.getFirst().text());
         }
+        Instant dueAt = dueAt(w);
         long total = 0;
         for (Candidate c : candidates) {
             billing.issueTermFee(new Billing.TermFeeRequest(w.termId(), c.studentId(), c.allocationId(),
-                    c.bed().buildingId(), c.bed().roomCode(), c.price().getAsLong(), w.feesDueAt()));
+                    c.bed().buildingId(), c.bed().roomCode(), c.price().getAsLong(), dueAt));
             total += c.price().getAsLong();
         }
         boolean first = w.feesIssuedAt() == null;
@@ -192,6 +197,12 @@ public class NextTermFeeService {
                     fees.termPrice(w.termId(), bed.roomTypeId(), bed.roomClassId())));
         }
         return result;
+    }
+
+    /** The fee deadline: M7, or the full payment window when issued late, also after check-in opened (R1). */
+    private Instant dueAt(Stays.Window w) {
+        Instant window = Instant.now(clock).plus(Duration.ofHours(Math.max(1, parameters.intValue("renewal.fee_min_hours"))));
+        return w.feesDueAt().isAfter(window) ? w.feesDueAt() : window;
     }
 
     private List<Blocker> blockers(Stays.Window w, List<Candidate> candidates) {

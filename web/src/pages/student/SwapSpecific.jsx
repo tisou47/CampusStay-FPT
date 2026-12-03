@@ -37,7 +37,7 @@ export default function SwapSpecific() {
     <StudentPage breadcrumb={[{ label: 'Requests', to: '/student/requests' }, { label: 'Room swap' }]} title="Swap your room">
       <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1 lg:flex-row lg:items-stretch lg:gap-6">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <Card padding="lg" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+          <Card padding="lg" className="flex flex-1 flex-col gap-4">
             <SwapModePicker value="specific" />
             {send.error && (
               <Alert type="error" title="This swap cannot be requested">

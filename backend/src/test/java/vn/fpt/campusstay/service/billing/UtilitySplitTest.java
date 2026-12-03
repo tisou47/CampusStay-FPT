@@ -15,7 +15,7 @@ import vn.fpt.campusstay.config.TimeConfig;
 /** How a Room's meter is split between its residents (TC-BIL-022, 029…031). */
 class UtilitySplitTest {
 
-    private static final UtilityPolicy.Prices PRICES = new UtilityPolicy.Prices(3500, 15000, "ROUND_UP_1000", 7);
+    private static final UtilityPolicy.Prices PRICES = new UtilityPolicy.Prices(3500, 15000, "ROUND_UP_1000", 7, 0, 0);
 
     private static Instant at(int month, int day) {
         return LocalDate.of(2026, month, day).atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant();
@@ -33,7 +33,7 @@ class UtilitySplitTest {
     /** TC-BIL-022: residents who lived in the Room the whole month pay equal shares. */
     @Test
     void equalSharesForTheWholeMonth() {
-        UtilitySplit.Result result = UtilitySplit.split(List.of(point(10, 1, 0, 0), point(11, 1, 100, 10)),
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0), point(11, 1, 100, 10)),
                 List.of(resident(1, at(9, 1), null, false), resident(2, at(9, 1), null, false)), PRICES);
 
         assertThat(result.segments()).singleElement().satisfies(s -> {
@@ -48,7 +48,7 @@ class UtilitySplitTest {
     /** TC-BIL-029: a check-out cuts the meter; the leaver's share is marked settled (paid from the Utility Deposit). */
     @Test
     void aCheckOutSplitsTheMonthIntoSegments() {
-        UtilitySplit.Result result = UtilitySplit.split(
+        UtilitySplit.Result result = split(
                 List.of(point(10, 1, 0, 0), point(10, 16, 60, 6), point(11, 1, 100, 10)),
                 List.of(resident(1, at(9, 1), null, false), resident(2, at(9, 1), null, false),
                         resident(3, at(9, 1), at(10, 16), true)),
@@ -65,7 +65,7 @@ class UtilitySplitTest {
     /** TC-BIL-030: within a segment, shares follow the time each resident lived in the Room; totals round up. */
     @Test
     void sharesFollowTimeInTheRoom() {
-        UtilitySplit.Result result = UtilitySplit.split(List.of(point(10, 1, 0, 0), point(10, 31, 100, 0)),
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0), point(10, 31, 100, 0)),
                 List.of(resident(1, at(9, 1), null, false), resident(2, at(10, 16), null, false)), PRICES);
 
         // 350,000 VND over 30 + 15 resident-days: 233,333.33 and 116,666.67, rounded up to thousands.
@@ -75,10 +75,116 @@ class UtilitySplitTest {
     /** TC-BIL-031: without a reading at the end there is nothing to share yet. */
     @Test
     void noEndReadingNoShares() {
-        UtilitySplit.Result result = UtilitySplit.split(List.of(point(10, 1, 0, 0)),
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0)),
                 List.of(resident(1, at(9, 1), null, false)), PRICES);
 
         assertThat(result.segments()).isEmpty();
         assertThat(result.shares()).isEmpty();
+    }
+
+    private static final UtilityPolicy.Prices FREE = new UtilityPolicy.Prices(3500, 15000, "ROUND_UP_1000", 7, 30, 3);
+
+    /** The October 2026 period: every test reads its meter from 1 October to 1 November. */
+    private static UtilitySplit.Result split(List<UtilitySplit.Point> points, List<UtilitySplit.Resident> residents,
+            UtilityPolicy.Prices prices) {
+        return UtilitySplit.split(points, residents, prices, at(10, 1), at(11, 1));
+    }
+
+    private static BigDecimal kwhOf(UtilitySplit.Result result, int i) {
+        return result.shares().get(i).kwh().stripTrailingZeros();
+    }
+
+    /** TC-BIL-607: with no free allowance the amounts are the same as before; the usage is still reported. */
+    @Test
+    void zeroAllowanceKeepsTodaysAmounts() {
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0), point(11, 1, 100, 10)),
+                List.of(resident(1, at(9, 1), null, false), resident(2, at(9, 1), null, false)), PRICES);
+
+        assertThat(result.shares()).extracting(UtilitySplit.Share::amount).containsExactly(250_000L, 250_000L);
+        assertThat(kwhOf(result, 0)).isEqualByComparingTo("50");
+        assertThat(result.shares().get(0).freeKwh()).isEqualByComparingTo("0");
+    }
+
+    /** TC-BIL-608: a Room that stays under its residents' free allowance costs nothing. */
+    @Test
+    void usageUnderTheAllowanceCostsNothing() {
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0), point(11, 1, 50, 5)),
+                List.of(resident(1, at(9, 1), null, false), resident(2, at(9, 1), null, false)), FREE);
+
+        assertThat(result.shares()).extracting(UtilitySplit.Share::amount).containsExactly(0L, 0L);
+        assertThat(kwhOf(result, 0)).isEqualByComparingTo("25");
+        assertThat(result.shares().get(0).freeKwh()).isEqualByComparingTo("30");
+    }
+
+    /** TC-BIL-609: only the usage above each resident's allowance is charged. */
+    @Test
+    void onlyTheExcessIsCharged() {
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0), point(11, 1, 100, 10)),
+                List.of(resident(1, at(9, 1), null, false), resident(2, at(9, 1), null, false)), FREE);
+
+        // 50 - 30 = 20 kWh × 3,500 + (5 - 3) m³ × 15,000 each.
+        assertThat(result.shares()).extracting(UtilitySplit.Share::amount).containsExactly(100_000L, 100_000L);
+    }
+
+    /** TC-BIL-610: a resident who moved in mid-month gets the allowance of the days they lived in the Room. */
+    @Test
+    void aLateArrivalGetsAProratedAllowance() {
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0), point(11, 1, 94, 0)),
+                List.of(resident(1, at(9, 1), null, false), resident(2, at(10, 16), null, false)), FREE);
+
+        // 94 kWh over 31 + 16 resident-days: 62 and 32 kWh; allowances 30 and 30 × 16/31.
+        assertThat(kwhOf(result, 0)).isEqualByComparingTo("62");
+        assertThat(kwhOf(result, 1)).isEqualByComparingTo("32");
+        assertThat(result.shares()).extracting(UtilitySplit.Share::amount).containsExactly(112_000L, 58_000L);
+    }
+
+    /** TC-BIL-611: water left under its allowance does not lower the electricity charge. */
+    @Test
+    void waterUnderDoesNotOffsetElectricityOver() {
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0), point(11, 1, 40, 1)),
+                List.of(resident(1, at(9, 1), null, false)), FREE);
+
+        assertThat(result.shares()).extracting(UtilitySplit.Share::amount).containsExactly(35_000L);
+    }
+
+    /** TC-BIL-612: the allowance follows the time lived in the period, not the readings' span. */
+    @Test
+    void allowanceFollowsThePeriodNotThePoints() {
+        UtilitySplit.Result result = split(List.of(point(10, 16, 0, 0), point(11, 1, 100, 0)),
+                List.of(resident(1, at(10, 16), null, false)), FREE);
+
+        // Allowance 30 × 16/31 = 15.4839 kWh; (100 - 15.4839) × 3,500 = 295,806.5, rounded up to 296,000.
+        assertThat(result.shares()).extracting(UtilitySplit.Share::amount).containsExactly(296_000L);
+    }
+
+    /** TC-BIL-617: three residents under the allowance owe nothing, although a third does not divide evenly. */
+    @Test
+    void underTheAllowanceWithThreeResidentsCostsNothing() {
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0), point(11, 1, 10, 1)),
+                List.of(resident(1, at(9, 1), null, false), resident(2, at(9, 1), null, false),
+                        resident(3, at(9, 1), null, false)), FREE);
+
+        assertThat(result.shares()).extracting(UtilitySplit.Share::amount).containsExactly(0L, 0L, 0L);
+    }
+
+    /** TC-BIL-618: a resident who moved in mid-month and stayed under their prorated allowance owes nothing. */
+    @Test
+    void aLateArrivalUnderTheAllowanceCostsNothing() {
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0), point(11, 1, 20, 2)),
+                List.of(resident(1, at(9, 1), null, false), resident(2, at(10, 16), null, false)), FREE);
+
+        assertThat(result.shares()).extracting(UtilitySplit.Share::amount).containsExactly(0L, 0L);
+    }
+
+    /** TC-BIL-619: the free part never exceeds what the usage costs: cost × min(1, allowance ÷ usage). */
+    @Test
+    void discountIsTheFreeShareOfTheCost() {
+        assertThat(UtilitySplit.discount(new BigDecimal("11666.6667"), new BigDecimal("3.3333"), BigDecimal.TEN))
+                .isEqualByComparingTo("11666.6667");
+        assertThat(UtilitySplit.discount(new BigDecimal("175000"), new BigDecimal("50"), new BigDecimal("30")))
+                .isEqualByComparingTo("105000");
+        assertThat(UtilitySplit.discount(new BigDecimal("175000"), new BigDecimal("50"), BigDecimal.ZERO))
+                .isEqualByComparingTo("0");
+        assertThat(UtilitySplit.discount(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.TEN)).isEqualByComparingTo("0");
     }
 }

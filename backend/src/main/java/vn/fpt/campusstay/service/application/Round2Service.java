@@ -184,25 +184,29 @@ public class Round2Service {
         jdbc.sql("UPDATE app_round2_option SET held = FALSE WHERE offer_id = :offer").param("offer", offer.id()).update();
         jdbc.sql("UPDATE app_round2_offer SET status = :status, responded_at = :now, version = version + 1 WHERE id = :id")
                 .param("status", status).param("now", Timestamp.from(now)).param("id", offer.id()).update();
-        cancelWaitlisted(applications.find(offer.applicationId(), true).orElseThrow(), text);
+        cancelWithoutBed(applications.find(offer.applicationId(), true).orElseThrow(), text);
     }
 
+    /** Deposit paid, no Bed yet. */
+    private static final Set<String> NO_BED = Set.of("SUBMITTED", "UNDER_REVIEW", "APPROVED", "WAITLISTED");
+
     /**
-     * A waitlisted student who is not placed gets the whole Deposit back, whatever the cancellation rules say: the
+     * A student who is not placed gets the whole Deposit back, whatever the cancellation rules say: the
      * dormitory had no Bed for them (user decision 29/10/2026). @return the refund, or -1 when the Application was
-     * no longer waitlisted
+     * no longer waiting for a Bed
      */
-    private long cancelWaitlisted(ApplicationStore.Application app, String text) {
-        if (!applications.transition(app.id(), Set.of("WAITLISTED"), "CANCELLED")) {
+    private long cancelWithoutBed(ApplicationStore.Application app, String text) {
+        if (!applications.transition(app.id(), NO_BED, "CANCELLED")) {
             return -1;
         }
         applications.event(app.id(), "CANCELLED", text, "The Application is cancelled; the Deposit is refunded "
                 + "after a Manager approves.", null);
         long paid = depositPaid(app.id());
-        if (paid > 0) {
-            billing.requestCredit(app.termId(), app.studentId(), null, "APPLICATION_CANCEL", app.id(),
-                    text + " · Application " + app.code(), paid);
-        }
+        // Linked to the paid Deposit Invoice, so no later path can refund it again (BE-APP-BIL-08).
+        billing.invoicesOfApplication(app.id()).stream()
+                .filter(i -> i.type().equals("deposit") && i.status().equals("Paid"))
+                .forEach(i -> billing.refundInFull(i.id(), "APPLICATION_CANCEL", app.id(),
+                        text + " · Application " + app.code()));
         return paid;
     }
 
@@ -232,14 +236,14 @@ public class Round2Service {
         if (offer.isPresent()) {
             close(offer.get(), "DECLINED", text, Instant.now(clock));
         } else {
-            cancelWaitlisted(app, text);
+            cancelWithoutBed(app, text);
         }
         return new Withdrawn(app.code(), paid);
     }
 
     /**
-     * The waitlist of a Term ends when its check-in starts (user decision 29/10/2026): Waitlisted Applications
-     * without an open offer are cancelled with a full refund, and the students are told. An open offer still runs to
+     * The waitlist of a Term ends when its check-in starts (user decision 29/10/2026), and so does every Application
+     * still without a decision or a Bed (R5): Applications without an open offer are cancelled with a full refund, and the students are told. An open offer still runs to
      * its answer or expiry. Terms whose stay is over are left alone. Idempotent.
      */
     @Transactional
@@ -253,14 +257,14 @@ public class Round2Service {
             }
             List<Long> waiting = jdbc.sql("""
                     SELECT a.id FROM app_application a
-                    WHERE a.term_id = :term AND a.status = 'WAITLISTED'
+                    WHERE a.term_id = :term AND a.status IN (:open)
                       AND NOT EXISTS (SELECT 1 FROM app_round2_offer f
                                       WHERE f.application_id = a.id AND f.status = 'PENDING')
                     ORDER BY a.id FOR UPDATE SKIP LOCKED
-                    """).param("term", term.id()).query(Long.class).list();
+                    """).param("term", term.id()).param("open", NO_BED).query(Long.class).list();
             for (long id : waiting) {
                 ApplicationStore.Application app = applications.find(id, true).orElseThrow();
-                long refund = cancelWaitlisted(app, "No Bed was found before check-in");
+                long refund = cancelWithoutBed(app, "No Bed was found before check-in");
                 if (refund >= 0) {
                     ended++;
                     events.publishEvent(new WaitlistEnded(app.id(), app.code(), app.studentId(), term.name(), refund));

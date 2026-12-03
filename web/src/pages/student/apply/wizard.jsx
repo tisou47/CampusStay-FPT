@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
+import { Navigate } from 'react-router'
 import { api } from '@/api/endpoints'
 import { useQuery } from '@/api/hooks'
 import { useSession } from '@/app/session'
@@ -10,7 +11,7 @@ import { Breadcrumb, Card, Divider, Note, ProgressBar, Steps } from '@/component
 import { ErrorState, LoadingState } from '@/components/ui/States'
 import { cx } from '@/lib/cx'
 import { formatVnd } from '@/lib/format'
-import { t, tx } from '@/i18n'
+import { t, tr, tx } from '@/i18n'
 
 // SCR-APP-01 Application Wizard — shared shell for every step.
 // The answers are kept as a draft in this browser tab until the Application is submitted.
@@ -48,6 +49,15 @@ function readDraft() {
     return emptyDraft
   }
 }
+
+/** Whether this tab holds a started application (Home offers to continue it, QA B20). */
+export function hasDraft() {
+  const d = readDraft()
+  return Boolean(d.roomTypeId || d.roomClassId || d.consent.matching || d.consent.rules)
+}
+
+/** Statuses that still hold the student's one Application per Term (the API's ApplicationStore.LIVE, without Draft). */
+export const LIVE_APPLICATION = ['Awaiting Roommate', 'Awaiting Deposit', 'Submitted', 'Under Review', 'Approved', 'Waitlisted', 'Allocated']
 
 export function clearDraft() {
   try {
@@ -127,7 +137,7 @@ function SummaryRow({ label, value, empty = 'Not selected', brand }) {
 }
 
 export function classLabel(roomClass) {
-  return roomClass ? `${roomClass.name} (+${Math.round((roomClass.surchargeRate ?? 0) * 100)}%)` : null
+  return roomClass ? tr(roomClass.name) : null // the price is per Room Type and tier: no surcharge percent (QA B04)
 }
 
 export function roommateLabel(draft, roomType) {
@@ -162,16 +172,21 @@ export function SelectionSummary({ wizard }) {
  * One-screen wizard frame: title and steps on top; the step content scrolls inside its column
  * if it is taller than the window; Back / Continue stay pinned under it; the summary sits on the right.
  */
-export function WizardLayout({ wizard, stepKey, actions, children }) {
+export function WizardLayout({ wizard, stepKey, actions, children, leaving = false }) {
   const { term } = useSession()
   const { catalog, steps } = wizard
   const current = steps.indexOf(stepKey)
   useMobileBar(t('New application'), '/student/applications')
+  // Back after submitting, or a second visit, opens the Application already sent for this Term (QA B20).
+  const mine = useQuery(['applications', 'mine', 'all'], ({ signal }) => api.me.applications({ page: 1, pageSize: 50 }, { signal }))
+  const sent = (mine.data?.items ?? []).find((a) => a.termName === term?.name && LIVE_APPLICATION.includes(a.status))
+  // leaving: the Application was sent just now and its payment page is opening.
+  if (sent && !leaving) return <Navigate to={`/student/applications/${sent.id}`} replace />
   return (
     <StudentContainer className="flex flex-col gap-3 pt-2 pb-4 lg:h-full lg:min-h-0 lg:gap-4 lg:py-6">
       <div className="flex shrink-0 flex-col gap-1 max-lg:sr-only">
         <Breadcrumb items={[{ label: 'Application', to: '/student/applications' }, { label: 'New application' }]} />
-        <h1 className="text-h1 font-semibold text-fg">{t('Dormitory application')}{term ? ` · ${term.name}` : ''}</h1>
+        <h1 className="text-h1 font-bold tracking-tight text-fg">{t('Dormitory application')}{term ? ` · ${term.name}` : ''}</h1>
       </div>
       <Card padding="none" className="hidden h-16 shrink-0 items-center px-5 lg:flex">
         <Steps steps={steps.map((s) => t(titles[s]))} current={current} />
@@ -185,7 +200,7 @@ export function WizardLayout({ wizard, stepKey, actions, children }) {
       </div>
       <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1 lg:flex-row lg:items-stretch lg:gap-6">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1">
+          <div className="flex flex-col gap-4">
             {catalog.data === undefined && catalog.loading ? (
               <LoadingState />
             ) : catalog.data === undefined && catalog.error ? (
@@ -196,7 +211,7 @@ export function WizardLayout({ wizard, stepKey, actions, children }) {
           </div>
           <div className="shrink-0">{actions}</div>
         </div>
-        <aside className="w-full shrink-0 lg:w-90 lg:overflow-y-auto">
+        <aside className="w-full shrink-0 lg:w-90">
           <SelectionSummary wizard={wizard} />
         </aside>
       </div>

@@ -1,9 +1,9 @@
-import { createBrowserRouter, Navigate, Outlet } from 'react-router'
+import { createBrowserRouter, Navigate, Outlet, useRouteError } from 'react-router'
 import { RequireRole } from '@/app/session'
 import { Toaster } from '@/app/toast'
 import { BackOfficeLayout } from '@/components/layout/BackOfficeLayout'
 import { StudentLayout } from '@/components/layout/StudentLayout'
-import { LoadingState } from '@/components/ui/States'
+import { ErrorState, LoadingState } from '@/components/ui/States'
 import { ScreenIndex } from '@/dev/ScreenIndex'
 
 // Sign-in and the pages opened from emails are in the first chunk; every other page loads on its first visit.
@@ -13,6 +13,7 @@ import ForgotPassword from '@/pages/auth/ForgotPassword'
 import ResetPassword from '@/pages/auth/ResetPassword'
 import SignIn from '@/pages/auth/SignIn'
 import NotFound from '@/pages/common/NotFound'
+import { loadPortalTexts, t } from '@/i18n'
 const Announcements = () => import('@/pages/common/Announcements')
 const Profile = () => import('@/pages/common/Profile')
 const FamilyDays = () => import('@/pages/manager/FamilyDays')
@@ -40,6 +41,7 @@ const InvoicePayment = () => import('@/pages/student/InvoicePayment')
 const InvoiceDetail = () => import('@/pages/student/InvoiceDetail')
 const MyRoom = () => import('@/pages/student/MyRoom')
 const CheckInInventory = () => import('@/pages/student/CheckInInventory')
+const CheckOut = () => import('@/pages/student/CheckOut')
 const MyRequests = () => import('@/pages/student/MyRequests')
 const Notifications = () => import('@/pages/student/Notifications')
 const NewMaintenanceRequest = () => import('@/pages/student/NewMaintenanceRequest')
@@ -70,10 +72,20 @@ const SwapRequests = () => import('@/pages/staff/SwapRequests')
 const OperationalMoves = () => import('@/pages/staff/OperationalMoves')
 const TermTransition = () => import('@/pages/transition/TermTransition')
 const CheckInDesk = () => import('@/pages/staff/CheckInDesk')
-const CheckOutDesk = () => import('@/pages/staff/CheckOutDesk')
-const HandoverReview = () => import('@/pages/staff/HandoverReview')
+const CheckOutOverview = () => import('@/pages/staff/check-out/OverviewPage')
+const CheckOutStudent = () => import('@/pages/staff/check-out/StudentCheckOutPage')
+const CheckOutMeters = () => import('@/pages/staff/check-out/MeterReadingPage')
+const CheckOutFurniture = () => import('@/pages/staff/check-out/FurnitureCheckPage')
+const CheckOutSettlement = () => import('@/pages/staff/check-out/SettlementPage')
+const CheckinOverview = () => import('@/pages/staff/checkin-reports/OverviewPage')
+const CheckinStudentReports = () => import('@/pages/staff/checkin-reports/StudentReportsPage')
+const CheckinReportDetail = () => import('@/pages/staff/checkin-reports/ReportDetailPage')
+const CheckinCompare = () => import('@/pages/staff/checkin-reports/ComparePage')
+const CheckinEvidence = () => import('@/pages/staff/checkin-reports/EvidencePage')
+const FinalReports = () => import('@/pages/staff/checkin-reports/FinalReportsPage')
 const MeterReadings = () => import('@/pages/staff/MeterReadings')
 const InspectionChecklist = () => import('@/pages/staff/InspectionChecklist')
+const InspectionRoomPage = () => import('@/pages/staff/inspections/InspectionRoomPage')
 
 // Manager — 07 Web – Manager
 const ManagerDashboard = () => import('@/pages/manager/ManagerDashboard')
@@ -89,6 +101,8 @@ const InspectionSchedule = () => import('@/pages/manager/InspectionSchedule')
 const Students = () => import('@/pages/manager/Students')
 const StudentHub = () => import('@/pages/manager/StudentHub')
 const StudentImport = () => import('@/pages/manager/StudentImport')
+const ErasureRequests = () => import('@/pages/manager/ErasureRequests')
+const MyData = () => import('@/pages/student/MyData')
 const StaffAccounts = () => import('@/pages/manager/StaffAccounts')
 const StaffActivity = () => import('@/pages/manager/StaffActivity')
 const StaffSchedule = () => import('@/pages/manager/StaffSchedule')
@@ -102,14 +116,10 @@ const AdminDashboard = () => import('@/pages/admin/AdminDashboard')
 const Terms = () => import('@/pages/admin/Terms')
 const TermWizard = () => import('@/pages/admin/TermWizard')
 const NewTerm = () => import('@/pages/admin/NewTerm')
-const Deadlines = () => import('@/pages/admin/Deadlines')
-const StayRenewal = () => import('@/pages/admin/StayRenewal')
 const RefundsTerminations = () => import('@/pages/admin/RefundsTerminations')
 const RoomTypes = () => import('@/pages/admin/RoomTypes')
 const RoomClasses = () => import('@/pages/admin/RoomClasses')
 const FurnitureTypes = () => import('@/pages/admin/FurnitureTypes')
-const FeesRules = () => import('@/pages/admin/FeesRules')
-const UtilitySettings = () => import('@/pages/admin/UtilitySettings')
 const EligibilityRules = () => import('@/pages/admin/EligibilityRules')
 const MatchingCriteria = () => import('@/pages/admin/MatchingCriteria')
 const InspectionChecklists = () => import('@/pages/admin/InspectionChecklists')
@@ -122,6 +132,7 @@ const UsersRoles = () => import('@/pages/admin/UsersRoles')
 const OccupancyReport = () => import('@/pages/manager/OccupancyReport')
 const FinancialReport = () => import('@/pages/manager/FinancialReport')
 const AuditLog = () => import('@/pages/admin/AuditLog')
+const SystemHealth = () => import('@/pages/admin/SystemHealth')
 
 // Development only: every state of the date and time pickers.
 const DevPickers = () => import('@/dev/Pickers')
@@ -136,10 +147,28 @@ function RootLayout() {
   )
 }
 
+/** A page that failed while showing: a short apology in the user's language, Retry reloads it. */
+function PageCrash() {
+  const error = useRouteError()
+  console.error(error)
+  return <ErrorState title="This page ran into a problem" error={{ message: t('Try again. If it keeps happening, tell the dormitory office what you were doing.') }} onRetry={() => window.location.reload()} className="min-h-80" />
+}
+
 /** Shown while the first page's code loads; later navigations keep the current page until the next one is ready. */
 function PageLoading() {
   return <LoadingState className="min-h-screen" />
 }
+
+// Staff and Manager › Check-in inventories (pages/staff/checkin-reports): the queue (…/bulk goes to ?mode=bulk),
+// one student's three reports, one report, the comparison and the student's photos.
+const checkinReportRoutes = [
+  { path: 'check-in/inventories', ...page(CheckinOverview) },
+  { path: 'check-in/inventories/bulk', ...page(CheckinOverview) },
+  { path: 'check-in/inventories/:id', ...page(CheckinStudentReports) },
+  { path: 'check-in/inventories/:id/report/:n', ...page(CheckinReportDetail) },
+  { path: 'check-in/inventories/:id/compare', ...page(CheckinCompare) },
+  { path: 'check-in/inventories/:id/evidence', ...page(CheckinEvidence) },
+]
 
 const RELOADED_KEY = 'campusstay-chunk-reload'
 
@@ -168,13 +197,16 @@ function page(load, props) {
 
 /** A portal: role guard → layout → pages. */
 function portal(role, layout, children) {
-  return { path: role, element: <RequireRole role={role} />, children: [{ element: layout, children }] }
+  // The portal's Vietnamese texts load before its first page shows (WEB-ADM-32).
+  // A page that throws shows PageCrash inside the shell (band and menu stay), never the router's English default.
+  return { path: role, element: <RequireRole role={role} />, loader: () => loadPortalTexts(role).then(() => null), children: [{ element: layout, children: [{ errorElement: <PageCrash />, children }] }] }
 }
 
 export const router = createBrowserRouter([
   {
     element: <RootLayout />,
     HydrateFallback: PageLoading,
+    errorElement: <PageCrash />,
     children: [
       { index: true, element: <Navigate to="/signin" replace /> },
       { path: 'signin', element: <SignIn /> },
@@ -203,6 +235,7 @@ export const router = createBrowserRouter([
         { path: 'invoices/:id/pay', ...page(InvoicePayment) },
         { path: 'room', ...page(MyRoom) },
         { path: 'room/inventory', ...page(CheckInInventory) },
+        { path: 'room/check-out', ...page(CheckOut) },
         { path: 'requests', ...page(MyRequests) },
         { path: 'requests/maintenance/new', ...page(NewMaintenanceRequest) },
         { path: 'requests/room-change/new', ...page(NewRoomChangeRequest) },
@@ -211,6 +244,7 @@ export const router = createBrowserRouter([
         { path: 'requests/swap/invitations/:id', ...page(SwapInvitation) },
         { path: 'notifications', ...page(Notifications) },
         { path: 'verification', ...page(Verification) },
+        { path: 'my-data', ...page(MyData) },
         { path: 'profile', ...page(Profile, { role: 'student' }) },
         { path: 'registration-periods/:termId', ...page(RegistrationPeriod) },
         { path: 'family-days', ...page(MyFamilyDays) },
@@ -229,14 +263,20 @@ export const router = createBrowserRouter([
         { path: 'maintenance', ...page(MaintenanceQueue) },
         { path: 'maintenance/:id', ...page(MaintenanceDetail) },
         { path: 'inspections', ...page(InspectionChecklist) },
+        { path: 'inspections/:runId/rooms/:roomCode', ...page(InspectionRoomPage) },
         { path: 'room-changes', ...page(RoomChangeQueue) },
         { path: 'room-changes/swaps', ...page(SwapRequests) },
         { path: 'next-term', ...page(TermTransition) },
         { path: 'next-term/:tab', ...page(TermTransition) },
         { path: 'moves', ...page(OperationalMoves) },
         { path: 'check-in', ...page(CheckInDesk) },
-        { path: 'check-in/inventories', ...page(HandoverReview) },
-        { path: 'check-out', ...page(CheckOutDesk) },
+        ...checkinReportRoutes,
+        { path: 'final-reports', ...page(FinalReports) },
+        { path: 'check-out', ...page(CheckOutOverview) },
+        { path: 'check-out/:id', ...page(CheckOutStudent) },
+        { path: 'check-out/:id/meters', ...page(CheckOutMeters) },
+        { path: 'check-out/:id/furniture', ...page(CheckOutFurniture) },
+        { path: 'check-out/:id/settlement', ...page(CheckOutSettlement) },
         { path: 'students', ...page(Students) },
         { path: 'students/:id', ...page(StudentHub) },
         { path: 'family-days', ...page(FamilyDays) },
@@ -281,7 +321,7 @@ export const router = createBrowserRouter([
         { path: 'maintenance', ...page(MaintenanceQueue) },
         { path: 'maintenance/:id', ...page(MaintenanceDetail) },
         { path: 'inspections', ...page(InspectionSchedule) },
-        { path: 'check-in/inventories', ...page(HandoverReview) },
+        ...checkinReportRoutes,
         { path: 'finance', ...page(BlockFinance) },
         { path: 'staff', ...page(BlockStaff) },
         { path: 'routing-rules', ...page(RoutingRules) },
@@ -293,6 +333,7 @@ export const router = createBrowserRouter([
         { path: 'students', ...page(Students) },
         { path: 'students/:id', ...page(StudentHub) },
         { path: 'student-import', ...page(StudentImport) },
+        { path: 'erasure-requests', ...page(ErasureRequests) },
         { path: 'staff-accounts', ...page(StaffAccounts) },
         { path: 'staff-activity', ...page(StaffActivity) },
         { path: 'staff-schedule', ...page(StaffSchedule) },
@@ -309,15 +350,19 @@ export const router = createBrowserRouter([
         { path: 'terms/new', ...page(NewTerm) },
         { path: 'terms/:id', ...page(TermWizard) },
         { path: 'term-requests', ...page(TermRequests) },
-        { path: 'deadlines', ...page(Deadlines) },
+        // Deadlines and reminders is a section of System parameters since 22/11/2026.
+        { path: 'deadlines', element: <Navigate to="/admin/system-parameters#deadlines" replace /> },
         { path: 'refunds', ...page(RefundsTerminations) },
-        { path: 'stay', ...page(StayRenewal) },
+        // Stay and renewal is a section of System parameters since 22/11/2026.
+        { path: 'stay', element: <Navigate to="/admin/system-parameters#stay" replace /> },
         { path: 'announcements', ...page(Announcements) },
         { path: 'profile', ...page(Profile, { role: 'admin' }) },
         { path: 'room-types', ...page(RoomTypes) },
         { path: 'room-classes', ...page(RoomClasses) },
-        { path: 'fees', ...page(FeesRules) },
-        { path: 'utility', ...page(UtilitySettings) },
+        // The Deposit is a section of System parameters since 22/11/2026; old links still land there.
+        { path: 'fees', element: <Navigate to="/admin/system-parameters#deposit" replace /> },
+        // Utility billing and the Utility deposit are sections of System parameters since 22/11/2026.
+        { path: 'utility', element: <Navigate to="/admin/system-parameters#utility-billing" replace /> },
         { path: 'eligibility', ...page(EligibilityRules) },
         { path: 'matching', ...page(MatchingCriteria) },
         { path: 'inspection-checklists', ...page(InspectionChecklists) },
@@ -329,6 +374,7 @@ export const router = createBrowserRouter([
         { path: 'furniture-types', ...page(FurnitureTypes) },
         { path: 'users', ...page(UsersRoles) },
         { path: 'audit-log', ...page(AuditLog) },
+        { path: 'system-health', ...page(SystemHealth) },
         { path: 'students', ...page(Students) },
         { path: 'students/:id', ...page(StudentHub) },
         { path: 'student-import', ...page(StudentImport) },

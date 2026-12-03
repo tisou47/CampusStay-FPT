@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bell, Check, Eye, Mail } from 'lucide-react'
+import { Bell, Check, Eye } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
 import { useToast } from '@/app/toast'
@@ -101,18 +101,10 @@ export default function NotificationTemplates() {
 
   return (
     <>
-      <PageHeader
-        title="Notification Templates"
-        description="Messages sent on each event. Push goes to the Android app; in-app appears in the web notification center."
-        actions={
-          <Button icon={Mail} to="/admin/notifications/send">
-            Send email
-          </Button>
-        }
-      />
-      <div className="flex min-h-0 flex-1 items-stretch gap-4">
+      <PageHeader title="Notification Templates" />
+      <div className="flex min-h-0 flex-1 items-stretch gap-4 max-md:flex-col max-md:*:w-full max-md:*:shrink-0">
         <Card padding="none" className="flex min-h-0 w-95 shrink-0 flex-col overflow-y-auto p-2">
-          <QueryState query={query} compact empty={<EmptyBlock icon={Bell} title="No templates" />}>
+          <QueryState query={query} compact skeleton="table" empty={<EmptyBlock icon={Bell} title="No templates" />}>
             {(data) =>
               data.items.map((t) => {
                 const active = t.key === selected?.key

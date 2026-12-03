@@ -1,5 +1,6 @@
 package vn.fpt.campusstay.service.setting;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -9,8 +10,9 @@ import vn.fpt.campusstay.exception.FieldErrors;
 
 /**
  * The timeline rules of spec §5.2, shared by registration-period requests and the wizard: M1 ≤ M2 < M3 < M4 ≤ M5 ≤
- * M6 < M7 < the stay end of the Term before; registration close ≤ results; M4 ≤ results; Check-in starts on or after
- * the Term before must be left. Renewal milestones need a Term before it and come all together.
+ * M6 < M7 < the stay end of the Term before; registration close + Deposit window ≤ results < Balance due ≤ first
+ * Check-in day ≤ last Check-in day; stay end ≤ Check-out deadline ≤ {@link #CHECK_OUT_DAYS} days later; M4 ≤ results;
+ * Check-in starts on or after the Term before must be left. Renewal milestones need a Term before it and come all together.
  */
 final class TermTimelines {
 
@@ -19,6 +21,9 @@ final class TermTimelines {
     }
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+    /** The Check-out deadline comes at most this many days after the stay ends. */
+    static final int CHECK_OUT_DAYS = 14;
 
     private TermTimelines() {
     }
@@ -48,6 +53,21 @@ final class TermTimelines {
         }
         if (before(t.resultsPublishedAt(), t.registrationClosesAt(), false)) {
             errors.add("resultsPublishedAt", "Results come out after registration closes.");
+        } else if (t.registrationClosesAt() != null && t.depositHours() != null && before(t.resultsPublishedAt(),
+                t.registrationClosesAt().plus(Duration.ofHours(t.depositHours())), false)) {
+            errors.add("resultsPublishedAt", "Results come out after the last Deposit can be paid: registration close"
+                    + " plus the Deposit payment window.");
+        }
+        if (before(t.balanceDueAt(), t.resultsPublishedAt(), true)) {
+            errors.add("balanceDueAt", "The Balance is due after the results come out.");
+        }
+        if (t.balanceDueAt() != null && t.checkInStart() != null
+                && t.balanceDueAt().atZone(TimeConfig.CAMPUS_ZONE).toLocalDate().isAfter(t.checkInStart())) {
+            errors.add("balanceDueAt", "The Balance is due by the first Check-in day.");
+        }
+        if (t.resultsPublishedAt() != null && t.checkInStart() != null && !t.resultsPublishedAt()
+                .atZone(TimeConfig.CAMPUS_ZONE).toLocalDate().isBefore(t.checkInStart().plusDays(1))) {
+            errors.add("resultsPublishedAt", "Results come out by the first Check-in day.");
         }
         if (t.checkInStart() != null && t.checkInEnd() != null && t.checkInEnd().isBefore(t.checkInStart())) {
             errors.add("checkInEnd", "Check-in must end on or after its first day.");
@@ -57,6 +77,11 @@ final class TermTimelines {
         }
         if (t.checkOutBy() != null && stayStart != null && t.checkOutBy().isBefore(stayStart)) {
             errors.add("checkOutBy", "Check-out must be after the stay starts.");
+        }
+        if (t.checkOutBy() != null && stayEnd != null && (t.checkOutBy().isBefore(stayEnd)
+                || t.checkOutBy().isAfter(stayEnd.plusDays(CHECK_OUT_DAYS)))) {
+            errors.add("checkOutBy", "The Check-out deadline is from the last day of the stay to " + CHECK_OUT_DAYS
+                    + " days after it.");
         }
         if (previous != null && t.checkInStart() != null && t.checkInStart().isBefore(previous.checkOutBy())) {
             errors.add("checkInStart", "Check-in starts on or after " + DAY.format(previous.checkOutBy())

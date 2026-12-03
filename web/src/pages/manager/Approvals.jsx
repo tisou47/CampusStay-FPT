@@ -55,7 +55,7 @@ function LateDecision({ req }) {
     setRejecting(false)
     setReason('')
     setBalanceDue('')
-  }, [req])
+  }, [req.id]) // a refetch returns a new object: only another request resets the typed reason (WEB-OPS-13)
   const balanceTooLate = Boolean(balanceDue && deadline && balanceDue > deadline)
   const decide = useMutation(
     (decision) =>
@@ -158,7 +158,7 @@ function LateTab() {
   const req = items.find((r) => r.id === selected) ?? items[0]
 
   return (
-    <div className="flex min-h-0 flex-1 items-stretch gap-4">
+    <div className="flex min-h-0 flex-1 items-stretch gap-4 max-md:flex-col max-md:*:w-full">
       <Table fill className="min-w-0">
         <THead>
           <tr>
@@ -286,7 +286,7 @@ export default function Approvals({ tab: routeTab = 'late-check-in' }) {
 
   return (
     <>
-      <PageHeader title="Decisions" description="Late check-ins, cross-block swaps and refunds waiting for a manager." />
+      <PageHeader title="Decisions" />
       <Tabs
         className="shrink-0"
         value={tab}

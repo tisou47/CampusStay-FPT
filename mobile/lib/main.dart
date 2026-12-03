@@ -1,4 +1,6 @@
+// ignore: deprecated_member_use (MOB-26: material_ui would be a new dependency; the app still builds with 3.47)
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'api.dart';
 import 'common.dart';
@@ -34,7 +36,7 @@ class CampusStayApp extends StatefulWidget {
   State<CampusStayApp> createState() => _CampusStayAppState();
 }
 
-class _CampusStayAppState extends State<CampusStayApp> {
+class _CampusStayAppState extends State<CampusStayApp> with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
   Session? _session;
 
@@ -46,11 +48,25 @@ class _CampusStayAppState extends State<CampusStayApp> {
     Api.onSignedOut = () async {
       AssistantScreen.messages.clear(); // the next student on this phone must not see it (MOB-01)
       await Push.unregister(); // MOB-03: the device must not keep getting the previous student's pushes
+      await googleSignOut(); // MOB-21
       await widget.store.clear();
       _navigator.currentState?.popUntil((route) => route.isFirst);
       if (mounted) setState(() => _session = null);
     };
     if (_session != null) _refreshUser();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // MOB-32: a verification decided while the app was in the background shows when the student comes back.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshUser();
   }
 
   /// Learns the account's current state (`GET /auth/me`): a verification decided meanwhile, a new name.
@@ -58,8 +74,18 @@ class _CampusStayAppState extends State<CampusStayApp> {
     final session = _session;
     if (session == null) return;
     try {
-      final user = await Api.get('/auth/me');
-      final updated = await widget.store.save(session.token, user.obj('user') ?? user);
+      final me = await Api.get('/auth/me');
+      final user = me.obj('user') ?? me;
+      // MOB-19: pushes and emails follow the phone's language, like the app's own texts.
+      final locale = isVietnamese() ? 'vi' : 'en';
+      if (user.str('locale') != null && user.str('locale') != locale) {
+        try {
+          await Api.put('/auth/me/locale', {'locale': locale});
+        } on ApiException {
+          // the account keeps its language; tried again next time
+        }
+      }
+      final updated = await widget.store.save(session.token, user);
       if (mounted) setState(() => _session = updated);
     } on ApiException {
       // keep the saved session; a 401 signs out on its own
@@ -74,10 +100,11 @@ class _CampusStayAppState extends State<CampusStayApp> {
     } on ApiException {
       // the token is dropped anyway
     }
+    await googleSignOut(); // MOB-21
     await widget.store.clear();
     Api.token = null;
     _navigator.currentState?.popUntil((route) => route.isFirst);
-    setState(() => _session = null);
+    if (mounted) setState(() => _session = null);
   }
 
   @override
@@ -89,6 +116,10 @@ class _CampusStayAppState extends State<CampusStayApp> {
       navigatorKey: _navigator,
       scaffoldMessengerKey: messenger,
       debugShowCheckedModeBanner: false,
+      // Back, close and date-picker texts in the phone's language too: Vietnamese, else English (listed first = fallback).
+      // ignore: deprecated_member_use (MOB-26: material_ui would be a new dependency; the app still builds with 3.47)
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('en'), Locale('vi')],
       home: session == null
           ? SignInScreen(
               onSignedIn: (token, user) async {
@@ -109,17 +140,20 @@ class _CampusStayAppState extends State<CampusStayApp> {
             )
           : session.verification == 'Profile needed'
           ? VerificationScreen(onSent: _refreshUser, onSignOut: _signOut)
-          : Shell(key: ValueKey(session.token), session: session, onSignOut: _signOut),
+          : Shell(key: ValueKey(session.token), session: session, onSignOut: _signOut, onMessage: _refreshUser),
     );
   }
 }
 
 /// The three tabs (Home with the features as tiles, My Room, Account); the top bar has the assistant and the bell.
 class Shell extends StatefulWidget {
-  const Shell({super.key, required this.session, required this.onSignOut});
+  const Shell({super.key, required this.session, required this.onSignOut, this.onMessage});
 
   final Session session;
   final Future<void> Function() onSignOut;
+
+  /// A push arrived while the app is open: the account may have changed (a verification decided, MOB-32).
+  final Future<void> Function()? onMessage;
 
   @override
   State<Shell> createState() => _ShellState();
@@ -152,6 +186,7 @@ class _ShellState extends State<Shell> {
         onAction: () => _openLink(link),
       );
       _loadUnread();
+      widget.onMessage?.call();
     });
     // A notification tapped in the system tray opens its screen (MOB-02).
     Push.listenForTaps(_openLink);
@@ -168,6 +203,12 @@ class _ShellState extends State<Shell> {
   }
 
   Future<void> _loadUnread() async {
+    // The assistant check may have failed at start (no network): ask again until it answers.
+    if (!_assistant) {
+      assistantEnabled().then((on) {
+        if (mounted && on) setState(() => _assistant = true);
+      });
+    }
     try {
       final n = (await Api.get('/notifications?limit=1')).number('unread')?.toInt() ?? 0;
       if (mounted) setState(() => _unread = n);
@@ -213,33 +254,30 @@ class _ShellState extends State<Shell> {
         centerTitle: _tab != 0,
         titleSpacing: _tab == 0 ? 16 : null,
         toolbarHeight: _tab == 0 ? 68 : null,
-        // Home's bar: the student's initial, name and code; the other tabs: their name.
+        // Home's bar: the given name and the code (no initial tile: it left the name no room); other tabs: their name.
         title: _tab == 0
             ? Row(
                 spacing: 12,
                 children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                    alignment: Alignment.center,
-                    child: Text(
-                      first.characters.firstOrNull ?? '?',
-                      style: const TextStyle(color: Tokens.primary, fontSize: 20, fontWeight: FontWeight.w800),
-                    ),
-                  ),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        // The given name only: beside the demo clock and the icons a full name is cut on a 360 dp
+                        // phone (Galaxy A12); the full name is on Account.
                         Text(
-                          joinDot([widget.session.studentCode?.toUpperCase(), 'CampusStay FPT']),
+                          first,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                        ),
+                        Text(
+                          widget.session.studentCode?.toUpperCase() ?? '',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w400,
-                            color: Colors.white.withValues(alpha: 0.85),
+                            color: Tokens.fg.withValues(alpha: 0.75),
                           ),
                         ),
                       ],
@@ -249,6 +287,7 @@ class _ShellState extends State<Shell> {
               )
             : Text(titles[_tab]!),
         actions: [
+          const DemoClockChip(),
           if (_assistant)
             IconButton(
               tooltip: t('Ask the CampusStay Assistant', 'Hỏi Trợ lý CampusStay'),

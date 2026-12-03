@@ -85,7 +85,13 @@ SELECT s.id, 'INV-' || t.n_code || '-' || lpad(s.id::text, greatest(6, length(s.
                'note', to_char(s.period_start, 'DD/MM') || ' – ' || to_char(s.period_end, 'DD/MM'),
                'residents', s.residents, 'kwh', s.kwh, 'm3', s.m3, 'electricityCost', s.electricity_cost,
                'waterCost', s.water_cost, 'share', s.share)),
-           'subtotal', s.share,
+           'subtotal', greatest(0, s.share - s.discount_vnd),
+           -- Free electricity and water per person (V155), as MeterService.breakdown writes it.
+           'allowance', CASE WHEN s.free_kwh_per_month = 0 AND s.free_m3_per_month = 0 THEN NULL ELSE jsonb_build_object(
+               'freeKwhPerPerson', s.free_kwh_per_month, 'freeM3PerPerson', s.free_m3_per_month,
+               'kwh', round(s.kwh_share, 2), 'm3', round(s.m3_share, 2), 'freeKwh', round(s.free_kwh, 2),
+               'freeM3', round(s.free_m3, 2), 'chargedKwh', round(greatest(0, s.kwh_share - s.free_kwh), 2),
+               'chargedM3', round(greatest(0, s.m3_share - s.free_m3), 2), 'discount', s.discount_vnd) END,
            'roundingNote', CASE WHEN s.step <= 1 THEN 'Shares are not rounded.'
                                 ELSE 'Each share is rounded up to ' || to_char(s.step, 'FM999,999,999') || ' VND.' END,
            'priceKwh', s.price_kwh, 'priceM3', s.price_m3),

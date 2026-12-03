@@ -4,6 +4,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -66,7 +67,8 @@ public class MaintenanceService {
     }
 
     public record StudentView(String id, String title, String status, String room, String category, String location,
-            Instant reportedAt, String assignee, String visitWindow, String description, List<StudentEvent> events) {
+            Instant reportedAt, String assignee, String visitWindow, String description, List<StudentEvent> events,
+            boolean reportedByYou) {
     }
 
     static final String MAINTENANCE = "MAINTENANCE";
@@ -83,10 +85,12 @@ public class MaintenanceService {
     private final Inventory inventory;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final RequestAudience audience;
 
     public MaintenanceService(JdbcClient jdbc, RequestStore requests, CurrentUser currentUser, BlockScope blockScope,
             Residences residences, UserDirectory users, Lookups lookups, Parameters parameters, FileStore files,
-            Inventory inventory, ApplicationEventPublisher events, Clock clock) {
+            Inventory inventory, ApplicationEventPublisher events, Clock clock, RequestAudience audience) {
+        this.audience = audience;
         this.jdbc = jdbc;
         this.requests = requests;
         this.currentUser = currentUser;
@@ -113,11 +117,17 @@ public class MaintenanceService {
                             .map(home -> furnitureOf(home.roomId())).orElse(List.of());
             return new Options(categories, locations, List.of(), List.of(), furniture);
         }
+        return new Options(categories, locations, RequestStore.PRIORITY_LABELS, staffOptions(blockScope.resolve(null).ids()),
+                List.of());
+    }
+
+    /** The staff of these Blocks, maintenance handlers first, each with the kinds of work they handle. */
+    List<StaffOption> staffOptions(Collection<Long> buildingIds) {
         List<Lookups.Lookup> handles = lookups.list("STAFF_HANDLE");
         Map<String, String> handleLabels = handles.stream()
                 .collect(Collectors.toMap(Lookups.Lookup::code, Lookups.Lookup::label));
         List<String> order = handles.stream().map(Lookups.Lookup::code).toList();
-        List<StaffOption> staff = users.staffOf(blockScope.resolve(null).ids()).stream()
+        return users.staffOf(buildingIds).stream()
                 .sorted(Comparator.comparing((UserDirectory.StaffMember m) -> !m.handles().contains(MAINTENANCE))
                         .thenComparing(UserDirectory.StaffMember::name))
                 .map(m -> new StaffOption(String.valueOf(m.userId()), m.name(), m.handles().stream()
@@ -125,7 +135,6 @@ public class MaintenanceService {
                         .sorted(Comparator.comparing((String h) -> !h.equals(MAINTENANCE)).thenComparing(order::indexOf))
                         .map(handleLabels::get).toList()))
                 .toList();
-        return new Options(categories, locations, RequestStore.PRIORITY_LABELS, staff, List.of());
     }
 
     /** The Room's furniture items, as the request forms list them. */
@@ -215,7 +224,8 @@ public class MaintenanceService {
 
     @Transactional(readOnly = true)
     public StudentView studentView(String idOrCode) {
-        RequestStore.Request r = own(idOrCode, false);
+        long me = currentUser.require(Role.STUDENT).userId();
+        RequestStore.Request r = visible(idOrCode, false);
         List<RequestStore.Event> history = requests.events(r.id()).stream().filter(e -> !e.internal()).toList();
         List<Long> people = new ArrayList<>(history.stream().map(RequestStore.Event::actorId)
                 .filter(Objects::nonNull).toList());
@@ -228,7 +238,28 @@ public class MaintenanceService {
                 r.assigneeId() == null ? null : names.get(r.assigneeId()),
                 RequestStore.visitWindow(r.visitStart(), r.visitEnd()), r.description(),
                 history.stream().map(e -> new StudentEvent(e.actorId() == null ? "CampusStay" : names.get(e.actorId()),
-                        e.at(), e.message() != null ? e.message() : e.text())).toList());
+                        e.at(), e.message() != null ? e.message() : e.text())).toList(),
+                r.reporterId() == me);
+    }
+
+    /**
+     * Resolved requests the student never confirmed close after {@code maintenance.auto_close_days} days, with a
+     * "Closed automatically" event (BE-OPS-15). @return how many closed
+     */
+    @Transactional
+    public int closeResolved() {
+        Instant now = Instant.now(clock);
+        int days = Math.max(1, parameters.intValue("maintenance.auto_close_days"));
+        List<Long> closed = jdbc.sql("""
+                UPDATE mnt_request SET status = 'CLOSED', closed_at = :now, version = version + 1
+                WHERE status = 'RESOLVED' AND resolved_at < :before
+                RETURNING id
+                """).param("now", Timestamp.from(now))
+                .param("before", Timestamp.from(now.minus(java.time.Duration.ofDays(days))))
+                .query(Long.class).list();
+        closed.forEach(id -> requests.event(id, null, "SYSTEM", "Closed automatically",
+                "Closed automatically " + days + (days == 1 ? " day" : " days") + " after it was resolved.", false, now));
+        return closed.size();
     }
 
     /** The student confirms the fix (closed) or says it is not fixed (back to the assignee). */
@@ -237,7 +268,8 @@ public class MaintenanceService {
         if (fixed == null) {
             throw FieldErrors.single("fixed", "Say whether the problem is fixed.");
         }
-        RequestStore.Request r = own(idOrCode, true);
+        long me = currentUser.require(Role.STUDENT).userId();
+        RequestStore.Request r = visible(idOrCode, true);
         if (!r.status().equals("RESOLVED")) {
             throw ApiException.conflict("NOT_RESOLVED", "You can confirm the fix once the request is resolved.");
         }
@@ -248,21 +280,44 @@ public class MaintenanceService {
                     UPDATE mnt_request SET status = 'CLOSED', closed_at = :now, confirmed_fixed = TRUE, version = version + 1
                     WHERE id = :id
                     """).param("now", Timestamp.from(now)).param("id", r.id()).update();
-            requests.event(r.id(), r.reporterId(), "STUDENT", "Fix confirmed by the student", note, false, now);
+            requests.event(r.id(), me, "STUDENT", "Fix confirmed by the student", note, false, now);
         } else {
             jdbc.sql("""
                     UPDATE mnt_request SET status = :status, resolved_at = NULL, confirmed_fixed = FALSE,
                            reopen_count = reopen_count + 1, version = version + 1
                     WHERE id = :id
                     """).param("status", r.assigneeId() == null ? "SUBMITTED" : "ASSIGNED").param("id", r.id()).update();
-            requests.event(r.id(), r.reporterId(), "STUDENT", "Reopened: not fixed yet", note, false, now);
+            requests.event(r.id(), me, "STUDENT", "Reopened: not fixed yet", note, false, now);
+            // A new deadline from now; the one in charge keeps it (R12).
+            events.publishEvent(new MaintenanceReported(r.id(), r.code(), r.buildingId(), r.category(), r.urgency()));
         }
     }
 
-    /** The signed-in student's own request; anyone else's is 404. */
-    private RequestStore.Request own(String idOrCode, boolean lock) {
+    /** The student takes their own request back while nobody has started on it (R12). */
+    @Transactional
+    public void withdraw(String idOrCode) {
         long me = currentUser.require(Role.STUDENT).userId();
-        return requests.find(idOrCode, lock).filter(r -> r.reporterId() == me)
+        RequestStore.Request r = visible(idOrCode, true);
+        if (r.reporterId() != me || !r.source().equals("STUDENT")) {
+            throw ApiException.forbidden("NOT_YOUR_REQUEST", "Only the student who reported it can withdraw a request.");
+        }
+        if (!Set.of("SUBMITTED", "ASSIGNED").contains(r.status())) {
+            throw ApiException.conflict("REQUEST_STARTED", "Work on this request has started, so it can no longer be withdrawn.");
+        }
+        Instant now = Instant.now(clock);
+        jdbc.sql("UPDATE mnt_request SET status = 'CLOSED', closed_at = :now, version = version + 1 WHERE id = :id")
+                .param("now", Timestamp.from(now)).param("id", r.id()).update();
+        requests.event(r.id(), me, "STUDENT", "Withdrawn by the student", null, false, now);
+    }
+
+    /**
+     * A request the signed-in student follows: their own, or one the back office opened in the Room they live in (an
+     * inspection finding), which any resident of the Room may confirm or reopen. Anyone else's is 404.
+     */
+    private RequestStore.Request visible(String idOrCode, boolean lock) {
+        long me = currentUser.require(Role.STUDENT).userId();
+        return requests.find(idOrCode, lock).filter(r -> r.reporterId() == me
+                        || !r.source().equals("STUDENT") && audience.residentsOf(r.roomId()).contains(me))
                 .orElseThrow(() -> ApiException.notFound("This Maintenance Request does not exist."));
     }
 

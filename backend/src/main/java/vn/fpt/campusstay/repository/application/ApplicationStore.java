@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -80,6 +81,15 @@ public class ApplicationStore {
                 .param("id", id).query(ApplicationStore::map).optional();
     }
 
+    /** The Applications with these ids, in one query (ids not found are left out), ordered by id. */
+    public List<Application> findAll(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT " + COLUMNS + " FROM app_application WHERE id IN (:ids) ORDER BY id")
+                .param("ids", List.copyOf(ids)).query(ApplicationStore::map).list();
+    }
+
     /** The student's live Application in the Term, if any (a forfeited one still counts: one per Term). */
     public Optional<Application> live(long studentId, long termId) {
         return jdbc.sql("SELECT " + COLUMNS + """
@@ -103,6 +113,17 @@ public class ApplicationStore {
                 WHERE id = :id AND status IN (:from)
                 """)
                 .param("to", to).param("now", Timestamp.from(Instant.now(clock))).param("id", id)
+                .param("from", List.copyOf(from)).update() > 0;
+    }
+
+    /** A rejected Application always has its reason (ck_app_rejected). */
+    public boolean reject(long id, Set<String> from, String reason) {
+        return jdbc.sql("""
+                UPDATE app_application SET status = 'REJECTED', decision_note = left(:reason, 500), updated_at = :now,
+                       version = version + 1
+                WHERE id = :id AND status IN (:from)
+                """)
+                .param("reason", reason).param("now", Timestamp.from(Instant.now(clock))).param("id", id)
                 .param("from", List.copyOf(from)).update() > 0;
     }
 

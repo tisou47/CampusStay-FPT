@@ -300,7 +300,7 @@ function RunsTab({ query, base }) {
           {(rules?.groups ?? []).map((group) => (
             <details key={group.title} open className="group rounded-md border border-line">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-sm font-medium text-fg-secondary [&::-webkit-details-marker]:hidden">
-                <span className="uppercase">{tr(group.title)}</span>
+                <span>{tr(group.title)}</span>
                 <span className="flex items-center gap-1 text-fg-tertiary">
                   {group.items.length}
                   <ChevronRight size={16} aria-hidden="true" className="transition-transform group-open:rotate-90" />
@@ -363,7 +363,7 @@ function CurrentRun({ run, base }) {
       {/* The engine's stages only matter while the run is moving; a committed run shows its result alone. */}
       {!committed && (
         <div className="py-1">
-          <Steps steps={pipeline} current={run.stage ?? 3} compact />
+          <Steps steps={pipeline} current={run.stage ?? 3} compact collapse />
         </div>
       )}
 
@@ -420,7 +420,6 @@ export default function AssignmentRuns() {
     <>
       <PageHeader
         title="Assignment"
-        description="The engine proposes a room and bed for every approved application."
         tip="Managers resolve conflicts and commit per block; Round 2 then offers the free beds to waitlisted students."
         actions={
           tab === 'runs' && (

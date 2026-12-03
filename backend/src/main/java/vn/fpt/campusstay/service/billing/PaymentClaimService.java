@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.fpt.campusstay.common.audit.AuditLog;
 import vn.fpt.campusstay.common.file.FileLinks;
 import vn.fpt.campusstay.common.file.FileStore;
+import vn.fpt.campusstay.common.i18n.Messages;
 import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.dto.PageQuery;
 import vn.fpt.campusstay.dto.setting.TermSummary;
@@ -55,11 +56,18 @@ import vn.fpt.campusstay.service.setting.TermCatalog;
 @Service
 public class PaymentClaimService {
 
-    /** The claim state of one Invoice, for the student's payment page. */
-    public record ClaimView(String status, Instant claimedAt, String reference, int rejected, Rejection lastRejection) {
+    /**
+     * The claim state of one Invoice, for the student's payment page.
+     *
+     * @param rejectionsLeft     rejected claims left before the Invoice is cancelled, null for a debt (BE-APP-BIL-19)
+     * @param rejectionsToCancel rejected claims that cancel the Invoice; null for a debt or charge, never cancelled
+     */
+    public record ClaimView(String status, Instant claimedAt, String reference, int rejected, Integer rejectionsLeft,
+            Rejection lastRejection, Integer rejectionsToCancel) {
     }
 
-    public record Rejection(String reason, Instant at) {
+    /** @param dueAt the deadline after the latest rejection */
+    public record Rejection(String reason, Instant at, Instant dueAt) {
     }
 
     /** @param since {@code today}, {@code 24h}, {@code 7d} or blank (every claim waiting) */
@@ -111,11 +119,16 @@ public class PaymentClaimService {
     private final FileLinks links;
     private final ApplicationEventPublisher events;
     private final AuditLog audit;
+    private final JdbcBilling billing;
     private final Clock clock;
+
+    private final Messages messages;
 
     public PaymentClaimService(JdbcClient jdbc, InvoiceStore invoices, InvoiceScope scope, CurrentUser currentUser,
             TermCatalog terms, Parameters parameters, FileStore files, FileLinks links, ApplicationEventPublisher events,
-            AuditLog audit, Clock clock) {
+            AuditLog audit, Messages messages, JdbcBilling billing, Clock clock) {
+        this.billing = billing;
+        this.messages = messages;
         this.jdbc = jdbc;
         this.invoices = invoices;
         this.scope = scope;
@@ -156,11 +169,17 @@ public class PaymentClaimService {
             throw ApiException.conflict("DEADLINE_PASSED", "The deadline of this Invoice has passed.");
         }
         // Utility debt is never carried into the next Term (spec §6.7 step 6).
-        if (inv.type().equals("TERM_FEE") && jdbc.sql("""
-                SELECT count(*) FROM bil_invoice WHERE student_id = :s AND type = 'UTILITY' AND status = 'OVERDUE'
-                """).param("s", inv.studentId()).query(Long.class).single() > 0) {
+        if (inv.type().equals("TERM_FEE") && jdbc.sql("SELECT count(*) FROM bil_invoice i WHERE i.student_id = :s "
+                + "AND i.type = 'UTILITY' AND " + InvoiceStore.DEBT).param("s", inv.studentId()).query(Long.class)
+                .single() > 0) {
             throw ApiException.conflict("UTILITY_OVERDUE",
                     "Pay your overdue Utility Invoice first, then the next-Term fee.");
+        }
+        // The others are cancelled after too many rejections; a debt stays, so only a Manager records it then (R3).
+        if (!PLACE_TYPES.contains(inv.type()) && rejections(inv.id())
+                >= Math.max(1, parameters.intValue("payment.rejections_to_office"))) {
+            throw ApiException.conflict("CLAIMS_EXHAUSTED", "Your transfer was not found too many times. Show the "
+                    + "receipt at the dormitory office: a Manager records the payment.");
         }
         long timeLeft = Math.max(0, Duration.between(now, inv.dueAt()).toSeconds());
         insertClaim(inv, me.userId(), now, ref, timeLeft);
@@ -187,9 +206,18 @@ public class PaymentClaimService {
         Row latest = rows.getFirst();
         int rejected = (int) rows.stream().filter(r -> r.status().equals("REJECTED")).count();
         Rejection last = rows.stream().filter(r -> r.status().equals("REJECTED")).findFirst()
-                .map(r -> new Rejection(r.reason(), r.decidedAt())).orElse(null);
+                .map(r -> new Rejection(r.reason(), r.decidedAt(), null)).orElse(null);
+        record Inv(String type, Instant dueAt) {
+        }
+        Inv inv = jdbc.sql("SELECT type, due_at FROM bil_invoice WHERE id = :id").param("id", invoiceId)
+                .query((rs, i) -> new Inv(rs.getString("type"), InvoiceStore.instant(rs, "due_at"))).single();
+        if (last != null) {
+            last = new Rejection(last.reason(), last.at(), inv.dueAt());
+        }
+        Integer toCancel = PLACE_TYPES.contains(inv.type()) ? rejectionsToCancel() : null;
+        Integer left = toCancel == null ? null : Math.max(0, toCancel - rejected);
         return Optional.of(new ClaimView(statusLabel(latest.status()), latest.claimedAt(), latest.reference(), rejected,
-                last));
+                left, last, toCancel));
     }
 
     // ---------------------------------------------------------------- Managers: the queue
@@ -236,15 +264,23 @@ public class PaymentClaimService {
                 .params(params).query((rs, i) -> new ClaimSummary(rs.getLong("n"), rs.getLong("amount"))).single();
         params.put("limit", page.limit());
         params.put("offset", page.offset());
-        List<ClaimItem> items = jdbc.sql("""
+        List<Map.Entry<ClaimItem, Long>> rows = jdbc.sql("""
                 SELECT i.code, i.student_name, i.student_code, i.type, i.title, i.amount, i.due_at, i.transfer_content,
                        c.claimed_at, c.time_left_seconds, c.reference, c.receipt_file_id,
-                       (SELECT count(*) FROM bil_payment_claim r WHERE r.invoice_id = i.id AND r.status = 'REJECTED')
-                           AS rejected
-                """ + from + where + " ORDER BY c.claimed_at, c.id LIMIT :limit OFFSET :offset")
+                       coalesce(rj.n, 0) AS rejected
+                """ + from + """
+                 LEFT JOIN (SELECT invoice_id, count(*) AS n FROM bil_payment_claim WHERE status = 'REJECTED'
+                            GROUP BY invoice_id) rj ON rj.invoice_id = i.id
+                """ + where + " ORDER BY c.claimed_at, c.id LIMIT :limit OFFSET :offset")
                 .params(params).query(this::item).list();
+        Map<Long, FileStore.StoredFile> receipts = files.infos(rows.stream().map(Map.Entry::getValue)
+                .filter(java.util.Objects::nonNull).toList());
+        List<ClaimItem> items = rows.stream().map(e -> withReceipt(e.getKey(),
+                Optional.ofNullable(e.getValue()).map(receipts::get)
+                        .map(file -> new Receipt(file.name(), file.size(), links.link(file.id()))).orElse(null)))
+                .toList();
         return new ClaimPage(items, summary.count(), summary,
-                List.of("Deposit", "Balance", "Utility", "Room change", "Damage"));
+                List.of("Deposit", "Balance", "Utility", "Room change", "Damage", "Next-Term fee"));
     }
 
     // ---------------------------------------------------------------- Managers: decisions
@@ -287,12 +323,12 @@ public class PaymentClaimService {
             Optional<InvoiceStore.Invoice> inv = lockedInScope(code);
             Optional<Claim> claim = inv.flatMap(i -> openClaim(i.id()));
             if (inv.isEmpty() || claim.isEmpty()) {
-                skipped.add(new Skipped(code, inv.isEmpty() ? "This Invoice does not exist."
+                skipped.add(skip(code, inv.isEmpty() ? "This Invoice does not exist."
                         : "No payment claim is waiting for this Invoice."));
                 continue;
             }
             if (claim.get().receiptFileId() == null) {
-                skipped.add(new Skipped(code, "Attach the transfer receipt first."));
+                skipped.add(skip(code, "Attach the transfer receipt first."));
                 continue;
             }
             pay(inv.get(), claim.get(), user, claim.get().reference(), claim.get().receiptFileId());
@@ -306,9 +342,11 @@ public class PaymentClaimService {
      * One Invoice with its transfer receipt (required, R-23; one attached to the claim before counts): its open claim,
      * or a transfer the Manager saw although the student did not claim it (the claim is recorded in the Manager's
      * name, at the time of the confirmation).
+     *
+     * @param received what arrived when it is not the Invoice's amount: more is paid back, less is not a payment (R16)
      */
     @Transactional
-    public void confirmOne(String invoiceCode, String reference, String receiptName, byte[] receipt) {
+    public void confirmOne(String invoiceCode, Long received, String reference, String receiptName, byte[] receipt) {
         AuthenticatedUser user = currentUser.require(Permission.CONFIRM_PAYMENTS);
         InvoiceStore.Invoice inv = lockedInScope(invoiceCode == null ? "" : invoiceCode.trim())
                 .orElseThrow(() -> ApiException.notFound("This Invoice does not exist."));
@@ -334,7 +372,64 @@ public class PaymentClaimService {
         if (receiptId == null) { // nothing attached before the claim was decided: the claim is rolled back too
             throw FieldErrors.single("receipt", "Attach the transfer receipt.");
         }
+        if (received != null && received < inv.amount()) {
+            throw ApiException.conflict("AMOUNT_SHORT", "The transfer is less than the Invoice. Return it, or wait for the rest.");
+        }
         pay(inv, claim, user, ref != null ? ref : claim.reference(), receiptId);
+        if (received != null && received > inv.amount()) {
+            billing.refundTransfer(inv.id(), inv.id(), received - inv.amount(), "Overpaid · " + inv.code());
+        }
+    }
+
+    /**
+     * A transfer that does not pay its Invoice goes back in full (R16): too little, made twice, or for an Invoice that
+     * is cancelled. The Invoice keeps its state; the refund waits for a Manager like every other.
+     *
+     * @return the refund
+     */
+    @Transactional
+    public String returnTransfer(String invoiceCode, Long received, String reference, String receiptName, byte[] receipt) {
+        AuthenticatedUser user = currentUser.require(Permission.CONFIRM_PAYMENTS);
+        InvoiceStore.Invoice inv = lockedInScope(invoiceCode == null ? "" : invoiceCode.trim())
+                .orElseThrow(() -> ApiException.notFound("This Invoice does not exist."));
+        String ref = reference == null ? "" : reference.trim();
+        FieldErrors errors = new FieldErrors();
+        errors.check(received != null && received > 0, "received", "Enter the amount received.");
+        errors.check(!ref.isEmpty() && ref.length() <= 60, "reference", "Enter the bank transfer reference (up to 60 characters).");
+        errors.check(receipt != null && receipt.length > 0, "receipt", "Attach the transfer receipt.");
+        errors.throwIfAny();
+        if (inv.payable() && received >= inv.amount()) {
+            throw ApiException.conflict("INVOICE_PAYABLE", "This transfer pays the Invoice: confirm it instead.");
+        }
+        if (jdbc.sql("SELECT EXISTS (SELECT 1 FROM bil_payment WHERE invoice_id = :id AND upper(reference) = upper(:ref))")
+                .param("id", inv.id()).param("ref", ref).query(Boolean.class).single()) {
+            throw ApiException.conflict("TRANSFER_RECORDED", "This transfer is already recorded.");
+        }
+        Long receiptId = files.store("bil", Optional.ofNullable(receiptName).orElse("receipt"), receipt,
+                FileStore.IMAGES_AND_PDF, user.userId()).id();
+        long payment = jdbc.sql("""
+                INSERT INTO bil_payment (invoice_id, amount, method, status, reference, receipt_file_id, paid_at, confirmed_by)
+                VALUES (:invoice, :amount, 'MANUAL', 'REVERSED', :reference, :receipt, :now, :by) RETURNING id
+                """).param("invoice", inv.id()).param("amount", received).param("reference", ref)
+                .param("receipt", receiptId).param("now", Timestamp.from(Instant.now(clock))).param("by", user.userId())
+                .query(Long.class).single();
+        audit.record("TRANSFER_RETURNED", AuditLog.Tone.WARNING, "Invoice", inv.id(), inv.code(),
+                Map.of("received", received, "amount", inv.amount(), "reference", ref));
+        return String.valueOf(billing.refundTransfer(inv.id(), payment, received, "Transfer returned · " + inv.code()).id());
+    }
+
+    /** A 200 body is not translated by LocalizedErrors: the reason is given in the request's language (BE-APP-BIL-14). */
+    private Skipped skip(String code, String reason) {
+        return new Skipped(code, messages.forRequest(reason));
+    }
+
+    private int rejections(long invoiceId) {
+        return jdbc.sql("SELECT count(*) FROM bil_payment_claim WHERE invoice_id = :id AND status = 'REJECTED'")
+                .param("id", invoiceId).query(Integer.class).single();
+    }
+
+    private int rejectionsToCancel() {
+        return Math.max(1, parameters.intValue("payment.rejections_to_cancel"));
     }
 
     /** Rejects the open claims of the Invoices with one reason (shown to each student). */
@@ -349,7 +444,7 @@ public class PaymentClaimService {
             throw FieldErrors.single("reason", "Keep the reason under 500 characters.");
         }
         List<String> codes = codes(invoiceCodes);
-        int limit = Math.max(1, parameters.intValue("payment.rejections_to_cancel"));
+        int limit = rejectionsToCancel();
         Duration minimum = Duration.ofHours(Math.max(0, parameters.intValue("payment.rejected_claim_min_hours")));
         int rejected = 0;
         int cancelled = 0;
@@ -358,7 +453,7 @@ public class PaymentClaimService {
             Optional<InvoiceStore.Invoice> found = lockedInScope(code);
             Optional<Claim> claim = found.flatMap(i -> openClaim(i.id()));
             if (found.isEmpty() || claim.isEmpty()) {
-                skipped.add(new Skipped(code, found.isEmpty() ? "This Invoice does not exist."
+                skipped.add(skip(code, found.isEmpty() ? "This Invoice does not exist."
                         : "No payment claim is waiting for this Invoice."));
                 continue;
             }
@@ -369,8 +464,7 @@ public class PaymentClaimService {
                     WHERE id = :id
                     """).param("reason", why).param("by", user.userId()).param("now", Timestamp.from(now))
                     .param("id", claim.get().id()).update();
-            int count = jdbc.sql("SELECT count(*) FROM bil_payment_claim WHERE invoice_id = :id AND status = 'REJECTED'")
-                    .param("id", inv.id()).query(Integer.class).single();
+            int count = rejections(inv.id());
             boolean cancel = PLACE_TYPES.contains(inv.type()) && count >= limit;
             Instant due = inv.dueAt();
             if (cancel) {
@@ -388,7 +482,8 @@ public class PaymentClaimService {
                     due = now.plus(back.compareTo(minimum) < 0 ? minimum : back);
                 }
                 jdbc.sql("""
-                        UPDATE bil_invoice SET status = :status, due_at = :due, updated_at = :now, version = version + 1
+                        UPDATE bil_invoice SET status = :status, due_at = :due, reminders_sent = 0, updated_at = :now,
+                               version = version + 1
                         WHERE id = :id
                         """).param("status", due.isAfter(now) || inv.type().equals("DEPOSIT") ? "UNPAID" : "OVERDUE")
                         .param("due", Timestamp.from(due)).param("now", Timestamp.from(now)).param("id", inv.id())
@@ -498,7 +593,8 @@ public class PaymentClaimService {
         if (invoiceCodes.size() > MAX_BULK) {
             throw FieldErrors.single("invoiceIds", "Select at most " + MAX_BULK + " Invoices at a time.");
         }
-        Set<String> codes = new LinkedHashSet<>();
+        // Sorted, so overlapping bulks lock their Invoices in the same order and cannot deadlock (TC-BIL-606).
+        Set<String> codes = new java.util.TreeSet<>();
         invoiceCodes.stream().filter(c -> c != null && !c.isBlank()).map(c -> c.trim().toUpperCase(Locale.ROOT))
                 .forEach(codes::add);
         if (codes.isEmpty()) {
@@ -515,15 +611,21 @@ public class PaymentClaimService {
         };
     }
 
-    private ClaimItem item(ResultSet rs, int i) throws SQLException {
+    private static ClaimItem withReceipt(ClaimItem c, Receipt receipt) {
+        return new ClaimItem(c.invoiceId(), c.studentName(), c.studentCode(), c.type(), c.typeLabel(), c.title(),
+                c.amount(), c.claimedAt(), c.dueAt(), c.timeLeftSeconds(), c.reference(), c.rejected(),
+                c.transferContent(), receipt);
+    }
+
+    /** A claim row and its receipt file id (the receipts are read together, BE-APP-BIL-13). */
+    private Map.Entry<ClaimItem, Long> item(ResultSet rs, int i) throws SQLException {
         String type = rs.getString("type");
         Long receiptId = rs.getObject("receipt_file_id", Long.class);
-        Receipt receipt = receiptId == null ? null : files.info(receiptId)
-                .map(f -> new Receipt(f.name(), f.size(), links.link(f.id()))).orElse(null);
-        return new ClaimItem(rs.getString("code"), rs.getString("student_name"), rs.getString("student_code"),
+        ClaimItem claim = new ClaimItem(rs.getString("code"), rs.getString("student_name"), rs.getString("student_code"),
                 InvoiceLabels.type(type), InvoiceLabels.typeLabel(type), rs.getString("title"), rs.getLong("amount"),
                 InvoiceStore.instant(rs, "claimed_at"), InvoiceStore.instant(rs, "due_at"),
                 rs.getLong("time_left_seconds"), rs.getString("reference"), rs.getInt("rejected"),
-                rs.getString("transfer_content"), receipt);
+                rs.getString("transfer_content"), null);
+        return new java.util.AbstractMap.SimpleEntry<>(claim, receiptId);
     }
 }

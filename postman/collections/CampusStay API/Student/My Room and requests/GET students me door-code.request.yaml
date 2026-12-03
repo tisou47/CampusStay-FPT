@@ -2,7 +2,7 @@ $kind: http-request
 name: '/students/me/door-code'
 method: GET
 url: '{{baseUrl}}/students/me/door-code'
-order: 15000
+order: 17000
 description: |-
   `GET /students/me/door-code` → `{ room, status: 'Ready'|'Not ready'|'Not set', note, changedAt }`
 

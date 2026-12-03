@@ -1,0 +1,20 @@
+$kind: http-request
+name: '/check-outs/{allocationId}/dispute/answer'
+method: POST
+url: '{{baseUrl}}/check-outs/:allocationId/dispute/answer'
+order: 8000
+description: |-
+  Not described in `tools/postman/api-contract.md`: found only in the backend's OpenAPI document (operation `answerDispute` of `check-out-furniture-controller`). Add it to the contract or remove it from the backend.
+pathVariables:
+  - key: allocationId
+    value: ''
+    description: 'Allocation id'
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "answer": ""
+    }

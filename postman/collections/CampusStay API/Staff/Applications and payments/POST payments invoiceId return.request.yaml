@@ -1,0 +1,25 @@
+$kind: http-request
+name: '/payments/{invoiceId}/return'
+method: POST
+url: '{{baseUrl}}/payments/:invoiceId/return'
+order: 10000
+description: |-
+  `POST /payments/{invoiceId}/return` (multipart) `received, reference?, receipt?` → `{ refundId }`: a transfer that does not pay the Invoice is refunded in full
+
+  Contract: `tools/postman/api-contract.md` › Staff (also used by the Manager for its Block) › Applications and payments
+pathVariables:
+  - key: invoiceId
+    value: ''
+    description: 'Invoice code, e.g. INV-SP27-000123'
+body:
+  type: formdata
+  content:
+    - key: received
+      type: text
+      value: ''
+    - key: reference
+      type: text
+      value: ''
+    - key: receipt
+      type: file
+      src: ''

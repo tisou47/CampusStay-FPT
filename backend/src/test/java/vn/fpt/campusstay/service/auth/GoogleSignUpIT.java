@@ -81,7 +81,7 @@ class GoogleSignUpIT {
     private static String form(String code) {
         return """
                 {"studentCode":"%s","name":"Tran Thi Thu","gender":"Female","dateOfBirth":"2005-06-01","major":"SE",
-                 "cohort":"K19","phone":"0901234567"}""".formatted(code);
+                 "cohort":"K19","phone":"0901234567","privacyNoticeVersion":"2026-11"}""".formatted(code);
     }
 
     /**
@@ -232,5 +232,56 @@ class GoogleSignUpIT {
                 """).update();
         google("sub-059-real", "real.staff059@fpt.edu.vn", "Tran Van That").andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.email").value("real.staff059@fpt.edu.vn"));
+    }
+
+    @Autowired
+    AuthDemoData demoData;
+
+    @Autowired
+    org.springframework.transaction.PlatformTransactionManager txManager;
+
+    /**
+     * TC-AUTH-501: a demo reset puts the real (not fictional) accounts back to their first sign-in, so it can be shown
+     * again: a Google student must set a password and send the sign-up form again; an invited back-office account is
+     * Invited again, with no password and no Google link; both are signed out. A real Admin is left alone (whoever
+     * runs the demo keeps their access).
+     */
+    @Test
+    void demoResetGoesBackToTheFirstSignIn() throws Exception {
+        String student = bearer("sub-501", "ittest.se199501@fpt.edu.vn", "Pham Thi Lan");
+        json(post("/auth/password/set"), student, "{\"newPassword\":\"Lan@2026xyz\"}").andExpect(status().isNoContent());
+        json(put("/students/me/verification"), student, form("SE199501")).andExpect(status().isNoContent());
+        jdbc.sql("INSERT INTO auth_user (email, display_name, role, status) VALUES ('staff501@fpt.edu.vn', 'Vu Van Moi', 'STAFF', 'INVITED')")
+                .update();
+        String staff = bearer("sub-501-staff", "staff501@fpt.edu.vn", "Vu Van Moi");
+        json(post("/auth/password/set"), staff, "{\"newPassword\":\"Moi@2026xyz\"}").andExpect(status().isNoContent());
+        jdbc.sql("""
+                INSERT INTO auth_user (email, display_name, role, status, password_hash)
+                VALUES ('admin501@fpt.edu.vn', 'Real Admin', 'ADMIN', 'ACTIVE', 'kept')
+                """).update();
+
+        new org.springframework.transaction.support.TransactionTemplate(txManager)
+                .executeWithoutResult(s -> demoData.clear());
+
+        mvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, student)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/auth/me").header(HttpHeaders.AUTHORIZATION, staff)).andExpect(status().isUnauthorized());
+        assertThat(jdbc.sql("""
+                SELECT status || ':' || (password_hash IS NULL) || ':' || (google_sub IS NULL) || ':' || (last_sign_in_at IS NULL)
+                FROM auth_user WHERE email = 'staff501@fpt.edu.vn'
+                """).query(String.class).single()).isEqualTo("INVITED:true:true:true");
+        assertThat(jdbc.sql("SELECT password_hash FROM auth_user WHERE email = 'admin501@fpt.edu.vn'")
+                .query(String.class).single()).isEqualTo("kept");
+
+        google("sub-501", "ittest.se199501@fpt.edu.vn", "Pham Thi Lan").andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.passwordSet").value(false))
+                .andExpect(jsonPath("$.user.verification").value("Profile needed"));
+        String again = bearer("sub-501", "ittest.se199501@fpt.edu.vn", "Pham Thi Lan");
+        json(post("/auth/password/set"), again, "{\"newPassword\":\"Lan@2026abc\"}").andExpect(status().isNoContent());
+        mvc.perform(get("/students/me/home").header(HttpHeaders.AUTHORIZATION, again))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PROFILE_REQUIRED"));
+        json(put("/students/me/verification"), again, form("SE199501")).andExpect(status().isNoContent());
+
+        google("sub-501-staff", "staff501@fpt.edu.vn", "Vu Van Moi").andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.passwordSet").value(false));
     }
 }

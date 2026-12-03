@@ -1,5 +1,8 @@
 package vn.fpt.campusstay.service.auth;
 
+import vn.fpt.campusstay.common.job.CatchUpJob;
+import vn.fpt.campusstay.common.job.ScheduledJobs;
+
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -45,7 +48,7 @@ import vn.fpt.campusstay.service.setting.Parameters;
  * the Managers are reminded once while some Block's schedule is not sent.
  */
 @Service
-public class WeekScheduleService {
+public class WeekScheduleService implements CatchUpJob.Source {
 
     private static final Logger log = LoggerFactory.getLogger(WeekScheduleService.class);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM");
@@ -76,9 +79,12 @@ public class WeekScheduleService {
     private final ApplicationEventPublisher events;
     private final AuditLog audit;
 
-    WeekScheduleService(JdbcClient jdbc, Clock clock, CurrentUser currentUser, BlockScope blockScope,
+    private final ScheduledJobs jobs;
+
+    WeekScheduleService(ScheduledJobs jobs, JdbcClient jdbc, Clock clock, CurrentUser currentUser, BlockScope blockScope,
             BlockDirectory blocks, StaffShifts shifts, Parameters parameters, ApplicationEventPublisher events,
             AuditLog audit) {
+        this.jobs = jobs;
         this.jdbc = jdbc;
         this.clock = clock;
         this.currentUser = currentUser;
@@ -178,7 +184,13 @@ public class WeekScheduleService {
     @Scheduled(cron = "0 5 * * * *", zone = "Asia/Ho_Chi_Minh")
     @Transactional
     public void remindJob() {
-        remind(now());
+        jobs.runCounting("auth.schedule-reminder", () -> remind(now()) ? 1 : 0);
+    }
+
+    @Override
+    public List<CatchUpJob> catchUpJobs() {
+        return List.of(new CatchUpJob("auth.schedule-reminder", 110, "Nhắc gửi lịch trực", "Duty schedule reminders",
+                () -> remind(now()) ? 1 : 0));
     }
 
     /** The reminder at {@code at}; returns whether the Managers were reminded. */
@@ -299,6 +311,13 @@ public class WeekScheduleService {
         long id = staffOf(staffId);
         List<StaffShifts.Shift> clean = StaffShifts.clean(list);
         List<StaffShifts.Shift> before = shifts.forWeek(List.of(id), monday).getOrDefault(id, List.of());
+        LocalDate today = now().toLocalDate();
+        if (monday.equals(StaffShifts.mondayOf(today))) {
+            // This week: the days already past keep what was recorded; an overnight shift of yesterday may then meet
+            // today's, so the whole week is checked again.
+            clean = StaffShifts.keepPastDays(before, clean, today);
+            StaffShifts.refuseOverlaps(clean);
+        }
         shifts.replaceWeek(id, monday, clean, manager.userId());
         List<StaffShifts.Shift> after = shifts.forWeek(List.of(id), monday).getOrDefault(id, List.of());
         audit.record("STAFF_WEEK_PLANNED", AuditLog.Tone.INFO, "User", id, nameOf(id), Map.of("week", weekText(monday),
@@ -306,13 +325,25 @@ public class WeekScheduleService {
         return after;
     }
 
-    /** Drops the plan of one Staff member's week: it follows the default weekly shifts again. */
+    /**
+     * Drops the plan of one Staff member's week: it follows the default weekly shifts again. For this week only today
+     * and the days after change: when the days already past differ from the default, they stay planned as they were.
+     */
     @Transactional
     public List<StaffShifts.Shift> resetWeek(String staffId, LocalDate wanted) {
-        currentUser.require(Permission.MANAGE_BLOCK);
+        AuthenticatedUser manager = currentUser.require(Permission.MANAGE_BLOCK);
         LocalDate monday = week(wanted, true);
         long id = staffOf(staffId);
-        shifts.resetWeek(id, monday);
+        LocalDate today = now().toLocalDate();
+        List<StaffShifts.Shift> defaults = shifts.of(id);
+        List<StaffShifts.Shift> before = shifts.forWeek(List.of(id), monday).getOrDefault(id, List.of());
+        List<StaffShifts.Shift> kept = monday.equals(StaffShifts.mondayOf(today))
+                ? StaffShifts.keepPastDays(before, defaults, today) : defaults;
+        if (kept.equals(defaults)) {
+            shifts.resetWeek(id, monday);
+        } else {
+            shifts.replaceWeek(id, monday, kept, manager.userId());
+        }
         audit.record("STAFF_WEEK_RESET", AuditLog.Tone.INFO, "User", id, nameOf(id), Map.of("week", weekText(monday)));
         return shifts.forWeek(List.of(id), monday).getOrDefault(id, List.of());
     }

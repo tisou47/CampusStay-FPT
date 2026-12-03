@@ -66,15 +66,16 @@ export function Alert({ type = 'info', title, children, action, onClose, classNa
   const Glyph = kind.icon
   return (
     <div
-      role={type === 'error' || type === 'warning' ? 'alert' : 'status'}
-      className={cx('flex items-start gap-3 rounded-lg px-4 py-3', kind.box, className)}
+      role={type === 'error' ? 'alert' : 'status'}
+      className={cx('flex flex-wrap items-start gap-3 rounded-lg px-4 py-3', kind.box, className)}
     >
       <Glyph size={20} aria-hidden="true" className={cx('mt-px shrink-0', kind.iconColor)} />
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-base">
+      {/* 14rem basis: on a narrow screen the action wraps under the text instead of pushing past the edge. */}
+      <div className="flex min-w-0 flex-[1_1_14rem] flex-col gap-0.5 text-base">
         {title && <p className="font-medium text-fg">{tx(title)}</p>}
         {children && <div className="text-fg-secondary">{tx(children)}</div>}
       </div>
-      {action && <div className="shrink-0 self-center">{action}</div>}
+      {action && <div className="max-w-full shrink-0 self-center">{action}</div>}
       {onClose && (
         <button type="button" onClick={onClose} aria-label={t('Dismiss')} className="-m-1 shrink-0 rounded-md p-1 text-fg-tertiary transition-colors hover:bg-surface/60 hover:text-fg">
           <X size={16} aria-hidden="true" />
@@ -107,8 +108,10 @@ export function StepIndicator({ state, number }) {
 }
 
 // Connectors leading to a done or current step use action/primary; the rest border/default.
-export function Steps({ steps, current, compact = false, className }) {
+/** collapse: in a narrow container only the current step keeps its label (the others show their number). */
+export function Steps({ steps, current, compact = false, collapse = false, className }) {
   return (
+    <div className={collapse ? '@container w-full' : 'w-full'}>
     <ol className={cx('flex w-full items-center', compact ? 'gap-3' : 'gap-4', className)}>
       {steps.map((title, i) => {
         const state = i < current ? 'done' : i === current ? 'current' : 'upcoming'
@@ -120,6 +123,7 @@ export function Steps({ steps, current, compact = false, className }) {
               <span
                 className={cx(
                   'text-base whitespace-nowrap',
+                  collapse && state !== 'current' && '@max-[1000px]:sr-only',
                   state === 'current' ? 'font-medium text-fg' : state === 'done' ? 'text-fg' : 'text-fg-tertiary',
                 )}
               >
@@ -130,6 +134,7 @@ export function Steps({ steps, current, compact = false, className }) {
         )
       })}
     </ol>
+    </div>
   )
 }
 
@@ -250,23 +255,6 @@ export function DetailRows({ rows, className, rowClassName = 'py-2.5' }) {
         </div>
       ))}
     </dl>
-  )
-}
-
-/* ---------------------------------------------------------------- Stat tile */
-// Summary tiles (My Invoices, dashboards): icon + Label/Small, Display/KPI value, Body/Small note.
-export function StatTile({ icon: Glyph, label, tip, value, note, className, children }) {
-  return (
-    <Card className={cx('flex min-w-0 flex-1 flex-col gap-2', className)}>
-      <div className="flex items-center gap-2 text-fg-tertiary">
-        {Glyph && <Glyph size={16} aria-hidden="true" />}
-        <p className="text-sm font-medium">{tx(label)}</p>
-        {tip && <InfoTip label={tip} />}
-      </div>
-      <p className="text-kpi font-semibold text-fg">{value}</p>
-      {note && <p className="text-sm text-fg-secondary">{tx(note)}</p>}
-      {children}
-    </Card>
   )
 }
 

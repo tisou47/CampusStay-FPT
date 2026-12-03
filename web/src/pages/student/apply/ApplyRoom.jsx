@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '@/api/endpoints'
 import { useQuery } from '@/api/hooks'
@@ -23,6 +24,12 @@ export default function ApplyRoom() {
   const eligibility = useQuery(['eligibility', term?.id], ({ signal }) => api.applications.eligibility({ termId: term?.id }, { signal }), { enabled: Boolean(term) })
   const maxTerms = eligibility.data?.maxStayTerms ?? 1
   const stayTerms = Math.min(draft.stayTerms ?? 1, maxTerms)
+  // A draft kept from an earlier visit may ask for more Terms than allowed now: write the capped value back, so
+  // Review shows and sends what this step shows (WEB-STU-07).
+  const tooLong = eligibility.data && (draft.stayTerms ?? 1) > maxTerms
+  useEffect(() => {
+    if (tooLong) setDraft({ stayTerms: maxTerms })
+  }, [tooLong, maxTerms, setDraft])
 
   return (
     <WizardLayout
@@ -57,7 +64,7 @@ export default function ApplyRoom() {
       <Card padding="lg" className="flex shrink-0 flex-col gap-3">
         <div className="flex flex-col gap-0.5">
           <h2 className="text-h3 font-semibold text-fg">{t('Room tier')}</h2>
-          <p className="text-base text-fg-secondary">{t('Each room of a class has the furniture listed. The surcharge is added to the room type price.')}</p>
+          <p className="text-base text-fg-secondary">{t('Each room of a class has the furniture listed. The price is set for each room type and tier of the term.')}</p>
         </div>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-stretch lg:gap-4" role="radiogroup" aria-label={t('Room tier')}>
           {roomClasses.map((c) => {
@@ -69,7 +76,7 @@ export default function ApplyRoom() {
                 value={c.id}
                 selected={draft.roomClassId === c.id}
                 onSelect={(v) => setDraft({ roomClassId: v })}
-                title={`${c.name}  +${Math.round((c.surchargeRate ?? 0) * 100)}%`}
+                title={c.name}
                 price={price != null ? formatVnd(price) : 'Choose a Room Type'}
                 lines={(c.furniture ?? []).map((l) => `${l.quantity} × ${typeName(l)}`)}
               />

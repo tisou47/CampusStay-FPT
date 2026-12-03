@@ -2,7 +2,7 @@ $kind: http-request
 name: '/handovers/{id}/visit'
 method: POST
 url: '{{baseUrl}}/handovers/:id/visit'
-order: 3000
+order: 4000
 description: |-
   Not described in `tools/postman/api-contract.md`: found only in the backend's OpenAPI document (operation `visit` of `handover-controller`). Add it to the contract or remove it from the backend.
 pathVariables:

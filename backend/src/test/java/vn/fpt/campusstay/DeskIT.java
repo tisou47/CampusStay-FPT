@@ -15,6 +15,8 @@ import static vn.fpt.campusstay.TestAuth.MANAGER_B;
 import static vn.fpt.campusstay.TestAuth.STAFF_A;
 import static vn.fpt.campusstay.TestAuth.bearer;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -107,7 +109,7 @@ class DeskIT {
                 .andExpect(status().isOk());
         String run = JsonPath.read(postJson("/assignment-runs", manager, "{\"termId\":\"%d\"}".formatted(termId))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
-        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\"}").andExpect(status().isNoContent());
+        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\",\"reason\":\"Test\"}").andExpect(status().isNoContent());
         List<Placed> placed = new ArrayList<>();
         for (int i = 0; i < students.length; i++) {
             String room = getAs("/students/me/allocation", auths.get(i)).andExpect(status().isOk())
@@ -263,28 +265,34 @@ class DeskIT {
         postJson(path, staff, "{\"electricity\":10,\"water\":1,\"conditionGood\":true,\"keyReturned\":true,\"draft\":true}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.fields.electricity").isString());
-        // 50 kWh × 3,500 + 5 m³ × 15,000 = 250,000 for one resident.
+        // 50 kWh × 3,500 + 5 m³ × 15,000 = 250,000, split evenly between the residents now in the Room: the engine fills
+        // Rooms that already have residents first (BE-ASG-25), so another test's resident may share it.
+        int residents = jdbc.sql("""
+                SELECT count(*) FROM asg_allocation a JOIN inv_bed b ON b.id = a.bed_id JOIN inv_room r ON r.id = b.room_id
+                WHERE r.code = :room AND a.term_id = :term AND a.status = 'ACTIVE' AND a.resident_at IS NOT NULL
+                """).param("room", p.room()).param("term", termId).query(Integer.class).single();
+        long share = 250_000 / residents;
         postJson(path, staff, "{\"electricity\":100,\"water\":10,\"conditionGood\":true,\"keyReturned\":true,"
                 + "\"damageCharge\":50000,\"draft\":true}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.refund").value(300_000));
+                .andExpect(jsonPath("$.refund").value(550_000 - share));
         getAs(path, staff)
                 .andExpect(jsonPath("$.status").value("Draft"))
                 .andExpect(jsonPath("$.reading.electricity").value(100))
                 .andExpect(jsonPath("$.settlement.periodLabel").value(since))
-                .andExpect(jsonPath("$.settlement.share").value(250_000))
+                .andExpect(jsonPath("$.settlement.share").value(share))
                 .andExpect(jsonPath("$.settlement.damage").value(50_000));
         // Rooms open with a door code: no key is asked at check-out.
         postJson(path, staff, "{\"electricity\":100,\"water\":10,\"conditionGood\":false,\"damageCharge\":50000}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.refund").value(300_000))
+                .andExpect(jsonPath("$.refund").value(550_000 - share))
                 .andExpect(jsonPath("$.refundStatus").value("Pending"));
 
         getAs(path, staff)
                 .andExpect(jsonPath("$.status").value("Checked out"))
                 .andExpect(jsonPath("$.checkedOutAt").isString())
-                .andExpect(jsonPath("$.settlement.share").value(250_000))
-                .andExpect(jsonPath("$.settlement.refund").value(300_000))
+                .andExpect(jsonPath("$.settlement.share").value(share))
+                .andExpect(jsonPath("$.settlement.refund").value(550_000 - share))
                 .andExpect(jsonPath("$.refundStatus").value("Pending"));
         postJson(path, staff, "{\"electricity\":100,\"water\":10,\"conditionGood\":true,\"keyReturned\":true}")
                 .andExpect(status().isConflict())
@@ -296,9 +304,9 @@ class DeskIT {
                 .andExpect(jsonPath("$.unread").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
                 .andExpect(jsonPath("$.items[0].link").value("/student/invoices"));
         assertThat(jdbc.sql("""
-                SELECT count(*) FROM bil_refund WHERE source_type = 'CHECK_OUT' AND source_id = :a AND amount = 300000
+                SELECT count(*) FROM bil_refund WHERE source_type = 'CHECK_OUT' AND source_id = :a AND amount = :amount
                   AND status = 'PENDING'
-                """).param("a", Long.parseLong(p.allocationId())).query(Long.class).single()).isEqualTo(1);
+                """).param("a", Long.parseLong(p.allocationId())).param("amount", 550_000 - share).query(Long.class).single()).isEqualTo(1);
         // The Room's door code must change now that a resident left (spec §6.8).
         assertThat(jdbc.sql("""
                 SELECT count(*) FROM inv_door_code_task t JOIN inv_room r ON r.id = t.room_id
@@ -374,7 +382,7 @@ class DeskIT {
         flow.pay(p.auth(), p.balanceInvoiceId());
         postJson("/check-in", staff, "{\"studentCode\":\"%s\",\"items\":[\"Room key\"]}".formatted(p.studentCode()))
                 .andExpect(status().isOk());
-        String body = postJson("/check-out/" + p.allocationId(), staff, "{\"electricity\":5000,\"water\":500,"
+        String body = postJson("/check-out/" + p.allocationId(), staff, "{\"electricity\":400,\"water\":45,"
                 + "\"conditionGood\":false,\"keyReturned\":true,\"damageCharge\":1000000}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.refundStatus").value("None"))
@@ -383,6 +391,20 @@ class DeskIT {
         assertThat(owed).isGreaterThanOrEqualTo(400_000);
         getAs("/students/me/invoices", p.auth())
                 .andExpect(jsonPath("$.items[?(@.type == 'damage')].amount", hasItem((int) owed)));
+    }
+
+    /** TC-APP-028: My Applications says when an Allocated Application's stay is over (its Allocation ended). */
+    @Test
+    void myApplicationsShowStayEnded() throws Exception {
+        Placed p = allocate(19).getFirst();
+        getAs("/students/me/applications", p.auth())
+                .andExpect(jsonPath("$.items[0].status").value("Allocated"))
+                .andExpect(jsonPath("$.items[0].stayEnded").value(false));
+        jdbc.sql("UPDATE asg_allocation SET status = 'ENDED', ended_at = now(), end_reason = 'CHECK_OUT' WHERE id = :id")
+                .param("id", Long.parseLong(p.allocationId())).update();
+        getAs("/students/me/applications", p.auth())
+                .andExpect(jsonPath("$.items[0].status").value("Allocated"))
+                .andExpect(jsonPath("$.items[0].stayEnded").value(true));
     }
 
     /**
@@ -427,5 +449,50 @@ class DeskIT {
                 .andExpect(jsonPath("$.item.status").value("Broken"))
                 .andExpect(jsonPath("$.history[0].to").value("Broken"))
                 .andExpect(jsonPath("$.history[0].reason", startsWith("Damaged at the check-out of Room " + p.room())));
+    }
+
+    /** TC-BIL-616: the check-out share is charged only above the free allowance of the days since the last reading. */
+    @Test
+    void checkOutDeductsAProratedAllowance() throws Exception {
+        String staff = bearer(mvc, STAFF_A);
+        Placed p = allocate(20).getFirst(); // 13 stays without a Bed for deskIsScoped
+        flow.pay(p.auth(), p.balanceInvoiceId());
+        postJson("/check-in", staff, "{\"studentCode\":\"%s\",\"items\":[\"Room key\"]}".formatted(p.studentCode()))
+                .andExpect(status().isOk());
+        LocalDate today = LocalDate.now(TimeConfig.CAMPUS_ZONE);
+        jdbc.sql("""
+                INSERT INTO bil_meter_cut (room_id, cut_date, electricity, water, reason)
+                SELECT id, :cut, 50, 5, 'CHECK_IN' FROM inv_room WHERE code = :room
+                """).param("cut", today.minusDays(2)).param("room", p.room()).update();
+        int residents = jdbc.sql("""
+                SELECT count(*) FROM asg_allocation a JOIN inv_bed b ON b.id = a.bed_id JOIN inv_room r ON r.id = b.room_id
+                WHERE r.code = :room AND a.term_id = :term AND a.status = 'ACTIVE' AND a.resident_at IS NOT NULL
+                """).param("room", p.room()).param("term", termId).query(Integer.class).single();
+        jdbc.sql("UPDATE cfg_utility_policy SET free_kwh_per_person = 30, free_m3_per_person = 0 WHERE id = 1").update();
+        try {
+            // 50 kWh and 5 m³ since the last reading two days ago, shared evenly; 30 kWh × 2 / days of the month free.
+            BigDecimal free = BigDecimal.valueOf(60).divide(BigDecimal.valueOf(today.lengthOfMonth()), 4,
+                    RoundingMode.HALF_UP);
+            BigDecimal kwh = BigDecimal.valueOf(50).divide(BigDecimal.valueOf(residents), 4, RoundingMode.HALF_UP);
+            BigDecimal cost = BigDecimal.valueOf(250_000).divide(BigDecimal.valueOf(residents), 4, RoundingMode.HALF_UP)
+                    .subtract(kwh.min(free).multiply(BigDecimal.valueOf(3500)));
+            long share = Math.ceilDiv(cost.setScale(0, RoundingMode.CEILING).longValueExact(), 1000) * 1000;
+            postJson("/check-out/" + p.allocationId(), staff,
+                    "{\"electricity\":100,\"water\":10,\"conditionGood\":true,\"keyReturned\":true,\"draft\":true}")
+                    .andExpect(status().isOk());
+            getAs("/check-out/" + p.allocationId(), staff)
+                    .andExpect(jsonPath("$.settlement.share").value(share))
+                    .andExpect(jsonPath("$.settlement.freeKwh").value(free.setScale(2, RoundingMode.HALF_UP).doubleValue()))
+                    .andExpect(jsonPath("$.settlement.freeM3").value(0));
+        } finally {
+            jdbc.sql("UPDATE cfg_utility_policy SET free_kwh_per_person = 0, free_m3_per_person = 0 WHERE id = 1")
+                    .update();
+            // The Room may be shared with another test's resident, whose check-out reads from the last cut.
+            jdbc.sql("""
+                    DELETE FROM bil_meter_cut
+                    WHERE cut_date = :cut AND electricity = 50 AND room_id = (SELECT id FROM inv_room WHERE code = :room)
+                    """)
+                    .param("cut", today.minusDays(2)).param("room", p.room()).update();
+        }
     }
 }

@@ -1,0 +1,24 @@
+$kind: http-request
+name: '/students/me/assistant/chat/stream'
+method: POST
+url: '{{baseUrl}}/students/me/assistant/chat/stream'
+order: 13000
+description: |-
+  `POST /students/me/assistant/chat/stream` (same body; send `Accept: text/event-stream, application/json`) → Server-Sent Events: `delta` `{ text }` to append as the model writes, `reset` `{}` to clear the text shown (an answer in Chinese script is asked again), then `done` `{ reply, signature }` (the whole answer: keep it as the assistant turn) or `error` `{ code, message }` (`ASSISTANT_NO_ANSWER`, `ASSISTANT_OFFLINE`). Errors found before the stream starts (validation, `ASSISTANT_NO_QUESTION`, `403`, `429 ASSISTANT_LIMIT`) are ordinary JSON errors. Same rules as `/chat` (BE-PLT-26, wave 4 D6).
+
+  Contract: `tools/postman/api-contract.md` › Student › Applications
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "messages": [
+        {
+          "role": "",
+          "content": "",
+          "signature": ""
+        }
+      ]
+    }

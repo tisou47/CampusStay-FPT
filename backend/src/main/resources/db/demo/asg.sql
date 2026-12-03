@@ -76,7 +76,7 @@ SELECT t.x_id, d.student_id, d.x_bed_id,
        CASE WHEN d.x_state IN ('CONTINUING', 'AWAITING') THEN 'ACTIVE' ELSE 'CANCELLED' END,
        CASE WHEN d.x_bed_id <> d.bed_id THEN 'ROOM_CHANGE' ELSE 'RENEWAL' END, n.id, t.x_m2,
        CASE d.x_state WHEN 'NOT_EXTENDED' THEN t.x_m3 + interval '5 minutes'
-                      WHEN 'END_OF_STAY' THEN t.x_m3 - interval '2 days'
+                      WHEN 'END_OF_STAY' THEN t.x_m2 + interval '6 hours'
                       WHEN 'FEE_NOT_PAID' THEN t.x_m7 + interval '5 minutes' END,
        CASE WHEN d.x_state IN ('NOT_EXTENDED', 'END_OF_STAY', 'FEE_NOT_PAID') THEN d.x_state END,
        n.stay_id,
@@ -234,7 +234,7 @@ JOIN inv_furniture_item i ON i.room_id = h.room_id AND i.status <> 'DISPOSED'
 JOIN inv_furniture_type ft ON ft.id = i.furniture_type_id;
 
 -- S45: staffa01 records that S45 broke a shared appliance of A-905; S45 has two days to confirm it (then it is
--- charged at check-out) or decline it (nobody is charged).
+-- charged at check-out) or decline it (a Manager then keeps or drops it, owner decision 25/11/2026).
 INSERT INTO asg_damage_claim (allocation_id, furniture_item_id, condition, note, status, amount, created_by, created_at,
                               due_at)
 SELECT al.id, i.id, 'DAMAGED', 'Vỏ máy bị nứt do va đập.', 'PENDING',
@@ -304,14 +304,17 @@ SELECT x.id, c.room_id,
        CASE c.state WHEN 'AUTO' THEN 'AUTO' WHEN 'MATCHED' THEN 'STUDENT' WHEN 'NO_RECORD' THEN 'STUDENT' END,
        c.opened, c.due, c.submitted,
        CASE c.state WHEN 'MATCHED' THEN m.e + 1.5 WHEN 'NO_RECORD' THEN m.e + 1.5 WHEN 'MINOR' THEN m.e + 2
-                    WHEN 'MAJOR' THEN m.e + 45 WHEN 'VERIFYING' THEN m.e + 38 END,
-       CASE WHEN c.state IN ('MATCHED', 'NO_RECORD', 'MINOR', 'MAJOR', 'VERIFYING') THEN m.w + 0.1 END,
+                    WHEN 'MAJOR' THEN m.e + 45 WHEN 'VERIFYING' THEN m.e + 38
+                    WHEN 'DRAFT' THEN m.e + 2 WHEN 'AUTO' THEN m.e END,
+       CASE WHEN c.state IN ('MATCHED', 'NO_RECORD', 'MINOR', 'MAJOR', 'VERIFYING', 'DRAFT') THEN m.w + 0.1
+            WHEN c.state = 'AUTO' THEN m.w END,
        CASE WHEN c.state = 'NO_RECORD' THEN m.e - 12 ELSE m.e END,
        CASE WHEN c.state = 'NO_RECORD' THEN m.w - 1 ELSE m.w END,
        CASE WHEN c.state = 'NO_RECORD' THEN NULL
             ELSE ((t.n_end + 2) + TIME '15:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' END,
        CASE c.state WHEN 'MINOR' THEN 'MINOR' WHEN 'MAJOR' THEN 'MAJOR' WHEN 'VERIFYING' THEN 'MAJOR'
-                    WHEN 'MATCHED' THEN 'MATCHED' WHEN 'NO_RECORD' THEN 'MATCHED' END,
+                    WHEN 'DRAFT' THEN 'MINOR'
+                    WHEN 'MATCHED' THEN 'MATCHED' WHEN 'NO_RECORD' THEN 'MATCHED' WHEN 'AUTO' THEN 'MATCHED' END,
        CASE c.state WHEN 'MINOR' THEN 'Desk: Good → Damaged'
                     WHEN 'MAJOR' THEN 'Wardrobe: Good → Missing' || chr(10) || 'Electricity +45 kWh (allowed 6 kWh)'
                     WHEN 'VERIFYING' THEN 'Electricity +38 kWh (allowed 7.5 kWh)' END,
@@ -341,8 +344,8 @@ FROM asg_handover ho JOIN asg_allocation x ON x.id = ho.allocation_id
 JOIN demo_checkin_time c ON c.student_id = x.student_id
 JOIN demo_checkin_item i ON i.room_id = c.room_id AND (i.bed_id IS NULL OR i.bed_id = c.bed_id)
 CROSS JOIN LATERAL (SELECT CASE
-        WHEN c.state = 'AUTO' THEN NULL
-        WHEN c.state = 'DRAFT' THEN CASE WHEN i.bed_id IS NOT NULL THEN i.condition END
+        WHEN c.state = 'AUTO' THEN coalesce(i.condition, 'GOOD')
+        WHEN c.state = 'DRAFT' AND i.type_code = 'DESK' AND i.condition = 'GOOD' THEN 'WORN'
         WHEN c.state = 'MINOR' AND i.type_code = 'DESK' THEN 'DAMAGED'
         WHEN c.state = 'MAJOR' AND i.type_code = 'WRD' THEN 'MISSING'
         ELSE i.condition END AS answer) a

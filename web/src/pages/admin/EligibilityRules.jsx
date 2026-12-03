@@ -32,7 +32,6 @@ export default function EligibilityRules() {
     <ConfigPage
       form={cfg}
       title="Who may apply"
-      description="The checks every application passes, and who is placed first when beds are short."
       actions={
         <>
           <Button onClick={cfg.reset} disabled={!cfg.dirty}>
@@ -46,8 +45,8 @@ export default function EligibilityRules() {
     >
       {draft && (
         <>
-          <div className="flex min-h-0 flex-1 items-stretch gap-4">
-            <Card className="flex min-w-0 flex-1 flex-col gap-2.5 overflow-y-auto">
+          <div className="flex flex-col items-stretch gap-4 lg:min-h-0 lg:flex-1 lg:flex-row">
+            <Card className="flex min-w-0 flex-col gap-2.5 lg:flex-1 lg:overflow-y-auto">
               <h2 className="text-h3 font-semibold text-fg">{t('A student may apply when…')}</h2>
               <p className="text-sm text-fg-tertiary">
                 {t('Every check that is on must pass; they are checked again when the application is sent. Counted over {n} students of the directory.', { n: draft.students ?? 0 })}
@@ -79,7 +78,7 @@ export default function EligibilityRules() {
                 </div>
               ))}
             </Card>
-            <Card className="flex min-w-0 flex-1 flex-col gap-2.5 overflow-y-auto">
+            <Card className="flex min-w-0 flex-col gap-2.5 lg:flex-1 lg:overflow-y-auto">
               <div className="flex items-center justify-between">
                 <h2 className="text-h3 font-semibold text-fg">{t('Who is placed first when beds are short?')}</h2>
                 <Button icon={Plus} onClick={() => setAdding(true)}>
@@ -89,8 +88,8 @@ export default function EligibilityRules() {
               <p className="text-sm text-fg-tertiary">{t('Students of a higher group get a bed first; then the earlier deposit. Use the arrows to reorder.')}</p>
               <ReorderList
                 label="Priority groups"
-                items={(draft.groups ?? []).map((g) => ({ ...g, extra: g.applied != null ? t(g.applied === 1 ? '{n} student in this group' : '{n} students in this group', { n: g.applied }) : null }))}
-                onChange={(groups) => cfg.setValue('groups', groups.map(({ extra: _extra, ...g }) => g))}
+                items={(draft.groups ?? []).map((g) => ({ ...g, note: g.note || 'List uploaded per term', extra: g.applied != null ? t(g.applied === 1 ? '{n} student in this group' : '{n} students in this group', { n: g.applied }) : null }))}
+                onChange={(groups) => cfg.setValue('groups', groups.map(({ extra: _extra, ...g }) => ({ ...g, note: g.note === 'List uploaded per term' ? null : g.note })))}
               />
             </Card>
           </div>
@@ -109,7 +108,7 @@ export default function EligibilityRules() {
                   disabled={!group.title.trim()}
                   onClick={() => {
                     const groups = [...(draft.groups ?? [])]
-                    groups.splice(Math.max(0, groups.length - 1), 0, { title: group.title.trim(), note: group.note.trim() || 'List uploaded per term' })
+                    groups.splice(Math.max(0, groups.length - 1), 0, { title: group.title.trim(), note: group.note.trim() || null })
                     cfg.setValue('groups', groups)
                     setGroup({ title: '', note: '' })
                     setAdding(false)

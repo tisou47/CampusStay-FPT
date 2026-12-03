@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { writeSession } from '@/api/client'
 import { api } from '@/api/endpoints'
-import { useMutation } from '@/api/hooks'
+import { useMutation, useQuery } from '@/api/hooks'
 import { Alert } from '@/components/ui/Display'
 import { PASSWORD_RULE, newPasswordErrors } from '@/lib/password'
 import { Button } from '@/components/ui/Button'
@@ -39,6 +39,8 @@ export default function ResetPassword({ mode = 'reset' }) {
   const [confirm, setConfirm] = useState('')
   const [errors, setErrors] = useState({})
 
+  // Check the link when the page opens, so a used or expired one says so before the form is filled (QA B30).
+  const link = useQuery(['password-link', token], () => api.auth.checkLink({ token }), { enabled: Boolean(token) })
   const save = useMutation(() => api.auth.resetPassword({ token, newPassword }), {
     onSuccess: () => {
       writeSession(null)
@@ -49,13 +51,13 @@ export default function ResetPassword({ mode = 'reset' }) {
     },
   })
 
-  if (!token) {
+  if (!token || link.error?.code === 'LINK_INVALID') {
     return (
       <AuthShell>
         <div className={cardClasses}>
           <CardTitle title={text.title} />
-          <Alert type="error" title="This link is incomplete">
-            {t('Open the link from your email again. If it still does not work, ask for a new one.')}
+          <Alert type="error" title={token ? 'This link is invalid or has expired' : 'This link is incomplete'}>
+            {token ? t('Each link works once and only for a short time. Ask for a new one.') : t('Open the link from your email again. If it still does not work, ask for a new one.')}
           </Alert>
           {mode === 'reset' ? (
             <Link to="/forgot-password" className={textLinkClasses}>

@@ -1,8 +1,12 @@
+import 'dart:ui' show ImageByteFormat, PictureRecorder;
+
+// ignore: deprecated_member_use (MOB-26: material_ui would be a new dependency; the app still builds with 3.47)
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../api.dart';
 import '../common.dart';
+import '../files.dart';
 
 /// Family Day words that mean something else on other screens ("Checked in" is a guest coming in, not a student
 /// taking a Room); web `familyDayStatus.js`.
@@ -75,7 +79,7 @@ class FamilyDaysScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SubPage(
-      title: t('Family Days', 'Ngày gia đình'),
+      title: t('Family Days', 'Ngày thăm thân'),
       body: Loader<Json>(
         fetch: () => Api.get('/students/me/family-days'),
         builder: (context, d, reload) {
@@ -85,22 +89,22 @@ class FamilyDaysScreen extends StatelessWidget {
               Text(
                 t(
                   'Invite your family to visit you in the common area of your Block.',
-                  'Mời gia đình đến thăm bạn tại khu vực chung của Block.',
+                  'Mời gia đình đến thăm bạn tại khu vực chung của tòa.',
                 ),
                 style: const TextStyle(color: Tokens.fgSecondary),
               ),
               if (items.isEmpty)
                 EmptyState(
                   icon: Icons.family_restroom,
-                  title: t('No Family Day yet', 'Chưa có Ngày gia đình nào'),
+                  title: t('No Family Day yet', 'Chưa có Ngày thăm thân nào'),
                   body: d['resident'] == false
                       ? t(
                           'Family Days are for students who live in the dormitory.',
-                          'Ngày gia đình dành cho sinh viên đang ở KTX.',
+                          'Ngày thăm thân dành cho sinh viên đang ở KTX.',
                         )
                       : t(
                           'When a Manager plans one for your Block, you will be told.',
-                          'Khi Quản lý lên kế hoạch cho Block của bạn, bạn sẽ được thông báo.',
+                          'Khi Quản lý lên kế hoạch cho tòa của bạn, bạn sẽ được thông báo.',
                         ),
                 )
               else ...[
@@ -151,7 +155,7 @@ String dateOf(String? iso) {
 
 String get _rule => t(
   'Guests stay in the common area of the Block. They may not enter the Rooms or stay overnight.',
-  'Khách ở khu vực chung của Block, không được vào phòng ở hoặc ở lại qua đêm.',
+  'Khách ở khu vực chung của tòa, không được vào phòng ở hoặc ở lại qua đêm.',
 );
 
 /// A Family Day (web SCR-VIS-05): the student registers their guests for one time slot (approved at once; each guest
@@ -166,7 +170,7 @@ class FamilyDayScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final path = '/students/me/family-days/${Uri.encodeComponent(id)}';
     return SubPage(
-      title: t('Family Day', 'Ngày gia đình'),
+      title: t('Family Day', 'Ngày thăm thân'),
       body: Loader<Json>(
         fetch: () => Api.get(path),
         builder: (context, d, reload) {
@@ -175,7 +179,7 @@ class FamilyDayScreen extends StatelessWidget {
             children: [
               Section(
                 title: d.text('title'),
-                subtitle: 'Block ${d.text('block')} · ${d.text('area')}',
+                subtitle: '${t('Block', 'Tòa')} ${d.text('block')} · ${d.text('area')}',
                 trailing: Tag(familyDayStatus(d.str('status')), tone: _dayTone(d.str('status'))),
                 children: [
                   Text(
@@ -214,6 +218,23 @@ class _Registration extends StatelessWidget {
   final Json registration;
   final Future<void> Function() reload;
 
+  Future<void> _sharePass(Json guest) async {
+    final png = await QrPainter(
+      data: guest.text('passToken'),
+      version: QrVersions.auto,
+      eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: Colors.black),
+      dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: Colors.black),
+    ).toImage(480);
+    // The white margin scanners need around the code.
+    final recorder = PictureRecorder();
+    Canvas(recorder)
+      ..drawColor(Colors.white, BlendMode.src)
+      ..drawImage(png, const Offset(40, 40), Paint());
+    final image = await recorder.endRecording().toImage(560, 560);
+    final bytes = await image.toByteData(format: ImageByteFormat.png);
+    if (bytes != null) await openQrImage(bytes.buffer.asUint8List(), 'family-day-${guest.text('id')}');
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = registration;
@@ -234,6 +255,15 @@ class _Registration extends StatelessWidget {
                   Semantics(
                     label: t('Pass QR code', 'Mã QR vào cổng'),
                     child: QrImageView(data: g.text('passToken'), size: 180, backgroundColor: Colors.white),
+                  ),
+                if (g.str('passToken') != null)
+                  OutlinedButton.icon(
+                    onPressed: () => _sharePass(g),
+                    icon: const Icon(Icons.share_outlined, size: 18),
+                    label: Text(
+                      t('Open the image to send', 'Mở ảnh để gửi'),
+                      semanticsLabel: '${t('Open the image to send', 'Mở ảnh để gửi')}: ${g.text('fullName')}',
+                    ),
                   ),
                 Text(g.text('fullName'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 Text(
@@ -378,6 +408,7 @@ class _RegisterFormState extends State<_RegisterForm> {
       );
       await widget.reload();
     } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
         _errors = e.fields;
         _error = e.fields.isEmpty ? e.message : null;
@@ -390,7 +421,7 @@ class _RegisterFormState extends State<_RegisterForm> {
   Widget build(BuildContext context) {
     final day = widget.day;
     final max = (day.number('maxGuests') ?? 1).toInt();
-    return Section(
+    final form = Section(
       title: t('Register your guests', 'Đăng ký khách'),
       children: [
         if (_error != null) Alert(tone: Tone.error, title: t('Could not register', 'Không đăng ký được'), body: _error),
@@ -480,7 +511,12 @@ class _RegisterFormState extends State<_RegisterForm> {
           busy: _busy,
           onPressed: _slot == null ? null : _send,
         ),
+        if (_slot == null) Note(t('Choose a time slot to register.', 'Hãy chọn khung giờ để đăng ký.')),
       ],
+    );
+    return LeaveGuard(
+      dirty: () => _guests.any((g) => g.name.text.trim().isNotEmpty || g.year.text.trim().isNotEmpty),
+      child: form,
     );
   }
 }

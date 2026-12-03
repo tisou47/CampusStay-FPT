@@ -124,6 +124,12 @@ export function formatDate(value) {
   return c ? dayText(c) : '—'
 }
 
+/** "15/11" / "15 Nov": a day of this year where space is short. */
+export function formatShortDate(value) {
+  const c = campusClock(value)
+  return c ? shortText(c) : '—'
+}
+
 /** "15/11/2026, 08:00" / "15 Nov 2026, 08:00". */
 export function formatDateTime(value) {
   const c = campusClock(value)
@@ -142,12 +148,6 @@ export function formatWeekdayDate(value) {
   return c ? `${(vi() ? WEEKDAYS_VI : WEEKDAYS_EN)[c.dow]}, ${dayText(c)}` : '—'
 }
 
-/** "15/11" / "15 Nov". */
-export function formatDateShort(value) {
-  const c = campusClock(value)
-  return c ? shortText(c) : '—'
-}
-
 /** "Tháng 11/2026" / "November 2026". */
 export function formatMonthYear(value) {
   const c = campusClock(value)
@@ -158,18 +158,6 @@ export function formatMonthYear(value) {
 export function formatMonthShort(value) {
   const c = campusClock(value)
   return c ? (vi() ? `T${c.m}` : MONTHS[c.m - 1]) : '—'
-}
-
-/** A billing period: "Kỳ 11/2026" / "Period 11/2026", from "2026-11", "2026-11-01" or (year, month). */
-export function formatPeriod(value, month) {
-  let y, m
-  if (month != null) [y, m] = [Number(value), Number(month)]
-  else {
-    const found = /^(\d{4})-(\d{2})/.exec(String(value ?? ''))
-    if (!found) return '—'
-    ;[y, m] = [Number(found[1]), Number(found[2])]
-  }
-  return `${vi() ? 'Kỳ' : 'Period'} ${pad(m)}/${y}`
 }
 
 /** Two days: "26/06 – 11/07/2026" / "26 Jun – 11 Jul 2026" within a year, both full dates otherwise. */
@@ -187,11 +175,6 @@ export function formatDateTimeRange(from, to) {
   const b = campusClock(to)
   if (!a || !b) return a ? formatDateTime(from) : b ? formatDateTime(to) : '—'
   return a.day === b.day ? `${dayText(a)}, ${timeText(a)} – ${timeText(b)}` : `${formatDateTime(from)} – ${formatDateTime(to)}`
-}
-
-/** "08:00 – 10:00". */
-export function formatTimeRange(from, to) {
-  return `${formatTime(from)} – ${formatTime(to)}`
 }
 
 /** 00:00 of a calendar day ("2027-01-20") on the campus clock, as a Date; an instant is returned as it is. */
@@ -258,16 +241,18 @@ export function formatTimeLeft(dueAt, now = new Date()) {
   if (dueAt == null || Number.isNaN(due)) return '—'
   const ms = due - new Date(now).getTime()
   if (ms < 0) return t('{time} overdue', { time: formatDuration(ms) })
-  const days = Math.floor(ms / DAY_MS)
+  // Whole calendar days on the campus clock, like every other countdown (QA B13): never 16 here and 17 there.
+  const days = daysFromToday(dueAt, now)
   if (days >= 2) return t('{n} days left', { n: days })
   return t('{time} left', { time: formatDuration(ms) })
 }
 
-/** The greeting for the hour on the campus clock: morning 05:00–11:59, afternoon 12:00–17:59, evening otherwise. */
+/** The greeting for the hour on the campus clock: morning 05:00–10:59, noon 11:00–12:59 (Vietnamese "buổi trưa"), afternoon 13:00–17:59, evening otherwise. */
 export function greeting(now = new Date()) {
   const { h } = campusClock(now)
-  if (h >= 5 && h < 12) return t('Good morning')
-  if (h >= 12 && h < 18) return t('Good afternoon')
+  if (h >= 5 && h < 11) return t('Good morning')
+  if (h >= 11 && h < 13) return t('Good day')
+  if (h >= 13 && h < 18) return t('Good afternoon')
   return t('Good evening')
 }
 

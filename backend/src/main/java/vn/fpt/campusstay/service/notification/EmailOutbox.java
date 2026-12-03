@@ -5,27 +5,51 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.fpt.campusstay.common.i18n.Locales;
+import vn.fpt.campusstay.config.MailProperties;
 import vn.fpt.campusstay.service.auth.UserDirectory;
 
 /**
  * Queues emails rendered from {@code ntf_email_template}. Must run inside the caller's transaction. Each email notes
- * whether its recipient is a fictional account: only those may go to the demo mailbox (spec O-3).
+ * whether its recipient is a fictional account: only those may go to the demo mailbox (spec O-3). When they do, only
+ * the fictional accounts of the demo scenarios get emails ({@link DemoMailRecipients}): the others are not queued.
  */
 @Component
-class EmailOutbox {
+class EmailOutbox implements EmailBacklog {
 
     private final JdbcClient jdbc;
     private final UserDirectory users;
+    private final MailProperties props;
+    /** Looked up when first used: CFG's demo tools reach this bean back through the jobs. */
+    private final ObjectProvider<DemoMailRecipients> recipients;
 
-    EmailOutbox(JdbcClient jdbc, UserDirectory users) {
+    EmailOutbox(JdbcClient jdbc, UserDirectory users, MailProperties props, ObjectProvider<DemoMailRecipients> recipients) {
         this.jdbc = jdbc;
         this.users = users;
+        this.props = props;
+        this.recipients = recipients;
+    }
+
+    /** A fictional account outside the demo scenarios, while emails go to the demo mailbox: no email. */
+    private boolean skipped(String toEmail, boolean demo) {
+        return demo && props.redirecting() && !recipients.getObject().mailable(toEmail);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Backlog backlog() {
+        return jdbc.sql("""
+                SELECT count(*) FILTER (WHERE status = 'PENDING') AS pending, count(*) FILTER (WHERE status = 'FAILED') AS failed,
+                       min(created_at) FILTER (WHERE status = 'PENDING') AS oldest
+                FROM ntf_email_outbox
+                """).query((rs, i) -> new Backlog(rs.getLong("pending"), rs.getLong("failed"),
+                        rs.getTimestamp("oldest") == null ? null : rs.getTimestamp("oldest").toInstant())).single();
     }
 
     /** Renders the template in {@code locale} ({@code vi} or {@code en}, ADR-25); English where a Vietnamese text is missing. */
@@ -39,6 +63,10 @@ class EmailOutbox {
                         vi && rs.getString("body_html_vi") != null ? rs.getString("body_html_vi") : rs.getString("body_html") })
                 .optional()
                 .orElseThrow(() -> new IllegalStateException("Missing email template " + templateKey));
+        boolean demo = demo(toEmail);
+        if (skipped(toEmail, demo)) {
+            return;
+        }
         jdbc.sql("""
                 INSERT INTO ntf_email_outbox (to_email, subject, body_html, demo_recipient)
                 VALUES (:to, :subject, :body, :demo)
@@ -46,7 +74,7 @@ class EmailOutbox {
                 .param("to", toEmail)
                 .param("subject", Templates.render(template[0], values, false))
                 .param("body", Templates.render(template[1], values, true))
-                .param("demo", demo(toEmail))
+                .param("demo", demo)
                 .update();
     }
 
@@ -56,6 +84,9 @@ class EmailOutbox {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     void enqueue(long campaignId, String toEmail, String subject, String bodyHtml, Instant notBefore, boolean demo) {
+        if (skipped(toEmail, demo)) {
+            return;
+        }
         jdbc.sql("""
                 INSERT INTO ntf_email_outbox (campaign_id, to_email, subject, body_html, not_before, demo_recipient)
                 VALUES (:campaign, :to, :subject, :body, :notBefore, :demo)

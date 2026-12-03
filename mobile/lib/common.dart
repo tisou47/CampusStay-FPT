@@ -1,6 +1,9 @@
+// ignore: deprecated_member_use (MOB-26: material_ui would be a new dependency; the app still builds with 3.47)
 import 'package:flutter/material.dart';
 
 export 'ui.dart';
+import 'labels_vi.g.dart';
+import 'ui.dart' show SkeletonList;
 
 // ---------------------------------------------------------------- language (spec §11.6)
 
@@ -14,8 +17,51 @@ String t(String en, String vi) => isVietnamese() ? vi : en;
 String label(String? text) {
   if (text == null || text.isEmpty) return '';
   if (!isVietnamese()) return text;
-  return _labels[text] ?? text;
+  final known = _labels[text];
+  if (known != null) return known;
+  final sent = apiLabels[text];
+  if (sent != null) return sent;
+  final dotted = text.contains(' · ');
+  // Like the web's tr(): a joined text matches only keys built the same way before it is cut into parts.
+  for (final p in _patterns) {
+    if (dotted && !p.dotted) continue;
+    final m = p.re.firstMatch(text);
+    if (m == null) continue;
+    var out = p.vi;
+    for (final (i, name) in p.names.indexed) {
+      out = out.replaceAll('{$name}', label(m[i + 1]));
+    }
+    return out;
+  }
+  // API texts joined with " · " ("Balance · Spring 2027", "2-bed · Premium"): each part, like the web's tr().
+  if (text.contains(' · ')) return text.split(' · ').map(label).join(' · ');
+  final bed = RegExp(r'^(\d+)-bed$').firstMatch(text);
+  if (bed != null) return '${bed[1]} giường';
+  final block = RegExp(r'^(Reception, )?Block (\S+)$').firstMatch(text);
+  if (block != null) return '${block[1] != null ? 'Lễ tân, ' : ''}Tòa ${block[2]}';
+  return text;
 }
+
+typedef _Pattern = ({RegExp re, List<String> names, String vi, bool dotted});
+
+/// The API texts with values ("Pay by {date}"), the longest fixed text first.
+final List<_Pattern> _patterns = () {
+  final placeholder = RegExp(r'\{(\w+)\}');
+  final keys = apiLabels.keys.where(placeholder.hasMatch).toList()
+    ..sort((a, b) => b.replaceAll(placeholder, '').length.compareTo(a.replaceAll(placeholder, '').length));
+  return [
+    for (final k in keys)
+      (
+        re: RegExp(
+          '^${k.splitMapJoin(placeholder, onMatch: (_) => '(.+?)', onNonMatch: RegExp.escape)}\$',
+          dotAll: true,
+        ),
+        names: [for (final m in placeholder.allMatches(k)) m[1]!],
+        vi: apiLabels[k]!,
+        dotted: k.contains(' · '),
+      ),
+  ];
+}();
 
 const _labels = {
   'Unpaid': 'Chưa thanh toán',
@@ -29,6 +75,7 @@ const _labels = {
   'Paid – waiting for the door code': 'Đã thanh toán – chờ mã cửa',
   'Resident': 'Đang ở',
   'Submitted': 'Đã gửi',
+  'Verifying': 'Đang kiểm tra',
   'Assigned': 'Đã giao',
   'In progress': 'Đang xử lý',
   'Resolved': 'Đã xử lý',
@@ -51,12 +98,21 @@ const _labels = {
   'Normal': 'Bình thường',
   'Urgent': 'Khẩn cấp',
   'Deposit': 'Tiền cọc',
-  'Balance': 'Tiền phòng',
+  'Balance': 'Tiền phòng còn lại',
+  'Utility Deposit (held until check-out)': 'Cọc điện nước (giữ đến khi trả phòng)',
+  'Next-Term fee': 'Phí học kỳ sau',
+  'Next-Term fee not paid': 'Chưa thanh toán phí học kỳ sau',
+  'End of stay': 'Kết thúc hợp đồng ở',
+  'Room change': 'Đổi phòng',
+  'Basic': 'Cơ bản',
+  'Standard': 'Tiêu chuẩn',
+  'Premium': 'Cao cấp',
   'Utility': 'Điện nước',
   'Room fee': 'Phí phòng',
   'Damage': 'Bồi thường',
   'Notice sent': 'Đã gửi thông báo',
   'Checked out': 'Đã trả phòng',
+  'Stay ended': 'Đã kết thúc hợp đồng ở',
   'Awaiting Deposit': 'Chờ đặt cọc',
   'Awaiting Roommate': 'Chờ bạn cùng phòng',
   'Under Review': 'Đang xét duyệt',
@@ -117,6 +173,26 @@ String day(String? value) {
   }
   final parsed = DateTime.tryParse(value.length >= 10 ? value.substring(0, 10) : value);
   return parsed == null ? value : _dayOf(parsed);
+}
+
+/// Said for a reading [meterReading] cannot read.
+String unclearReading() =>
+    t('Enter a number such as 1360.5 (1.360 is unclear)', 'Hãy nhập một số như 1360,5 (1.360 không rõ nghĩa)');
+
+/// A meter reading typed in Vietnamese (`1.360,5`, `12,5`) or English (`1,360.5`, `12.5`) style (MOB-29), the web's
+/// `parseDecimal` rule: with both separators the last one is the decimal one; a lone one is the decimal one, except
+/// with exactly three digits after it (`1.360` is ambiguous). Null when it is not a number.
+num? meterReading(String text) {
+  final s = text.trim().replaceAll(RegExp(r'\s'), '');
+  final comma = s.lastIndexOf(',');
+  final dot = s.lastIndexOf('.');
+  if ((comma < 0) != (dot < 0) && RegExp(r'^-?\d+[.,]\d{3}$').hasMatch(s) && !RegExp(r'^-?0[.,]').hasMatch(s)) {
+    return null;
+  }
+  final decimal = comma > dot ? ',' : '.';
+  final thousands = decimal == ',' ? '.' : ',';
+  final normal = (comma >= 0 && dot >= 0 ? s.replaceAll(thousands, '') : s).replaceFirst(decimal, '.');
+  return RegExp(r'^-?\d+(\.\d+)?$').hasMatch(normal) ? num.parse(normal) : null;
 }
 
 /// An instant (fields ending in `At`) in campus time (Asia/Ho_Chi_Minh, UTC+7, no daylight saving) with the hour.
@@ -212,7 +288,10 @@ class _LoaderState<T> extends State<Loader<T>> {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
             content: Text(
-              t('Could not refresh: $e. Showing data from $time.', 'Không làm mới được: $e. Đang hiện dữ liệu lúc $time.'),
+              t(
+                'Could not refresh: $e. Showing data from $time.',
+                'Không làm mới được: $e. Đang hiện dữ liệu lúc $time.',
+              ),
             ),
           ),
         );
@@ -226,7 +305,28 @@ class _LoaderState<T> extends State<Loader<T>> {
       return RefreshIndicator(onRefresh: _reload, child: widget.builder(context, _data as T, _reload));
     }
     if (_error != null) return ErrorBox(message: '$_error', retry: _reload);
-    return const Center(child: CircularProgressIndicator());
+    return const SkeletonList();
+  }
+}
+
+/// One line in place of a card or row whose request failed: "Could not load [what] · Retry" (MOB-18, MOB-33).
+class RetryRow extends StatelessWidget {
+  const RetryRow({super.key, required this.what, required this.retry});
+
+  /// What failed, e.g. "the door code".
+  final String what;
+  final VoidCallback retry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(Icons.error_outline, size: 18, color: Theme.of(context).colorScheme.error),
+        const SizedBox(width: 8),
+        Expanded(child: Text(t('Could not load $what.', 'Không tải được $what.'))),
+        TextButton(onPressed: retry, child: Text(t('Retry', 'Thử lại'))),
+      ],
+    );
   }
 }
 

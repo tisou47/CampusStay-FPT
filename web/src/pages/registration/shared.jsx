@@ -142,7 +142,7 @@ export function TimelineFields({ form, onChange, errors = {}, fixed = [], extend
     <div className="flex flex-col gap-5">
       <section className="flex flex-col gap-3">
         <h3 className="text-base font-medium text-fg-secondary">{t('Registration for new students')}</h3>
-        <div className="grid grid-cols-3 gap-4">{REGISTRATION.map(field)}</div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">{REGISTRATION.map(field)}</div>
       </section>
       {showRenewal && (
         <section className="flex flex-col gap-3">
@@ -150,7 +150,7 @@ export function TimelineFields({ form, onChange, errors = {}, fixed = [], extend
             <h3 className="text-base font-medium text-fg-secondary">{t('Renewal for continuing residents')}</h3>
             {renewalNote && <p className="text-sm text-fg-tertiary">{tr(renewalNote)}</p>}
           </div>
-          <div className="grid grid-cols-3 gap-4">{RENEWAL.map(field)}</div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">{RENEWAL.map(field)}</div>
         </section>
       )}
     </div>
@@ -246,8 +246,11 @@ export function ExcludedRoomsField({ label, helper, codes, onChange, disabled, e
       onError: () => setResult(null),
     },
   )
+  // Typed codes go through the same check as a file, so an unknown Room (Z-999) is named at once (QA B06).
   const add = () => {
-    onChange(mergeCodes(codes, typed.split(/[\s,;]+/).map((c) => c.trim().toUpperCase()).filter(Boolean)))
+    const typedCodes = typed.split(/[\s,;]+/).map((c) => c.trim().toUpperCase()).filter(Boolean)
+    if (!typedCodes.length) return
+    read.run(new File([`${t('Room code')}\n${typedCodes.join('\n')}\n`], 'typed.csv', { type: 'text/csv' }))
     setTyped('')
   }
   const template = () => {

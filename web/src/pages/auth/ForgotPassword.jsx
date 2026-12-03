@@ -28,6 +28,11 @@ export default function ForgotPassword() {
       setFieldError(t('Enter your email.'))
       return
     }
+    // A malformed address is answered here, not by the API's English validation text (QA B38).
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+      setFieldError(t('Enter a valid email.'))
+      return
+    }
     setFieldError(null)
     send.run(address)
   }

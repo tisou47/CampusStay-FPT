@@ -4,7 +4,7 @@ method: POST
 url: '{{baseUrl}}/assignment-runs/:runId/commit'
 order: 6000
 description: |-
-  `POST /assignment-runs/{runId}/commit` `{ block }` → `204` (sends the Block to its Manager)
+  `POST /assignment-runs/{runId}/commit` `{ block, reason? }` → `204` (sends the Block to its Manager); while registration is open or Applications are undecided a `reason` is needed (`409 ASSIGNMENT_EARLY`)
 
   Contract: `tools/postman/api-contract.md` › Staff (also used by the Manager for its Block) › Assignment
 pathVariables:
@@ -18,5 +18,6 @@ body:
   type: json
   content: |-
     {
-      "block": "{{block}}"
+      "block": "{{block}}",
+      "reason": ""
     }

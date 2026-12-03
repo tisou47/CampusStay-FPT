@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Size;
 import vn.fpt.campusstay.dto.PageQuery;
 import vn.fpt.campusstay.service.assignment.HandoverDeskService;
@@ -45,7 +46,8 @@ class HandoverController {
     }
 
     record VerificationRequest(@Size(max = 100) List<HandoverDeskService.VerifyItem> items,
-            java.math.BigDecimal electricity, java.math.BigDecimal water, Boolean send, Boolean finalizeOnSite) {
+            @DecimalMax(value = "99999999", message = "Enter a valid reading.") java.math.BigDecimal electricity,
+            @DecimalMax(value = "99999999", message = "Enter a valid reading.") java.math.BigDecimal water, Boolean send, Boolean finalizeOnSite) {
     }
 
     record LateRequest(@Size(max = 100) List<HandoverDeskService.VerifyItem> items) {

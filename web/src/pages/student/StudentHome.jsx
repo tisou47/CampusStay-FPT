@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { Bed, CalendarCheck, Clock, CreditCard, FileText, LogIn, Wrench } from 'lucide-react'
+import { Bed, CalendarCheck, Clock, CreditCard, FileText, LogIn, LogOut, Wrench } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useQuery } from '@/api/hooks'
 import { useSession } from '@/app/session'
@@ -10,8 +10,9 @@ import { Button } from '@/components/ui/Button'
 import { ErrorState, LoadingState } from '@/components/ui/States'
 import { StatusTag } from '@/components/ui/Tag'
 import { daysFromToday, formatDate, formatDateRange, formatDateTime, formatVnd, greeting as greet } from '@/lib/format'
-import { DormitoryBoard } from './board'
+import { BoardPanel, PeriodStrip } from './board'
 import { NextAction, StatusCard, StatusList, StatusRow } from './shared'
+import { hasDraft } from './apply/wizard'
 import { t, tr } from '@/i18n'
 
 // SCR-HOME-01 Student Home (13:96) and SCR-HOME-01 Student Home · Allocated (39:1165). The next action comes first
@@ -44,6 +45,13 @@ const dueIn = (iso) => {
 const range = (a, b) => (a ? formatDateRange(a, b ?? a) : '—')
 
 function HomeContent({ home }) {
+  // The check-out stays reachable after it is done (the page says it is completed).
+  const checkOut = useQuery(['check-out-furniture', 'mine'], ({ signal }) => api.checkOutFurniture.mine(undefined, { signal }))
+  const checkedOut = !!checkOut.data?.checkedOutAt
+  // A resident who leaves at the end of the Term (not continuing, or terminated): check-out is the next step.
+  const mine = useQuery(['allocation', 'mine'], ({ signal }) => api.me.allocation(undefined, { signal }), { enabled: Boolean(home.allocation && home.checkedIn && !checkedOut) })
+  const leave = mine.data?.termination ?? (mine.data?.nextTerm?.state === 'Not continuing' ? mine.data.nextTerm : null)
+  const leaveBy = mine.data?.termination?.moveOutBy ?? mine.data?.nextTerm?.window?.checkOutBy ?? mine.data?.nextTerm?.checkOutBy
   const stage = stageOf(home)
   const { term, application: app, allocation, dueInvoice } = home
   const payLink = dueInvoice ? `/student/invoices/${dueInvoice.id}/pay` : '/student/invoices'
@@ -62,6 +70,8 @@ function HomeContent({ home }) {
     applied: t('Your application is with the dormitory office.'),
     allocated: dueInvoice
       ? t('Your room for {term} is ready. Pay the balance to keep it.', { term: term?.name ?? t('this term') })
+      : leave && !checkedOut && leaveBy
+        ? t('Check out at the desk by {date}.', { date: formatDate(leaveBy) })
       : t('Your room for {term} is confirmed.', { term: term?.name ?? t('this term') }),
   }[stage]
 
@@ -81,7 +91,7 @@ function HomeContent({ home }) {
         deadline={left != null && left >= 0 ? t(left === 1 ? 'Registration closes in {n} day' : 'Registration closes in {n} days', { n: left }) : null}
         action={
           <Button tip="Available while the registration period of a term is open." variant="primary" to="/student/apply/term" disabled={!term?.registrationOpen}>
-            Start application
+            {hasDraft() ? t('Continue application') : t('Start application')}
           </Button>
         }
       >
@@ -135,6 +145,22 @@ function HomeContent({ home }) {
         The dormitory office reviews applications after registration closes, then assigns rooms and beds.
       </NextAction>
     )
+  } else if (leave && !checkedOut) {
+    next = (
+      <NextAction
+        icon={LogOut}
+        title="Check-out period"
+        deadline={leaveBy ? t('Check out at the desk by {date}.', { date: formatDate(leaveBy) }) : null}
+        deadlineIcon={CalendarCheck}
+        action={
+          <Button variant="primary" to="/student/room/check-out">
+            Open check-out
+          </Button>
+        }
+      >
+        You do not continue next Term. Photograph every item and the meters, declare what is not Good, and submit before you check out at the desk.
+      </NextAction>
+    )
   } else {
     next = (
       <NextAction
@@ -153,14 +179,17 @@ function HomeContent({ home }) {
     )
   }
 
+  // All set: nothing to do, so a computer shows no banner (a leaver still has the check-out to do).
+  const allSet = stage === 'allocated' && allocation && !dueInvoice && !(leave && !checkedOut)
+
   const cards = {
     application: app
-      ? { value: app.status, note: [app.id, app.roomTypeName, app.roomClassName].filter(Boolean).join(' · '), to: `/student/applications/${app.id}` }
+      ? { value: app.status, note: [app.id, tr(app.roomTypeName), tr(app.roomClassName)].filter(Boolean).join(' · '), to: `/student/applications/${app.id}` }
       : allocation
         ? { value: t('Allocated'), note: [allocation.room, allocation.bed && t('Bed {bed}', { bed: allocation.bed })].filter(Boolean).join(' · '), to: '/student/room' }
         : { value: t('No application yet'), note: term ? t('{term} · not started', { term: term.name }) : t('Not started'), to: '/student/applications' },
     room: allocation
-      ? { value: t('{room} · Bed {bed}', { room: allocation.room, bed: allocation.bed }), note: [tr(allocation.block), tr(allocation.floor)].filter(Boolean).join(' · '), to: '/student/room' }
+      ? { value: t('{room} · Bed {bed}', { room: allocation.room, bed: allocation.bed }), note: [tr(allocation.block), allocation.floor != null && t('Floor {n}', { n: String(allocation.floor).replace(/\D/g, '') })].filter(Boolean).join(' · '), to: '/student/room' }
       : { value: t('Not assigned'), note: t('Assigned after the review and assignment run'), to: '/student/room' },
     payments:
       home.invoices?.total === 0
@@ -172,19 +201,13 @@ function HomeContent({ home }) {
 
   return (
     <>
-      <div className="flex shrink-0 flex-col gap-0.5 max-lg:sr-only lg:flex-row lg:items-baseline lg:justify-between lg:gap-4">
-        <h1 className="sr-only text-h1 font-semibold text-fg lg:not-sr-only">{greeting(home.firstName)}</h1>
-        <p className="text-base text-fg-secondary">{subtitle}</p>
+      <div className="flex shrink-0 flex-col gap-0.5 max-lg:sr-only lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+        <h1 className="sr-only text-h1 font-bold tracking-tight text-fg lg:not-sr-only">{greeting(home.firstName)}</h1>
+        {!allSet && <p className="text-base text-fg-secondary">{subtitle}</p>}
       </div>
 
-      {next}
+      {allSet ? <div className="lg:hidden">{next}</div> : next}
 
-      <section aria-label={t('Overview')} className="hidden shrink-0 grid-cols-2 gap-3 sm:grid lg:grid-cols-4 lg:gap-4">
-        <StatusCard icon={FileText} label="Application" {...cards.application} />
-        <StatusCard icon={Bed} label="My room" {...cards.room} />
-        <StatusCard icon={CreditCard} label="Payments" {...cards.payments} />
-        <StatusCard icon={Wrench} label="Requests" value={t('{n} open', { n: home.openRequests ?? 0 })} note="Maintenance and room-change requests" to="/student/requests" />
-      </section>
 
       <StatusList className="sm:hidden">
         <StatusRow icon={Bed} value={cards.room.value} note={cards.room.note} to={cards.room.to} />
@@ -192,7 +215,7 @@ function HomeContent({ home }) {
           <StatusRow
             icon={FileText}
             value={app.id}
-            note={[term?.name, app.roomTypeName, app.roomClassName].filter(Boolean).join(' · ')}
+            note={[term?.name, tr(app.roomTypeName), tr(app.roomClassName)].filter(Boolean).join(' · ')}
             tag={<StatusTag status={app.status} />}
             to={cards.application.to}
           />
@@ -202,11 +225,28 @@ function HomeContent({ home }) {
         {allocation && term?.checkInStart && !home.checkedIn && (
           <StatusRow icon={LogIn} value="Check-in" note={[range(term.checkInStart, term.checkInEnd), tr(allocation.block)].filter(Boolean).join(' · ')} to="/student/room" />
         )}
+        {((allocation && home.checkedIn) || checkedOut) && (
+          <StatusRow icon={LogOut} value="Check-out" note={checkedOut ? 'Check-out completed' : 'Photograph your items and meters before you leave'} to="/student/room/check-out" />
+        )}
         <StatusRow icon={CreditCard} value={`${t('Payments')} · ${cards.payments.value}`} note={cards.payments.note} to={cards.payments.to} />
         <StatusRow icon={Wrench} value={`${t('Requests')} · ${t('{n} open', { n: home.openRequests ?? 0 })}`} note="Maintenance and room-change requests" to="/student/requests" />
       </StatusList>
 
-      <DormitoryBoard />
+      {/* The board is the page; the four status cards stand beside it (above it on a tablet, a list on a phone). */}
+      {/* One screen on a computer: the period and, under it, the board on the left, as wide as each other; the four status cards
+          share the height of the right column. Nothing scrolls but the list of notices. */}
+      <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-5">
+        <div className="flex min-w-0 flex-col gap-4 lg:min-h-0 max-sm:order-last">
+          <PeriodStrip />
+          <BoardPanel className="lg:flex-1" />
+        </div>
+        <section aria-label={t('Overview')} className="hidden grid-cols-2 gap-3 sm:grid lg:min-h-0 lg:grid-cols-1 lg:grid-rows-4">
+          <StatusCard icon={FileText} label="Application" {...cards.application} />
+          <StatusCard icon={Bed} label="My room" {...cards.room} />
+          <StatusCard icon={CreditCard} label="Payments" {...cards.payments} />
+          <StatusCard icon={Wrench} label="Requests" value={t('{n} open', { n: home.openRequests ?? 0 })} note="Maintenance and room-change requests" to="/student/requests" />
+        </section>
+      </div>
 
       <LatestNotification />
     </>

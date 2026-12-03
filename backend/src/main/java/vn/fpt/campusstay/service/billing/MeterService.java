@@ -88,7 +88,8 @@ public class MeterService {
     }
 
     public record RoomReading(String room, String roomTypeName, String roomClassName, int residents, Meter electricity,
-            Meter water, String status, long priceKwh, long priceM3, String roundingNote, List<SegmentView> segments,
+            Meter water, String status, long priceKwh, long priceM3, long freeKwhPerPerson, long freeM3PerPerson,
+            String roundingNote, List<SegmentView> segments,
             List<ShareView> shares) {
     }
 
@@ -221,10 +222,12 @@ public class MeterService {
         UtilityPolicy.Prices prices = utility.prices();
         ReadingItem item = item(r, room, (int) residents.stream().map(RoomStays.Stay::studentId).distinct().count(), cuts,
                 names(), p.start().minusDays(1));
-        UtilitySplit.Result split = UtilitySplit.split(points(p, r, cuts), residentsOf(residents), prices);
+        UtilitySplit.Result split = UtilitySplit.split(points(p, r, cuts), residentsOf(residents), prices, p.from(),
+                p.to());
         Map<Long, String> who = users.displayNames(split.shares().stream().map(UtilitySplit.Share::studentId).toList());
         return new RoomReading(item.room(), item.roomTypeName(), item.roomClassName(), item.residents(),
-                item.electricity(), item.water(), item.status(), prices.priceKwh(), prices.priceM3(),
+                item.electricity(), item.water(), item.status(), prices.priceKwh(), prices.priceM3(), prices.freeKwh(),
+                prices.freeM3(),
                 roundingNote(prices), split.segments().stream().map(MeterService::segment).toList(),
                 split.shares().stream().map(s -> new ShareView(who.get(s.studentId())
                         + (s.settled() ? " (settled at check-out)" : ""), s.amount())).toList());
@@ -391,7 +394,7 @@ public class MeterService {
             Room room = rooms.get(r.roomId());
             List<CutRow> roomCuts = cuts.getOrDefault(r.roomId(), List.of());
             UtilitySplit.Result split = UtilitySplit.split(points(p, r, roomCuts),
-                    residentsOf(all.stream().filter(s -> s.roomId() == r.roomId()).toList()), prices);
+                    residentsOf(all.stream().filter(s -> s.roomId() == r.roomId()).toList()), prices, p.from(), p.to());
             for (UtilitySplit.Share share : split.shares()) {
                 if (share.settled() || share.amount() <= 0) {
                     continue;
@@ -399,7 +402,7 @@ public class MeterService {
                 billing.issueUtility(share.termId(), share.studentId(), share.allocationId(),
                         p.buildingId(), p.label(), share.amount(),
                         List.of(Map.of("label", "Electricity and water · Room " + room.code(), "amount", share.amount())),
-                        breakdown(split, share.studentId(), room.code(), prices), p.dueAt(),
+                        breakdown(split, share, room.code(), prices), p.dueAt(),
                         "Room " + room.code() + " · " + p.label());
                 issued++;
             }
@@ -432,10 +435,29 @@ public class MeterService {
         }
         BigDecimal ePrev = baseline && roomCuts.isEmpty() ? electricity : r.electricityPrev();
         BigDecimal wPrev = baseline && roomCuts.isEmpty() ? water : r.waterPrev();
-        BigDecimal lastUse = lastUse(r.roomId(), p.start());
+        // A cut taken after the period (a check-out on the 1st) caps the reading entered later (BE-APP-BIL-07).
+        jdbc.sql("""
+                SELECT cut_date, created_at, electricity, water FROM bil_meter_cut
+                WHERE room_id = :room AND cut_date > :end ORDER BY cut_date, created_at LIMIT 1
+                """).param("room", r.roomId()).param("end", p.end())
+                .query((rs, i) -> new CutRow(rs.getObject("cut_date", LocalDate.class),
+                        rs.getTimestamp("created_at").toInstant(), rs.getBigDecimal("electricity"), rs.getBigDecimal("water")))
+                .optional().ifPresent(after -> {
+                    NumberFormat number = NumberFormat.getNumberInstance(Locale.US);
+                    errors.check(electricity.compareTo(after.electricity()) <= 0, "electricity",
+                            "The reading is higher than the cut of " + DAY.format(after.day()) + " ("
+                                    + number.format(after.electricity()) + " kWh).");
+                    errors.check(water.compareTo(after.water()) <= 0, "water",
+                            "The reading is higher than the cut of " + DAY.format(after.day()) + " ("
+                                    + number.format(after.water()) + " m³).");
+                    errors.throwIfAny();
+                });
+        Use last = lastUse(r.roomId(), p.start());
         BigDecimal use = electricity.subtract(ePrev);
-        String status = lastUse != null && lastUse.signum() > 0 && use.compareTo(lastUse.multiply(CHECK_FACTOR)) > 0
-                ? "CHECK_VALUE" : "ENTERED";
+        BigDecimal waterUse = water.subtract(wPrev);
+        // water is checked like electricity: a leak or 4,500 typed for 45 needs a second look (BE-APP-BIL-16)
+        boolean high = last != null && (exceeds(use, last.electricity()) || exceeds(waterUse, last.water()));
+        String status = high ? "CHECK_VALUE" : "ENTERED";
         jdbc.sql("""
                 UPDATE bil_meter_reading SET electricity_prev = :ePrev, electricity_curr = :e, water_prev = :wPrev,
                        water_curr = :w, status = :status, entered_by = :by, entered_at = :now, confirmed_by = NULL,
@@ -480,13 +502,21 @@ public class MeterService {
     }
 
     /** kWh the Room used in the latest earlier period, or null. */
-    private BigDecimal lastUse(long roomId, LocalDate before) {
+    private record Use(BigDecimal electricity, BigDecimal water) {
+    }
+
+    private static boolean exceeds(BigDecimal use, BigDecimal last) {
+        return last != null && last.signum() > 0 && use.compareTo(last.multiply(CHECK_FACTOR)) > 0;
+    }
+
+    private Use lastUse(long roomId, LocalDate before) {
         return jdbc.sql("""
-                SELECT r.electricity_curr - r.electricity_prev FROM bil_meter_reading r
-                JOIN bil_meter_period p ON p.id = r.period_id
+                SELECT r.electricity_curr - r.electricity_prev AS e, r.water_curr - r.water_prev AS w
+                FROM bil_meter_reading r JOIN bil_meter_period p ON p.id = r.period_id
                 WHERE r.room_id = :room AND p.period_end < :before AND r.electricity_curr IS NOT NULL
                 ORDER BY p.period_end DESC LIMIT 1
-                """).param("room", roomId).param("before", before).query(BigDecimal.class).optional().orElse(null);
+                """).param("room", roomId).param("before", before)
+                .query((rs, i) -> new Use(rs.getBigDecimal("e"), rs.getBigDecimal("w"))).optional().orElse(null);
     }
 
     private static List<UtilitySplit.Point> points(Period p, Reading r, List<CutRow> cuts) {
@@ -504,8 +534,10 @@ public class MeterService {
                 s.to(), s.checkedOut())).toList();
     }
 
-    private static Map<String, Object> breakdown(UtilitySplit.Result split, long studentId, String room,
+    /** The breakdown kept on a Utility Invoice; package-private for its unit test. */
+    static Map<String, Object> breakdown(UtilitySplit.Result split, UtilitySplit.Share mine, String room,
             UtilityPolicy.Prices prices) {
+        long studentId = mine.studentId();
         List<Map<String, Object>> segments = new ArrayList<>();
         long subtotal = 0;
         for (UtilitySplit.Segment s : split.segments()) {
@@ -524,14 +556,38 @@ public class MeterService {
             m.put("share", share);
             segments.add(m);
         }
+        long discount = mine.discount().setScale(0, RoundingMode.HALF_UP).longValueExact();
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("room", room);
         result.put("segments", segments);
-        result.put("subtotal", subtotal);
+        result.put("subtotal", Math.max(0, subtotal - discount));
+        result.put("allowance", allowance(mine, prices, discount));
         result.put("roundingNote", roundingNote(prices));
         result.put("priceKwh", prices.priceKwh());
         result.put("priceM3", prices.priceM3());
         return result;
+    }
+
+    /** What the student used, the free part taken off and what is charged; null when there is no free allowance. */
+    private static Map<String, Object> allowance(UtilitySplit.Share mine, UtilityPolicy.Prices prices, long discount) {
+        if (prices.freeKwh() == 0 && prices.freeM3() == 0) {
+            return null;
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("freeKwhPerPerson", prices.freeKwh());
+        m.put("freeM3PerPerson", prices.freeM3());
+        m.put("kwh", units(mine.kwh()));
+        m.put("m3", units(mine.m3()));
+        m.put("freeKwh", units(mine.freeKwh()));
+        m.put("freeM3", units(mine.freeM3()));
+        m.put("chargedKwh", units(mine.kwh().subtract(mine.freeKwh()).max(BigDecimal.ZERO)));
+        m.put("chargedM3", units(mine.m3().subtract(mine.freeM3()).max(BigDecimal.ZERO)));
+        m.put("discount", discount);
+        return m;
+    }
+
+    private static BigDecimal units(BigDecimal value) {
+        return value.setScale(2, RoundingMode.HALF_UP);
     }
 
     private static String roundingNote(UtilityPolicy.Prices prices) {

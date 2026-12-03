@@ -7,7 +7,7 @@ import { useToast } from '@/app/toast'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { Button } from '@/components/ui/Button'
 import { Alert, Breadcrumb, Card } from '@/components/ui/Display'
-import { Field, Input, SearchInput } from '@/components/ui/Field'
+import { Field, Input, SearchInput, Textarea } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Overlay'
 import { Pagination } from '@/components/ui/Pagination'
 import { EmptyBlock, QueryState, TableStatus } from '@/components/ui/States'
@@ -74,13 +74,19 @@ function ResolveOption({ option, checked, onChange }) {
 function CommitModal({ runId, block, summary, open, onClose, onDone }) {
   const { notifyError } = useToast()
   const [typed, setTyped] = useState('')
+  const [early, setEarly] = useState(null) // the server's message: registration is not settled yet
+  const [reason, setReason] = useState('')
   useEffect(() => {
-    if (open) setTyped('')
+    if (open) {
+      setTyped('')
+      setEarly(null)
+      setReason('')
+    }
   }, [open])
-  const commit = useMutation(() => api.assignment.commit(runId, { block }), {
+  const commit = useMutation(() => api.assignment.commit(runId, { block, reason: reason.trim() || undefined }), {
     invalidates: ['proposal', 'assignment-runs', 'dashboard'],
     onSuccess: onDone,
-    onError: (e) => notifyError(e, 'Could not commit the block'),
+    onError: (e) => (e.code === 'ASSIGNMENT_EARLY' ? setEarly(e.message) : notifyError(e, 'Could not commit the block')),
   })
   const phrase = `COMMIT ${block}`
   return (
@@ -92,7 +98,7 @@ function CommitModal({ runId, block, summary, open, onClose, onDone }) {
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" icon={Check} disabled={typed.trim().toUpperCase() !== phrase || commit.pending} onClick={() => commit.run()}>
+          <Button variant="primary" icon={Check} disabled={typed.trim().toUpperCase() !== phrase || (early && !reason.trim()) || commit.pending} onClick={() => commit.run()}>
             {commit.pending ? t('Committing…') : t('Commit block')}
           </Button>
         </>
@@ -114,6 +120,14 @@ function CommitModal({ runId, block, summary, open, onClose, onDone }) {
       <Alert type="warning" title="This cannot be undone">
         {t('Allocations, balance invoices and notifications are created now. Unassigned applications move to Round 2. Other blocks stay in review.')}
       </Alert>
+      {early && (
+        <>
+          <Alert type="error">{early}</Alert>
+          <Field label="Reason" required hint={`${reason.length}/500`}>
+            {(id) => <Textarea id={id} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}
+          </Field>
+        </>
+      )}
       <Field label={t('Type {phrase} to confirm', { phrase })}>{(id) => <Input id={id} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={phrase} autoComplete="off" />}</Field>
     </Modal>
   )
@@ -127,7 +141,7 @@ function BlockButton({ active, onClick, title, note, children }) {
       onClick={onClick}
       aria-pressed={active}
       className={cx(
-        'flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left transition-colors',
+        'flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-md px-2.5 py-2 text-left transition-colors',
         active ? 'bg-primary-subtle shadow-[inset_3px_0_0_var(--color-primary)]' : 'hover:bg-subtle',
       )}
     >
@@ -169,6 +183,24 @@ function ConflictPanel({ runId, applicationId, block, submitted, onResolved, onC
           <Button variant="primary" icon={Check} onClick={onCommit}>
             {t('Commit Block {code}', { code: block })}
           </Button>
+        )}
+        {!submitted && (
+          <div className="flex flex-col gap-2 border-t border-line pt-3 text-sm text-fg-secondary">
+            <p className="font-medium text-fg">{t('What the issues mean')}</p>
+            <p>
+              <span className="font-medium text-fg">{t('No Bed')}</span> · {t('No free Bed of the type and class applied for: choose another class or type, or waitlist.')}
+            </p>
+            <p>
+              <span className="font-medium text-fg">{t('Partner not ready')}</span> · {t('The invited roommate has no Bed yet: keep the Bed, take a solo Bed, or waitlist.')}
+            </p>
+            <p>
+              <span className="font-medium text-fg">{t('Not eligible')}</span> · {t('The student no longer meets a rule: waitlist or fix the cause first.')}
+            </p>
+            <p>
+              <span className="font-medium text-fg">{t('Low fit')}</span> · {t('Information only: it never blocks the commit.')}
+            </p>
+            <p>{t('Waitlisted students are listed under Waitlisted. When the Block is committed they get no Bed now and move to Round 2, where free Beds are offered to them.')}</p>
+          </div>
         )}
       </div>
     )
@@ -263,7 +295,7 @@ export default function ProposalReview() {
     if (!conflicts.some((r) => r.applicationId === selectedId)) setSelectedId(conflicts[0]?.applicationId ?? null)
   }, [items, tab, selectedId, readOnly])
 
-  const exporting = useMutation(() => api.exports.download('assignment-proposal', { runId, block: tab }, `${runId}-proposal.xlsx`), { onError: (e) => notifyError(e, 'Export failed') })
+  const exporting = useMutation(() => api.exports.download('assignment-proposal', { runId, block: tab }, `${runId}-proposal.csv`), { onError: (e) => notifyError(e, 'Export failed') })
   const submitted = activeBlock && activeBlock.status !== 'review'
   const ready = activeBlock && activeBlock.conflicts === 0 && !submitted && !readOnly
   const run = data?.run
@@ -284,10 +316,6 @@ export default function ProposalReview() {
       <PageHeader
         breadcrumb={<Breadcrumb items={[{ label: 'Assignment', to: `${base}/assignment` }, { label: runId }]} />}
         title={committed ? t('Assignment result · {id}', { id: runId }) : t('Proposal · {id}', { id: runId })}
-        description={
-          run &&
-          `${tr(run.kind)} · ${t('Started by {name} · {date}', { name: run.startedBy ?? '—', date: formatDateTime(run.startedAt) })} · ${t('{n} proposed', { n: formatNumber(run.proposed) })} · ${t('{c} conflicts · {w} waitlisted', { c: run.conflicts, w: run.waitlisted })}`
-        }
         badge={run && <Tag tone={run.statusTone ?? 'neutral'}>{run.status}</Tag>}
         actions={
           <>
@@ -331,7 +359,7 @@ export default function ProposalReview() {
         </Card>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <h2 className="mr-2 text-h3 font-semibold whitespace-nowrap text-fg">
               {tab === 'waitlisted' ? t('Waitlisted') : tab ? t('Block {code}', { code: tab }) : ''}
               {activeBlock && <span className="ml-2 text-sm font-normal text-fg-tertiary">{t('{n} students', { n: formatNumber(activeBlock.total) })}</span>}
@@ -359,7 +387,7 @@ export default function ProposalReview() {
                 {activeBlock.conflicts ? t('Resolve {n} conflicts in Block {code} to commit it', { n: activeBlock.conflicts, code: tab }) : t('Block {code} is ready to commit', { code: tab })}
               </p>
             )}
-            <SearchInput wrapperClassName="w-60" aria-label={t('Search')} placeholder="Search student or bed" value={q} onChange={(e) => setQ(e.target.value)} />
+            <SearchInput wrapperClassName="w-60 shrink-0" aria-label={t('Search')} placeholder="Search student or bed" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
 
           {tab === 'waitlisted' ? (

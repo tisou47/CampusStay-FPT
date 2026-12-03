@@ -78,7 +78,7 @@ class StudentSignUp {
         }
         jdbc.sql("""
                 UPDATE auth_user SET google_sub = :sub, email = CASE WHEN :used THEN email ELSE :email END,
-                       updated_at = now(), version = version + 1
+                       updated_at = app_now(), version = version + 1
                 WHERE id = :id
                 """).param("sub", identity.subject()).param("used", account.used()).param("email", email)
                 .param("id", account.id()).update();

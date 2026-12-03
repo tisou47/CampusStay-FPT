@@ -180,8 +180,9 @@ public class ApplicationReviewService {
         List<Long> ids = jdbc.sql("SELECT id FROM app_application" + where
                 + " ORDER BY submitted_at NULLS LAST, id LIMIT :limit OFFSET :offset")
                 .params(params).param("limit", page.limit()).param("offset", page.offset()).query(Long.class).list();
-        List<ApplicationStore.Application> rows = ids.stream().map(id -> applications.find(id, false).orElseThrow())
-                .toList();
+        Map<Long, ApplicationStore.Application> byId = applications.findAll(ids).stream()
+                .collect(java.util.stream.Collectors.toMap(ApplicationStore.Application::id, x -> x));
+        List<ApplicationStore.Application> rows = ids.stream().map(byId::get).toList();
         Map<Long, Billing.InvoiceLine> deposits = billing.depositsOf(ids);
         Names names = names();
         List<QueueItem> items = rows.stream().map(a -> {
@@ -196,15 +197,27 @@ public class ApplicationReviewService {
 
     // ---------------------------------------------------------------- back-office view
 
-    /** Opening a Submitted Application starts its review (the student sees "Under Review"). */
+    /**
+     * A Manager starts the review of a Submitted Application (the student sees "Under Review"). Opening it only reads
+     * (QA B08: looking at an Application must not change it); a second start is answered with the same detail.
+     */
     @Transactional
-    public ReviewDetail detail(String idOrCode) {
+    public ReviewDetail startReview(String idOrCode) {
         AuthenticatedUser user = currentUser.require(Permission.REVIEW_APPLICATIONS);
         ApplicationStore.Application app = inScope(idOrCode);
         if (applications.transition(app.id(), Set.of("SUBMITTED"), "UNDER_REVIEW")) {
             applications.event(app.id(), "UNDER_REVIEW", "Under review by the dormitory office", null, user.userId());
-            app = applications.find(app.id(), false).orElseThrow();
+            audit.record("APPLICATION_REVIEW_STARTED", AuditLog.Tone.INFO, "Application", app.id(), app.code(), null);
+        } else if (!app.status().equals("UNDER_REVIEW")) {
+            throw ApiException.conflict("NOT_SUBMITTED", "Only a submitted application can be taken into review.");
         }
+        return detail(idOrCode);
+    }
+
+    @Transactional(readOnly = true)
+    public ReviewDetail detail(String idOrCode) {
+        currentUser.require(Permission.REVIEW_APPLICATIONS);
+        ApplicationStore.Application app = inScope(idOrCode);
         TermSummary term = terms.findPublished(app.termId()).orElseThrow();
         UserDirectory.StudentProfile profile = users.studentProfile(app.studentId()).orElse(null);
         Map<String, String> contact = json.readValue(app.contact(), new TypeReference<Map<String, String>>() {
@@ -286,6 +299,7 @@ public class ApplicationReviewService {
      * their live Application of the Term that holds no Bed yet is rejected; a paid Deposit is refunded by the rule
      * "Not enrolled". An Allocated one is Assignment's to end (it holds a Bed).
      */
+    // Same transaction: the rejection and refund are part of the reconciliation's decision.
     @EventListener
     void on(StudentNotEnrolled e) {
         AuthenticatedUser user = currentUser.get();

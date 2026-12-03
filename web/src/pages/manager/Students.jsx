@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { GraduationCap, Upload, UserCheck } from 'lucide-react'
+import { GraduationCap, UserCheck } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useQuery } from '@/api/hooks'
 import { useSession } from '@/app/session'
@@ -26,20 +26,23 @@ export const accountTone = { Active: 'success', Locked: 'error', 'Not signed in 
 export default function Students() {
   const navigate = useNavigate()
   const base = useRoleBase()
-  const { user } = useSession()
+  const { user, block: scopeBlock } = useSession()
   const manages = user?.role === 'manager' || user?.role === 'admin'
+  // Staff and Managers pick the Block in the top bar; only the Admin, who has no Block picker there, filters here.
+  const ownBlockFilter = user?.role === 'admin'
   const [params, setParams] = useSearchParams()
   const [q, setQ] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+  useEffect(() => setPage(1), [scopeBlock])
   const filters = {
     verification: params.get('verification') ?? '',
     enrollment: params.get('enrollment') ?? '',
     gender: params.get('gender') ?? '',
     cohort: params.get('cohort') ?? '',
     resident: params.get('resident') ?? '',
-    block: params.get('block') ?? '',
+    block: (ownBlockFilter ? params.get('block') : scopeBlock) ?? '',
   }
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -65,7 +68,7 @@ export default function Students() {
     <>
       <PageHeader
         title="Students"
-        description={manages ? 'Every student account: verification, enrollment and where each student lives.' : 'Residents of your blocks.'}
+        description={user?.role === 'admin' || manages ? undefined : 'Residents of your blocks.'}
         actions={
           manages && (
             <>
@@ -74,31 +77,33 @@ export default function Students() {
                   {t('{n} waiting for verification', { n: pending })}
                 </Button>
               )}
-              <Button variant="primary" icon={Upload} onClick={() => navigate(`${base}/student-import`)}>
-                Import student list
-              </Button>
             </>
           )
         }
       />
       <div className="flex shrink-0 flex-wrap items-center gap-3">
-        <SearchInput wrapperClassName="w-70" aria-label={t('Search')} placeholder="Search name, email or student code" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Select wrapperClassName="w-56" aria-label={t('Verification')} value={filters.verification} onChange={setFilter('verification')} options={options('Verification', d?.options?.verifications)} />
-        <Select wrapperClassName="w-48" aria-label={t('Enrollment')} value={filters.enrollment} onChange={setFilter('enrollment')} options={options('Enrollment', d?.options?.enrollments)} />
-        <Select wrapperClassName="w-36" aria-label={t('Gender')} value={filters.gender} onChange={setFilter('gender')} options={options('Gender', d?.options?.genders)} />
-        <Select wrapperClassName="w-36" aria-label={t('Cohort')} value={filters.cohort} onChange={setFilter('cohort')} options={options('Cohort', d?.options?.cohorts)} />
-        <Select
-          wrapperClassName="w-40"
-          aria-label={t('Resident')}
-          value={filters.resident}
-          onChange={setFilter('resident')}
-          options={[
-            { value: '', label: t('Resident: All') },
-            { value: 'yes', label: t('Resident: Yes') },
-            { value: 'no', label: t('Resident: No') },
-          ]}
-        />
-        <Select wrapperClassName="w-35" aria-label={t('Block')} value={filters.block} onChange={setFilter('block')} options={[{ value: '', label: 'Block: All' }, ...(d?.options?.blocks ?? []).map((b) => ({ value: b, label: t('Block: {b}', { b }) }))]} />
+        <SearchInput wrapperClassName="min-w-72 flex-1" aria-label={t('Search')} placeholder="Search name, email or student code" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="flex flex-wrap items-center gap-3">
+          <Select fit wrapperClassName="max-w-80" aria-label={t('Verification')} value={filters.verification} onChange={setFilter('verification')} options={options('Verification', d?.options?.verifications)} />
+          <Select fit wrapperClassName="max-w-80" aria-label={t('Enrollment')} value={filters.enrollment} onChange={setFilter('enrollment')} options={options('Enrollment', d?.options?.enrollments)} />
+          <Select fit wrapperClassName="max-w-80" aria-label={t('Gender')} value={filters.gender} onChange={setFilter('gender')} options={options('Gender', d?.options?.genders)} />
+          <Select fit wrapperClassName="max-w-80" aria-label={t('Cohort')} value={filters.cohort} onChange={setFilter('cohort')} options={options('Cohort', d?.options?.cohorts)} />
+          <Select
+            fit
+            wrapperClassName="max-w-80"
+            aria-label={t('Resident')}
+            value={filters.resident}
+            onChange={setFilter('resident')}
+            options={[
+              { value: '', label: t('Resident: All') },
+              { value: 'yes', label: t('Resident: Yes') },
+              { value: 'no', label: t('Resident: No') },
+            ]}
+          />
+          {ownBlockFilter && (
+            <Select fit wrapperClassName="max-w-80" aria-label={t('Block')} value={filters.block} onChange={setFilter('block')} options={[{ value: '', label: 'Block: All' }, ...(d?.options?.blocks ?? []).map((b) => ({ value: b, label: t('Block: {b}', { b }) }))]} />
+          )}
+        </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         <Table fill>

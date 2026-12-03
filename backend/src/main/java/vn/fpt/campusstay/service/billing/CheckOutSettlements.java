@@ -3,7 +3,9 @@ package vn.fpt.campusstay.service.billing;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.NumberFormat;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.HashMap;
@@ -11,17 +13,20 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import vn.fpt.campusstay.service.billing.Billing;
+import vn.fpt.campusstay.config.TimeConfig;
+import vn.fpt.campusstay.service.setting.Parameters;
 import vn.fpt.campusstay.service.setting.UtilityPolicy;
 import vn.fpt.campusstay.exception.FieldErrors;
 
 /**
- * The Utility Deposit settlement at check-out. A Utility Invoice whose claim waits for a Manager is not taken from
- * the deposit: the Manager's decision settles it (spec §6.7). The final share covers the
+ * The Utility Deposit settlement at check-out: the unpaid Utility and damage Invoices are taken from it. One whose
+ * claim waits for a Manager is not: it holds the refund, and the Manager's decision settles it (spec §6.7, R6). The final share covers the
  * Room's consumption since its last reading (a monthly reading or a reading
  * taken when residents changed), split evenly between the current residents
  * and rounded by the Admin rule.
@@ -29,8 +34,11 @@ import vn.fpt.campusstay.exception.FieldErrors;
 @Component
 class CheckOutSettlements {
 
-    record Computed(Billing.Settlement settlement, List<Long> unpaidUtilityIds) {
+    record Computed(Billing.Settlement settlement, List<Long> unpaidIds) {
     }
+
+    /** Invoice types settled from the Utility Deposit at check-out. */
+    static final Set<String> SETTLED_TYPES = Set.of("UTILITY", "DAMAGE");
 
     private record Reading(LocalDate date, BigDecimal electricity, BigDecimal water) {
     }
@@ -44,10 +52,14 @@ class CheckOutSettlements {
 
     private final JdbcClient jdbc;
     private final UtilityPolicy utility;
+    private final Parameters parameters;
+    private final Clock clock;
 
-    CheckOutSettlements(JdbcClient jdbc, UtilityPolicy utility) {
+    CheckOutSettlements(JdbcClient jdbc, UtilityPolicy utility, Parameters parameters, Clock clock) {
         this.jdbc = jdbc;
         this.utility = utility;
+        this.parameters = parameters;
+        this.clock = clock;
     }
 
     Map<Long, Billing.CheckInDue> dues(Collection<Long> allocationIds) {
@@ -78,14 +90,17 @@ class CheckOutSettlements {
                 """).param("allocations", stay).query(Long.class).single();
         List<Unpaid> unpaid = jdbc.sql("""
                 SELECT id, amount FROM bil_invoice
-                WHERE student_id = :student AND type = 'UTILITY' AND status IN ('UNPAID', 'OVERDUE')
+                WHERE student_id = :student AND type IN (:types) AND status IN ('UNPAID', 'OVERDUE')
                   AND (term_id = :term OR allocation_id IN (:allocations))
-                """).param("student", r.studentId()).param("term", r.termId()).param("allocations", stay)
+                """).param("student", r.studentId()).param("types", SETTLED_TYPES).param("term", r.termId())
+                .param("allocations", stay)
                 .query((rs, i) -> new Unpaid(rs.getLong("id"), rs.getLong("amount"))).list();
         long unpaidTotal = unpaid.stream().mapToLong(Unpaid::amount).sum();
 
         long share = 0;
         String periodLabel = null;
+        BigDecimal freeKwh = BigDecimal.ZERO;
+        BigDecimal freeM3 = BigDecimal.ZERO;
         Optional<Reading> last = lastReading(r.roomId());
         if (r.electricity() != null && r.water() != null && last.isPresent()) {
             Reading from = last.get();
@@ -97,31 +112,80 @@ class CheckOutSettlements {
             errors.check(r.water().compareTo(from.water()) >= 0, "water",
                     "The reading is lower than the last one (" + number.format(from.water()) + " m³ on "
                             + DAY.format(from.date()) + ").");
+            checkFar(errors, from, r.electricity(), r.water(), "electricity", "water");
             errors.throwIfAny();
             UtilityPolicy.Prices prices = utility.prices();
+            BigDecimal residents = BigDecimal.valueOf(Math.max(1, r.residents()));
+            BigDecimal kwh = r.electricity().subtract(from.electricity()).divide(residents, 4, RoundingMode.HALF_UP);
+            BigDecimal m3 = r.water().subtract(from.water()).divide(residents, 4, RoundingMode.HALF_UP);
+            BigDecimal electricity = r.electricity().subtract(from.electricity())
+                    .multiply(BigDecimal.valueOf(prices.priceKwh())).divide(residents, 4, RoundingMode.HALF_UP);
+            BigDecimal water = r.water().subtract(from.water()).multiply(BigDecimal.valueOf(prices.priceM3()))
+                    .divide(residents, 4, RoundingMode.HALF_UP);
             BigDecimal cost = r.electricity().subtract(from.electricity()).multiply(BigDecimal.valueOf(prices.priceKwh()))
-                    .add(r.water().subtract(from.water()).multiply(BigDecimal.valueOf(prices.priceM3())));
-            long total = cost.setScale(0, RoundingMode.CEILING).longValueExact();
-            share = prices.round(Math.ceilDiv(total, Math.max(1, r.residents())));
+                    .add(r.water().subtract(from.water()).multiply(BigDecimal.valueOf(prices.priceM3())))
+                    .divide(residents, 4, RoundingMode.HALF_UP);
+            // Each person's free allowance for the days since the last reading, electricity and water apart.
+            LocalDate today = LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE));
+            long days = Math.max(0, ChronoUnit.DAYS.between(from.date(), today));
+            freeKwh = prorate(prices.freeKwh(), days, today);
+            freeM3 = prorate(prices.freeM3(), days, today);
+            // Each utility's own share is netted (as the monthly split does), so usage under the allowance costs 0.
+            BigDecimal due = prices.freeKwh() == 0 && prices.freeM3() == 0 ? cost
+                    : electricity.add(water).subtract(UtilitySplit.discount(electricity, kwh, freeKwh))
+                            .subtract(UtilitySplit.discount(water, m3, freeM3));
+            share = prices.round(due.max(BigDecimal.ZERO).setScale(0, RoundingMode.CEILING)
+                    .longValueExact());
             periodLabel = "since " + DAY.format(from.date());
         }
         long refund = held - share - unpaidTotal - r.damageCharge();
-        return new Computed(new Billing.Settlement(held, periodLabel, share, unpaidTotal, r.damageCharge(), refund),
+        return new Computed(new Billing.Settlement(held, periodLabel, share, unpaidTotal, r.damageCharge(), refund,
+                freeKwh.setScale(2, RoundingMode.HALF_UP), freeM3.setScale(2, RoundingMode.HALF_UP)),
                 unpaid.stream().map(Unpaid::id).toList());
     }
 
+    private static BigDecimal prorate(long free, long days, LocalDate today) {
+        return BigDecimal.valueOf(free).multiply(BigDecimal.valueOf(days)).divide(BigDecimal.valueOf(today.lengthOfMonth()),
+                4, RoundingMode.HALF_UP);
+    }
+
+    /** Meter dials have at most this many digits; also what the readings' columns hold. */
+    private static final BigDecimal DIAL_MAX = new BigDecimal("99999999");
+
+    /** Refuses a reading no Room can have reached since the last one: a typo would be billed (0: no limit). */
+    private void checkFar(FieldErrors errors, Reading from, BigDecimal electricity, BigDecimal water, String e, String w) {
+        farAbove(from, electricity, true).ifPresent(message -> errors.add(e, message));
+        farAbove(from, water, false).ifPresent(message -> errors.add(w, message));
+    }
+
+    private Optional<String> farAbove(Reading from, BigDecimal value, boolean electricity) {
+        BigDecimal perDay = parameters.decimalValue(electricity ? "utility.max_kwh_per_day" : "utility.max_m3_per_day");
+        long days = Math.max(7, ChronoUnit.DAYS.between(from.date(), LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE))));
+        BigDecimal last = electricity ? from.electricity() : from.water();
+        if (perDay.signum() <= 0 || value.subtract(last).compareTo(perDay.multiply(BigDecimal.valueOf(days))) <= 0) {
+            return Optional.empty();
+        }
+        return Optional.of("The reading is far above the last one (" + NumberFormat.getNumberInstance(Locale.US).format(last)
+                + (electricity ? " kWh on " : " m³ on ") + DAY.format(from.date()) + "). Check it for a typo.");
+    }
+
     /**
-     * Refuses a reading lower than the Room's latest one.
+     * Refuses a reading lower than the Room's latest one, or far above it ({@link #checkFar}).
+     *
+     * @param far whether to refuse a reading far above the last one (the check-in inventory has its own limits)
      *
      * @param prefix put before the field names ({@code from}: {@code fromElectricity}), empty for none
      */
-    void checkReading(long roomId, String room, BigDecimal electricity, BigDecimal water, String prefix) {
+    void checkReading(long roomId, String room, BigDecimal electricity, BigDecimal water, String prefix, boolean far) {
         String e = prefix.isEmpty() ? "electricity" : prefix + "Electricity";
         String w = prefix.isEmpty() ? "water" : prefix + "Water";
         FieldErrors errors = new FieldErrors();
         errors.check(electricity != null && electricity.signum() >= 0, e, "Enter the electricity reading of Room " + room
                 + ".");
         errors.check(water != null && water.signum() >= 0, w, "Enter the water reading of Room " + room + ".");
+        errors.throwIfAny();
+        errors.check(electricity.compareTo(DIAL_MAX) <= 0, e, "Enter a valid reading.");
+        errors.check(water.compareTo(DIAL_MAX) <= 0, w, "Enter a valid reading.");
         errors.throwIfAny();
         lastReading(roomId).ifPresent(from -> {
             NumberFormat number = NumberFormat.getNumberInstance(Locale.US);
@@ -131,6 +195,9 @@ class CheckOutSettlements {
             errors.check(water.compareTo(from.water()) >= 0, w,
                     "The reading is lower than the last one (" + number.format(from.water()) + " m³ on "
                             + DAY.format(from.date()) + ").");
+            if (far) {
+                checkFar(errors, from, electricity, water, e, w);
+            }
             errors.throwIfAny();
         });
     }
@@ -146,8 +213,17 @@ class CheckOutSettlements {
                 return Optional.of("The reading is lower than the last one (" + number.format(from.water()) + " m³ on "
                         + DAY.format(from.date()) + ").");
             }
-            return Optional.empty();
+            return farAbove(from, electricity, true).or(() -> farAbove(from, water, false));
         });
+    }
+
+    /** A check-out refund waits while a claim of its student on a settled Invoice type waits for a Manager. */
+    boolean onHold(long refundId) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM bil_refund r JOIN bil_invoice i ON i.student_id = r.student_id
+                               WHERE r.id = :id AND r.source_type = 'CHECK_OUT' AND i.type IN (:types)
+                                 AND i.status = 'AWAITING_CONFIRMATION')
+                """).param("id", refundId).param("types", SETTLED_TYPES).query(Boolean.class).single();
     }
 
     Optional<String> refundStatus(long allocationId) {
@@ -161,6 +237,29 @@ class CheckOutSettlements {
     /** The latest reading for other features ({@link Billing#lastReading}). */
     Optional<Billing.MeterValue> lastMeter(long roomId) {
         return lastReading(roomId).map(r -> new Billing.MeterValue(r.date(), r.electricity(), r.water()));
+    }
+
+    /** {@link #lastMeter} of many Rooms in one query (same ordering per Room). */
+    Map<Long, Billing.MeterValue> lastMeters(Collection<Long> roomIds) {
+        Map<Long, Billing.MeterValue> out = new HashMap<>();
+        if (roomIds.isEmpty()) {
+            return out;
+        }
+        jdbc.sql("""
+                SELECT DISTINCT ON (room_id) room_id, day, electricity, water FROM (
+                    SELECT room_id, cut_date AS day, electricity, water, 1 AS rank, created_at AS at
+                    FROM bil_meter_cut WHERE room_id IN (:rooms)
+                    UNION ALL
+                    SELECT r.room_id, p.period_end, r.electricity_curr, r.water_curr, 0, coalesce(r.confirmed_at, r.entered_at)
+                    FROM bil_meter_reading r JOIN bil_meter_period p ON p.id = r.period_id
+                    WHERE r.room_id IN (:rooms) AND r.electricity_curr IS NOT NULL AND r.water_curr IS NOT NULL
+                ) readings
+                ORDER BY room_id, day DESC, rank DESC, at DESC NULLS LAST
+                """).param("rooms", List.copyOf(roomIds))
+                .query((rs, i) -> Map.entry(rs.getLong("room_id"), new Billing.MeterValue(
+                        rs.getObject("day", LocalDate.class), rs.getBigDecimal("electricity"), rs.getBigDecimal("water"))))
+                .list().forEach(e -> out.put(e.getKey(), e.getValue()));
+        return out;
     }
 
     private Optional<Reading> lastReading(long roomId) {

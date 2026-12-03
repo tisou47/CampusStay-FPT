@@ -173,6 +173,7 @@ public class AssignmentService {
         TermSummary term = terms.findPublished(termId)
                 .orElseThrow(() -> ApiException.notFound("This Term does not exist."));
         Instant now = Instant.now(clock);
+        List<Applications.Candidate> candidates = applications.approved(term.id());
         if (!dryRun) {
             // New students are placed on the Beds continuing residents leave, so only once their requests are settled
             // (spec §5.1: after M3, no next-Term request open).
@@ -184,6 +185,12 @@ public class AssignmentService {
             if (renewal.isPresent() && openRequests.total(term.id()) > 0) {
                 throw ApiException.conflict("RENEWAL_REQUESTS_OPEN", openRequests.total(term.id())
                         + " next-Term requests are still open. Decide them before the assignment.");
+            }
+            if (candidates.isEmpty()) {
+                // A final run with nobody to place only adds an empty run to the history (QA B09); a dry run stays a
+                // preview.
+                throw ApiException.conflict("NOTHING_TO_ASSIGN", "No approved application of " + term.name()
+                        + " is waiting for a Bed. Approve applications first, then run the assignment.");
             }
             List<Long> live = jdbc.sql("""
                     SELECT id FROM asg_run WHERE term_id = :term AND kind <> 'DRY_RUN'
@@ -199,13 +206,12 @@ public class AssignmentService {
             }
         }
         MatchingCriteria.Snapshot snapshot = criteria.forTerm(term.id());
-        List<Applications.Candidate> candidates = applications.approved(term.id());
         List<AssignmentEngine.Placement> placements = engines.engine(term.id(), snapshot.id(), null, null)
                 .run(engines.applicants(candidates));
 
         Map<Long, String> genders = new HashMap<>();
         candidates.forEach(c -> genders.put(c.applicationId(), c.gender()));
-        Map<String, Long> fallbackBlock = engines.blockForGender();
+        Map<String, Long> fallbackBlock = engines.blockForGender(term.id());
         int proposed = (int) placements.stream().filter(p -> p.bedId() != null).count();
         int conflicts = (int) placements.stream().filter(p -> p.issue() != null && !"INFO".equals(p.tone())).count();
         BigDecimal average = average(placements.stream().map(AssignmentEngine.Placement::fit).toList());
@@ -316,9 +322,11 @@ public class AssignmentService {
     /**
      * The Manager commits a Block's proposal ("Commit Block" on the screen): it is checked, marked submitted
      * and approved in the same transaction, since Managers run the assignment themselves (ADR-19).
+     *
+     * @param reason why the Block is committed before registration is settled; null when it is
      */
     @Transactional
-    public Approved submit(String runCode, String blockCode) {
+    public Approved submit(String runCode, String blockCode, String reason) {
         AuthenticatedUser user = currentUser.require(Permission.RUN_ASSIGNMENT);
         RunStore.Run run = editableRun(runCode);
         long building = building(blockCode);
@@ -359,12 +367,12 @@ public class AssignmentService {
                 .param("id", run.id()).update();
         audit.record("PROPOSAL_SUBMITTED", AuditLog.Tone.INFO, "Assignment run", run.id(),
                 run.code() + " · Block " + blockCode, null);
-        return approve(runCode, blockCode);
+        return approve(runCode, blockCode, reason);
     }
 
     /** The Manager approves: Allocations, Balance Invoices and notifications for the Block, all or nothing. */
     @Transactional
-    public Approved approve(String runCode, String blockCode) {
+    public Approved approve(String runCode, String blockCode, String reason) {
         AuthenticatedUser user = currentUser.require(Permission.APPROVE_ASSIGNMENT);
         RunStore.Run run = runs.run(runCode).filter(r -> r.kind().equals("REAL"))
                 .orElseThrow(() -> ApiException.notFound("This run does not exist."));
@@ -381,7 +389,8 @@ public class AssignmentService {
         Map<Long, Inventory.BedSlot> beds = inventory.beds(run.termId(), items.stream().map(RunStore.Item::bedId)
                 .filter(Objects::nonNull).toList());
         Instant now = Instant.now(clock);
-        Instant balanceDueAt = now.plus(Duration.ofDays(fees.balanceDays()));
+        boolean early = early(term, now, reason);
+        Instant balanceDueAt = balanceDueAt(term, now, fees.balanceDays());
         int allocated = 0;
         int waitlisted = 0;
         List<Applications.Candidate> toRound2 = new ArrayList<>();
@@ -431,10 +440,40 @@ public class AssignmentService {
         if (all) {
             jdbc.sql("UPDATE asg_run SET status = 'COMMITTED', stage = 5, version = version + 1 WHERE id = :id")
                     .param("id", run.id()).update();
+            // Students listed under no Block (no Block of their gender) would never be committed (BE-ASG-20).
+            List<RunStore.Item> blockless = runs.items(run.id()).stream().filter(i -> i.buildingId() == null).toList();
+            Map<Long, Applications.Candidate> left = applications.find(
+                    blockless.stream().map(RunStore.Item::applicationId).toList());
+            for (RunStore.Item item : blockless) {
+                Applications.Candidate app = left.get(item.applicationId());
+                if (app != null && app.status().equals("APPROVED")) {
+                    applications.waitlisted(app.applicationId(),
+                            item.reason() == null ? "No free Bed in a Block for this gender" : item.reason());
+                    waitlisted++;
+                }
+            }
         }
         audit.record("PROPOSAL_APPROVED", AuditLog.Tone.SUCCESS, "Assignment run", run.id(),
-                run.code() + " · Block " + blockCode, Map.of("allocated", allocated, "waitlisted", waitlisted));
+                run.code() + " · Block " + blockCode, early
+                        ? Map.of("allocated", allocated, "waitlisted", waitlisted, "early", reason.trim())
+                        : Map.of("allocated", allocated, "waitlisted", waitlisted));
         return new Approved(allocated, waitlisted);
+    }
+
+    /** Beds committed while students still apply, pay or wait for a decision go to whoever came first: say why (R8). */
+    private boolean early(TermSummary term, Instant now, String reason) {
+        boolean open = now.isBefore(term.registrationClosesAt());
+        int undecided = applications.undecided(term.id());
+        if (!open && undecided == 0) {
+            return false;
+        }
+        if (reason == null || reason.isBlank()) {
+            throw ApiException.conflict("ASSIGNMENT_EARLY", open
+                    ? "Registration of " + term.name() + " is still open. Commit after it closes, or give a reason."
+                    : undecided + " Applications of " + term.name()
+                            + " wait for a Deposit or a decision. Settle them first, or give a reason.");
+        }
+        return true;
     }
 
     @Transactional
@@ -549,4 +588,14 @@ public class AssignmentService {
         return known.stream().reduce(BigDecimal.ZERO, BigDecimal::add)
                 .divide(BigDecimal.valueOf(known.size()), 4, RoundingMode.HALF_UP);
     }
+
+    /**
+     * The Balance deadline of a commit: the Term's published "Balance due" milestone, so students get the date the
+     * registration period announced; a commit after that milestone (Round 2, a late Block) gets the policy's days.
+     */
+    static Instant balanceDueAt(TermSummary term, Instant now, int balanceDays) {
+        Instant milestone = term == null ? null : term.balanceDueAt();
+        return milestone != null && milestone.isAfter(now) ? milestone : now.plus(Duration.ofDays(balanceDays));
+    }
+
 }

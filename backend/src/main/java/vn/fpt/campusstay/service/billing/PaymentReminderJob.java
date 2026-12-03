@@ -1,5 +1,10 @@
 package vn.fpt.campusstay.service.billing;
 
+import java.util.List;
+
+import vn.fpt.campusstay.common.job.CatchUpJob;
+import vn.fpt.campusstay.common.job.ScheduledJobs;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -15,7 +20,7 @@ import org.springframework.stereotype.Component;
  * claims waiting for confirmation (spec §10: one per hour, not one per claim).
  */
 @Component
-class PaymentReminderJob {
+class PaymentReminderJob implements CatchUpJob.Source {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentReminderJob.class);
 
@@ -24,8 +29,11 @@ class PaymentReminderJob {
     private final Duration interval;
     private final Clock clock;
 
-    PaymentReminderJob(PaymentReminders reminders, PaymentClaimService claims,
+    private final ScheduledJobs jobs;
+
+    PaymentReminderJob(ScheduledJobs jobs, PaymentReminders reminders, PaymentClaimService claims,
             @Value("${campusstay.bil.reminder-interval:1h}") Duration interval, Clock clock) {
+        this.jobs = jobs;
         this.reminders = reminders;
         this.claims = claims;
         this.interval = interval;
@@ -35,10 +43,21 @@ class PaymentReminderJob {
     @Scheduled(fixedDelayString = "${campusstay.bil.reminder-interval:1h}",
             initialDelayString = "${campusstay.bil.reminder-interval:1h}")
     void run() {
+        jobs.runCounting("bil.payment-reminder", this::remind);
+    }
+
+    @Override
+    public List<CatchUpJob> catchUpJobs() {
+        return List.of(new CatchUpJob("bil.payment-reminder", 70, "Nhắc thanh toán", "Payment reminders",
+                this::remind));
+    }
+
+    private int remind() {
         int sent = reminders.sendDue();
         if (sent > 0) {
             log.info("{} payment reminders sent", sent);
         }
         claims.summarize(Instant.now(clock).minus(interval));
+        return sent;
     }
 }

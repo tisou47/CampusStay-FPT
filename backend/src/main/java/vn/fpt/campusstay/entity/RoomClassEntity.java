@@ -1,5 +1,7 @@
 package vn.fpt.campusstay.entity;
 
+import vn.fpt.campusstay.config.DemoClock;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -17,7 +19,6 @@ import jakarta.persistence.Version;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-import vn.fpt.campusstay.service.setting.ActiveStatus;
 
 /** Room Class = amenity level with a surcharge on the Room Type price; set per Floor (OI-04). */
 @Entity
@@ -46,7 +47,7 @@ public class RoomClassEntity {
     private int sortOrder;
 
     @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt = Instant.now();
+    private Instant updatedAt = Instant.now(DemoClock.current());
 
     @Version
     private long version;
@@ -61,7 +62,7 @@ public class RoomClassEntity {
 
     @PreUpdate
     public void touch() {
-        updatedAt = Instant.now();
+        updatedAt = Instant.now(DemoClock.current());
     }
 
     public void update(String name, BigDecimal surchargeRate, List<String> amenities, ActiveStatus status) {

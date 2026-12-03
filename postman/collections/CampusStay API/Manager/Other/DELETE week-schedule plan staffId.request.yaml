@@ -2,7 +2,7 @@ $kind: http-request
 name: '/week-schedule/plan/{staffId}'
 method: DELETE
 url: '{{baseUrl}}/week-schedule/plan/:staffId'
-order: 7000
+order: 8000
 description: |-
   Not described in `tools/postman/api-contract.md`: found only in the backend's OpenAPI document (operation `resetWeek` of `block-staff-controller`). Add it to the contract or remove it from the backend.
 pathVariables:

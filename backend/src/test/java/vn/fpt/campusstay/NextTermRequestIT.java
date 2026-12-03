@@ -171,6 +171,28 @@ class NextTermRequestIT {
     }
 
     /**
+     * TC-REQ-501: an end of stay is never decided by Staff (it is approved at once); one left Pending (old demo data)
+     * is refused with 409 NOT_AN_EXTENSION, alone or in a bulk decision, instead of failing.
+     */
+    @Test
+    void endOfStayIsNotDecided() throws Exception {
+        renewal.resident(18, "A-405", "A", 2);
+        renewals.openDue();
+        String end = id(stay.postJson("/students/me/stay/end", bearer(mvc, student(18)), "{\"reason\":\"Moving home.\"}")
+                .andExpect(status().isOk()));
+        jdbc.sql("UPDATE req_stay_request SET status = 'SUBMITTED' WHERE code = :c").param("c", end).update();
+        String staff = bearer(mvc, STAFF_A);
+        stay.postJson("/stay-requests/" + end + "/decision", staff, "{\"decision\":\"Approved\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NOT_AN_EXTENSION"));
+        stay.postJson("/next-term-requests/decision", bearer(mvc, MANAGER_A),
+                "{\"items\":[{\"kind\":\"extension\",\"id\":\"%s\"}],\"decision\":\"Approved\"}".formatted(end))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.decided").value(0))
+                .andExpect(jsonPath("$.failed[0].message").value("Only an extension is decided here."));
+    }
+
+    /**
      * TC-REQ-021: the requests window in one list (room changes, swaps, extensions), oldest first; a bulk decision
      * decides each one in its own transaction and reports those it could not (a kind that does not exist); a bulk
      * rejection needs a reason; Staff of another Block see nothing.

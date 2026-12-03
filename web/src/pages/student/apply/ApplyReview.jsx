@@ -10,7 +10,7 @@ import { Checkbox } from '@/components/ui/Choice'
 import { Alert, Card, Facts } from '@/components/ui/Display'
 import { formatDateTime, formatVnd } from '@/lib/format'
 import { WizardActions, WizardLayout, classLabel, clearDraft, isTwoBed, roommateLabel, stepPaths, useWizard } from './wizard'
-import { t } from '@/i18n'
+import { t, tr } from '@/i18n'
 
 // SCR-APP-01 Application Wizard – 4 Review and submit (Figma 15:580)
 // POST /applications → { id, depositInvoiceId, depositDueAt }
@@ -41,6 +41,7 @@ export default function ApplyReview() {
   const twoBed = isTwoBed(roomType)
   const usePrefs = twoBed && draft.roommate.mode === 'auto' && draft.roommate.preferencesOn
 
+  const [leaving, setLeaving] = useState(false)
   const submit = useMutation(
     () =>
       api.applications.create({
@@ -59,6 +60,7 @@ export default function ApplyReview() {
       }),
     {
       onSuccess: (result) => {
+        setLeaving(true)
         clearDraft()
         invalidate('home', 'applications', 'invoices')
         notify({
@@ -67,7 +69,8 @@ export default function ApplyReview() {
             ? t('{id} is waiting for the deposit. Pay by {date}.', { id: result.id, date: formatDateTime(result.depositDueAt) })
             : t('{id} is waiting for the deposit.', { id: result.id }),
         })
-        navigate(result.depositInvoiceId ? `/student/invoices/${result.depositInvoiceId}/pay` : '/student/applications')
+        // replace: Back must not land on the emptied review step (QA B20)
+        navigate(result.depositInvoiceId ? `/student/invoices/${result.depositInvoiceId}/pay` : '/student/applications', { replace: true })
       },
       onError: () => {},
     },
@@ -79,6 +82,7 @@ export default function ApplyReview() {
     <WizardLayout
       wizard={wizard}
       stepKey="review"
+      leaving={leaving}
       actions={
         <WizardActions
           backTo={wizard.prev('review')}
@@ -114,9 +118,9 @@ export default function ApplyReview() {
           <Facts
             items={[
               ['Roommate preferences', 'Free add-on'],
-              ['Region', prefs.region ?? '—'],
-              ['Semester', prefs.semester ?? '—'],
-              ['Major', prefs.major ?? '—'],
+              ['Region', tr(prefs.region) || '—'],
+              ['Semester', tr(prefs.semester) || '—'],
+              ['Major', tr(prefs.major) || '—'],
             ]}
           />
         )}
@@ -137,7 +141,7 @@ export default function ApplyReview() {
             <p className="text-base font-medium text-fg-secondary">{t('Deposit to pay after submit')}</p>
             <p className="text-kpi font-semibold text-fg">{deposit != null ? formatVnd(deposit) : '—'}</p>
           </div>
-          {term?.depositWindowHours && (
+          {term?.depositWindowHours > 0 && (
             <p className="text-base font-medium text-fg">{t('Pay within {n} hours', { n: term.depositWindowHours })}</p>
           )}
         </div>

@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use (MOB-26: material_ui would be a new dependency; the app still builds with 3.47)
 import 'package:flutter/material.dart';
 
 import '../api.dart';
@@ -156,12 +157,14 @@ class _ApplyScreenState extends State<ApplyScreen> {
     });
     try {
       final r = await Api.post('/applications/roommate-check', {'termId': _term?.str('id'), 'studentCode': value});
+      if (!mounted) return;
       setState(() {
         _verifiedCode = r.flag('valid') ? value : null;
         _rejected = !r.flag('valid');
         _checksLeft = r.number('checksLeft')?.toInt();
       });
     } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() => _checkError = e.message);
     }
     if (mounted) setState(() => _checking = false);
@@ -261,7 +264,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
                   ? Center(
                       child: ErrorBox(message: '$_error', retry: _load),
                     )
-                  : const Center(child: CircularProgressIndicator()))
+                  : const SkeletonList())
             : Cards(
                 children: [
                   Column(
@@ -398,7 +401,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
               title: label(rt.str('name')),
               trailing: _fromPrice(rt.text('id')) == null ? null : t('from ', 'từ ') + money(_fromPrice(rt.text('id'))),
               lines: [
-                rt.str('description') ??
+                (rt.str('description') == null ? null : label(rt.str('description'))) ??
                     (rt.number('beds') == 2
                         ? t(
                             'Name one roommate, or be matched automatically.',
@@ -406,30 +409,43 @@ class _ApplyScreenState extends State<ApplyScreen> {
                           )
                         : t('Matched automatically by gender.', 'Ghép tự động theo giới tính.')),
               ],
-              onTap: () => setState(() => _roomTypeId = rt.str('id')),
+              onTap: () => setState(() {
+                _roomTypeId = rt.str('id');
+                if (_price(_roomTypeId, _roomClassId) == null) _roomClassId = null; // MOB-31
+              }),
             ),
         ],
       ),
       Section(
         title: t('Room Class', 'Hạng phòng'),
         subtitle: t(
-          'Each Room of a class has the furniture listed. The surcharge is added to the Room Type price.',
-          'Mỗi phòng của một hạng có nội thất như liệt kê. Phụ phí được cộng vào giá loại phòng.',
+          'Each Room of a class has the furniture listed. The price is set for each Room Type and tier of the Term.',
+          'Mỗi phòng của một hạng có nội thất như liệt kê. Giá được đặt cho từng loại và hạng phòng của học kỳ.',
         ),
         children: [
           for (final c in _roomClasses)
-            OptionTile(
-              selected: _roomClassId == c.str('id'),
-              title: '${label(c.str('name'))}  ${surcharge(c.number('surchargeRate'))}',
-              trailing: _roomTypeId == null ? null : money(_price(_roomTypeId, c.str('id'))),
-              lines: [
-                if (_roomTypeId == null) t('Choose a Room Type', 'Hãy chọn loại phòng'),
-                if (c.objects('furniture').isNotEmpty) countLines(c.objects('furniture')),
-                if (c.objects('furniture').isEmpty && c.strings('amenities').isNotEmpty)
-                  c.strings('amenities').map(label).join(', '),
-              ],
-              onTap: () => setState(() => _roomClassId = c.str('id')),
-            ),
+            // MOB-31: a Room Class without a price for the chosen Room Type shows "—" and cannot be chosen.
+            if (_roomTypeId != null && _price(_roomTypeId, c.str('id')) == null)
+              OptionTile(
+                selected: false,
+                title: label(c.str('name')),
+                trailing: '—',
+                lines: [t('Not offered with this Room Type', 'Không có với loại phòng này')],
+                onTap: null,
+              )
+            else
+              OptionTile(
+                selected: _roomClassId == c.str('id'),
+                title: label(c.str('name')),
+                trailing: _roomTypeId == null ? null : money(_price(_roomTypeId, c.str('id'))),
+                lines: [
+                  if (_roomTypeId == null) t('Choose a Room Type', 'Hãy chọn loại phòng'),
+                  if (c.objects('furniture').isNotEmpty) countLines(c.objects('furniture')),
+                  if (c.objects('furniture').isEmpty && c.strings('amenities').isNotEmpty)
+                    c.strings('amenities').map(label).join(', '),
+                ],
+                onTap: () => setState(() => _roomClassId = c.str('id')),
+              ),
         ],
       ),
       Section(
@@ -693,12 +709,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
             t('Room Type', 'Loại phòng'),
             label(_roomType?.str('name')).isEmpty ? '—' : label(_roomType?.str('name')),
           ),
-          Line(
-            t('Room Class', 'Hạng phòng'),
-            _roomClass == null
-                ? '—'
-                : '${label(_roomClass!.str('name'))} (${surcharge(_roomClass!.number('surchargeRate'))})',
-          ),
+          Line(t('Room Class', 'Hạng phòng'), _roomClass == null ? '—' : label(_roomClass!.str('name'))),
           Line(t('Roommate', 'Bạn cùng phòng'), _roommateLabel ?? '—'),
           Line(t('Stay length', 'Thời gian ở'), terms(_stayTerms)),
           if (usePrefs) ...[
@@ -824,14 +835,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
       children: [
         Line(t('Term', 'Kỳ'), or(_term?.str('name'))),
         Line(t('Room Type', 'Loại phòng'), or(label(_roomType?.str('name')))),
-        Line(
-          t('Room Class', 'Hạng phòng'),
-          or(
-            _roomClass == null
-                ? null
-                : '${label(_roomClass!.str('name'))} (${surcharge(_roomClass!.number('surchargeRate'))})',
-          ),
-        ),
+        Line(t('Room Class', 'Hạng phòng'), or(_roomClass == null ? null : label(_roomClass!.str('name')))),
         if (_twoBed) Line(t('Roommate', 'Bạn cùng phòng'), or(_roommateLabel, t('Not set', 'Chưa đặt'))),
         const Divider(),
         Line(t('Term price per Bed', 'Giá kỳ mỗi giường'), price == null ? '—' : money(price)),

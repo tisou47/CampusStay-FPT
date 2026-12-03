@@ -2,7 +2,7 @@ $kind: http-request
 name: '/payment-claims/confirm'
 method: POST
 url: '{{baseUrl}}/payment-claims/confirm'
-order: 7000
+order: 8000
 description: |-
   `POST /payment-claims/confirm { invoiceIds }` → `{ confirmed, amount, skipped }`
 

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+// ignore: deprecated_member_use (MOB-26: material_ui would be a new dependency; the app still builds with 3.47)
 import 'package:flutter/material.dart';
 
 import '../api.dart';
@@ -65,9 +66,7 @@ class _RequestsListState extends State<RequestsList> {
             builder: (context, d, reload) {
               final items = d.objects('items');
               final counts = d.obj('counts');
-              final resolved = _kind == 'maintenance'
-                  ? items.where((r) => r.str('status') == 'Resolved').firstOrNull
-                  : null;
+              final resolved = _kind == 'maintenance' ? items.where(_canConfirm).firstOrNull : null;
               return Cards(
                 bottom: 96,
                 children: [
@@ -157,9 +156,13 @@ class _RequestsListState extends State<RequestsList> {
   }
 }
 
-Widget _maintenanceStatus(String? status) => status == 'Resolved'
+/// A request the dormitory office opened in the student's Room (an inspection finding, `reportedByYou: false`) is
+/// followed and, once Resolved, confirmed or reopened by any student living there.
+bool _canConfirm(Json r) => r.str('status') == 'Resolved';
+
+Widget _maintenanceStatus(Json r) => _canConfirm(r)
     ? Tag(t('Resolved · confirm the fix', 'Đã xử lý · hãy xác nhận'), tone: Tone.success)
-    : StatusChip(status);
+    : StatusChip(r.str('status'));
 
 /// Runs one answer at a time: [builder] gets whether one is running and the way to start one (MOB-25).
 class _OneAtATime extends StatefulWidget {
@@ -315,7 +318,7 @@ class MaintenanceScreen extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      _maintenanceStatus(status),
+                      _maintenanceStatus(r),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -381,7 +384,7 @@ class MaintenanceScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 2,
                         children: [
-                          Text(e.text('message')),
+                          Text(label(e.text('message'))),
                           Text(
                             joinDot([e.str('who'), moment(e.str('at'))]),
                             style: const TextStyle(fontSize: 13, color: Tokens.fgTertiary),
@@ -390,7 +393,7 @@ class MaintenanceScreen extends StatelessWidget {
                       ),
                   ],
                 ),
-              if (status == 'Resolved')
+              if (_canConfirm(r))
                 _OneAtATime(
                   builder: (busy, run) => Row(
                     spacing: 8,
@@ -417,6 +420,28 @@ class MaintenanceScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+              if (r['reportedByYou'] != false && (status == 'Submitted' || status == 'Assigned'))
+                _OneAtATime(
+                  builder: (busy, run) => BusyButton(
+                    label: t('Withdraw request', 'Rút yêu cầu'),
+                    outlined: true,
+                    busy: busy,
+                    onPressed: () => run(() async {
+                      final ok = await confirm(
+                        context,
+                        title: t('Withdraw $id?', 'Rút $id?'),
+                        body: t(
+                          'Nobody has started on it. The request is closed and nobody comes.',
+                          'Chưa ai bắt đầu xử lý. Yêu cầu được đóng và sẽ không có ai đến.',
+                        ),
+                        yes: t('Withdraw request', 'Rút yêu cầu'),
+                      );
+                      if (!ok) return;
+                      final path = '/maintenance-requests/${Uri.encodeComponent(id)}/withdraw';
+                      if (await attempt(() => Api.post(path)) != null) await reload();
+                    }),
+                  ),
+                ),
             ],
           );
         },
@@ -426,7 +451,7 @@ class MaintenanceScreen extends StatelessWidget {
 }
 
 /// Reporting a problem in the student's Room (web SCR-MNT-02, `POST /maintenance-requests`, multipart): category,
-/// where, optionally the furniture item (A-49), title, description, urgency, whether Staff may enter, up to three
+/// where, optionally the furniture item (A-49), title, description, urgency, whether Staff may enter, up to five
 /// photos. Pops `true` when sent.
 class NewMaintenanceScreen extends StatelessWidget {
   const NewMaintenanceScreen({super.key});
@@ -453,7 +478,7 @@ class _MaintenanceForm extends StatefulWidget {
 }
 
 class _MaintenanceFormState extends State<_MaintenanceForm> {
-  static const _maxPhotos = 3;
+  static const _maxPhotos = 5;
   final _title = TextEditingController();
   final _description = TextEditingController();
   String? _category;
@@ -511,7 +536,7 @@ class _MaintenanceFormState extends State<_MaintenanceForm> {
   Widget build(BuildContext context) {
     final furniture = widget.options.objects('furniture');
     String? required(TextEditingController c, String message) => _touched && c.text.trim().isEmpty ? message : null;
-    return ListView(
+    final form = ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Column(
@@ -554,7 +579,7 @@ class _MaintenanceFormState extends State<_MaintenanceForm> {
               controller: _description,
               label: t('Description', 'Mô tả'),
               lines: 3,
-              maxLength: 1000,
+              maxLength: 2000,
               error: _errors['description'] ?? required(_description, t('Describe the problem.', 'Hãy mô tả sự cố.')),
             ),
             Text(t('Urgency', 'Mức độ'), style: const TextStyle(fontWeight: FontWeight.w500)),
@@ -620,7 +645,7 @@ class _MaintenanceFormState extends State<_MaintenanceForm> {
                       style: OutlinedButton.styleFrom(padding: EdgeInsets.zero),
                       onPressed: () async {
                         final picked = await pickImages(_maxPhotos - _photos.length);
-                        setState(() => _photos.addAll(picked));
+                        if (mounted) setState(() => _photos.addAll(picked));
                       },
                       child: const Icon(Icons.add_a_photo_outlined),
                     ),
@@ -638,6 +663,10 @@ class _MaintenanceFormState extends State<_MaintenanceForm> {
           ],
         ),
       ],
+    );
+    return LeaveGuard(
+      dirty: () => _title.text.trim().isNotEmpty || _description.text.trim().isNotEmpty || _photos.isNotEmpty,
+      child: form,
     );
   }
 }
@@ -720,7 +749,7 @@ class _RoomChangeFormState extends State<_RoomChangeForm> {
     final targetType = _kind == 'type' ? _newType : cur.str('roomTypeId');
     // A room change keeps the Room Class: only Managers set a Room's class per Term.
     final targetClass = cur.str('roomClassId');
-    return Cards(
+    final form = Cards(
       children: [
         if (_error != null)
           Alert(tone: Tone.error, title: t('Could not submit the request', 'Không gửi được yêu cầu'), body: _error),
@@ -854,6 +883,7 @@ class _RoomChangeFormState extends State<_RoomChangeForm> {
         ),
       ],
     );
+    return LeaveGuard(dirty: () => _reason != null || _details.text.trim().isNotEmpty, child: form);
   }
 }
 
@@ -927,7 +957,7 @@ class _YourBedNextTerm extends StatelessWidget {
             Note(
               t(
                 'A swap takes effect at the start of the next Term. Same-Block swaps are approved by Staff; cross-Block swaps by a Manager.',
-                'Đổi chỗ có hiệu lực khi kỳ sau bắt đầu. Đổi trong cùng Block do nhân viên duyệt; khác Block do Quản lý duyệt.',
+                'Đổi chỗ có hiệu lực khi kỳ sau bắt đầu. Đổi trong cùng tòa do nhân viên duyệt; khác tòa do Quản lý duyệt.',
               ),
             ),
           ],
@@ -1105,12 +1135,15 @@ class _SwapBoardState extends State<_SwapBoard> {
               subtitle: t('The system finds a matching request', 'Hệ thống tìm yêu cầu phù hợp'),
               children: [
                 Choice<String>(
-                  name: t('Block I want', 'Block tôi muốn'),
+                  name: t('Block I want', 'Tòa tôi muốn'),
                   values: ['', ...board.strings('blocks')],
-                  text: (b) => b.isEmpty ? t('Any Block', 'Block bất kỳ') : 'Block $b',
+                  text: (b) => b.isEmpty ? t('Any Block', 'Tòa bất kỳ') : t('Block $b', 'Tòa $b'),
                   value: _block ?? '',
                   onChanged: (v) => setState(() => _block = v == null || v.isEmpty ? null : v),
                 ),
+                // MOB-33: without the catalog the lists below are empty; say why and offer a retry.
+                if (catalog == null)
+                  RetryRow(what: t('the Room Types and Classes', 'loại và hạng phòng'), retry: reload),
                 Choice<String>(
                   name: t('Room Type', 'Loại phòng'),
                   values: [for (final r in types) r.text('id')],
@@ -1183,7 +1216,7 @@ class _SwapBoardState extends State<_SwapBoard> {
                       icon: Icons.bed_outlined,
                       title: '${label(p.str('offeredRoomTypeName'))} · ${label(p.str('offeredRoomClassName'))}',
                       note: joinDot([
-                        'Block ${p.text('block')}',
+                        t('Block ${p.text('block')}', 'Tòa ${p.text('block')}'),
                         if (p.str('floor') != null) t('Floor ${p.text('floor')}', 'Tầng ${p.text('floor')}'),
                         t('wants ', 'muốn ') + label(p.str('wants')),
                         money(p.number('termPrice')),
@@ -1200,7 +1233,7 @@ class _SwapBoardState extends State<_SwapBoard> {
                                     success: p.flag('crossBlock')
                                         ? t(
                                             'Swap requested. If they request you back, a Manager approves the cross-Block swap.',
-                                            'Đã yêu cầu. Nếu họ cũng yêu cầu bạn, Quản lý duyệt đổi khác Block.',
+                                            'Đã yêu cầu. Nếu họ cũng yêu cầu bạn, Quản lý duyệt đổi khác tòa.',
                                           )
                                         : t(
                                             'Swap requested. If they request you back, Staff approve the swap.',
@@ -1219,7 +1252,7 @@ class _SwapBoardState extends State<_SwapBoard> {
             Note(
               t(
                 'When both sides request each other, the swap goes to Staff (same Block) or a Manager (cross-Block) for approval.',
-                'Khi hai bên cùng yêu cầu nhau, việc đổi chỗ được chuyển cho nhân viên (cùng Block) hoặc Quản lý (khác Block) duyệt.',
+                'Khi hai bên cùng yêu cầu nhau, việc đổi chỗ được chuyển cho nhân viên (cùng tòa) hoặc Quản lý (khác tòa) duyệt.',
               ),
             ),
             const _YourBedNextTerm(),
@@ -1260,7 +1293,7 @@ class SwapInvitationScreen extends StatelessWidget {
                   joinDot([
                     label(room?.str('roomTypeName')),
                     label(room?.str('roomClassName')),
-                    if (room?.str('block') != null) 'Block ${room!.text('block')}',
+                    if (room?.str('block') != null) t('Block ${room!.text('block')}', 'Tòa ${room.text('block')}'),
                   ]),
                   style: const TextStyle(color: Tokens.fgSecondary),
                 ),
@@ -1276,7 +1309,7 @@ class SwapInvitationScreen extends StatelessWidget {
                   ? (inv.flag('crossBlock')
                         ? t(
                             'Swap accepted. A Manager reviews the cross-Block swap.',
-                            'Đã đồng ý. Quản lý sẽ xét việc đổi khác Block.',
+                            'Đã đồng ý. Quản lý sẽ xét việc đổi khác tòa.',
                           )
                         : t(
                             'Swap accepted. Staff review the swap and set the move date.',
@@ -1336,32 +1369,32 @@ class SwapInvitationScreen extends StatelessWidget {
                   builder: (busy, run) => Column(
                     spacing: 8,
                     children: [
-                    BusyButton(
-                      label: t('Accept swap', 'Đồng ý đổi'),
-                      busy: busy,
-                      onPressed: () async {
-                        final ok = await confirm(
-                      context,
-                      title: t('Accept the swap?', 'Đồng ý đổi giường?'),
-                      body: t(
-                        'Once Staff approve it, your next-Term Bed is the one you get.',
-                        'Khi nhân viên duyệt, giường kỳ sau của bạn là giường bạn nhận.',
+                      BusyButton(
+                        label: t('Accept swap', 'Đồng ý đổi'),
+                        busy: busy,
+                        onPressed: () async {
+                          final ok = await confirm(
+                            context,
+                            title: t('Accept the swap?', 'Đồng ý đổi giường?'),
+                            body: t(
+                              'Once Staff approve it, your next-Term Bed is the one you get.',
+                              'Khi nhân viên duyệt, giường kỳ sau của bạn là giường bạn nhận.',
+                            ),
+                            yes: t('Accept swap', 'Đồng ý đổi'),
+                            no: t('Back', 'Quay lại'),
+                          );
+                          if (ok) await run(() => respond(true));
+                        },
                       ),
-                      yes: t('Accept swap', 'Đồng ý đổi'),
-                      no: t('Back', 'Quay lại'),
-                    );
-                        if (ok) await run(() => respond(true));
-                      },
-                    ),
-                    BusyButton(
-                      label: t('Decline', 'Từ chối'),
-                      outlined: true,
-                      busy: busy,
-                      onPressed: () => run(() => respond(false)),
-                    ),
-                  ],
+                      BusyButton(
+                        label: t('Decline', 'Từ chối'),
+                        outlined: true,
+                        busy: busy,
+                        onPressed: () => run(() => respond(false)),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               ],
             ],
           );

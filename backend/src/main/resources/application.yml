@@ -4,7 +4,9 @@ spring:
   application:
     name: campusstay
   profiles:
-    default: dev
+    # A server started without a profile is production: no demo tools, no fixed door-code key, no API docs
+    # (BE-AUTH-10). Development sets dev explicitly (pom.xml for mvn spring-boot:run, infra/docker-compose.yml).
+    default: prod
   threads:
     virtual:
       enabled: true
@@ -46,17 +48,21 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics   # /actuator/metrics: Admin only (SecurityConfig)
   endpoint:
     health:
       probes:
         enabled: true
 
 springdoc:
+  # Off unless the dev profile turns them on: production does not publish the API map (BE-AUTH-07).
+  api-docs:
+    enabled: false
   # Request and response records share short names across controllers (CreateRequest, Saved …): without the
   # qualified name one schema would stand for all of them.
   use-fqn: true
   swagger-ui:
+    enabled: false
     path: /swagger-ui.html
     display-request-duration: true
     operations-sorter: method
@@ -117,7 +123,12 @@ campusstay:
     api-key: ${ASSISTANT_API_KEY:}    # bearer token of the proxy in front of a remote Ollama; blank = none
     model: ${ASSISTANT_MODEL:qwen2.5:7b}
     timeout: 90s
+    # A streamed answer is read until its last word within this: a 7B model on a team member's GPU behind ngrok needs
+    # over 90 s for a long answer with the student's data, and the stream was cut mid-answer (the controller keeps
+    # the event stream open for two of these: a retry after Chinese script).
+    stream-timeout: 3m
     requests-per-hour: 30
+    max-concurrent: 4                 # answers written at once, every student together
     context-tokens: 12288             # the guide, the student's data and the recent turns
   push:
     fcm-credentials-file: ${FIREBASE_CREDENTIALS_FILE:}   # Firebase service account key; blank = push off

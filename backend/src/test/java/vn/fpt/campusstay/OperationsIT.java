@@ -1,15 +1,12 @@
 package vn.fpt.campusstay;
 
 import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static vn.fpt.campusstay.TestAuth.MANAGER_A;
-import static vn.fpt.campusstay.TestAuth.STAFF_A;
 import static vn.fpt.campusstay.TestAuth.STAFF_B2;
 import static vn.fpt.campusstay.TestAuth.bearer;
 
@@ -34,7 +31,7 @@ import com.jayway.jsonpath.JsonPath;
 
 /**
  * Change Specification v2 phase 7 "Operations": SLA deadlines and furniture on Maintenance Requests, the Room hub,
- * the Term hub's requests window, staff workload next to the routing rules and the back-office search.
+ * the Term hub's requests window and staff workload next to the routing rules.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -122,7 +119,8 @@ class OperationsIT {
         Instant before = Instant.now();
         String urgent = report(student, "Urgent", ac);
         String normal = report(student, "Normal", null);
-        String staff = bearer(mvc, STAFF_A);
+        // Unassigned requests are the Managers': Staff see only the ones assigned to them (TC-MNT-009).
+        String staff = bearer(mvc, MANAGER_A);
         String detail = getAs("/maintenance-requests/" + urgent, staff).andExpect(status().isOk())
                 .andExpect(jsonPath("$.furnitureItem.id").value(ac))
                 .andExpect(jsonPath("$.furnitureOptions[*].id", hasItem(ac)))
@@ -135,7 +133,7 @@ class OperationsIT {
                 .andExpect(jsonPath("$.items[0].slaDueAt").isString());
 
         long a2 = stay.userId(STAFF_A2);
-        patchAs("/maintenance-requests/" + urgent, staff, "{\"assigneeId\":\"%d\"}".formatted(a2))
+        patchAs("/maintenance-requests/" + urgent, bearer(mvc, MANAGER_A), "{\"assigneeId\":\"%d\"}".formatted(a2))
                 .andExpect(status().isNoContent());
         // The person in charge does the work (TC-MNT-009).
         String assignee = bearer(mvc, STAFF_A2);
@@ -172,33 +170,6 @@ class OperationsIT {
         getAs("/inventory/rooms/Z-999/hub", manager).andExpect(status().isNotFound());
     }
 
-    /**
-     * TC-RPT-013: the back-office search finds students by code or name, Rooms with or without the dash and request
-     * codes inside the user's Blocks; Staff of another Block find neither the Room nor its resident; short queries
-     * find nothing and students may not search.
-     */
-    @Test
-    void search() throws Exception {
-        if (livesNowhere(33)) {
-            stay.livesIn(33, "A-504", "A", true);
-        }
-        String code = report(bearer(mvc, StayFlow.student(33)), "Normal", null);
-        String studentCode = "SE190033";
-        String manager = bearer(mvc, MANAGER_A);
-        getAs("/search?q=" + studentCode.toLowerCase(), manager).andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[?(@.kind == 'student')].detail", hasItem(org.hamcrest.Matchers.startsWith(studentCode))));
-        getAs("/search?q=A504", manager)
-                .andExpect(jsonPath("$.items[?(@.kind == 'room')].id", hasItem("A-504")));
-        getAs("/search?q=" + code, bearer(mvc, STAFF_A))
-                .andExpect(jsonPath("$.items[?(@.kind == 'maintenance')].id", hasItem(code)))
-                .andExpect(jsonPath("$.items[?(@.kind == 'student')]").isEmpty());
-        String staffB = bearer(mvc, STAFF_B2);
-        getAs("/search?q=A-504", staffB).andExpect(jsonPath("$.items[?(@.kind == 'room')]", hasSize(0)));
-        getAs("/search?q=" + studentCode, staffB).andExpect(jsonPath("$.items[*].kind", not(hasItem("student"))));
-        getAs("/search?q=A", manager).andExpect(jsonPath("$.items").isEmpty());
-        getAs("/search?q=A-504", bearer(mvc, StayFlow.student(33))).andExpect(status().isForbidden());
-    }
-
     /** TC-REQ-022: the routing rules page lists the Block's staff with their open and finished work. */
     @Test
     void routingShowsWorkload() throws Exception {
@@ -207,7 +178,7 @@ class OperationsIT {
         }
         String code = report(bearer(mvc, StayFlow.student(34)), "Normal", null);
         long a2 = stay.userId(STAFF_A2);
-        patchAs("/maintenance-requests/" + code, bearer(mvc, STAFF_A), "{\"assigneeId\":\"%d\"}".formatted(a2))
+        patchAs("/maintenance-requests/" + code, bearer(mvc, MANAGER_A), "{\"assigneeId\":\"%d\"}".formatted(a2))
                 .andExpect(status().isNoContent());
         String page = getAs("/routing-rules?block=A", bearer(mvc, MANAGER_A)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.staff[*].name", hasItem("Vo Thanh Tung")))

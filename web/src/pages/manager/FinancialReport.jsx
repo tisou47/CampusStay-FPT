@@ -16,7 +16,7 @@ import { t, tr } from '@/i18n'
 // GET /reports/financial?termId&block → { asOf, blocks: [string],
 //   rows: [{ block, invoiced, collected, outstanding, refunded }],
 //   summary: { invoiced, collected, outstanding, refunded, outstandingInvoices, overdueInvoices, refundCount } }
-// GET /exports/financial?termId&block (.xlsx)
+// GET /exports/financial?termId&block (.csv)
 
 const columns = ['invoiced', 'collected', 'outstanding', 'refunded']
 const rate = (r) => (r.invoiced ? formatPercent(r.collected / r.invoiced) : '—')
@@ -29,17 +29,17 @@ export default function FinancialReport() {
   const query = useQuery(['reports', 'financial', params], ({ signal }) => api.finance.report(params, { signal }))
   const d = query.data
   const s = d?.summary
-  const exporting = useMutation(() => api.exports.download('financial', params, 'financial.xlsx'), { onError: (e) => notifyError(e, 'Export failed') })
+  const exporting = useMutation(() => api.exports.download('financial', params, 'financial.csv'), { onError: (e) => notifyError(e, 'Export failed') })
 
   return (
     <>
       <PageHeader
         title="Financial report"
-        description={`${t('Invoiced, collected and refunded amounts (₫)')}${term ? ` · ${term.name}` : ''}${d?.asOf ? ` · ${t('as of {date}', { date: formatDateTime(d.asOf) })}` : ''}`}
+        description={[term?.name, d?.asOf && t('as of {date}', { date: formatDateTime(d.asOf) })].filter(Boolean).join(' · ')}
         actions={
           <>
             <Button icon={Download} onClick={() => exporting.run()} disabled={!d || exporting.pending}>
-              Export .xlsx
+              Export CSV
             </Button>
           </>
         }

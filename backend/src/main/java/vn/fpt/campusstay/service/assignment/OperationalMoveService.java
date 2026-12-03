@@ -76,10 +76,12 @@ public class OperationalMoveService {
      * @param nextTermAllocation the Allocation is itself a next-Term one (moved for the next Term)
      * @param feesIssued         its Term's next-Term fees are issued (only a Manager moves it then)
      * @param resident           the student lives in the Room: a move needs the meter readings of both Rooms
+     * @param meters             Room code → its latest meter reading (old Room and offered Rooms; residents only)
      */
     public record Options(String allocationId, Person student, TermRef term, Place from, boolean resident,
             boolean nextTermAllocation,
-            boolean feesIssued, NextTermRef nextTerm, List<BedOption> beds, List<String> reasons) {
+            boolean feesIssued, NextTermRef nextTerm, List<BedOption> beds, List<String> reasons,
+            Map<String, Billing.MeterValue> meters) {
     }
 
     /**
@@ -153,28 +155,46 @@ public class OperationalMoveService {
     public Options options(String allocationId, String q) {
         AuthenticatedUser user = currentUser.require(Permission.MOVE_RESIDENTS);
         Moves.Placement p = allocationId != null && !allocationId.isBlank() ? placement(allocationId) : byCode(q);
-        Optional<Stays.NextTerm> own = stays.nextTerms(List.of(p.allocationId())).values().stream().findFirst();
+        Optional<Stays.NextTerm> own = own(p);
         Optional<Stays.Window> ownWindow = own.flatMap(n -> stays.window(n.termId()));
         TermSummary term = terms.findPublished(p.termId()).orElseThrow();
         Names names = names();
         NextTermRef next = own.isPresent() ? null : nextTermOf(p, names).orElse(null);
-        List<BedOption> beds = moves.freeBeds(p.termId(), p.gender()).stream()
+        List<Moves.FreeBed> free = moves.freeBeds(p.termId(), p.gender()).stream()
                 .filter(b -> b.roomId() != p.roomId() && mayMoveInto(user, b.buildingId()))
-                .limit(200)
+                .limit(MAX_BEDS)
+                .toList();
+        // One Inventory read and one price per Room Type × Room Class (was one of each per Bed).
+        Map<Long, Inventory.BedSlot> slots = inventory.beds(p.termId(), free.stream().map(Moves.FreeBed::bedId).toList());
+        Map<String, OptionalLong> prices = new HashMap<>();
+        List<BedOption> beds = free.stream()
                 .map(b -> {
-                    var slot = inventory.beds(p.termId(), List.of(b.bedId())).get(b.bedId());
+                    var slot = slots.get(b.bedId());
                     OptionalLong price = slot == null ? OptionalLong.empty()
-                            : fees.termPrice(p.termId(), slot.roomTypeId(), slot.roomClassId());
+                            : prices.computeIfAbsent(slot.roomTypeId() + ":" + slot.roomClassId(),
+                                    k -> fees.termPrice(p.termId(), slot.roomTypeId(), slot.roomClassId()));
                     return new BedOption(b.code(), b.room(), b.bed(), b.block(), b.floor(),
                             slot == null ? null : names.type(slot.roomTypeId()),
                             slot == null ? null : names.roomClass(slot.roomClassId()), b.roommates(),
                             price.isPresent() ? price.getAsLong() : null);
                 })
                 .toList();
+        boolean resident = p.residentAt() != null;
+        Map<String, Billing.MeterValue> meters = new HashMap<>();
+        if (resident) {
+            // The latest reading of the old Room and of every offered Room, shown under the meter fields.
+            Map<Long, String> rooms = new HashMap<>();
+            rooms.put(p.roomId(), p.room());
+            free.forEach(b -> rooms.put(b.roomId(), b.room()));
+            billing.lastReadings(rooms.keySet()).forEach((id, value) -> meters.put(rooms.get(id), value));
+        }
         return new Options(String.valueOf(p.allocationId()), person(p.studentId()),
-                new TermRef(String.valueOf(term.id()), term.name()), place(p, names), p.residentAt() != null, own.isPresent(),
-                ownWindow.map(w -> w.feesIssuedAt() != null).orElse(false), next, beds, reasons());
+                new TermRef(String.valueOf(term.id()), term.name()), place(p, names), resident, own.isPresent(),
+                ownWindow.map(w -> w.feesIssuedAt() != null).orElse(false), next, beds, reasons(), meters);
     }
+
+    /** Free Beds offered in one answer. */
+    private static final int MAX_BEDS = 500;
 
     @Transactional
     public Moved move(MoveCommand cmd) {
@@ -193,7 +213,7 @@ public class OperationalMoveService {
         errors.throwIfAny();
         Moves.Placement p = placement(cmd.allocationId());
         Moves.FreeBed bed = freeBed(p, cmd.bedId(), user);
-        Optional<Stays.NextTerm> own = stays.nextTerms(List.of(p.allocationId())).values().stream().findFirst();
+        Optional<Stays.NextTerm> own = own(p);
         Names names = names();
         String label = label(reason);
         Instant now = Instant.now(clock);
@@ -259,21 +279,22 @@ public class OperationalMoveService {
     public MovePage list(Long termId, String block, PageQuery page) {
         currentUser.require(Permission.MOVE_RESIDENTS);
         Set<Long> scope = blockScope.resolve(block).ids();
+        // Block scope and paging in SQL (BE-ASG-18): a move counts in a Block it left or reached.
         Map<String, Object> params = new HashMap<>();
-        String where = termId == null ? "" : " WHERE term_id = :term";
+        List<Long> scopedBeds = inventory.bedIdsOfBuildings(scope);
+        params.put("beds", scopedBeds.isEmpty() ? List.of(-1L) : scopedBeds);
+        String where = " WHERE (from_bed_id IN (:beds) OR to_bed_id IN (:beds))";
         if (termId != null) {
+            where += " AND term_id = :term";
             params.put("term", termId);
         }
-        List<Move> rows = jdbc.sql("SELECT * FROM asg_move" + where + " ORDER BY moved_at DESC, id DESC").params(params)
+        long total = jdbc.sql("SELECT count(*) FROM asg_move" + where).params(params).query(Long.class).single();
+        List<Move> shown = jdbc.sql("SELECT * FROM asg_move" + where
+                + " ORDER BY moved_at DESC, id DESC LIMIT :limit OFFSET :offset").params(params)
+                .param("limit", page.limit()).param("offset", page.offset())
                 .query(OperationalMoveService::move).list();
-        Map<Long, Inventory.BedSlot> beds = inventory.beds(rows.stream()
+        Map<Long, Inventory.BedSlot> beds = inventory.beds(shown.stream()
                 .flatMap(m -> Stream.of(m.fromBedId(), m.toBedId())).collect(Collectors.toSet()));
-        List<Move> visible = rows.stream().filter(m -> {
-            var from = beds.get(m.fromBedId());
-            var to = beds.get(m.toBedId());
-            return from != null && to != null && (scope.contains(from.buildingId()) || scope.contains(to.buildingId()));
-        }).toList();
-        List<Move> shown = visible.stream().skip(page.offset()).limit(page.limit()).toList();
         Map<Long, UserDirectory.Student> students = users.students(shown.stream().map(Move::studentId).toList());
         Map<Long, String> movers = users.displayNames(shown.stream().map(Move::movedBy).collect(Collectors.toSet()));
         Map<Long, String> termNames = terms.publishedTerms().stream()
@@ -285,7 +306,7 @@ public class OperationalMoveService {
                     beds.get(m.toBedId()).code(), label(m.reason()), m.note(), NEXT_TERM.get(m.nextTerm()),
                     movers.get(m.movedBy()), m.movedAt());
         }).toList();
-        return new MovePage(items, visible.size(), reasons());
+        return new MovePage(items, total, reasons());
     }
 
     // ---------------------------------------------------------------- next-Term rules
@@ -370,10 +391,17 @@ public class OperationalMoveService {
         return true;
     }
 
+    /** The placement as a Bed kept for the next Term: once lived in, it is the resident's current Bed. */
+    private Optional<Stays.NextTerm> own(Moves.Placement p) {
+        return p.residentAt() != null ? Optional.empty()
+                : stays.nextTerms(List.of(p.allocationId())).values().stream().findFirst();
+    }
+
     private Optional<Moves.Placement> nextTermPlacement(Moves.Placement p) {
         return jdbc.sql("""
                 SELECT id FROM asg_allocation
-                WHERE student_id = :s AND status = 'ACTIVE' AND renewal IS NOT NULL AND term_id <> :t
+                WHERE student_id = :s AND status = 'ACTIVE' AND renewal IS NOT NULL AND resident_at IS NULL
+                  AND term_id <> :t
                 """).param("s", p.studentId()).param("t", p.termId()).query(Long.class).optional()
                 .flatMap(moves::placement);
     }

@@ -65,7 +65,8 @@ export default function RoomClassesByTerm() {
   const { block: scopeBlock, user } = useSession()
   const manages = user?.role === 'manager'
   const [termId, setTermId] = useState('')
-  const [block, setBlock] = useState(scopeBlock ?? '')
+  // The Block comes from the top bar (it was a second picker here that only copied it once).
+  const block = scopeBlock ?? ''
   const [roomClassId, setRoomClassId] = useState('')
   const [match, setMatch] = useState('')
   const [q, setQ] = useState('')
@@ -88,6 +89,7 @@ export default function RoomClassesByTerm() {
   const d = query.data
   const term = d?.term
   const editable = manages && term?.editable
+  useEffect(() => setPage(1), [block])
   useEffect(() => setSelected([]), [termId, block, roomClassId, match, search, page, pageSize])
 
   const items = d?.items ?? []
@@ -102,7 +104,7 @@ export default function RoomClassesByTerm() {
 
   return (
     <>
-      <PageHeader title="Room tiers by term" description="The room tier of every room for a term. A class set for a term stays for the terms after it." />
+      <PageHeader title="Room tiers by term" />
       <div className="flex shrink-0 flex-wrap items-center gap-3">
         <Select
           wrapperClassName="w-60"
@@ -111,13 +113,6 @@ export default function RoomClassesByTerm() {
           onChange={filterChange(setTermId)}
           options={(d?.terms ?? []).map((x) => ({ value: x.id, label: `${x.name} · ${t(x.editable ? 'can change' : 'fixed')}` }))}
           disabled={!d?.terms?.length}
-        />
-        <Select
-          wrapperClassName="w-36"
-          aria-label={t('Block')}
-          value={block}
-          onChange={filterChange(setBlock)}
-          options={[{ value: '', label: 'Block: All' }, ...(d?.blocks ?? []).map((b) => ({ value: b, label: t('Block: {b}', { b }) }))]}
         />
         <Select
           wrapperClassName="w-48"

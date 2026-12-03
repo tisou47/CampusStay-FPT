@@ -1,28 +1,18 @@
 package vn.fpt.campusstay.service.assignment;
 
 import java.math.BigDecimal;
-import java.sql.Array;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.sql.Timestamp;
-import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
@@ -34,7 +24,6 @@ import vn.fpt.campusstay.event.CheckOutCompleted;
 import vn.fpt.campusstay.event.FurnitureDamaged;
 import vn.fpt.campusstay.event.ResidentLeftRoom;
 import vn.fpt.campusstay.security.AuthenticatedUser;
-import vn.fpt.campusstay.service.auth.BlockDirectory;
 import vn.fpt.campusstay.security.BlockScope;
 import vn.fpt.campusstay.security.BlockSelection;
 import vn.fpt.campusstay.security.CurrentUser;
@@ -45,15 +34,14 @@ import vn.fpt.campusstay.service.setting.Catalog;
 import vn.fpt.campusstay.service.setting.Lookups;
 import vn.fpt.campusstay.service.setting.TermCatalog;
 import vn.fpt.campusstay.dto.setting.TermSummary;
-import vn.fpt.campusstay.service.inventory.Buildings;
 import vn.fpt.campusstay.service.inventory.Inventory;
 import vn.fpt.campusstay.common.audit.AuditLog;
-import vn.fpt.campusstay.common.file.SheetFile;
-import vn.fpt.campusstay.common.file.XlsxFile;
 import vn.fpt.campusstay.exception.ApiException;
 import vn.fpt.campusstay.exception.FieldErrors;
 import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.dto.PageQuery;
+import vn.fpt.campusstay.service.assignment.DeskStore.OutRecord;
+import vn.fpt.campusstay.service.assignment.DeskStore.Placed;
 
 /**
  * The Check-in and Check-out desk. Since phase 5 the desk check-in only records the hand-over (D-19): residence
@@ -83,9 +71,6 @@ public class DeskService {
             String window, List<Recent> waitingList, List<Recent> blockedList, long inProgress,
             List<Recent> inProgressList, List<Recent> checkedInList) {
     }
-
-    /** How many students each side list of the check-in desk shows. */
-    private static final int SIDE_LIST = 30;
 
     /** {@code hint}: what to do while the check is not passed (null when nothing to add). */
     public record Check(String label, boolean passed, String hint) {
@@ -144,7 +129,9 @@ public class DeskService {
     public record PreviousReading(BigDecimal electricity, BigDecimal water, LocalDate date) {
     }
 
-    public record SettlementView(long held, String periodLabel, long share, long unpaid, long damage, long refund) {
+    /** @param freeKwh free electricity per person taken off the share; null on a completed check-out (not kept) */
+    public record SettlementView(long held, String periodLabel, long share, long unpaid, long damage, long refund,
+            BigDecimal freeKwh, BigDecimal freeM3) {
     }
 
     public record HandoverReportItem(String itemId, String assetCode, String type, String typeVi, String bed,
@@ -170,37 +157,43 @@ public class DeskService {
     public record CheckedOut(long refund, String refundStatus) {
     }
 
-    // ---------------------------------------------------------------- internal rows
+    // ---------------------------------------------------------------- final meter readings, Room by Room
 
-    private record Alloc(long id, long termId, long studentId, long bedId, String status, Instant checkedInAt,
-            List<String> handOverItems, Instant residentAt, Instant codeReleasedAt, Instant utilityFrom) {
+    /** A Room with leavers waiting: the reading saved on their drafts (null when none yet) and its previous reading. */
+    public record RoomReading(String room, int students, BigDecimal electricity, BigDecimal water,
+            PreviousReading previousReading) {
     }
 
-    private record HandoverSummary(long id, long allocationId, String status, String source, String comparison,
-            Instant openedAt, Instant submittedAt, Instant finalizedAt, Instant utilityFrom, BigDecimal electricity,
-            BigDecimal water) {
+    public record RoomReadings(List<RoomReading> items) {
     }
 
-    /** An Allocation with its Bed and, for check-out, its check-out record. */
-    private record Placed(Alloc alloc, Inventory.BedSlot bed, String reason, String outStatus, Instant completedAt) {
+    /** @param line the file's line (1 = the header), 0 when typed on the page */
+    public record ReadingLine(int line, String room, BigDecimal electricity, BigDecimal water) {
     }
 
-    private record OutRecord(String status, BigDecimal electricity, BigDecimal water, Long damage, Long held,
-            Long share, Long unpaid, String period, Long settled) {
+    public record ReadingProblem(int line, String room, String message) {
     }
 
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final DateTimeFormatter SHORT_DAY = DateTimeFormatter.ofPattern("dd/MM");
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
-            .withZone(TimeConfig.CAMPUS_ZONE);
-    private static final String PASS_PREFIX = "CSTAY-PASS:";
-    private static final String DEFAULT_REASON = "TERM_END";
+    public record ReadingsSaved(int rooms, int students, List<ReadingProblem> problems) {
+    }
+
+    /**
+     * The furniture recorded by condition for the check-out: whether any, the charge (lines a Manager reviews or
+     * dropped left out), whether the student is present and agreed, and the items that got worse.
+     */
+    private record WorseItem(long itemId, String condition) {
+    }
+
+    private record FurnitureRecord(boolean recorded, long total, boolean studentPresent, Instant agreedAt,
+            List<WorseItem> worse) {
+    }
+
+    private record Names(Map<Long, String> types, Map<Long, String> classes) {
+    }
 
     private final JdbcClient jdbc;
     private final CurrentUser currentUser;
     private final BlockScope blockScope;
-    private final BlockDirectory blocks;
-    private final Buildings buildings;
     private final TermCatalog terms;
     private final Inventory inventory;
     private final Catalog catalog;
@@ -212,23 +205,16 @@ public class DeskService {
     private final TerminationService terminations;
     private final JdbcStays stays;
     private final Clock clock;
-    private final DoorCodeRelease doorCodes;
-
     private final CheckOutFurnitureService furnitureCharges;
+    private final DeskStore store;
 
-    public DeskService(JdbcClient jdbc, CurrentUser currentUser, BlockScope blockScope, BlockDirectory blocks,
-            Buildings buildings, TermCatalog terms, Inventory inventory, Catalog catalog, Lookups lookups,
-            UserDirectory users, Billing billing, AuditLog audit, ApplicationEventPublisher events,
-            TerminationService terminations, JdbcStays stays, Clock clock, DoorCodeRelease doorCodes,
-            CheckOutFurnitureService furnitureCharges) {
-        this.furnitureCharges = furnitureCharges;
-        this.doorCodes = doorCodes;
-        this.stays = stays;
+    public DeskService(JdbcClient jdbc, CurrentUser currentUser, BlockScope blockScope, TermCatalog terms,
+            Inventory inventory, Catalog catalog, Lookups lookups, UserDirectory users, Billing billing, AuditLog audit,
+            ApplicationEventPublisher events, TerminationService terminations, JdbcStays stays, Clock clock,
+            CheckOutFurnitureService furnitureCharges, DeskStore store) {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.blockScope = blockScope;
-        this.blocks = blocks;
-        this.buildings = buildings;
         this.terms = terms;
         this.inventory = inventory;
         this.catalog = catalog;
@@ -238,289 +224,10 @@ public class DeskService {
         this.audit = audit;
         this.events = events;
         this.terminations = terminations;
+        this.stays = stays;
         this.clock = clock;
-    }
-
-    // ---------------------------------------------------------------- check-in
-
-    @Transactional(readOnly = true)
-    public Today today(Long termId, String block) {
-        currentUser.require(Permission.DESK);
-        BlockSelection scope = blockScope.resolve(block);
-        TermSummary term = term(termId);
-        List<Placed> placed = active(term.id(), scope.ids());
-        List<Long> allocIds = placed.stream().map(p -> p.alloc().id()).toList();
-        Map<Long, Billing.CheckInDue> dues = billing.checkInDues(allocIds);
-        Map<Long, HandoverSummary> handoverMap = handovers(allocIds);
-        List<Placed> checkedInAll = placed.stream().filter(p -> p.alloc().checkedInAt() != null)
-                .sorted(Comparator.comparing((Placed p) -> p.alloc().checkedInAt()).reversed()).toList();
-        long checkedIn = checkedInAll.size();
-        LocalDate today = today();
-        Instant start = today.atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant();
-        List<Placed> recentToday = checkedInAll.stream()
-                .filter(p -> !p.alloc().checkedInAt().isBefore(start)).limit(8).toList();
-        List<Placed> recent = recentToday.isEmpty() ? checkedInAll.stream().limit(8).toList() : recentToday;
-        List<Placed> checkedInList = checkedInAll.stream().limit(SIDE_LIST).toList();
-        // Not checked in yet: in room doing/awaiting inventory report, waiting at desk (paid), or blocked (still owing).
-        Comparator<Placed> byBed = Comparator.comparing((Placed p) -> p.bed().code());
-        List<Placed> inProgressAll = placed.stream()
-                .filter(p -> p.alloc().checkedInAt() == null && !dues.containsKey(p.alloc().id())
-                        && (handoverMap.containsKey(p.alloc().id()) || p.alloc().codeReleasedAt() != null))
-                .sorted(byBed).toList();
-        List<Placed> inProgressList = inProgressAll.stream().limit(SIDE_LIST).toList();
-        List<Placed> waitingAll = placed.stream()
-                .filter(p -> p.alloc().checkedInAt() == null && !dues.containsKey(p.alloc().id())
-                        && !handoverMap.containsKey(p.alloc().id()) && p.alloc().codeReleasedAt() == null)
-                .sorted(byBed).toList();
-        List<Placed> waitingList = waitingAll.stream().limit(SIDE_LIST).toList();
-        List<Placed> blockedAll = placed.stream()
-                .filter(p -> p.alloc().checkedInAt() == null && dues.containsKey(p.alloc().id()))
-                .sorted(byBed).toList();
-        List<Placed> blockedList = blockedAll.stream().limit(SIDE_LIST).toList();
-        Map<Long, UserDirectory.Student> students = users.students(java.util.stream.Stream
-                .of(recent, checkedInList, inProgressList, waitingList, blockedList)
-                .flatMap(List::stream).map(p -> p.alloc().studentId()).distinct().toList());
-        java.util.function.Function<Placed, Recent> side = p -> {
-            UserDirectory.Student s = students.get(p.alloc().studentId());
-            HandoverSummary h = handoverMap.get(p.alloc().id());
-            Instant at = p.alloc().checkedInAt() != null ? p.alloc().checkedInAt()
-                    : h != null && h.submittedAt() != null ? h.submittedAt()
-                    : h != null ? h.openedAt() : p.alloc().codeReleasedAt();
-            String hStatus = h != null ? h.status() : p.alloc().checkedInAt() != null ? "Final" : null;
-            Instant utilFrom = p.alloc().utilityFrom() != null ? p.alloc().utilityFrom()
-                    : h == null ? null : h.utilityFrom();
-            return new Recent(s == null ? null : s.name(), s == null ? null : s.studentCode(), p.bed().code(),
-                    at, h == null ? null : HandoverCore.code(h.id()), hStatus, h == null ? null : h.comparison(),
-                    p.alloc().codeReleasedAt() != null || h != null, utilFrom);
-        };
-        String code = scope.single() ? blocks.codesByIds(scope.ids()).get(scope.singleId()) : null;
-        String window = term.checkInStart() == null || term.checkInEnd() == null ? null
-                : today.isBefore(term.checkInStart()) ? "UPCOMING"
-                : today.isAfter(term.checkInEnd()) ? "CLOSED" : "OPEN";
-        return new Today(today, code, placed.size(), checkedIn, waitingAll.size(), blockedAll.size(),
-                recent.stream().map(side).toList(),
-                String.valueOf(term.id()), term.name(), term.checkInStart(), term.checkInEnd(), window,
-                waitingList.stream().map(side).toList(), blockedList.stream().map(side).toList(),
-                inProgressAll.size(), inProgressList.stream().map(side).toList(),
-                checkedInList.stream().map(side).toList());
-    }
-
-    /** @param q a student code, a name or the pass payload {@code CSTAY-PASS:<allocationId>} */
-    @Transactional(readOnly = true)
-    public Lookup lookup(Long termId, String q) {
-        currentUser.require(Permission.DESK);
-        Set<Long> scope = blockScope.resolve(null).ids();
-        if (q == null || q.isBlank()) {
-            throw FieldErrors.single("q", "Type a student code or a name, or scan the pass.");
-        }
-        String value = q.trim();
-        TermSummary term = term(termId);
-        Optional<Alloc> alloc;
-        UserDirectory.StudentProfile student = null;
-        if (value.toUpperCase(Locale.ROOT).startsWith(PASS_PREFIX)) {
-            alloc = passAllocation(value);
-        } else {
-            student = users.studentByCode(value).orElse(null);
-            if (student != null) {
-                alloc = activeOf(student.userId(), term.id(), false);
-            } else {
-                alloc = byName(term.id(), scope, value);
-            }
-        }
-        if (alloc.isEmpty()) {
-            if (student == null || !buildings.gendersOf(scope).contains(student.gender())) {
-                return new Lookup(null);
-            }
-            return new Lookup(new Person(student.name(), student.studentCode(), null, null, null, null, "not-allocated",
-                    List.of(), null, null, List.of(), null, null, null, null, false, null, null, null, null));
-        }
-        Alloc a = alloc.get();
-        Inventory.BedSlot bed = inventory.beds(a.termId(), List.of(a.bedId())).get(a.bedId());
-        if (bed == null || !scope.contains(bed.buildingId())) {
-            return new Lookup(null);
-        }
-        UserDirectory.StudentProfile profile = student != null ? student
-                : users.studentProfile(a.studentId()).orElse(null);
-        return new Lookup(person(a, bed, profile, terms.findPublished(a.termId()).orElse(term)));
-    }
-
-    @Transactional
-    public CheckedIn checkIn(Long termId, String studentCode, List<String> items, String note) {
-        AuthenticatedUser user = currentUser.require(Permission.DESK);
-        UserDirectory.StudentProfile student = users.studentByCode(studentCode == null ? "" : studentCode.trim())
-                .orElseThrow(() -> ApiException.notFound("No Bed is allocated to this student."));
-        Alloc a = activeOf(student.userId(), termId, true)
-                .orElseThrow(() -> ApiException.notFound("No Bed is allocated to this student."));
-        Inventory.BedSlot bed = inventory.beds(a.termId(), List.of(a.bedId())).get(a.bedId());
-        blockScope.check(bed.buildingId());
-        if (a.checkedInAt() != null) {
-            throw ApiException.conflict("ALREADY_CHECKED_IN",
-                    student.name() + " checked in on " + WHEN.format(a.checkedInAt()) + ".");
-        }
-        TermSummary term = terms.findPublished(a.termId()).orElseThrow();
-        Person person = person(a, bed, student, term);
-        List<String> failed = person.checks().stream().filter(c -> !c.passed()).map(Check::label).toList();
-        if (!failed.isEmpty()) {
-            throw ApiException.conflict("CHECK_IN_BLOCKED", "Check-in is blocked: " + String.join("; ", failed) + ".");
-        }
-        Set<String> handed = new LinkedHashSet<>();
-        for (String item : items == null ? List.<String>of() : items) {
-            handed.add(lookups.find("HAND_OVER_ITEM", item == null ? "" : item.trim())
-                    .orElseThrow(() -> FieldErrors.single("items", "Choose the hand-over items from the list."))
-                    .label());
-        }
-        Instant now = Instant.now(clock);
-        int updated = jdbc.sql("""
-                UPDATE asg_allocation SET checked_in_at = :now, checked_in_by = :by, hand_over_items = :items,
-                       check_in_note = :note, resident_at = coalesce(resident_at, :now), version = version + 1
-                WHERE id = :id AND status = 'ACTIVE' AND checked_in_at IS NULL
-                """)
-                .param("now", Timestamp.from(now)).param("by", user.userId())
-                .param("items", handed.toArray(String[]::new))
-                .param("note", note == null || note.isBlank() ? null : note.trim()).param("id", a.id()).update();
-        if (updated == 0) {
-            throw ApiException.conflict("ALREADY_CHECKED_IN", student.name() + " is already checked in.");
-        }
-        stays.joinStay(a.id(), a.residentAt() == null ? now : a.residentAt());
-        audit.record("CHECKED_IN", AuditLog.Tone.SUCCESS, "Allocation", a.id(), "Room " + bed.roomCode() + " · Bed "
-                + bed.bedLabel(), Map.of("items", List.copyOf(handed)));
-        return new CheckedIn(now);
-    }
-
-    private Person person(Alloc a, Inventory.BedSlot bed, UserDirectory.StudentProfile student, TermSummary term) {
-        Optional<Billing.CheckInDue> due = billing.checkInDue(a.id());
-        LocalDate today = today();
-        List<Check> checks = new ArrayList<>();
-        checks.add(new Check("Bed allocated for " + term.name(), true));
-        checks.add(new Check("Balance paid", due.map(d -> d.balance() <= 0).orElse(true)));
-        checks.add(new Check("Utility Deposit paid", due.map(d -> d.utilityDeposit() <= 0).orElse(true)));
-        if (term.checkInStart() != null && term.checkInEnd() != null) {
-            boolean inWindow = !today.isBefore(term.checkInStart()) && !today.isAfter(term.checkInEnd());
-            Optional<LocalDate> late = inWindow ? Optional.empty() : lateDeadline(a.id(), today);
-            checks.add(late.map(d -> new Check("Late check-in approved until " + DAY.format(d), true))
-                    .orElseGet(() -> new Check("Within the check-in window (" + SHORT_DAY.format(term.checkInStart())
-                            + " – " + DAY.format(term.checkInEnd()) + ")", inWindow)));
-        }
-        inventoryCheck(a).ifPresent(checks::add);
-        String status = a.checkedInAt() != null ? "checked-in"
-                : checks.stream().allMatch(Check::passed) ? "ready" : "blocked";
-        List<String> items = a.checkedInAt() != null ? a.handOverItems()
-                : lookups.list("HAND_OVER_ITEM").stream().map(Lookups.Lookup::label).toList();
-        HandoverSummary h = handovers(List.of(a.id())).get(a.id());
-        String handoverStatus = h != null ? h.status() : a.checkedInAt() != null ? "Final" : null;
-        String handoverSource = h == null || h.source() == null ? null : switch (h.source()) {
-            case "AUTO" -> "Deadline passed";
-            case "VERIFIED" -> "Checked in the Room";
-            default -> "As filed";
-        };
-        Instant doorCodeAt = a.codeReleasedAt() != null ? a.codeReleasedAt() : h == null ? null : h.openedAt();
-        Instant utilFrom = a.utilityFrom() != null ? a.utilityFrom() : h == null ? null : h.utilityFrom();
-        return new Person(student == null ? null : student.name(), student == null ? null : student.studentCode(),
-                bed.roomCode(), bed.bedLabel(), "Block " + bed.block(), bed.floor(), status, checks,
-                due.map(d -> new Owes(d.balance(), d.utilityDeposit())).orElse(null), a.checkedInAt(), items,
-                h == null ? null : HandoverCore.code(h.id()), handoverStatus, h == null ? null : h.comparison(),
-                handoverSource, doorCodeAt != null, doorCodeAt, utilFrom,
-                h == null ? null : h.electricity(), h == null ? null : h.water());
-    }
-
-    private Map<Long, HandoverSummary> handovers(List<Long> allocationIds) {
-        if (allocationIds.isEmpty()) {
-            return Map.of();
-        }
-        Map<Long, HandoverSummary> map = new HashMap<>();
-        jdbc.sql("""
-                SELECT DISTINCT ON (allocation_id) id, allocation_id, status, source, comparison, opened_at,
-                       submitted_at, finalized_at, utility_from,
-                       coalesce(verified_electricity, electricity, baseline_electricity) AS electricity,
-                       coalesce(verified_water, water, baseline_water) AS water
-                FROM asg_handover
-                WHERE allocation_id IN (:ids) AND status <> 'CANCELLED'
-                ORDER BY allocation_id, id DESC
-                """).param("ids", allocationIds)
-                .query((rs, i) -> new HandoverSummary(rs.getLong("id"), rs.getLong("allocation_id"),
-                        HandoverCore.STATUSES.getOrDefault(rs.getString("status"), rs.getString("status")),
-                        rs.getString("source"),
-                        rs.getString("comparison") == null ? null
-                                : HandoverCore.COMPARISONS.getOrDefault(rs.getString("comparison"),
-                                        rs.getString("comparison")),
-                        instant(rs, "opened_at"), instant(rs, "submitted_at"), instant(rs, "finalized_at"),
-                        instant(rs, "utility_from"), rs.getBigDecimal("electricity"), rs.getBigDecimal("water")))
-                .list().forEach(h -> map.put(h.allocationId(), h));
-        return map;
-    }
-
-    /**
-     * A new resident (Admin › System parameters › Room handover on) checks in by their check-in inventory: the desk
-     * waits until it is final, so they never become a resident whose Room condition and meters are not recorded.
-     * Empty when no inventory is needed (the setting is off, or they stay in the same Room).
-     */
-    private Optional<Check> inventoryCheck(Alloc a) {
-        if (a.checkedInAt() != null) {
-            return Optional.empty();
-        }
-        Optional<String> status = jdbc.sql("""
-                SELECT status FROM asg_handover WHERE allocation_id = :id AND status <> 'CANCELLED'
-                ORDER BY id DESC LIMIT 1
-                """).param("id", a.id()).query(String.class).optional();
-        if (status.isPresent()) {
-            String hint = switch (status.get()) {
-                case "DRAFT" -> "The student started it but has not submitted it yet.";
-                case "SUBMITTED" -> "Waiting for Staff: confirm it or set a Room visit in Check-in inventories.";
-                case "VERIFYING" -> "Staff check the Room with the student; it is final once the student agrees.";
-                default -> null;
-            };
-            return Optional.of(new Check("Check-in inventory confirmed", "FINAL".equals(status.get()), hint));
-        }
-        Long previousBed = jdbc.sql("""
-                SELECT p.bed_id FROM asg_allocation a JOIN asg_allocation p ON p.id = a.previous_allocation_id
-                WHERE a.id = :id
-                """).param("id", a.id()).query(Long.class).optional().orElse(null);
-        return doorCodes.needsInventory(previousBed, a.bedId())
-                ? Optional.of(new Check("Check-in inventory filed", false,
-                        "At the Room the student starts it on the app (My room › Check-in inventory) and gets the door"
-                                + " code; the check-in is recorded once it is final."))
-                : Optional.empty();
-    }
-
-    private Optional<LocalDate> lateDeadline(long allocationId, LocalDate today) {
-        return jdbc.sql("""
-                SELECT deadline FROM asg_late_check_in
-                WHERE allocation_id = :id AND status = 'APPROVED' AND deadline >= :today
-                ORDER BY deadline DESC LIMIT 1
-                """).param("id", allocationId).param("today", today).query(LocalDate.class).optional();
-    }
-
-    private Optional<Alloc> passAllocation(String value) {
-        String id = value.substring(PASS_PREFIX.length()).trim();
-        if (id.isEmpty() || id.length() > 18 || !id.chars().allMatch(Character::isDigit)) {
-            return Optional.empty();
-        }
-        return jdbc.sql("SELECT * FROM asg_allocation WHERE id = :id AND status = 'ACTIVE'")
-                .param("id", Long.parseLong(id)).query(DeskService::alloc).optional();
-    }
-
-    /** The student's active Allocation in the Term; without a Term, the latest one not checked in yet. */
-    private Optional<Alloc> activeOf(long studentId, Long termId, boolean lock) {
-        return jdbc.sql("SELECT * FROM asg_allocation WHERE student_id = :student AND status = 'ACTIVE'"
-                + (termId != null ? " AND term_id = :term" : "")
-                + " ORDER BY checked_in_at IS NULL DESC, allocated_at DESC LIMIT 1" + (lock ? " FOR UPDATE" : ""))
-                .params(termId != null ? Map.of("student", studentId, "term", termId) : Map.of("student", studentId))
-                .query(DeskService::alloc).optional();
-    }
-
-    /** By name among the Term's Allocations in scope; several matches ask for the student code. */
-    private Optional<Alloc> byName(long termId, Set<Long> scope, String name) {
-        List<Placed> placed = active(termId, scope);
-        Map<Long, String> names = users.displayNames(placed.stream().map(p -> p.alloc().studentId()).toList());
-        String needle = fold(name);
-        List<Alloc> matches = placed.stream().map(Placed::alloc)
-                .filter(a -> names.get(a.studentId()) != null && fold(names.get(a.studentId())).contains(needle))
-                .toList();
-        if (matches.size() > 1) {
-            throw ApiException.conflict("MANY_MATCHES", matches.size()
-                    + " students match this name. Type the student code or scan the pass.");
-        }
-        return matches.stream().findFirst();
+        this.furnitureCharges = furnitureCharges;
+        this.store = store;
     }
 
     // ---------------------------------------------------------------- check-out
@@ -529,21 +236,21 @@ public class DeskService {
     public CheckOutPage checkOutList(Long termId, String block, String q, String reason, String status, PageQuery page) {
         currentUser.require(Permission.DESK);
         BlockSelection scope = blockScope.resolve(block);
-        TermSummary term = term(termId);
+        TermSummary term = store.term(termId);
         // Continuing residents keep living here in the next Term: they leave the list unless a check-out started.
         Set<Long> continuing = Set.copyOf(jdbc.sql("""
                 SELECT student_id FROM asg_allocation
                 WHERE status = 'ACTIVE' AND renewal IS NOT NULL AND term_id <> :t
                 """).param("t", term.id()).query(Long.class).list());
-        List<Placed> rows = checkOutRows(term.id(), scope.ids(), null).stream()
+        List<Placed> rows = store.checkOutRows(term.id(), scope.ids(), null).stream()
                 .filter(p -> p.outStatus() != null || !continuing.contains(p.alloc().studentId())).toList();
         Map<Long, UserDirectory.StudentProfile> students = users.studentProfiles(
                 rows.stream().map(p -> p.alloc().studentId()).toList());
         Names names = names();
         long pending = rows.stream().filter(p -> !"COMPLETED".equals(p.outStatus())).count();
         LocalDate checkOutBy = checkOutBy(term);
-        boolean late = today().isAfter(checkOutBy);
-        String needle = q == null || q.isBlank() ? null : fold(q.trim());
+        boolean late = store.today().isAfter(checkOutBy);
+        String needle = q == null || q.isBlank() ? null : DeskStore.fold(q.trim());
         String reasonCode = reason == null || reason.isBlank() ? null
                 : lookups.find("CHECK_OUT_REASON", reason.trim())
                         .orElseThrow(() -> FieldErrors.single("reason", "Choose a reason from the list.")).code();
@@ -557,10 +264,10 @@ public class DeskService {
                 .thenComparing(CheckOutRow::studentCode, Comparator.nullsLast(Comparator.naturalOrder()));
         List<CheckOutRow> filtered = rows.stream()
                 .filter(p -> reasonCode == null
-                        || reasonCode.equals(p.reason() == null ? DEFAULT_REASON : p.reason()))
+                        || reasonCode.equals(p.reason() == null ? DeskStore.DEFAULT_REASON : p.reason()))
                 .map(p -> row(p, students.get(p.alloc().studentId()), names, late))
-                .filter(r -> needle == null || fold(r.name()).contains(needle) || fold(r.studentCode()).contains(needle)
-                        || fold(r.room()).contains(needle))
+                .filter(r -> needle == null || DeskStore.fold(r.name()).contains(needle) || DeskStore.fold(r.studentCode()).contains(needle)
+                        || DeskStore.fold(r.room()).contains(needle))
                 .sorted(byNaturalRoom)
                 .toList();
         Map<String, Long> statusCounts = new LinkedHashMap<>();
@@ -577,7 +284,7 @@ public class DeskService {
             case "OVERDUE" -> filtered.stream().filter(CheckOutRow::overdue).toList();
             default -> filtered;
         };
-        return new CheckOutPage(today(), pending,
+        return new CheckOutPage(store.today(), pending,
                 lookups.list("CHECK_OUT_REASON").stream().map(Lookups.Lookup::label).toList(),
                 items.stream().skip(page.offset()).limit(page.limit()).toList(), items.size(), checkOutBy,
                 filtered.stream().filter(CheckOutRow::overdue).count(), statusCounts);
@@ -585,18 +292,28 @@ public class DeskService {
 
     @Transactional(readOnly = true)
     public CheckOutDetail checkOutDetail(String allocationId) {
+        return checkOutDetail(allocationId, null, null);
+    }
+
+    /**
+     * The check-out of an Allocation; with both readings given (typed at the desk, not saved yet) its settlement is
+     * estimated from them, so the desk sees the final Utility share before saving.
+     */
+    @Transactional(readOnly = true)
+    public CheckOutDetail checkOutDetail(String allocationId, BigDecimal electricity, BigDecimal water) {
         currentUser.require(Permission.DESK);
         Placed p = checkOutTarget(allocationId, false);
-        OutRecord record = outRecord(p.alloc().id()).orElse(null);
+        OutRecord record = store.outRecord(p.alloc().id()).orElse(null);
         CheckOutRow row = row(p, users.studentProfile(p.alloc().studentId()).orElse(null), names(),
-                today().isAfter(checkOutBy(term(p.alloc().termId()))));
-        Reading reading = record == null || record.electricity() == null ? null
+                store.today().isAfter(checkOutBy(store.term(p.alloc().termId()))));
+        Reading reading = electricity != null && water != null ? new Reading(electricity, water)
+                : record == null || record.electricity() == null ? null
                 : new Reading(record.electricity(), record.water());
         SettlementView settlement;
         String refundStatus = null;
         if (record != null && "COMPLETED".equals(record.status())) {
             settlement = new SettlementView(nz(record.held()), record.period(), nz(record.share()), nz(record.unpaid()),
-                    nz(record.damage()), nz(record.settled()));
+                    nz(record.damage()), nz(record.settled()), null, null);
             refundStatus = billing.checkOutRefundStatus(p.alloc().id()).orElse("None");
         } else {
             long damage = record == null ? 0 : nz(record.damage());
@@ -654,10 +371,10 @@ public class DeskService {
                 ORDER BY id DESC LIMIT 1
                 """).param("a", allocationId)
                 .query((rs, i) -> new HoRow(rs.getLong("id"), rs.getString("source"), rs.getString("status"),
-                        instant(rs, "finalized_at"), instant(rs, "utility_from"),
+                        DeskStore.instant(rs, "finalized_at"), DeskStore.instant(rs, "utility_from"),
                         rs.getBigDecimal("electricity"), rs.getBigDecimal("water"),
                         rs.getString("comparison"), rs.getString("comparison_note"),
-                        rs.getObject("verify_requested_by", Long.class), instant(rs, "submitted_at")))
+                        rs.getObject("verify_requested_by", Long.class), DeskStore.instant(rs, "submitted_at")))
                 .optional().orElse(null);
         if (ho == null) {
             return null;
@@ -722,7 +439,7 @@ public class DeskService {
         Reading reading = new Reading(cmd.electricity(), cmd.water());
         Billing.SettlementRequest request = request(p, reading, damage);
         Instant now = Instant.now(clock);
-        String reason = p.reason() == null ? DEFAULT_REASON : p.reason();
+        String reason = p.reason() == null ? DeskStore.DEFAULT_REASON : p.reason();
 
         if (cmd.draft()) {
             Billing.Settlement estimate = billing.estimateCheckOut(request);
@@ -769,192 +486,6 @@ public class DeskService {
         return new CheckedOut(refund, settled.refundId().isPresent() ? "Pending" : "None");
     }
 
-    // ---------------------------------------------------------------- final meter readings, Room by Room
-
-    /** A Room with leavers waiting: the reading saved on their drafts (null when none yet) and its previous reading. */
-    public record RoomReading(String room, int students, BigDecimal electricity, BigDecimal water,
-            PreviousReading previousReading) {
-    }
-
-    public record RoomReadings(List<RoomReading> items) {
-    }
-
-    /** @param line the file's line (1 = the header), 0 when typed on the page */
-    public record ReadingLine(int line, String room, BigDecimal electricity, BigDecimal water) {
-    }
-
-    public record ReadingProblem(int line, String room, String message) {
-    }
-
-    public record ReadingsSaved(int rooms, int students, List<ReadingProblem> problems) {
-    }
-
-    /**
-     * The Rooms whose leavers have not checked out yet, with the reading already saved on their drafts: the desk
-     * enters the final meter readings Room by Room (or from a file) before the students come, and each check-out
-     * then opens with it (spec §6.16).
-     */
-    @Transactional(readOnly = true)
-    public RoomReadings roomReadings(Long termId, String block) {
-        currentUser.require(Permission.DESK);
-        Map<String, List<Placed>> rooms = waitingByRoom(term(termId).id(), blockScope.resolve(block).ids());
-        List<RoomReading> items = new ArrayList<>();
-        rooms.forEach((room, placed) -> {
-            OutRecord saved = placed.stream().map(p -> outRecord(p.alloc().id()).orElse(null))
-                    .filter(r -> r != null && r.electricity() != null).findFirst().orElse(null);
-            PreviousReading previous = placed.isEmpty() ? null
-                    : billing.lastReading(placed.getFirst().bed().roomId())
-                            .map(r -> new PreviousReading(r.electricity(), r.water(), r.date())).orElse(null);
-            items.add(new RoomReading(room, placed.size(), saved == null ? null : saved.electricity(),
-                    saved == null ? null : saved.water(), previous));
-        });
-        return new RoomReadings(items);
-    }
-
-    /** The template to fill in Excel: one line per Room with leavers waiting, the readings saved so far filled in. */
-    @Transactional(readOnly = true)
-    public byte[] roomReadingsTemplate(Long termId, String block) {
-        List<List<String>> rows = new ArrayList<>();
-        rows.add(List.of("room", "electricity", "water"));
-        for (RoomReading r : roomReadings(termId, block).items()) {
-            rows.add(List.of(r.room(), r.electricity() == null ? "" : r.electricity().toPlainString(),
-                    r.water() == null ? "" : r.water().toPlainString()));
-        }
-        return XlsxFile.of("Readings", rows);
-    }
-
-    /** Reads the template back (CSV or XLSX; headers room/phòng, electricity/điện, water/nước). */
-    @Transactional
-    public ReadingsSaved saveRoomReadingsFile(Long termId, String block, String fileName, byte[] bytes) {
-        currentUser.require(Permission.DESK);
-        List<List<String>> table = SheetFile.rows(fileName, bytes);
-        if (table.isEmpty()) {
-            throw FieldErrors.single("file", "The file is empty.");
-        }
-        List<String> header = table.getFirst().stream().map(SheetFile::key).toList();
-        int room = column(header, "room", "phong", "maphong");
-        int electricity = column(header, "electricity", "dien", "sodien", "chisodien");
-        int water = column(header, "water", "nuoc", "sonuoc", "chisonuoc");
-        if (room < 0 || electricity < 0 || water < 0) {
-            throw FieldErrors.single("file", "The file needs the columns room, electricity and water.");
-        }
-        List<ReadingLine> lines = new ArrayList<>();
-        List<ReadingProblem> problems = new ArrayList<>();
-        for (int i = 1; i < table.size(); i++) {
-            List<String> row = table.get(i);
-            String code = cell(row, room);
-            String e = cell(row, electricity);
-            String w = cell(row, water);
-            if (code.isEmpty() || e.isEmpty() && w.isEmpty()) {
-                continue; // a Room left blank is filled in later
-            }
-            BigDecimal ev = number(e);
-            BigDecimal wv = number(w);
-            if (ev == null || wv == null) {
-                problems.add(new ReadingProblem(i + 1, code, "Enter both readings as numbers."));
-                continue;
-            }
-            lines.add(new ReadingLine(i + 1, code, ev, wv));
-        }
-        ReadingsSaved saved = saveRoomReadings(termId, block, lines);
-        problems.addAll(saved.problems());
-        return new ReadingsSaved(saved.rooms(), saved.students(), problems);
-    }
-
-    /**
-     * Saves each Room's final reading on the check-out drafts of all its leavers (their condition, key and damages
-     * stay as they are). A Room without leavers or a reading below the Room's last one is reported, not saved.
-     */
-    @Transactional
-    public ReadingsSaved saveRoomReadings(Long termId, String block, List<ReadingLine> lines) {
-        AuthenticatedUser user = currentUser.require(Permission.DESK);
-        Map<String, List<Placed>> rooms = waitingByRoom(term(termId).id(), blockScope.resolve(block).ids());
-        Map<String, String> codes = new HashMap<>();
-        rooms.keySet().forEach(r -> codes.put(r.toUpperCase(Locale.ROOT), r));
-        List<ReadingProblem> problems = new ArrayList<>();
-        int savedRooms = 0;
-        int savedStudents = 0;
-        Instant now = Instant.now(clock);
-        for (ReadingLine l : lines == null ? List.<ReadingLine>of() : lines) {
-            String room = l.room() == null ? null : codes.get(l.room().trim().toUpperCase(Locale.ROOT));
-            if (room == null) {
-                problems.add(new ReadingProblem(l.line(), l.room(), "No student is waiting to check out of this Room."));
-                continue;
-            }
-            if (l.electricity() == null || l.water() == null || l.electricity().signum() < 0 || l.water().signum() < 0) {
-                problems.add(new ReadingProblem(l.line(), room, "Enter both readings as numbers of 0 or more."));
-                continue;
-            }
-            Reading reading = new Reading(l.electricity(), l.water());
-            List<Placed> leavers = rooms.get(room);
-            Optional<String> problem = billing.readingProblem(leavers.getFirst().bed().roomId(), reading.electricity(),
-                    reading.water());
-            if (problem.isPresent()) {
-                problems.add(new ReadingProblem(l.line(), room, problem.get()));
-                continue;
-            }
-            for (Placed p : leavers) {
-                jdbc.sql("""
-                        INSERT INTO asg_check_out (allocation_id, reason, status, electricity, water, draft_by, updated_at)
-                        VALUES (:allocation, :reason, 'DRAFT', :electricity, :water, :by, :now)
-                        ON CONFLICT (allocation_id) DO UPDATE SET
-                            status = 'DRAFT', electricity = EXCLUDED.electricity, water = EXCLUDED.water,
-                            draft_by = EXCLUDED.draft_by, updated_at = EXCLUDED.updated_at,
-                            version = asg_check_out.version + 1
-                        WHERE asg_check_out.status <> 'COMPLETED'
-                        """).param("allocation", p.alloc().id())
-                        .param("reason", p.reason() == null ? DEFAULT_REASON : p.reason())
-                        .param("electricity", l.electricity()).param("water", l.water()).param("by", user.userId())
-                        .param("now", Timestamp.from(now)).update();
-            }
-            savedRooms++;
-            savedStudents += leavers.size();
-        }
-        if (savedRooms > 0) {
-            audit.record("CHECK_OUT_READINGS", AuditLog.Tone.INFO, "Check-out", null, savedRooms + " Rooms",
-                    Map.of("rooms", savedRooms, "students", savedStudents));
-        }
-        return new ReadingsSaved(savedRooms, savedStudents, problems);
-    }
-
-    /** Leavers not checked out yet, by Room code (continuing residents stay unless their check-out started). */
-    private Map<String, List<Placed>> waitingByRoom(long termId, Set<Long> scope) {
-        Set<Long> continuing = Set.copyOf(jdbc.sql("""
-                SELECT student_id FROM asg_allocation
-                WHERE status = 'ACTIVE' AND renewal IS NOT NULL AND term_id <> :t
-                """).param("t", termId).query(Long.class).list());
-        // Room codes in reading order: A-110 before A-1003.
-        Map<String, List<Placed>> rooms = new TreeMap<>(Comparator.comparing((String r) -> r.replaceAll("\\d+", ""))
-                .thenComparingLong(r -> Long.parseLong("0" + r.replaceAll("\\D+", ""))).thenComparing(r -> r));
-        checkOutRows(termId, scope, null).stream()
-                .filter(p -> !"COMPLETED".equals(p.outStatus()))
-                .filter(p -> p.outStatus() != null || !continuing.contains(p.alloc().studentId()))
-                .forEach(p -> rooms.computeIfAbsent(p.bed().roomCode(), k -> new ArrayList<>()).add(p));
-        return rooms;
-    }
-
-    private static int column(List<String> header, String... names) {
-        for (String n : names) {
-            int i = header.indexOf(n);
-            if (i >= 0) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    private static String cell(List<String> row, int i) {
-        return i < row.size() && row.get(i) != null ? row.get(i).trim() : "";
-    }
-
-    private static BigDecimal number(String s) {
-        try {
-            return new BigDecimal(s.replace(',', '.'));
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
     /** The damages sent, by furniture item of the Room; an item may be listed once. */
     private Map<Long, Damage> damages(List<Damage> input, long roomId, FieldErrors errors) {
         Map<Long, Damage> damages = new LinkedHashMap<>();
@@ -984,17 +515,6 @@ public class DeskService {
             }
         }
         return damages;
-    }
-
-    /**
-     * The furniture recorded by condition for the check-out: whether any, the charge (lines a Manager reviews or
-     * dropped left out), whether the student is present and agreed, and the items that got worse.
-     */
-    private record WorseItem(long itemId, String condition) {
-    }
-
-    private record FurnitureRecord(boolean recorded, long total, boolean studentPresent, Instant agreedAt,
-            List<WorseItem> worse) {
     }
 
     private FurnitureRecord furnitureRecord(long allocationId) {
@@ -1097,18 +617,18 @@ public class DeskService {
         long id = parseId(allocationId).orElseThrow(() -> ApiException.notFound("This Allocation does not exist."));
         if (lock) {
             // Scope first, without a lock: Staff of another Block must not hold the row they get a 403 for (M7).
-            checkOutRows(null, null, id).stream().findFirst().ifPresent(p -> blockScope.check(p.bed().buildingId()));
+            store.checkOutRows(null, null, id).stream().findFirst().ifPresent(p -> blockScope.check(p.bed().buildingId()));
             // Lock before reading the check-out state: a second submit then sees the first one completed (BE-2ND-02).
             jdbc.sql("SELECT id FROM asg_allocation WHERE id = :id FOR UPDATE").param("id", id).query(Long.class)
                     .optional();
         }
-        Optional<Placed> found = checkOutRows(null, null, id).stream().findFirst();
+        Optional<Placed> found = store.checkOutRows(null, null, id).stream().findFirst();
         if (found.isEmpty()) {
             record Pending(long bedId, long termId, String status, Instant residentAt) {
             }
             Pending pending = jdbc.sql("SELECT bed_id, term_id, status, resident_at FROM asg_allocation WHERE id = :id")
                     .param("id", id).query((rs, i) -> new Pending(rs.getLong("bed_id"), rs.getLong("term_id"),
-                            rs.getString("status"), instant(rs, "resident_at")))
+                            rs.getString("status"), DeskStore.instant(rs, "resident_at")))
                     .optional().orElse(null);
             if (pending != null && "ACTIVE".equals(pending.status()) && pending.residentAt() == null) {
                 Inventory.BedSlot bed = inventory.beds(pending.termId(), List.of(pending.bedId())).get(pending.bedId());
@@ -1124,43 +644,8 @@ public class DeskService {
         return p;
     }
 
-    /** Residents' Allocations and the ones ended by check-out, with their check-out record. */
-    private List<Placed> checkOutRows(Long termId, Set<Long> scope, Long allocationId) {
-        String where = allocationId != null ? "a.id = :id" : "a.term_id = :term";
-        List<Object[]> raw = jdbc.sql("""
-                SELECT a.*, c.reason AS out_reason, c.status AS out_status, c.completed_at AS out_completed
-                FROM asg_allocation a LEFT JOIN asg_check_out c ON c.allocation_id = a.id
-                WHERE %s AND ((a.status = 'ACTIVE' AND a.resident_at IS NOT NULL)
-                              OR (a.status = 'ENDED' AND a.end_reason = 'CHECK_OUT'))
-                """.formatted(where))
-                .params(allocationId != null ? Map.of("id", allocationId) : Map.of("term", termId))
-                .query((rs, i) -> new Object[] { alloc(rs, i), rs.getString("out_reason"), rs.getString("out_status"),
-                        instant(rs, "out_completed") })
-                .list();
-        Map<Long, Inventory.BedSlot> beds = beds(raw.stream().map(r -> (Alloc) r[0]).toList());
-        List<Placed> result = new ArrayList<>();
-        for (Object[] r : raw) {
-            Alloc a = (Alloc) r[0];
-            Inventory.BedSlot bed = beds.get(a.bedId());
-            if (bed != null && (scope == null || scope.contains(bed.buildingId()))) {
-                result.add(new Placed(a, bed, (String) r[1], (String) r[2], (Instant) r[3]));
-            }
-        }
-        return result;
-    }
-
-    private Optional<OutRecord> outRecord(long allocationId) {
-        return jdbc.sql("SELECT * FROM asg_check_out WHERE allocation_id = :id").param("id", allocationId)
-                .query((rs, i) -> new OutRecord(rs.getString("status"), rs.getBigDecimal("electricity"),
-                        rs.getBigDecimal("water"), rs.getObject("damage_charge", Long.class),
-                        rs.getObject("deposit_held", Long.class), rs.getObject("utility_share", Long.class),
-                        rs.getObject("unpaid_utility", Long.class), rs.getString("share_period"),
-                        rs.getObject("settled_amount", Long.class)))
-                .optional();
-    }
-
     private CheckOutRow row(Placed p, UserDirectory.StudentProfile student, Names names, boolean late) {
-        String reason = lookups.find("CHECK_OUT_REASON", p.reason() == null ? DEFAULT_REASON : p.reason())
+        String reason = lookups.find("CHECK_OUT_REASON", p.reason() == null ? DeskStore.DEFAULT_REASON : p.reason())
                 .map(Lookups.Lookup::label).orElse(p.reason());
         String status = "COMPLETED".equals(p.outStatus()) ? "Checked out"
                 : "DRAFT".equals(p.outStatus()) ? "Draft" : "Pending";
@@ -1171,42 +656,8 @@ public class DeskService {
     }
 
     private static SettlementView view(Billing.Settlement s) {
-        return new SettlementView(s.held(), s.periodLabel(), s.share(), s.unpaid(), s.damage(), s.refund());
-    }
-
-    // ---------------------------------------------------------------- helpers
-
-    /** The Beds of the Allocations, each with its Room's class in the Allocation's Term. */
-    private Map<Long, Inventory.BedSlot> beds(List<Alloc> allocations) {
-        Map<Long, Inventory.BedSlot> result = new HashMap<>();
-        allocations.stream().collect(Collectors.groupingBy(Alloc::termId))
-                .forEach((term, list) -> result.putAll(inventory.beds(term, list.stream().map(Alloc::bedId).toList())));
-        return result;
-    }
-
-    /** Active Allocations of the Term with Beds in scope. */
-    private List<Placed> active(long termId, Set<Long> scope) {
-        List<Alloc> list = jdbc.sql("SELECT * FROM asg_allocation WHERE term_id = :term AND status = 'ACTIVE'")
-                .param("term", termId).query(DeskService::alloc).list();
-        Map<Long, Inventory.BedSlot> beds = inventory.beds(termId, list.stream().map(Alloc::bedId).toList());
-        return list.stream().filter(a -> beds.get(a.bedId()) != null && scope.contains(beds.get(a.bedId()).buildingId()))
-                .map(a -> new Placed(a, beds.get(a.bedId()), null, null, null)).toList();
-    }
-
-    private TermSummary term(Long termId) {
-        if (termId != null) {
-            return terms.findPublished(termId).orElseThrow(() -> ApiException.notFound("This Term does not exist."));
-        }
-        return terms.publishedTerms().stream().filter(TermSummary::current).findFirst()
-                .or(terms::openForRegistration)
-                .orElseThrow(() -> ApiException.notFound("No Term is published yet."));
-    }
-
-    private LocalDate today() {
-        return LocalDate.ofInstant(Instant.now(clock), TimeConfig.CAMPUS_ZONE);
-    }
-
-    private record Names(Map<Long, String> types, Map<Long, String> classes) {
+        return new SettlementView(s.held(), s.periodLabel(), s.share(), s.unpaid(), s.damage(), s.refund(), s.freeKwh(),
+                s.freeM3());
     }
 
     private Names names() {
@@ -1214,15 +665,6 @@ public class DeskService {
                 catalog.roomTypes().stream().collect(Collectors.toMap(Catalog.RoomTypeInfo::id, Catalog.RoomTypeInfo::name)),
                 catalog.roomClasses().stream()
                         .collect(Collectors.toMap(Catalog.RoomClassInfo::id, Catalog.RoomClassInfo::name)));
-    }
-
-    /** Lower case without Vietnamese diacritics, so "nguyen van" finds "Nguyễn Văn". */
-    private static String fold(String s) {
-        if (s == null) {
-            return "";
-        }
-        return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "").replace('đ', 'd').replace('Đ', 'D')
-                .toLowerCase(Locale.ROOT);
     }
 
     private static Optional<Long> parseId(String value) {
@@ -1234,19 +676,5 @@ public class DeskService {
 
     private static long nz(Long value) {
         return value == null ? 0 : value;
-    }
-
-    private static Alloc alloc(ResultSet rs, int i) throws SQLException {
-        Array items = rs.getArray("hand_over_items");
-        List<String> list = items == null ? List.of() : Arrays.asList((String[]) items.getArray());
-        return new Alloc(rs.getLong("id"), rs.getLong("term_id"), rs.getLong("student_id"), rs.getLong("bed_id"),
-                rs.getString("status"), instant(rs, "checked_in_at"), List.copyOf(list.stream().filter(Objects::nonNull)
-                        .toList()), instant(rs, "resident_at"), instant(rs, "code_released_at"),
-                instant(rs, "utility_from"));
-    }
-
-    private static Instant instant(ResultSet rs, String column) throws SQLException {
-        Timestamp t = rs.getTimestamp(column);
-        return t == null ? null : t.toInstant();
     }
 }

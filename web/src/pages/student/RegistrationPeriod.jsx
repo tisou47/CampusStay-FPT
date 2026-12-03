@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react'
 import { api } from '@/api/endpoints'
+import { useSession } from '@/app/session'
 import { useQuery } from '@/api/hooks'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Display'
@@ -26,6 +27,7 @@ import { typeName } from '@/lib/furniture'
 import { StudentPage } from './shared'
 import { timeLeft } from './board'
 import { TermSchedule } from './schedule'
+import { LIVE_APPLICATION } from './apply/wizard'
 import { t, tr } from '@/i18n'
 
 // SCR-HOME-05 Registration period details (spec §6.5): the schedule, prices, house rules and questions of a published
@@ -210,7 +212,7 @@ function PricesExplorer({ d }) {
                           <div className="grid grid-cols-1 gap-3 border-t border-line/60 bg-subtle/40 px-4 py-3.5 lg:grid-cols-12">
                             {/* Left: Detailed Fee Breakdown */}
                             <div className="flex flex-col gap-2 rounded-xl bg-surface p-3.5 lg:col-span-6">
-                              <span className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-fg-tertiary uppercase">
+                              <span className="flex items-center gap-1.5 text-sm font-semibold text-fg-tertiary">
                                 <Banknote size={14} aria-hidden="true" className="text-fg-brand" />
                                 {t('Fee breakdown')}
                               </span>
@@ -237,7 +239,7 @@ function PricesExplorer({ d }) {
                             {/* Right: Included Furniture & Amenities */}
                             <div className="flex flex-col justify-between gap-2.5 rounded-xl bg-surface p-3.5 lg:col-span-6">
                               <div className="flex flex-col gap-2">
-                                <span className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-fg-tertiary uppercase">
+                                <span className="flex items-center gap-1.5 text-sm font-semibold text-fg-tertiary">
                                   <Package size={14} aria-hidden="true" className="text-fg-brand" />
                                   {t('Included furniture & amenities')}
                                 </span>
@@ -412,10 +414,14 @@ function FaqAccordionTab({ faq = [] }) {
   )
 }
 
+
 export default function RegistrationPeriod() {
   const { termId } = useParams()
+  const { setTermId } = useSession()
   const [tab, setTab] = useState('timeline')
   const query = useQuery(['registration-period', termId], ({ signal }) => api.registrationPeriods.details(termId, { signal }))
+  // A student who already applied for this Term opens the Application instead of a second one (QA B19).
+  const mine = useQuery(['applications', 'mine', 'all'], ({ signal }) => api.me.applications({ page: 1, pageSize: 50 }, { signal }))
   const d = query.data
   if (d === undefined) {
     return query.error ? (
@@ -425,6 +431,7 @@ export default function RegistrationPeriod() {
     )
   }
 
+  const applied = (mine.data?.items ?? []).find((a) => a.termName === d.name && LIVE_APPLICATION.includes(a.status))
   const closes = d.timeline.find((m) => m.key === 'registrationClosesAt')
   const closesLeft = d.status === 'Open' && closes ? timeLeft(closes.at) : null
   const roomTypesCount = groupByType(d.prices).length
@@ -451,8 +458,13 @@ export default function RegistrationPeriod() {
               {t('Registration closes in {left}.', { left: closesLeft })}
             </span>
           )}
-          {d.status === 'Open' && (
-            <Button variant="primary" to="/student/apply/term">
+          {applied ? (
+            <Button variant="primary" to={`/student/applications/${applied.id}`}>
+              View application
+            </Button>
+          ) : d.status === 'Open' && (
+            // The wizard applies for the session Term: make it this period's Term first (WEB-STU-08).
+            <Button variant="primary" to="/student/apply/term" onClick={() => setTermId(termId)}>
               Apply now
             </Button>
           )}

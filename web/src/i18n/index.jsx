@@ -15,8 +15,11 @@ import englishOne from './en-plurals'
  * (PUT /auth/me/locale), so notifications, push and emails follow it. Changing it rebuilds the screens
  * (LanguageScope) with the data they show, so nothing loads again on screen.
  *
- * The screens' Vietnamese texts (./vi-pages.js, the largest file of the app) are a chunk of their own, loaded by
- * loadLanguage('vi') before the app renders in Vietnamese or switches to it; English never downloads them.
+ * The screens' Vietnamese texts are chunks of their own, never downloaded in English (WEB-ADM-32):
+ *  - ./vi-pages.js, what every portal may show (sign-in, shared components, API texts), loaded by loadLanguage('vi')
+ *    before the app renders in Vietnamese or switches to it;
+ *  - ./vi-student.js, or ./vi-office.js with the role's own file, loaded by loadPortalTexts(portal) when a portal opens (the router waits
+ *    for them), and again on a switch to Vietnamese for the portals already opened.
  */
 
 export const LANGUAGES = [
@@ -42,31 +45,50 @@ export const getLang = () => current
 
 // Shell texts first, the screens' texts merged in later: the screens' entries win, as when they were one object.
 const vi = { ...shell }
-let pagesLoaded = null
+const CHUNKS = {
+  pages: () => import('./vi-pages'),
+  student: () => import('./vi-student'),
+  office: () => import('./vi-office'),
+  staff: () => import('./vi-staff'),
+  manager: () => import('./vi-manager'),
+  admin: () => import('./vi-admin'),
+}
+const loaded = {}
+const portals = new Set()
 
-/** Loads what `lang` needs before it is shown. A failed load resolves too: the screens then show English. */
-export function loadLanguage(lang) {
-  if (lang !== 'vi') return Promise.resolve()
-  pagesLoaded ??= import('./vi-pages').then(
-    ({ default: pages }) => {
-      Object.assign(vi, pages)
+/** Loads one chunk once; a failed load resolves too (the screens then show English) and is tried again next time. */
+function loadChunk(name) {
+  loaded[name] ??= CHUNKS[name]().then(
+    ({ default: texts }) => {
+      Object.assign(vi, texts)
       patterns = null
     },
     () => {
-      pagesLoaded = null
+      loaded[name] = null
     },
   )
-  return pagesLoaded
+  return loaded[name]
+}
+
+/** Loads what `lang` needs before it is shown: the common texts and those of the portals opened so far. */
+export function loadLanguage(lang) {
+  if (lang !== 'vi') return Promise.resolve()
+  return Promise.all(['pages', ...portals].map(loadChunk))
+}
+
+/** The texts of a portal ('student', 'staff', 'manager' or 'admin'), before its first page shows; nothing to load in English. */
+export function loadPortalTexts(portal) {
+  if (portal !== 'student') portals.add('office')
+  portals.add(portal)
+  return current === 'vi' || requested === 'vi' ? loadLanguage('vi') : Promise.resolve()
 }
 
 if (current === 'vi') loadLanguage('vi')
 
 if (import.meta.hot) {
-  import.meta.hot.accept('./vi-pages', (mod) => {
-    if (mod?.default) {
-      Object.assign(vi, mod.default)
-      patterns = null
-    }
+  import.meta.hot.accept(['./vi-pages', './vi-student', './vi-office', './vi-staff', './vi-manager', './vi-admin'], (mods) => {
+    for (const mod of mods) if (mod?.default) Object.assign(vi, mod.default)
+    patterns = null
   })
 }
 
@@ -104,9 +126,10 @@ function compiled() {
         const m = /^\{(\w+)\}$/.exec(part)
         if (!m) return escape(part)
         names.push(m[1])
-        return '(.+?)'
+        // Count slots take only numbers: else "{n} of {total}" turned any API text with " of " into "a/b".
+        return /^(n|total|count|done|p)$/.test(m[1]) ? '([\\d.,]+%?)' : '(.+?)'
       })
-      return { re: new RegExp(`^${source.join('')}$`, 's'), names, value, fixed: key.replace(/\{\w+\}/g, '').length }
+      return { re: new RegExp(`^${source.join('')}$`, 's'), names, value, fixed: key.replace(/\{\w+\}/g, '').length, dotted: key.includes(' · ') }
     })
     // The most specific key wins: "The stay of {name} has started…" before "{n} of {total}".
     .sort((a, b) => b.fixed - a.fixed)
@@ -117,12 +140,28 @@ function compiled() {
 export function tr(text) {
   if (text == null || current !== 'vi' || typeof text !== 'string') return text ?? ''
   if (vi[text] != null) return vi[text]
-  for (const p of compiled()) {
+  const dotted = text.includes(' · ')
+  const match = (p) => {
     const m = p.re.exec(text)
-    if (m) {
-      // Values are API texts too ("Escalated: Past the 8-hour limit"): each one is translated the same way.
-      const vars = Object.fromEntries(p.names.map((name, i) => [name, tr(m[i + 1])]))
-      return fill(p.value, vars)
+    // Values are API texts too ("Escalated: Past the 8-hour limit"): each one is translated the same way.
+    return m && fill(p.value, Object.fromEntries(p.names.map((name, i) => [name, tr(m[i + 1])])))
+  }
+  // A text joined with " · " is matched only by keys built the same way ("Room {room} · Bed {bed}") before it is cut
+  // into parts: else "Room {code}" swallowed "Room fee · Spring 2027 · Room C-712" into "Phòng fee · …".
+  for (const p of compiled()) {
+    if (dotted && !p.dotted) continue
+    const found = match(p)
+    if (found) return found
+  }
+  if (dotted) {
+    // API texts joined with " · " ("Balance · Spring 2027", "2-bed · Basic"): translate each part.
+    const parts = text.split(' · ')
+    const done = parts.map((s) => tr(s))
+    if (done.some((s, i) => s !== parts[i])) return done.join(' · ')
+    for (const p of compiled()) {
+      if (p.dotted) continue
+      const found = match(p)
+      if (found) return found
     }
   }
   return text

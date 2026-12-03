@@ -74,6 +74,23 @@ class PasswordFlowIT {
         signIn(email, NEW_PASSWORD);
     }
 
+    /** TC-AUTH-100: the link check says at once whether a link works, uses nothing, and refuses a used or unknown link. */
+    @Test
+    void checkLinkBeforeTheForm() throws Exception {
+        String email = "se190016@student.campusstay.test";
+        String token = requestResetToken(email);
+        checkLink(token).andExpect(status().isNoContent());
+        checkLink(token).andExpect(status().isNoContent()); // checking does not use the link
+        reset(token, NEW_PASSWORD).andExpect(status().isNoContent());
+
+        checkLink(token)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("LINK_INVALID"));
+        checkLink("not-a-real-token")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("LINK_INVALID"));
+    }
+
     /** TC-AUTH-024 (negative): a weak new password is refused and the link stays usable. */
     @Test
     void resetRejectsWeakPasswordAndKeepsLink() throws Exception {
@@ -148,6 +165,11 @@ class PasswordFlowIT {
             throw new AssertionError("No reset link in the queued email");
         }
         return m.group(1);
+    }
+
+    private ResultActions checkLink(String token) throws Exception {
+        return mvc.perform(post("/auth/password/check-link").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + token + "\"}"));
     }
 
     private ResultActions reset(String token, String newPassword) throws Exception {

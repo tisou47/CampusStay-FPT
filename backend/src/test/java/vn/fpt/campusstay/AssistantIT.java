@@ -34,7 +34,7 @@ import vn.fpt.campusstay.service.assistant.AssistantModel.Message;
 
 /** The students' AI assistant (ADR-28, A-68) with the model replaced; its Ollama adapter has its own test. */
 @SpringBootTest(properties = { "campusstay.assistant.base-url=http://model.test",
-        "campusstay.assistant.requests-per-hour=3" })
+        "campusstay.assistant.requests-per-hour=3", "campusstay.assistant.max-concurrent=1" })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(PostgresTestcontainer.class)
@@ -107,6 +107,29 @@ class AssistantIT {
         List<Message> followUp = seen.get(1);
         assertThat(followUp).extracting(Message::role).containsExactly("system", "user", "assistant", "system", "user");
         assertThat(followUp.getLast().content()).isEqualTo("Còn hóa đơn nào không?");
+    }
+
+    /** TC-AST-506 (BE-PLT-18): while the model writes as many answers as it may, the next question is told to come back. */
+    @Test
+    void answersAFewStudentsAtOnce() throws Exception {
+        var started = new java.util.concurrent.CountDownLatch(1);
+        var go = new java.util.concurrent.CountDownLatch(1);
+        doAnswer(inv -> {
+            started.countDown();
+            go.await();
+            return "ok";
+        }).when(model).chat(any());
+        String first = bearer(mvc, StayFlow.student(30));
+        String second = bearer(mvc, StayFlow.student(31));
+        try (var pool = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            var slow = pool.submit(() -> ask(first, question("Hi")).andExpect(status().isOk()));
+            started.await();
+            ask(second, question("Hi")).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.code").value("ASSISTANT_BUSY"));
+            go.countDown();
+            slow.get();
+        }
+        ask(second, question("Hi")).andExpect(status().isOk());
     }
 
     /**

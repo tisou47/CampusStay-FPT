@@ -1,0 +1,13 @@
+$kind: http-request
+name: '/refunds/{id}/payment'
+method: GET
+url: '{{baseUrl}}/refunds/:id/payment'
+order: 5000
+description: |-
+  `GET /refunds/{id}/payment` (Managers, W3-D4, BE-APP-BIL-18) → `{ refundId, amount, status, content: 'REFUND-<id>', bank: { bin, name, holder, accountNumber }, qr: { image } }` (VietQR image URL built from the student's bank BIN, account, amount and content, like the Invoice QR); `409 NO_REFUND_ACCOUNT` when the student has not entered a bank account (or it was entered as free text without a BIN), `409 REFUND_CLOSED` when the refund is Rejected or Paid. The transfer is then recorded with `POST /refunds/{id}/paid`
+
+  Contract: `tools/postman/api-contract.md` › Manager › Finance
+pathVariables:
+  - key: id
+    value: ''
+    description: 'The record id or code (Applications APP-…, Invoices INV-…, Maintenance Requests MR-…)'

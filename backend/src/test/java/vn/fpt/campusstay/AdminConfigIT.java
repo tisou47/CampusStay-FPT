@@ -281,7 +281,7 @@ class AdminConfigIT {
                 .andExpect(jsonPath("$.readingDay").doesNotExist())
                 .andExpect(jsonPath("$.options.overdueReminder").doesNotExist());
         String valid = """
-                {"priceKwh":3800,"priceM3":16000,"paymentDueDays":10,"rounding":"ROUND_UP_500",
+                {"priceKwh":3800,"priceM3":16000,"freeKwh":0,"freeM3":0,"paymentDueDays":10,"rounding":"ROUND_UP_500",
                  "estimateMonthly":300000,"monthsHeld":2,"blockChangesWhenOverdue":true}""";
         mvc.perform(as(put("/admin/utility")).contentType(MediaType.APPLICATION_JSON)
                 .content(valid.replace("\"paymentDueDays\":10", "\"paymentDueDays\":9").replace("ROUND_UP_500", "HALF")))
@@ -295,6 +295,38 @@ class AdminConfigIT {
         mvc.perform(as(get("/admin/audit-log")).param("action", "Utility updated"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items", hasSize(1)));
+    }
+
+    private static final String UTILITY_WITH_ALLOWANCE = """
+            {"priceKwh":3500,"priceM3":15000,"freeKwh":%s,"freeM3":%s,"paymentDueDays":7,"rounding":"ROUND_UP_1000",
+             "estimateMonthly":300000,"monthsHeld":2,"blockChangesWhenOverdue":true}""";
+
+    /** TC-CFG-601: Admin › Utility saves the free electricity and water per person per month. */
+    @Test
+    void utilityFreeAllowanceRoundTrips() throws Exception {
+        mvc.perform(as(put("/admin/utility")).contentType(MediaType.APPLICATION_JSON)
+                .content(UTILITY_WITH_ALLOWANCE.formatted("200", "12")))
+                .andExpect(status().isOk());
+        mvc.perform(as(get("/admin/utility")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.freeKwh").value(200))
+                .andExpect(jsonPath("$.freeM3").value(12));
+        mvc.perform(as(put("/admin/utility")).contentType(MediaType.APPLICATION_JSON)
+                .content(UTILITY_WITH_ALLOWANCE.formatted("0", "0")))
+                .andExpect(status().isOk());
+    }
+
+    /** TC-CFG-602: a negative or missing free amount is refused and nothing is saved. */
+    @Test
+    void utilityFreeAllowanceRejectsNegative() throws Exception {
+        mvc.perform(as(put("/admin/utility")).contentType(MediaType.APPLICATION_JSON)
+                .content(UTILITY_WITH_ALLOWANCE.formatted("-1", "null")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details.fields.freeKwh").exists())
+                .andExpect(jsonPath("$.details.fields.freeM3").exists());
+        mvc.perform(as(get("/admin/utility")))
+                .andExpect(jsonPath("$.freeKwh").value(0))
+                .andExpect(jsonPath("$.freeM3").value(0));
     }
 
     /** TC-CFG-012 (permission): a Manager cannot open Admin configuration. */

@@ -29,6 +29,9 @@ public interface Applications {
     /** Approved Applications of the Term, not yet Allocated. */
     List<Candidate> approved(long termId);
 
+    /** Applications of the Term whose Deposit is unpaid or that nobody decided yet. */
+    int undecided(long termId);
+
     Optional<Candidate> find(long applicationId);
 
     /** By code ({@code APP-SP27-000123}) or numeric id. */

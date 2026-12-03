@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, Building, Check, CircleHelp, Download, FileSpreadsheet, Gauge, PanelRightOpen, RotateCcw, TriangleAlert, Upload, X } from 'lucide-react'
+import { Building, Check, Download, Gauge, PanelRightOpen, RotateCcw, TriangleAlert, Upload } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { invalidate, useMutation, useQuery } from '@/api/hooks'
 import { useSession } from '@/app/session'
 import { useToast } from '@/app/toast'
+import { useUnsavedChanges } from '@/app/unsaved'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { Button, IconButton } from '@/components/ui/Button'
 import { Alert, Divider, ProgressBar } from '@/components/ui/Display'
@@ -15,7 +16,7 @@ import { Table, TBody, THead, Td, Th, Tr } from '@/components/ui/Table'
 import { Tag } from '@/components/ui/Tag'
 import { Tooltip, Truncate } from '@/components/ui/Tooltip'
 import { formatDate, formatDateRange, formatNumber, formatPercent } from '@/lib/format'
-import { parseDecimal } from '@/lib/numbers'
+import { parseReading } from '@/lib/numbers'
 import { cx } from '@/lib/cx'
 import { t, tr } from '@/i18n'
 
@@ -38,50 +39,7 @@ const statusTone = { Entered: 'success', Confirmed: 'info', Missing: 'warning', 
 const asText = (v) => (v == null ? '' : String(v))
 const parse = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v))
 const SAVE_DELAY = 500
-const GUIDE_KEY = 'meterGuideDismissed'
-
-function guideDismissed() {
-  try {
-    return localStorage.getItem(GUIDE_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-function rememberGuide(dismissed) {
-  try {
-    if (dismissed) localStorage.setItem(GUIDE_KEY, '1')
-    else localStorage.removeItem(GUIDE_KEY)
-  } catch {
-    // Storage unavailable: the choice lasts until the page is closed.
-  }
-}
-
-/* ---------------------------------------------------------------- guide and summary */
-
-const GUIDE = [
-  'Download the template: one line per room with last month’s values.',
-  'Fill the electricity and water columns in Excel; leave rooms you have not read blank.',
-  'Upload it (XLSX or CSV). Every line is checked before any is saved.',
-]
-
-function GuideBanner({ onDismiss }) {
-  return (
-    <div className="flex h-9 shrink-0 items-center gap-2 rounded-lg border border-line bg-surface pr-1 pl-3 text-sm text-fg-secondary">
-      <FileSpreadsheet size={16} aria-hidden="true" className="shrink-0 text-fg-brand" />
-      <ol className="flex min-w-0 flex-1 items-center gap-2">
-        {GUIDE.map((step, i) => (
-          <li key={step} className="flex min-w-0 flex-1 items-center gap-2">
-            {i > 0 && <ArrowRight size={14} aria-hidden="true" className="shrink-0 text-fg-tertiary" />}
-            <Truncate tip={`${i + 1}. ${t(step)}`}>
-              <strong className="font-medium text-fg">{i + 1}.</strong> {t(step)}
-            </Truncate>
-          </li>
-        ))}
-      </ol>
-      <IconButton icon={X} size="sm" iconSize={14} aria-label={t('Hide the guide')} onClick={onDismiss} />
-    </div>
-  )
-}
+/* ---------------------------------------------------------------- summary */
 
 function Segment({ tip, children, className }) {
   return (
@@ -221,6 +179,8 @@ function MeterRow({ r, index, periodId, closed, onSaved, onOpen, onMove }) {
   const dirty = e !== base.current.e || w !== base.current.w
   const incomplete = dirty && (eN == null) !== (wN == null)
   const ready = dirty && eN != null && wN != null && !eLow && !wLow && !closed
+  // A typed reading not saved yet asks before leaving the page or switching the language.
+  useUnsavedChanges(dirty && !closed)
 
   const save = useCallback(async () => {
     clearTimeout(timer.current)
@@ -409,7 +369,7 @@ function RoomDrawer({ periodId, periodLabel, room, closed, onClose, onChanged })
     setW(r.water?.current == null ? '' : String(r.water.current))
   }, [r])
 
-  const save = useMutation(() => api.meters.save(periodId, room, { electricity: parseDecimal(e), water: parseDecimal(w) }), {
+  const save = useMutation(() => api.meters.save(periodId, room, { electricity: parseReading(e), water: parseReading(w) }), {
     invalidates: ['meters'],
     onSuccess: () => {
       onChanged(room)
@@ -427,8 +387,8 @@ function RoomDrawer({ periodId, periodLabel, room, closed, onClose, onChanged })
   })
 
   // Decimals are kept ("12,5" is 12.5, not 125: WEB-OPS-01); text that is not a number blocks the save.
-  const eNum = parseDecimal(e)
-  const wNum = parseDecimal(w)
+  const eNum = parseReading(e)
+  const wNum = parseReading(w)
   const invalid = eNum == null || wNum == null || Number.isNaN(eNum) || Number.isNaN(wNum)
     || (r && (eNum < r.electricity.previous || wNum < r.water.previous))
 
@@ -465,6 +425,8 @@ function RoomDrawer({ periodId, periodLabel, room, closed, onClose, onChanged })
             {(d.priceKwh || d.priceM3) && (
               <p className="text-sm text-fg-tertiary">
                 {t('Price {kwh} ₫/kWh · {m3} ₫/m³ (Admin › Utility).', { kwh: formatNumber(d.priceKwh), m3: formatNumber(d.priceM3) })} {tr(d.roundingNote)}
+                {(d.freeKwhPerPerson > 0 || d.freeM3PerPerson > 0) &&
+                  ` ${t('Free {kwh} kWh · {m3} m³ per person per month; shares are after it.', { kwh: formatNumber(d.freeKwhPerPerson), m3: formatNumber(d.freeM3PerPerson) })}`}
               </p>
             )}
             {d.status === 'Check value' && (
@@ -556,16 +518,12 @@ export default function MeterReadings() {
   const periods = useQuery(['meters', 'periods', block], ({ signal }) => api.meters.periods({ block }, { signal }), { enabled: Boolean(block) })
   const [periodId, setPeriodId] = useState(null)
   const activePeriod = periodId ?? periods.data?.items?.[0]?.id
-  // The status filter starts on Missing for a period still open (the rooms left to read) and on every room for a
-  // closed one (nothing is missing there); choosing another period goes back to that default.
-  const [chosenStatus, setStatus] = useState(null)
-  const periodClosed = Boolean(periods.data?.items?.find((p) => p.id === activePeriod)?.closed)
-  const status = chosenStatus ?? (periodClosed ? '' : 'Missing')
+  // Default the status filter to All ("") on initial load and when switching block or period.
+  const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(50)
   const [openRoom, setOpenRoom] = useState(null)
   const [closing, setClosing] = useState(false)
-  const [guideHidden, setGuideHidden] = useState(guideDismissed)
 
   // The rows ('meter-rows') reload only when the filters change or after an upload or a close; a reading saved in a
   // row patches that row and refreshes the summary ('meters'), so the rows being typed in never jump.
@@ -645,10 +603,6 @@ export default function MeterReadings() {
     setStatus(next)
     setPage(1)
   }
-  const toggleGuide = (hidden) => {
-    rememberGuide(hidden)
-    setGuideHidden(hidden)
-  }
   // Below 1440 px the outline buttons show their icon only; the tooltip names them.
   const narrowLabel = 'max-[1439px]:sr-only'
 
@@ -668,7 +622,7 @@ export default function MeterReadings() {
                 onChange={(e) => {
                   setBlock(e.target.value)
                   setPeriodId(null)
-                  setStatus(null)
+                  setStatus('')
                   setPage(1)
                 }}
                 options={blocks.map((b) => ({ value: b, label: t('Block {code}', { code: b }) }))}
@@ -680,7 +634,7 @@ export default function MeterReadings() {
               value={activePeriod ?? ''}
               onChange={(e) => {
                 setPeriodId(e.target.value)
-                setStatus(null)
+                setStatus('')
                 setPage(1)
               }}
               options={(periods.data?.items ?? []).map((p) => ({ value: p.id, label: t('Period: {label}', { label: tr(p.label) }) }))}
@@ -696,9 +650,6 @@ export default function MeterReadings() {
             <Button icon={Download} iconSize={16} tip="Download template" className="max-[1439px]:px-2" onClick={() => template.run()} disabled={!activePeriod || template.pending}>
               <span className={narrowLabel}>{t('Download template')}</span>
             </Button>
-            {guideHidden && (
-              <IconButton icon={CircleHelp} variant="outline" iconSize={16} aria-label={t('Show the guide')} onClick={() => toggleGuide(false)} />
-            )}
             <Button icon={Upload} iconSize={16} tip="Upload filled file" className="max-[1439px]:px-2" onClick={() => fileInput.current?.click()} disabled={closed || !activePeriod || importCsv.pending}>
               <span className={narrowLabel}>{t('Upload filled file')}</span>
             </Button>
@@ -719,8 +670,6 @@ export default function MeterReadings() {
           </>
         }
       />
-
-      {!closed && activePeriod && !guideHidden && <GuideBanner onDismiss={() => toggleGuide(true)} />}
 
       {closed && (
         <Alert type="success" title={t('{period} is closed', { period: tr(period.label) })} className="shrink-0 py-2">

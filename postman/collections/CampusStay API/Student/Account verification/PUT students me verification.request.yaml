@@ -20,5 +20,6 @@ body:
       "dateOfBirth": "2026-12-01",
       "major": "",
       "cohort": "",
-      "phone": ""
+      "phone": "",
+      "privacyNoticeVersion": ""
     }

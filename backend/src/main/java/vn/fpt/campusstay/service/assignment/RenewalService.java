@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
@@ -144,7 +145,9 @@ public class RenewalService {
                     ON CONFLICT (term_id) DO NOTHING
                     """).param("t", r.termId()).param("p", r.previousTermId()).param("now", Timestamp.from(now)).update();
             if (inserted > 0) {
-                created += open(r, now);
+                created += open(r, now, false);
+            } else if (now.isBefore(r.requestsCloseAt())) {
+                created += open(r, now, true);
             }
         }
         return created;
@@ -153,8 +156,10 @@ public class RenewalService {
     /**
      * Every resident of N who is not leaving (no check-out started, no termination) keeps their Bed into N+1:
      * continuing while Terms remain on the Stay, awaiting extension when N is its last Term.
+     *
+     * @param late the window is already open: only who became a resident (or kept the stay) since, while the Bed is free
      */
-    private int open(TermCatalog.Renewal r, Instant now) {
+    private int open(TermCatalog.Renewal r, Instant now, boolean late) {
         record Resident(long id, long studentId, long bedId, Instant residentAt) {
         }
         List<Resident> residents = jdbc.sql("""
@@ -163,8 +168,11 @@ public class RenewalService {
                   AND NOT EXISTS (SELECT 1 FROM asg_check_out c WHERE c.allocation_id = a.id)
                   AND NOT EXISTS (SELECT 1 FROM asg_termination t WHERE t.allocation_id = a.id
                                   AND t.status IN ('NOTICE_SENT', 'OVERDUE'))
-                ORDER BY a.id FOR UPDATE OF a
-                """).param("n", r.previousTermId())
+                """ + (late ? """
+                  AND NOT EXISTS (SELECT 1 FROM asg_allocation x WHERE x.term_id = :t
+                                  AND (x.student_id = a.student_id OR x.bed_id = a.bed_id AND x.status = 'ACTIVE'))
+                """ : "") + " ORDER BY a.id FOR UPDATE OF a")
+                .param("n", r.previousTermId()).params(late ? Map.of("t", r.termId()) : Map.of())
                 .query((rs, i) -> new Resident(rs.getLong("id"), rs.getLong("student_id"), rs.getLong("bed_id"),
                         rs.getTimestamp("resident_at").toInstant()))
                 .list();
@@ -215,9 +223,15 @@ public class RenewalService {
             students.add(new RequestsWindowOpened.Continuing(a.studentId(), bed == null ? "" : bed.roomCode(),
                     Math.max(0, stay.committed() - stay.used())));
         }
-        jdbc.sql("UPDATE asg_renewal SET continuing = :c, awaiting = :w WHERE term_id = :t").param("c", continuing)
+        if (late && students.isEmpty()) {
+            return 0;
+        }
+        jdbc.sql("""
+                UPDATE asg_renewal SET continuing = continuing + :c, awaiting = awaiting + :w
+                WHERE term_id = :t
+                """).param("c", continuing)
                 .param("w", awaiting).param("t", r.termId()).update();
-        audit.record(Actor.SYSTEM, "REQUESTS_WINDOW_OPENED", AuditLog.Tone.INFO, "Term", r.termId(), r.name(),
+        audit.record(Actor.SYSTEM, late ? "NEXT_TERM_BEDS_ADDED" : "REQUESTS_WINDOW_OPENED", AuditLog.Tone.INFO, "Term", r.termId(), r.name(),
                 Map.of("continuing", continuing, "awaitingExtension", awaiting));
         events.publishEvent(new RequestsWindowOpened(r.termId(), r.name(), r.requestsCloseAt(), students));
         return continuing + awaiting;
@@ -266,15 +280,15 @@ public class RenewalService {
             if (w.feesIssuedAt() != null || w.decisionsDueAt().minus(before).isAfter(now)) {
                 continue;
             }
+            long requests = openRequests.total(w.termId());
+            long items = reconciliations.status(w.termId()).openItems();
+            if (requests + items == 0) {
+                continue; // nothing undecided yet: checked again on the next run until M4 (BE-ASG-15)
+            }
             int updated = jdbc.sql("""
                     UPDATE asg_renewal SET escalated_at = :now WHERE term_id = :t AND escalated_at IS NULL
                     """).param("now", Timestamp.from(now)).param("t", w.termId()).update();
-            if (updated == 0) {
-                continue;
-            }
-            long requests = openRequests.total(w.termId());
-            long items = reconciliations.status(w.termId()).openItems();
-            if (requests + items > 0) {
+            if (updated > 0) {
                 events.publishEvent(new RenewalWorkUndecided(w.termId(), w.termName(), requests, items,
                         w.decisionsDueAt()));
                 alerted++;
@@ -321,10 +335,18 @@ public class RenewalService {
 
     /**
      * A next-Term fee was paid (Billing's transaction): the Stay counts the next Term, and the door code is released
-     * at once when the next Term's check-in start has come.
+     * at once when the next Term's check-in start has come. The room fee of a Bed released while its claim waited goes
+     * back in full: nothing of it was used (R4).
      */
     @EventListener
     void on(PaymentConfirmed e) {
+        if (Set.of("BALANCE", "TERM_FEE").contains(e.type()) && e.allocationId() != null && jdbc.sql("""
+                SELECT status FROM asg_allocation WHERE id = :id FOR UPDATE
+                """).param("id", e.allocationId()).query(String.class).optional().filter("CANCELLED"::equals).isPresent()) {
+            billing.refundInFull(e.invoiceId(), "OTHER", e.allocationId(), e.title() + " · Bed released before the payment "
+                    + "was confirmed");
+            return;
+        }
         if (e.type().equals("TERM_FEE") && e.allocationId() != null) {
             stays.feePaid(e.allocationId(), e.paidAt());
             release.releaseAllocations(List.of(e.allocationId()));
@@ -413,10 +435,10 @@ public class RenewalService {
         List<Milestone> milestones = new ArrayList<>();
         milestone(milestones, "requestsOpenAt", "Requests window opens (M2)", w.opensAt(), w.openedAt() != null, now);
         milestone(milestones, "requestsCloseAt", "Request deadline (M3)", w.closesAt(), w.closedAt() != null, now);
-        milestone(milestones, "decisionsDueAt", "Decision deadline (M4)", w.decisionsDueAt(), false, now);
-        milestone(milestones, "reconciliationDueAt", "Reconciliation (M5)", w.reconciliationDueAt(), false, now);
+        milestone(milestones, "decisionsDueAt", "Decision deadline (M4)", w.decisionsDueAt(), null, now);
+        milestone(milestones, "reconciliationDueAt", "Reconciliation (M5)", w.reconciliationDueAt(), null, now);
         milestone(milestones, "feesIssueAt", "Next-Term fees (M6)", w.feesIssueAt(), w.feesIssuedAt() != null, now);
-        milestone(milestones, "feesDueAt", "Next-Term fee deadline (M7)", w.feesDueAt(), false, now);
+        milestone(milestones, "feesDueAt", "Next-Term fee deadline (M7)", w.feesDueAt(), null, now);
 
         record Row(String renewal, String endReason, String status, boolean paid, long n) {
         }
@@ -473,7 +495,10 @@ public class RenewalService {
                 .orElseThrow(() -> ApiException.notFound("No Term has a requests window yet."));
     }
 
-    private static void milestone(List<Milestone> list, String key, String label, Instant at, boolean done, Instant now) {
-        list.add(new Milestone(key, label, at, done || !at.isAfter(now) ? "Done" : "Upcoming"));
+    /** {@code done} null: a date only, Done once passed; otherwise the recorded progress decides (BE-ASG-16). */
+    private static void milestone(List<Milestone> list, String key, String label, Instant at, Boolean done, Instant now) {
+        boolean passed = !at.isAfter(now);
+        String state = done == null ? (passed ? "Done" : "Upcoming") : done ? "Done" : passed ? "Overdue" : "Upcoming";
+        list.add(new Milestone(key, label, at, state));
     }
 }

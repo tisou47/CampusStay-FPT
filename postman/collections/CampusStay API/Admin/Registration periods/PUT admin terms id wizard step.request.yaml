@@ -4,7 +4,7 @@ method: PUT
 url: '{{baseUrl}}/admin/terms/:id/wizard/:step'
 order: 1000
 description: |-
-  `PUT /admin/terms/{id}/wizard/{general|timeline|rooms|prices|rules|information}` (that step's values, `reasons`, `changeReason`) → `{ id }`; publishing fixes the Term's prices, Deposit, Utility Deposit and rules; `409 TERM_NOT_READY`, `PRICES_LOCKED`, `RULES_FIXED` (A-27, C-41)
+  `PUT /admin/terms/{id}/wizard/{general|timeline|rooms|prices|rules|information}` (that step's values, `reasons`, `changeReason`) the Rooms step needs at least one Block in `blockIds` (an empty list is `400`, WEB-ADM-22) → `{ id }`; publishing fixes the Term's prices, Deposit, Utility Deposit and rules; `409 TERM_NOT_READY`, `PRICES_LOCKED`, `RULES_FIXED` (A-27, C-41)
 
   Contract: `tools/postman/api-contract.md` › Admin › Registration periods
 pathVariables:

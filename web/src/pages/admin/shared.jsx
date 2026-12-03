@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Ellipsis } from 'lucide-react'
 import { useMutation, useQuery } from '@/api/hooks'
+import { useUnsavedChanges } from '@/app/unsaved'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { IconButton } from '@/components/ui/Button'
 import { Switch } from '@/components/ui/Choice'
@@ -28,6 +29,7 @@ export function useConfigForm(name, resource, { onSaved } = {}) {
   }
   const saved = query.data
   const dirty = Boolean(draft && saved && JSON.stringify(draft) !== JSON.stringify(saved))
+  useUnsavedChanges(dirty)
   const mutation = useMutation((extra = {}) => resource.save({ ...draft, ...extra }), {
     invalidates: ['admin-config', 'dashboard', 'catalog'],
     onSuccess: (result) => {
@@ -54,27 +56,17 @@ export function useConfigForm(name, resource, { onSaved } = {}) {
 }
 
 /** Page header plus the loading / error state of a config form; renders children once the draft is ready. */
-export function ConfigPage({ form, title, description, actions, children }) {
+export function ConfigPage({ form, title, actions, children }) {
   return (
     <>
-      <PageHeader title={title} description={description} actions={form.draft ? actions : null} />
+      <PageHeader title={title} actions={form.draft ? actions : null} />
       {form.saveError && (
         <Alert type="error" title="Could not save" className="shrink-0">
           {form.saveError.message}
         </Alert>
       )}
-      {form.draft ? children : form.query.error ? <ErrorState error={form.query.error} onRetry={form.query.reload} /> : <LoadingState />}
+      {form.draft ? children : form.query.error ? <ErrorState error={form.query.error} onRetry={form.query.reload} /> : <LoadingState variant="form" />}
     </>
-  )
-}
-
-/** Form section: Label/Base secondary heading over a row of fields (Admin forms). */
-export function FormSection({ title, columns = 3, className, children }) {
-  return (
-    <div className={cx('flex flex-col gap-2', className)}>
-      {title && <p className="text-base font-medium text-fg-secondary">{tr(title)}</p>}
-      <div className={cx('grid gap-4', columns === 2 && 'grid-cols-2', columns === 3 && 'grid-cols-3', columns === 4 && 'grid-cols-4')}>{children}</div>
-    </div>
   )
 }
 

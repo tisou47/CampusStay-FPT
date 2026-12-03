@@ -2,7 +2,7 @@ $kind: http-request
 name: '/students/me/stay/end'
 method: POST
 url: '{{baseUrl}}/students/me/stay/end'
-order: 3000
+order: 4000
 description: |-
   `POST /students/me/stay/end` `{ reason? }` → `{ id, status, automatic, note }` (A-43, C-43)
 

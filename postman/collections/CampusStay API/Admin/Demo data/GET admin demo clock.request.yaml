@@ -1,0 +1,7 @@
+$kind: http-request
+name: '/admin/demo/clock'
+method: GET
+url: '{{baseUrl}}/admin/demo/clock'
+order: 2000
+description: |-
+  Not described in `tools/postman/api-contract.md`: found only in the backend's OpenAPI document (operation `clock` of `demo-controller`). Add it to the contract or remove it from the backend.

@@ -1,3 +1,5 @@
+// First: the demo clock replaces Date before any module keeps a reference to it.
+import './lib/demoTime.js'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/be-vietnam-pro/vietnamese-400.css'

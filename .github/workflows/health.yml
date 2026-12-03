@@ -1,0 +1,16 @@
+# Asks the production API every 30 minutes whether it is ready; a failed run emails the repository's watchers.
+name: health
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ready:
+    if: vars.API_DOMAIN != ''
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS --max-time 20 --retry 3 --retry-delay 20 --retry-all-errors "https://${{ vars.API_DOMAIN }}/api/actuator/health/readiness"
