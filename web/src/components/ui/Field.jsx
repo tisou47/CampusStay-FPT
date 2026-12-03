@@ -33,8 +33,10 @@ export function Field({ label, hint, tip, helper, error, required, className, ch
   // render function returns), so a screen reader hears "Lower than previous" when it lands on the input.
   const messageId = error || helper ? `${id}-message` : undefined
   let control = typeof children === 'function' ? children(id) : children
-  if (messageId && typeof children === 'function' && isValidElement(control) && control.type !== Fragment && !control.props['aria-describedby']) {
-    control = cloneElement(control, { 'aria-describedby': messageId })
+  if (isValidElement(control) && control.type !== Fragment) {
+    // A control passed as a plain element gets the id too, so its label names it (WEB-3).
+    if (typeof children !== 'function' && !control.props.id) control = cloneElement(control, { id })
+    if (messageId && !control.props['aria-describedby']) control = cloneElement(control, { 'aria-describedby': messageId })
   }
   return (
     <div className={cx('flex min-w-0 flex-col gap-1', className)}>

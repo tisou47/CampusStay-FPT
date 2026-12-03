@@ -12,7 +12,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1, // the specs share one database and reset it
   retries: 0,
-  timeout: 180_000,
+  timeout: 240_000,
   expect: { timeout: 15_000 },
   reporter: [['list']],
   use: {

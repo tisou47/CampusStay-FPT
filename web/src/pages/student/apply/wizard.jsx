@@ -172,7 +172,7 @@ export function SelectionSummary({ wizard }) {
  * One-screen wizard frame: title and steps on top; the step content scrolls inside its column
  * if it is taller than the window; Back / Continue stay pinned under it; the summary sits on the right.
  */
-export function WizardLayout({ wizard, stepKey, actions, children }) {
+export function WizardLayout({ wizard, stepKey, actions, children, leaving = false }) {
   const { term } = useSession()
   const { catalog, steps } = wizard
   const current = steps.indexOf(stepKey)
@@ -180,7 +180,8 @@ export function WizardLayout({ wizard, stepKey, actions, children }) {
   // Back after submitting, or a second visit, opens the Application already sent for this Term (QA B20).
   const mine = useQuery(['applications', 'mine', 'all'], ({ signal }) => api.me.applications({ page: 1, pageSize: 50 }, { signal }))
   const sent = (mine.data?.items ?? []).find((a) => a.termName === term?.name && LIVE_APPLICATION.includes(a.status))
-  if (sent) return <Navigate to={`/student/applications/${sent.id}`} replace />
+  // leaving: the Application was sent just now and its payment page is opening.
+  if (sent && !leaving) return <Navigate to={`/student/applications/${sent.id}`} replace />
   return (
     <StudentContainer className="flex flex-col gap-3 pt-2 pb-4 lg:h-full lg:min-h-0 lg:gap-4 lg:py-6">
       <div className="flex shrink-0 flex-col gap-1 max-lg:sr-only">

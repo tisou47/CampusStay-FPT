@@ -470,7 +470,7 @@ export function SettlementSummaryModal({ open, onClose, d, s, damageAmount, dama
             <SettlementRow label={`${t('Final utility share')}${s.periodLabel ? ` ${s.periodLabel}` : ''}`}>
               − {formatVnd(s.share)}
             </SettlementRow>
-            <SettlementRow label="Unpaid utility invoices">− {formatVnd(s.unpaid)}</SettlementRow>
+            <SettlementRow label="Unpaid invoices">− {formatVnd(s.unpaid)}</SettlementRow>
             {damageAmount > 0 && (
               <div className="flex flex-col gap-2 pt-2">
                 <SettlementRow label="Damage charge" tone="text-warning-fg" strong>

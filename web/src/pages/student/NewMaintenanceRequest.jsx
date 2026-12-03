@@ -21,8 +21,8 @@ import { typeName } from '@/lib/furniture'
 // GET /maintenance-requests/options → { categories, locations, furniture: [{ id, assetCode, type, typeVi }] }
 // POST /maintenance-requests (multipart) title, description, category, location, urgency, staffMayEnter, furnitureItemId,
 //   photos[] → { id }
-const MAX_DESCRIPTION = 1000
-const MAX_PHOTOS = 3
+const MAX_DESCRIPTION = 2000
+const MAX_PHOTOS = 5
 const nextSteps = ['Submitted', 'Assigned to staff', 'In progress', 'Resolved', 'You confirm the fix']
 
 export default function NewMaintenanceRequest() {
@@ -43,7 +43,9 @@ export default function NewMaintenanceRequest() {
   // The lists could not load: say so on the field instead of leaving an empty dropdown.
   const categoryError = options.error ? t('Could not load this data') : touched && !form.category ? t('Choose a category.') : undefined
 
-  useEffect(() => () => photos.forEach((p) => URL.revokeObjectURL(p.url)), [photos])
+  const shown = useRef(photos)
+  shown.current = photos
+  useEffect(() => () => shown.current.forEach((p) => URL.revokeObjectURL(p.url)), [])
 
   const addPhotos = (e) => {
     const picked = Array.from(e.target.files ?? [])
@@ -173,7 +175,10 @@ export default function NewMaintenanceRequest() {
                     type="button"
                     title={t('Remove {name}', { name: p.file.name })}
                     aria-label={t('Remove {name}', { name: p.file.name })}
-                    onClick={() => setPhotos((list) => list.filter((x) => x !== p))}
+                    onClick={() => {
+                      URL.revokeObjectURL(p.url)
+                      setPhotos((list) => list.filter((x) => x !== p))
+                    }}
                     className="group relative size-20 overflow-hidden rounded-md border border-line bg-subtle"
                   >
                     <img src={p.url} alt="" className="size-full object-cover" />

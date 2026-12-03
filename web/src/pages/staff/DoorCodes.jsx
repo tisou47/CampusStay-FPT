@@ -358,8 +358,14 @@ async function downloadDoorCodeTemplate(items, block, status) {
   const b = block || 'A'
   let pool = items ?? []
   try {
-    const res = await api.doorCodes.list({ block: block ?? undefined, status: status || undefined, page: 1, pageSize: 200 })
-    if (res?.items?.length) pool = res.items
+    const all = []
+    for (let page = 1, total = 1; all.length < total; page++) {
+      const res = await api.doorCodes.list({ block: block ?? undefined, status: status || undefined, page, pageSize: 100 })
+      if (!res?.items?.length) break
+      all.push(...res.items)
+      total = res.total ?? all.length
+    }
+    if (all.length) pool = all
   } catch {
     // Fallback to currently loaded items if fetching all rooms fails.
   }

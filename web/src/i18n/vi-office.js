@@ -3138,4 +3138,10 @@ export default {
   "The student no longer meets a rule: waitlist or fix the cause first.": "Sinh viên không còn đáp ứng một quy tắc: chuyển vào danh sách chờ hoặc xử lý nguyên nhân trước.",
   "Information only: it never blocks the commit.": "Chỉ để tham khảo: không bao giờ chặn việc chốt.",
   "Waitlisted students are listed under Waitlisted. When the Block is committed they get no Bed now and move to Round 2, where free Beds are offered to them.": "Sinh viên trong danh sách chờ nằm ở mục Danh sách chờ. Khi chốt tòa, các em chưa có giường và chuyển sang Vòng 2, nơi giường trống được đề nghị cho các em.",
+  "Reopen room": "Mở lại phòng",
+  "{room} is open again": "{room} đã mở lại",
+  "Correct the results and save the room again.": "Hãy sửa kết quả rồi lưu lại phòng.",
+  "Could not reopen the room": "Không mở lại được phòng",
+  "Disposing an item needs a reason.": "Thanh lý cần có lý do.",
+  "Cheaper than {class}, a lower tier. Check both prices.": "Rẻ hơn {class}, hạng thấp hơn. Hãy kiểm tra cả hai giá.",
 }

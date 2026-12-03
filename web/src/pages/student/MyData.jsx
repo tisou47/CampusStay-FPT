@@ -39,6 +39,7 @@ export default function MyData() {
       setAsking(false)
       setReason('')
     },
+    onError: () => {},
   })
   return (
     <StudentPage breadcrumb={[{ label: 'Home', to: '/student' }, { label: 'My data' }]} title="My data" width="max-w-200">

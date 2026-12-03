@@ -43,6 +43,7 @@ export default function DemoClockPanel({ view = 'route' }) {
       // Only the clock: it shows the progress and disables the stage loads; the accounts reload when the jump ends.
       query.reload()
     },
+    onError: () => {},
   })
 
   const isRunning = Boolean(running)

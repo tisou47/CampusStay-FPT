@@ -7,7 +7,7 @@ import { useToast } from '@/app/toast'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { Button } from '@/components/ui/Button'
 import { Alert, Breadcrumb, Card } from '@/components/ui/Display'
-import { Field, Input, SearchInput } from '@/components/ui/Field'
+import { Field, Input, SearchInput, Textarea } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Overlay'
 import { Pagination } from '@/components/ui/Pagination'
 import { EmptyBlock, QueryState, TableStatus } from '@/components/ui/States'
@@ -74,13 +74,19 @@ function ResolveOption({ option, checked, onChange }) {
 function CommitModal({ runId, block, summary, open, onClose, onDone }) {
   const { notifyError } = useToast()
   const [typed, setTyped] = useState('')
+  const [early, setEarly] = useState(null) // the server's message: registration is not settled yet
+  const [reason, setReason] = useState('')
   useEffect(() => {
-    if (open) setTyped('')
+    if (open) {
+      setTyped('')
+      setEarly(null)
+      setReason('')
+    }
   }, [open])
-  const commit = useMutation(() => api.assignment.commit(runId, { block }), {
+  const commit = useMutation(() => api.assignment.commit(runId, { block, reason: reason.trim() || undefined }), {
     invalidates: ['proposal', 'assignment-runs', 'dashboard'],
     onSuccess: onDone,
-    onError: (e) => notifyError(e, 'Could not commit the block'),
+    onError: (e) => (e.code === 'ASSIGNMENT_EARLY' ? setEarly(e.message) : notifyError(e, 'Could not commit the block')),
   })
   const phrase = `COMMIT ${block}`
   return (
@@ -92,7 +98,7 @@ function CommitModal({ runId, block, summary, open, onClose, onDone }) {
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" icon={Check} disabled={typed.trim().toUpperCase() !== phrase || commit.pending} onClick={() => commit.run()}>
+          <Button variant="primary" icon={Check} disabled={typed.trim().toUpperCase() !== phrase || (early && !reason.trim()) || commit.pending} onClick={() => commit.run()}>
             {commit.pending ? t('Committing…') : t('Commit block')}
           </Button>
         </>
@@ -114,6 +120,14 @@ function CommitModal({ runId, block, summary, open, onClose, onDone }) {
       <Alert type="warning" title="This cannot be undone">
         {t('Allocations, balance invoices and notifications are created now. Unassigned applications move to Round 2. Other blocks stay in review.')}
       </Alert>
+      {early && (
+        <>
+          <Alert type="error">{early}</Alert>
+          <Field label="Reason" required hint={`${reason.length}/500`}>
+            {(id) => <Textarea id={id} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}
+          </Field>
+        </>
+      )}
       <Field label={t('Type {phrase} to confirm', { phrase })}>{(id) => <Input id={id} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={phrase} autoComplete="off" />}</Field>
     </Modal>
   )

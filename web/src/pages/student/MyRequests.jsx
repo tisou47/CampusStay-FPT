@@ -88,7 +88,9 @@ function ReopenModal({ request, pending, onClose, onReopen }) {
   )
 }
 
-function RequestDrawer({ id, onClose, onConfirm, confirming }) {
+const canWithdraw = (r) => Boolean(r) && mine(r) && ['Submitted', 'Assigned'].includes(r.status)
+
+function RequestDrawer({ id, onClose, onConfirm, confirming, onWithdraw }) {
   const query = useQuery(['maintenance', id], ({ signal }) => api.maintenance.get(id, { signal }), { enabled: Boolean(id) })
   const r = query.data
   const updates = (r?.events ?? []).filter((e) => e.message)
@@ -109,7 +111,10 @@ function RequestDrawer({ id, onClose, onConfirm, confirming }) {
             </Button>
           </>
         ) : (
-          <Button onClick={onClose}>Close</Button>
+          <>
+            {canWithdraw(r) && <Button onClick={() => onWithdraw(r)}>Withdraw request</Button>}
+            <Button onClick={onClose}>Close</Button>
+          </>
         )
       }
     >
@@ -178,6 +183,17 @@ export default function MyRequests() {
       notify(fixed ? { title: 'Thanks for confirming', message: t('{id} is now closed.', { id: r.id }) } : { type: 'info', title: 'Request reopened', message: t('{id} goes back to the maintenance staff.', { id: r.id }) })
       setOpenId(null)
       setReopening(null)
+    },
+    onError: (e) => notifyError(e, 'Could not update the request'),
+  })
+
+  const [withdrawing, setWithdrawing] = useState(null)
+  const withdraw = useMutation((r) => api.maintenance.withdraw(r.id), {
+    invalidates: ['requests', 'maintenance', 'home'],
+    onSuccess: (_, r) => {
+      notify({ title: 'Request withdrawn', message: t('{id} is now closed.', { id: r.id }) })
+      setOpenId(null)
+      setWithdrawing(null)
     },
     onError: (e) => notifyError(e, 'Could not update the request'),
   })
@@ -405,7 +421,21 @@ export default function MyRequests() {
         />
       </div>
 
-      <RequestDrawer id={openId} onClose={() => setOpenId(null)} onConfirm={(r, fixed) => (fixed ? confirm.run(r, true) : setReopening(r))} confirming={confirm.pending} />
+      <RequestDrawer id={openId} onClose={() => setOpenId(null)} onConfirm={(r, fixed) => (fixed ? confirm.run(r, true) : setReopening(r))} confirming={confirm.pending} onWithdraw={setWithdrawing} />
+      <Modal
+        open={Boolean(withdrawing)}
+        onClose={() => setWithdrawing(null)}
+        title={t('Withdraw {id}?', { id: withdrawing?.id })}
+        description="Nobody has started on it. The request is closed and nobody comes."
+        footer={
+          <>
+            <Button onClick={() => setWithdrawing(null)}>Cancel</Button>
+            <Button variant="primary" disabled={withdraw.pending} onClick={() => withdraw.run(withdrawing)}>
+              Withdraw request
+            </Button>
+          </>
+        }
+      />
       {reopening && <ReopenModal request={reopening} pending={confirm.pending} onClose={() => setReopening(null)} onReopen={(r, comment) => confirm.run(r, false, comment)} />}
     </StudentPage>
   )
