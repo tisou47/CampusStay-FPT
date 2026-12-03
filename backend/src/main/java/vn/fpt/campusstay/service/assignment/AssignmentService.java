@@ -322,9 +322,11 @@ public class AssignmentService {
     /**
      * The Manager commits a Block's proposal ("Commit Block" on the screen): it is checked, marked submitted
      * and approved in the same transaction, since Managers run the assignment themselves (ADR-19).
+     *
+     * @param reason why the Block is committed before registration is settled; null when it is
      */
     @Transactional
-    public Approved submit(String runCode, String blockCode) {
+    public Approved submit(String runCode, String blockCode, String reason) {
         AuthenticatedUser user = currentUser.require(Permission.RUN_ASSIGNMENT);
         RunStore.Run run = editableRun(runCode);
         long building = building(blockCode);
@@ -365,12 +367,12 @@ public class AssignmentService {
                 .param("id", run.id()).update();
         audit.record("PROPOSAL_SUBMITTED", AuditLog.Tone.INFO, "Assignment run", run.id(),
                 run.code() + " · Block " + blockCode, null);
-        return approve(runCode, blockCode);
+        return approve(runCode, blockCode, reason);
     }
 
     /** The Manager approves: Allocations, Balance Invoices and notifications for the Block, all or nothing. */
     @Transactional
-    public Approved approve(String runCode, String blockCode) {
+    public Approved approve(String runCode, String blockCode, String reason) {
         AuthenticatedUser user = currentUser.require(Permission.APPROVE_ASSIGNMENT);
         RunStore.Run run = runs.run(runCode).filter(r -> r.kind().equals("REAL"))
                 .orElseThrow(() -> ApiException.notFound("This run does not exist."));
@@ -387,6 +389,7 @@ public class AssignmentService {
         Map<Long, Inventory.BedSlot> beds = inventory.beds(run.termId(), items.stream().map(RunStore.Item::bedId)
                 .filter(Objects::nonNull).toList());
         Instant now = Instant.now(clock);
+        boolean early = early(term, now, reason);
         Instant balanceDueAt = balanceDueAt(term, now, fees.balanceDays());
         int allocated = 0;
         int waitlisted = 0;
@@ -451,8 +454,26 @@ public class AssignmentService {
             }
         }
         audit.record("PROPOSAL_APPROVED", AuditLog.Tone.SUCCESS, "Assignment run", run.id(),
-                run.code() + " · Block " + blockCode, Map.of("allocated", allocated, "waitlisted", waitlisted));
+                run.code() + " · Block " + blockCode, early
+                        ? Map.of("allocated", allocated, "waitlisted", waitlisted, "early", reason.trim())
+                        : Map.of("allocated", allocated, "waitlisted", waitlisted));
         return new Approved(allocated, waitlisted);
+    }
+
+    /** Beds committed while students still apply, pay or wait for a decision go to whoever came first: say why (R8). */
+    private boolean early(TermSummary term, Instant now, String reason) {
+        boolean open = now.isBefore(term.registrationClosesAt());
+        int undecided = applications.undecided(term.id());
+        if (!open && undecided == 0) {
+            return false;
+        }
+        if (reason == null || reason.isBlank()) {
+            throw ApiException.conflict("ASSIGNMENT_EARLY", open
+                    ? "Registration of " + term.name() + " is still open. Commit after it closes, or give a reason."
+                    : undecided + " Applications of " + term.name()
+                            + " wait for a Deposit or a decision. Settle them first, or give a reason.");
+        }
+        return true;
     }
 
     @Transactional

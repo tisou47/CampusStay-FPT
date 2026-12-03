@@ -391,6 +391,7 @@ public class FurnitureService {
         }
         String trimmedReason = reason == null || reason.isBlank() ? null : reason.trim();
         errors.check(trimmedReason == null || trimmedReason.length() <= 500, "reason", "Keep the reason under 500 characters.");
+        errors.check(!"DISPOSED".equals(code) || trimmedReason != null, "reason", "Write why this item is disposed.");
         errors.check(note == null || note.trim().length() <= 500, "note", "Keep the note under 500 characters.");
         errors.throwIfAny();
         Timestamp now = Timestamp.from(Instant.now(clock));
@@ -803,6 +804,10 @@ public class FurnitureService {
             throw ApiException.conflict("MOVE_CLOSED", "This move is already " + MOVE_STATUSES.get(move.status())
                     .toLowerCase(Locale.ROOT) + ".");
         }
+        if (done && move.toRoom() != null && "RETIRED".equals(jdbc.sql("SELECT status FROM inv_room WHERE id = :id")
+                .param("id", move.toRoom()).query(String.class).single())) {
+            throw ApiException.conflict("ROOM_RETIRED", to.label() + " is no longer used. Cancel this move instead.");
+        }
         Timestamp now = Timestamp.from(Instant.now(clock));
         jdbc.sql("UPDATE inv_furniture_move SET status = :status, closed_by = :by, closed_at = :now WHERE id = :id")
                 .param("status", done ? "DONE" : "CANCELLED").param("by", currentUser.id()).param("now", now)
@@ -963,8 +968,17 @@ public class FurnitureService {
         Instant now = Instant.now(clock);
         if ("GOOD".equals(cond) || "WORN".equals(cond)) {
             if (!"IN_REPAIR".equals(before)) {
-                jdbc.sql("UPDATE inv_furniture_item SET condition = :cond, updated_at = :now WHERE id = :id")
-                        .param("cond", cond).param("now", Timestamp.from(now)).param("id", damaged.itemId()).update();
+                jdbc.sql("""
+                        UPDATE inv_furniture_item SET condition = :cond, updated_at = :now,
+                               status = CASE WHEN status <> 'BROKEN' THEN status WHEN room_id IS NULL THEN 'IN_STORE'
+                                             ELSE 'IN_USE' END
+                        WHERE id = :id
+                        """).param("cond", cond).param("now", Timestamp.from(now)).param("id", damaged.itemId()).update();
+                if ("BROKEN".equals(before)) { // seen working again
+                    String status = jdbc.sql("SELECT status FROM inv_furniture_item WHERE id = :id")
+                            .param("id", damaged.itemId()).query(String.class).single();
+                    statusEvent(damaged, before, status, now);
+                }
             }
             return;
         }
@@ -975,11 +989,15 @@ public class FurnitureService {
         }
         jdbc.sql("UPDATE inv_furniture_item SET status = 'BROKEN', condition = :cond, updated_at = :now WHERE id = :id")
                 .param("cond", cond).param("now", Timestamp.from(now)).param("id", damaged.itemId()).update();
+        statusEvent(damaged, before, "BROKEN", now);
+    }
+
+    private void statusEvent(FurnitureDamaged damaged, String before, String after, Instant now) {
         jdbc.sql("""
                 INSERT INTO inv_furniture_event (item_id, kind, from_value, to_value, reason, by_user, at)
-                VALUES (:item, 'STATUS', :from, 'Broken', :reason, :by, :now)
+                VALUES (:item, 'STATUS', :from, :to, :reason, :by, :now)
                 """)
-                .param("item", damaged.itemId()).param("from", STATUSES.get(before))
+                .param("item", damaged.itemId()).param("from", STATUSES.get(before)).param("to", STATUSES.get(after))
                 .param("reason", damaged.reason().length() > 500 ? damaged.reason().substring(0, 500) : damaged.reason())
                 .param("by", damaged.byUserId()).param("now", Timestamp.from(now)).update();
     }

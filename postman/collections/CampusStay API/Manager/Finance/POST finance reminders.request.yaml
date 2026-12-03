@@ -2,7 +2,7 @@ $kind: http-request
 name: '/finance/reminders'
 method: POST
 url: '{{baseUrl}}/finance/reminders'
-order: 5000
+order: 6000
 description: |-
   `POST /finance/reminders` `{ invoiceIds }` → `{ sent }`
 

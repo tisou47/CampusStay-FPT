@@ -420,7 +420,7 @@ class TermWizardIT {
         send("PUT", path, admin, "{\"timeline\":" + moved + ",\"changeReason\":\"Typo\"}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.fields.registrationOpensAt").value("This date has passed, so it cannot change."));
-        String longer = timeline(20, "2032-09-03", "2032-09-03", "2032-12-20").replace(at(20), at(25));
+        String longer = timeline(20, "2032-09-03", "2032-09-03", "2032-12-20").replace(at(20), at(22));
         send("PUT", path, admin, "{\"timeline\":" + longer + "}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.fields.changeReason").exists());

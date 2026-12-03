@@ -12,11 +12,12 @@ test('Staff checks a student out at the desk with the final readings and the set
 
   await page.goto('/staff/check-out')
   await page.getByRole('searchbox', { name: 'Search' }).fill('SE210004')
-  await page.getByText('SE210004 · ', { exact: false }).first().click()
+  await page.getByRole('row', { name: /SE210004/ }).click()
 
-  // Readings far above any opening meter, so they are never "lower than the last one".
-  await page.getByLabel('Electricity (kWh)').fill('99999')
-  await page.getByLabel('Water (m³)').fill('9999')
+  // A little above the Room's last readings, which the screen shows.
+  const previous = async (unit) => Number((await page.getByText(new RegExp(`^Previous reading: [0-9,.]+ ${unit}`)).first().innerText()).match(/: ([0-9,]+)/)[1].replaceAll(',', ''))
+  await page.getByLabel('Electricity (kWh)').fill(String((await previous('kWh')) + 20))
+  await page.getByLabel('Water (m³)').fill(String((await previous('m³')) + 2))
   await page.getByRole('radio', { name: 'Bed, mattress and locker in good condition' }).check()
   await page.getByRole('button', { name: 'Confirm check-out' }).click()
   const summary = page.getByRole('dialog', { name: /Settlement summary/ })
@@ -30,6 +31,7 @@ test('Staff checks a student out at the desk with the final readings and the set
   await expect(done.or(shift)).toBeVisible()
   if (await shift.isVisible()) await shift.getByRole('button', { name: 'Confirm and continue' }).click()
   await expect(done).toBeVisible()
+  await page.getByRole('button', { name: 'Check-out list' }).click()
   await page.getByRole('tab', { name: /Checked out/ }).click()
-  await expect(page.getByText('SE210004 · ', { exact: false }).first()).toBeVisible()
+  await expect(page.getByRole('row', { name: /SE210004/ })).toBeVisible()
 })

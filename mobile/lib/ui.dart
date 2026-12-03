@@ -1,4 +1,5 @@
 import 'dart:async';
+
 // ignore: deprecated_member_use (MOB-26: material_ui would be a new dependency; the app still builds with 3.47)
 import 'package:flutter/material.dart';
 
@@ -200,7 +201,9 @@ void toast(String text, {bool error = false, String? actionLabel, VoidCallback? 
       SnackBar(
         content: Text(text),
         backgroundColor: error ? Tone.error.mark : null,
-        action: actionLabel == null || onAction == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction),
+        action: actionLabel == null || onAction == null
+            ? null
+            : SnackBarAction(label: actionLabel, onPressed: onAction),
       ),
     );
 }
@@ -208,6 +211,34 @@ void toast(String text, {bool error = false, String? actionLabel, VoidCallback? 
 /// Opens [page] on top of the current screen; resolves when it is closed.
 Future<T?> push<T>(BuildContext context, Widget page) =>
     Navigator.push<T>(context, MaterialPageRoute<T>(builder: (_) => page));
+
+/// Asks before leaving a page with answers that are not saved yet.
+class LeaveGuard extends StatelessWidget {
+  const LeaveGuard({super.key, required this.dirty, required this.child});
+
+  /// Asked when the student goes back: whether something would be lost.
+  final bool Function() dirty;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) async {
+      if (didPop) return;
+      final leave =
+          !dirty() ||
+          await confirm(
+            context,
+            title: t('Leave without saving?', 'Thoát mà chưa lưu?'),
+            body: t('What you filled in here is lost.', 'Nội dung bạn vừa nhập sẽ mất.'),
+            yes: t('Leave', 'Thoát'),
+            no: t('Stay', 'Ở lại'),
+          );
+      if (leave && context.mounted) Navigator.pop(context);
+    },
+    child: child,
+  );
+}
 
 /// A yes/no question; [danger] paints the confirm button red; [content] goes under the text.
 Future<bool> confirm(
@@ -1205,12 +1236,7 @@ class SmallAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TextButton(
-    style: TextButton.styleFrom(
-      visualDensity: VisualDensity.compact,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      minimumSize: const Size(0, 32),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    ),
+    style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(48, 48)),
     onPressed: onPressed,
     child: Text(label),
   );
@@ -1335,18 +1361,21 @@ class FeatureSection extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(left: 4, top: 6),
-          child: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Tokens.fg)),
+          child: Text(
+            title,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Tokens.fg),
+          ),
         ),
         Material(
           color: Tokens.surface,
           clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Tokens.line)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: Tokens.line),
+          ),
           child: Column(
             children: [
-              for (var i = 0; i < tiles.length; i++) ...[
-                if (i > 0) const Divider(height: 1, indent: 68),
-                tiles[i],
-              ],
+              for (var i = 0; i < tiles.length; i++) ...[if (i > 0) const Divider(height: 1, indent: 68), tiles[i]],
             ],
           ),
         ),
@@ -1357,14 +1386,7 @@ class FeatureSection extends StatelessWidget {
 
 /// One feature on Home: an orange-wash icon square, its name, an optional short note and count, and a chevron.
 class FeatureTile extends StatelessWidget {
-  const FeatureTile({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.badge,
-    this.note,
-  });
+  const FeatureTile({super.key, required this.icon, required this.label, required this.onTap, this.badge, this.note});
 
   final IconData icon;
   final String label;
@@ -1395,9 +1417,17 @@ class FeatureTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 2,
                   children: [
-                    Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Tokens.fg)),
+                    Text(
+                      label,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Tokens.fg),
+                    ),
                     if (note != null)
-                      Text(note!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Tokens.fgSecondary)),
+                      Text(
+                        note!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13, color: Tokens.fgSecondary),
+                      ),
                   ],
                 ),
               ),
@@ -1405,7 +1435,10 @@ class FeatureTile extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(color: Tone.error.mark, borderRadius: BorderRadius.circular(999)),
-                  child: Text('$count', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+                  child: Text(
+                    '$count',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
+                  ),
                 ),
               const Icon(Icons.chevron_right_rounded, color: Tokens.fgTertiary),
             ],
@@ -1436,7 +1469,8 @@ class BottomBar extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 68,
+          // Grows with the phone's text size (M2).
+          height: 48 + MediaQuery.textScalerOf(context).scale(20),
           child: Row(
             children: [
               for (var i = 0; i < items.length; i++)
@@ -1463,6 +1497,8 @@ class BottomBar extends StatelessWidget {
                                 Icon(items[i].$1, size: 26, color: i == index ? Tokens.primary : Tokens.fgTertiary),
                                 Text(
                                   items[i].$2,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: i == index ? FontWeight.w600 : FontWeight.w500,
@@ -1908,7 +1944,9 @@ class _DemoClockChipState extends State<DemoClockChip> {
         String two(int n) => n.toString().padLeft(2, '0');
         final days = seconds ~/ 86400;
         final hours = (seconds % 86400 / 3600).round();
-        final shift = days > 0 ? t('+${days}d', '+${days}n') : t('+${hours < 1 ? 1 : hours}h', '+${hours < 1 ? 1 : hours}g');
+        final shift = days > 0
+            ? t('+${days}d', '+${days}n')
+            : t('+${hours < 1 ? 1 : hours}h', '+${hours < 1 ? 1 : hours}g');
         final ahead = seconds > 0;
         // No '· +45d' after the time: it cut page titles on a 360 dp phone. The amber chip says the clock runs ahead, and
         // a long press (and screen readers) say by how much.
@@ -1952,6 +1990,7 @@ class EndFit extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      Flexible(child: Align(alignment: AlignmentDirectional.centerEnd, child: child));
+  Widget build(BuildContext context) => Flexible(
+    child: Align(alignment: AlignmentDirectional.centerEnd, child: child),
+  );
 }

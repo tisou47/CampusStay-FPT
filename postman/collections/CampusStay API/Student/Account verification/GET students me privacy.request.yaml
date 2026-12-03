@@ -1,0 +1,9 @@
+$kind: http-request
+name: '/students/me/privacy'
+method: GET
+url: '{{baseUrl}}/students/me/privacy'
+order: 3000
+description: |-
+  `GET /students/me/privacy` → `{ noticeVersion, consent: { version, acceptedAt } | null, consentCurrent, erasure: { id, status: 'Pending'|'Rejected'|'Completed', reason, requestedAt, decidedAt, note } | null }` (`consentCurrent` false = show the notice again)
+
+  Contract: `tools/postman/api-contract.md` › Student › Account verification

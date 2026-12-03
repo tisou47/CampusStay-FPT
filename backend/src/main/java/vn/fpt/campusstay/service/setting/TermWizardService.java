@@ -421,8 +421,15 @@ public class TermWizardService {
             case 2 -> {
                 stepFields = TIMELINE_FIELDS;
                 TermPlan.Timeline timeline = b.timeline() == null ? TermPlan.Timeline.empty() : b.timeline();
-                TermTimelines.check(timeline, before.stayStart(), before.stayEnd(),
-                        drafts.previous(before.stayStart(), id).orElse(null), true, errors);
+                TermTimelines.Previous previous = drafts.previous(before.stayStart(), id).orElse(null);
+                FieldErrors order = new FieldErrors();
+                TermTimelines.check(timeline, before.stayStart(), before.stayEnd(), previous, true, order);
+                FieldErrors kept = new FieldErrors();
+                if (published) { // a Term published before a rule keeps what it already breaks
+                    TermTimelines.check(before.timeline(), before.stayStart(), before.stayEnd(), previous, true, kept);
+                }
+                order.messages().forEach((field, message) -> errors.check(
+                        message.equals(kept.messages().get(field)), field, message));
                 if (published) {
                     checkPublishedTimeline(before, timeline, now, errors);
                 }

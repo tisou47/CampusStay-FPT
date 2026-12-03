@@ -180,11 +180,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
             ),
           ),
           if (_pending && _stream != null)
-            IconButton.filled(
-              tooltip: t('Stop', 'Dừng'),
-              onPressed: _stop,
-              icon: const Icon(Icons.stop),
-            )
+            IconButton.filled(tooltip: t('Stop', 'Dừng'), onPressed: _stop, icon: const Icon(Icons.stop))
           else
             IconButton.filled(
               tooltip: t('Send', 'Gửi'),

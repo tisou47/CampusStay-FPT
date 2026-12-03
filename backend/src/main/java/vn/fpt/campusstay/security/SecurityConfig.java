@@ -40,7 +40,8 @@ public class SecurityConfig {
     private static final String[] STUDENT_POSTS = { "/applications", "/applications/roommate-check",
             "/applications/{id}/cancel", "/applications/{id}/withdraw", "/roommate-invitations/{id}/respond",
             "/round2-offers/{id}/respond", "/invoices/{id}/claim", "/invoices/{id}/payment/refresh",
-            "/maintenance-requests", "/maintenance-requests/{id}/confirm", "/room-changes", "/swaps",
+            "/maintenance-requests", "/maintenance-requests/{id}/confirm", "/maintenance-requests/{id}/withdraw",
+            "/room-changes", "/swaps",
             "/swap-board/posts/{id}/request", "/swap-invitations/{id}/respond" };
 
     @Bean

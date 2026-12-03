@@ -43,10 +43,26 @@ class PaymentDeskController {
 
     @PostMapping(path = "/payments/{invoiceId}/confirm", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void confirm(@PathVariable String invoiceId, @RequestParam(required = false) String reference,
+    void confirm(@PathVariable String invoiceId, @RequestParam(required = false) Long received,
+            @RequestParam(required = false) String reference,
             @RequestPart(name = "receipt", required = false) MultipartFile receipt) {
-        payments.confirm(invoiceId, new PaymentDeskService.ConfirmCommand(reference,
-                receipt == null ? null : receipt.getOriginalFilename(), bytes(receipt)));
+        payments.confirm(invoiceId, command(received, reference, receipt));
+    }
+
+    /** A transfer that does not pay the Invoice (too little, twice, or the Invoice is cancelled) goes back in full. */
+    @PostMapping(path = "/payments/{invoiceId}/return", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    Returned returnTransfer(@PathVariable String invoiceId, @RequestParam(required = false) Long received,
+            @RequestParam(required = false) String reference,
+            @RequestPart(name = "receipt", required = false) MultipartFile receipt) {
+        return new Returned(payments.returnTransfer(invoiceId, command(received, reference, receipt)));
+    }
+
+    record Returned(String refundId) {
+    }
+
+    private static PaymentDeskService.ConfirmCommand command(Long received, String reference, MultipartFile receipt) {
+        return new PaymentDeskService.ConfirmCommand(received, reference,
+                receipt == null ? null : receipt.getOriginalFilename(), bytes(receipt));
     }
 
     /** The receipt attached on manual confirmation (A-09). */

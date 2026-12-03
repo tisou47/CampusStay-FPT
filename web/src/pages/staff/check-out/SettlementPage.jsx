@@ -65,7 +65,7 @@ export default function SettlementPage() {
           <SettlementRow label={`${t('Final utility share')}${s.periodLabel ? ` ${s.periodLabel}` : ''}`}>
             − {formatVnd(s.share)}
           </SettlementRow>
-          <SettlementRow label="Unpaid utility invoices">− {formatVnd(s.unpaid)}</SettlementRow>
+          <SettlementRow label="Unpaid invoices">− {formatVnd(s.unpaid)}</SettlementRow>
           {damageAmount > 0 && (
             <>
               <SettlementRow label="Damage charge" tone="text-warning-fg" strong>

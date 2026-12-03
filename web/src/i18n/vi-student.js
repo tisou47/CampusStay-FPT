@@ -917,4 +917,8 @@ export default {
   "Room changes are asked for {term}.": "Đổi phòng được đăng ký cho {term}.",
   // Student Family Days table, 01/12/2026
   "Your registration": "Đăng ký của bạn",
+  "Withdraw request": "Rút yêu cầu",
+  "Request withdrawn": "Đã rút yêu cầu",
+  "Withdraw {id}?": "Rút {id}?",
+  "Nobody has started on it. The request is closed and nobody comes.": "Chưa ai bắt đầu xử lý. Yêu cầu được đóng và sẽ không có ai đến.",
 }

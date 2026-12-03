@@ -25,7 +25,9 @@ import { t, tr } from '@/i18n'
 //   items: [{ invoiceId, studentName, studentCode, type, typeLabel, amount, method, paidAt, dueAt, status, reference, transferContent, receipt: { name, size, url } }],
 //   total, summary: { collectedToday, collectedTodayCount, awaitingConfirmation, unpaidDeposits, depositsPaid, depositsSubmitted } }
 // POST /payments/:invoiceId/confirm (multipart) reference?, receipt — the Invoice's claim, or a transfer the
-// student did not report yet (ADR-22); the amount is always the Invoice's. The receipt is required (R-23) unless one is
+// student did not report yet (ADR-22); received? more than the Invoice: the excess is refunded. POST
+// /payments/:invoiceId/return (multipart) received, reference, receipt — a transfer that does not pay the Invoice (too
+// little, made twice, or the Invoice is cancelled) is refunded in full. The receipt is required (R-23) unless one is
 // already attached to the claim.
 
 const AWAITING = 'Awaiting confirmation'
@@ -41,24 +43,29 @@ export function ConfirmPaymentModal({ payment, onClose }) {
   const [reference, setReference] = useState('')
   const [file, setFile] = useState(null)
   const [matched, setMatched] = useState(false)
+  const [received, setReceived] = useState('')
   useEffect(() => {
     if (payment) {
       setReference(payment.reference ?? '')
       setFile(null)
       setMatched(false)
+      setReceived(String(payment.amount))
     }
   }, [payment])
+  const amount = Number(received) || 0
+  const pays = Boolean(payment) && (!payment.status || CONFIRMABLE.includes(payment.status)) && amount >= payment.amount
   const confirm = useMutation(
     () => {
       const data = new FormData()
+      data.set('received', String(amount))
       if (reference.trim()) data.set('reference', reference.trim())
       if (file) data.set('receipt', file)
-      return api.payments.confirm(payment.invoiceId, data)
+      return pays ? api.payments.confirm(payment.invoiceId, data) : api.payments.returnTransfer(payment.invoiceId, data)
     },
     {
-      invalidates: ['payments', 'payment-claims', 'applications', 'dashboard'],
+      invalidates: ['payments', 'payment-claims', 'applications', 'dashboard', 'refunds'],
       onSuccess: () => {
-        notify({ title: 'Payment confirmed', message: t('{id} · {amount} from {name}.', { id: payment.invoiceId, amount: formatVnd(payment.amount), name: payment.studentName }) })
+        notify({ title: pays ? 'Payment confirmed' : 'Transfer to be returned', message: t('{id} · {amount} from {name}.', { id: payment.invoiceId, amount: formatVnd(amount), name: payment.studentName }) })
         onClose()
       },
       onError: () => {},
@@ -70,12 +77,12 @@ export function ConfirmPaymentModal({ payment, onClose }) {
     <Modal
       open
       onClose={onClose}
-      title="Confirm payment"
+      title={pays ? 'Confirm payment' : 'Return a transfer'}
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" icon={Check} disabled={!matched || !(file || payment.receipt) || confirm.pending} onClick={() => confirm.run()}>
-            {confirm.pending ? t('Confirming…') : t('Confirm payment')}
+          <Button variant="primary" icon={Check} disabled={!matched || !amount || !(file || (pays && payment.receipt)) || (!pays && !reference.trim()) || confirm.pending} onClick={() => confirm.run()}>
+            {confirm.pending ? t('Confirming…') : pays ? t('Confirm payment') : t('Return the transfer')}
           </Button>
         </>
       }
@@ -93,8 +100,14 @@ export function ConfirmPaymentModal({ payment, onClose }) {
           className="[&>div]:border-b-0"
         />
       </div>
-      <Field label="Bank reference (optional)">{(id) => <Input id={id} value={reference} maxLength={60} onChange={(e) => setReference(e.target.value)} />}</Field>
-      {payment.receipt?.url ? (
+      <Field
+        label="Amount received (VND)"
+        helper={pays ? (amount > payment.amount ? 'The excess is refunded to the student.' : undefined) : 'This does not pay the Invoice: the whole transfer is refunded to the student.'}
+      >
+        {(id) => <Input id={id} inputMode="numeric" value={received} onChange={(e) => setReceived(e.target.value.replace(/\D/g, '').slice(0, 12))} />}
+      </Field>
+      <Field label={pays ? 'Bank reference (optional)' : 'Bank reference'}>{(id) => <Input id={id} value={reference} maxLength={60} onChange={(e) => setReference(e.target.value)} />}</Field>
+      {pays && payment.receipt?.url ? (
         <a href={payment.receipt.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-md border border-line px-3 py-2.5 text-base text-fg-link hover:underline">
           <ReceiptText size={16} aria-hidden="true" />
           {payment.receipt.name}
@@ -103,7 +116,7 @@ export function ConfirmPaymentModal({ payment, onClose }) {
       ) : (
         <FilePicker file={file} onChange={setFile} accept="image/*,application/pdf" placeholder="Attach transfer receipt (required)" />
       )}
-      <Checkbox label="I found exactly this amount with this transfer content on the bank statement." checked={matched} onChange={(e) => setMatched(e.target.checked)} />
+      <Checkbox label="I found this amount with this transfer content on the bank statement." checked={matched} onChange={(e) => setMatched(e.target.checked)} />
     </Modal>
   )
 }
@@ -139,7 +152,7 @@ export default function Payments() {
   const confirmId = params.get('confirm')
   const linked = useQuery(['payments', 'one', confirmId], ({ signal }) => api.payments.list({ q: confirmId, pageSize: 5 }, { signal }), { enabled: Boolean(confirmId) })
   const confirming = confirmId
-    ? [...items, ...(linked.data?.items ?? [])].find((p) => p.invoiceId === confirmId && CONFIRMABLE.includes(p.status)) ?? null
+    ? [...items, ...(linked.data?.items ?? [])].find((p) => p.invoiceId === confirmId) ?? null
     : null
   const close = () => setParams({}, { replace: true })
   const filter = (set) => (e) => {
@@ -195,6 +208,7 @@ export default function Payments() {
             { value: AWAITING, label: 'Awaiting' },
             { value: 'Paid', label: 'Paid' },
             { value: 'Unpaid', label: 'Unpaid' },
+            { value: 'Void', label: 'Void' },
           ]}
         />
         <FilterSelect
@@ -292,7 +306,7 @@ export default function Payments() {
         title={view ? `${view.invoiceId} · ${tr(view.typeLabel)}` : ''}
         description={view ? `${view.studentName} · ${view.studentCode}` : ''}
         footer={
-          view && CONFIRMABLE.includes(view.status) ? (
+          view && (
             <>
               <Button onClick={() => setView(null)}>Close</Button>
               <Button
@@ -303,11 +317,9 @@ export default function Payments() {
                   setParams({ confirm: view.invoiceId })
                 }}
               >
-                Confirm payment
+                {CONFIRMABLE.includes(view.status) ? 'Confirm payment' : 'Return a transfer'}
               </Button>
             </>
-          ) : (
-            <Button onClick={() => setView(null)}>Close</Button>
           )
         }
       >

@@ -2,9 +2,9 @@ $kind: http-request
 name: '/invoices'
 method: GET
 url: '{{baseUrl}}/invoices?termId={{termId}}&block={{block}}'
-order: 7000
+order: 8000
 description: |-
-  `GET /invoices?termId&block&page&pageSize` → `{ items: [{ id, name, studentCode, typeLabel, amount, dueAt, status }], total }`
+  `GET /invoices?termId&block&q&page&pageSize` → `{ items: [{ id, name, studentCode, typeLabel, amount, dueAt, status }], total }`
 
   Contract: `tools/postman/api-contract.md` › Manager › Finance
 queryParams:
@@ -12,6 +12,9 @@ queryParams:
     value: '{{termId}}'
   - key: block
     value: '{{block}}'
+  - key: q
+    value: ''
+    disabled: true
   - key: page
     value: '1'
     disabled: true

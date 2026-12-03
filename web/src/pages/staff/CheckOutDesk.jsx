@@ -609,7 +609,7 @@ export function CheckOutPanel({ d, embedded = false }) {
           <dl className="flex flex-col gap-1.5">
             <Row label="Utility deposit held">{formatVnd(s.held)}</Row>
             <Row label={`${t('Final utility share')}${s.periodLabel ? ` ${s.periodLabel}` : ''}`}>− {formatVnd(s.share)}</Row>
-            <Row label="Unpaid utility invoices">− {formatVnd(s.unpaid)}</Row>
+            <Row label="Unpaid invoices">− {formatVnd(s.unpaid)}</Row>
             {damageAmount > 0 && (
               <>
                 <Row label="Damage charge" tone="text-warning-fg">
@@ -845,7 +845,7 @@ export function CheckOutPanel({ d, embedded = false }) {
               <dl className="flex flex-col gap-2">
                 <Row label="Utility deposit held" strong>{formatVnd(s.held)}</Row>
                 <Row label={`${t('Final utility share')}${s.periodLabel ? ` ${s.periodLabel}` : ''}`}>− {formatVnd(s.share)}</Row>
-                <Row label="Unpaid utility invoices">− {formatVnd(s.unpaid)}</Row>
+                <Row label="Unpaid invoices">− {formatVnd(s.unpaid)}</Row>
                 {damageAmount > 0 && (
                   <>
                     <Row label="Damage charge" tone="text-warning-fg" strong>

@@ -150,6 +150,7 @@ export const api = {
     get: (id, opts) => http.get(`/maintenance-requests/${id}`, undefined, opts),
     /** Student confirms the fix or reopens: { fixed, comment }. */
     confirm: (id, body) => http.post(`/maintenance-requests/${id}/confirm`, body),
+    withdraw: (id) => http.post(`/maintenance-requests/${id}/withdraw`),
     // Back office
     list: g('/maintenance-requests'),
     update: (id, body) => http.patch(`/maintenance-requests/${id}`, body),
@@ -340,6 +341,7 @@ export const api = {
     rooms: (runId, query, opts) => http.get(`/inspection-runs/${runId}/rooms`, query, opts),
     saveRoom: (runId, room, body) => http.put(`/inspection-runs/${runId}/rooms/${room}`, body),
     unreachable: (runId, room) => http.post(`/inspection-runs/${runId}/rooms/${room}/unreachable`),
+    reopenRoom: (runId, room) => http.post(`/inspection-runs/${runId}/rooms/${room}/reopen`),
     /** { confirmed: true } once the inspector reviewed the results and committed to them. */
     submit: (runId, body) => http.post(`/inspection-runs/${runId}/submit`, body),
     // Manager schedules
@@ -506,6 +508,8 @@ export const api = {
     list: g('/payments'),
     /** A Manager confirms one Invoice (multipart: reference?, receipt?): its claim, or a transfer not claimed yet. */
     confirm: (invoiceId, formData) => http.post(`/payments/${invoiceId}/confirm`, formData),
+    /** A transfer that does not pay the Invoice is refunded in full (multipart: received, reference, receipt): { refundId }. */
+    returnTransfer: (invoiceId, formData) => http.post(`/payments/${invoiceId}/return`, formData),
   },
   /** Vietnamese banks a refund can go to (R-22): [{ bin, shortName, name }]. */
   banks: g('/banks'),

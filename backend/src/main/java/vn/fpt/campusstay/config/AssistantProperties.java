@@ -13,6 +13,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param model           Ollama model name
  * @param timeout         longest wait for one answer of the model
  * @param requestsPerHour questions one student may ask per hour, so one person cannot hold the GPU
+ * @param maxConcurrent   answers written at the same time for every student together (BE-PLT-18); the next is told to
+ *                        come back
  * @param contextTokens   context window asked of the model ({@code num_ctx}): the guide, the student's data and the
  *                        recent turns must fit
  * @param streamTimeout   longest time one streamed answer may take, from the question to its last word (the HTTP
@@ -20,7 +22,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties("campusstay.assistant")
 public record AssistantProperties(String baseUrl, String apiKey, String model, Duration timeout,
-        int requestsPerHour, int contextTokens, Duration streamTimeout) {
+        int requestsPerHour, int maxConcurrent, int contextTokens, Duration streamTimeout) {
 
     public boolean enabled() {
         return baseUrl != null && !baseUrl.isBlank();

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -23,8 +24,8 @@ import vn.fpt.campusstay.service.setting.UtilityPolicy;
 import vn.fpt.campusstay.exception.FieldErrors;
 
 /**
- * The Utility Deposit settlement at check-out. A Utility Invoice whose claim waits for a Manager is not taken from
- * the deposit: the Manager's decision settles it (spec §6.7). The final share covers the
+ * The Utility Deposit settlement at check-out: the unpaid Utility and damage Invoices are taken from it. One whose
+ * claim waits for a Manager is not: it holds the refund, and the Manager's decision settles it (spec §6.7, R6). The final share covers the
  * Room's consumption since its last reading (a monthly reading or a reading
  * taken when residents changed), split evenly between the current residents
  * and rounded by the Admin rule.
@@ -32,8 +33,11 @@ import vn.fpt.campusstay.exception.FieldErrors;
 @Component
 class CheckOutSettlements {
 
-    record Computed(Billing.Settlement settlement, List<Long> unpaidUtilityIds) {
+    record Computed(Billing.Settlement settlement, List<Long> unpaidIds) {
     }
+
+    /** Invoice types settled from the Utility Deposit at check-out. */
+    static final Set<String> SETTLED_TYPES = Set.of("UTILITY", "DAMAGE");
 
     private record Reading(LocalDate date, BigDecimal electricity, BigDecimal water) {
     }
@@ -83,9 +87,10 @@ class CheckOutSettlements {
                 """).param("allocations", stay).query(Long.class).single();
         List<Unpaid> unpaid = jdbc.sql("""
                 SELECT id, amount FROM bil_invoice
-                WHERE student_id = :student AND type = 'UTILITY' AND status IN ('UNPAID', 'OVERDUE')
+                WHERE student_id = :student AND type IN (:types) AND status IN ('UNPAID', 'OVERDUE')
                   AND (term_id = :term OR allocation_id IN (:allocations))
-                """).param("student", r.studentId()).param("term", r.termId()).param("allocations", stay)
+                """).param("student", r.studentId()).param("types", SETTLED_TYPES).param("term", r.termId())
+                .param("allocations", stay)
                 .query((rs, i) -> new Unpaid(rs.getLong("id"), rs.getLong("amount"))).list();
         long unpaidTotal = unpaid.stream().mapToLong(Unpaid::amount).sum();
 
@@ -178,6 +183,15 @@ class CheckOutSettlements {
             }
             return Optional.empty();
         });
+    }
+
+    /** A check-out refund waits while a claim of its student on a settled Invoice type waits for a Manager. */
+    boolean onHold(long refundId) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM bil_refund r JOIN bil_invoice i ON i.student_id = r.student_id
+                               WHERE r.id = :id AND r.source_type = 'CHECK_OUT' AND i.type IN (:types)
+                                 AND i.status = 'AWAITING_CONFIRMATION')
+                """).param("id", refundId).param("types", SETTLED_TYPES).query(Boolean.class).single();
     }
 
     Optional<String> refundStatus(long allocationId) {

@@ -1,0 +1,9 @@
+$kind: http-request
+name: '/students/me/handover'
+method: GET
+url: '{{baseUrl}}/students/me/handover'
+order: 2000
+description: |-
+  `GET /students/me/handover` (the check-in inventory of My Room) → `{ id, status, room, bed, checks, openedAt, dueAt, …, submitHours }`: `submitHours` = hours to file the inventory once started (Admin parameter `handover.submit_hours`), in every status, so the "Ready" dialog can say it before `dueAt` exists (WEB-STU-27, wave 3 B8).
+
+  Contract: `tools/postman/api-contract.md` › Student › My Room and requests

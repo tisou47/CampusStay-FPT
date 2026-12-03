@@ -797,10 +797,7 @@ class _InvitationState extends State<_Invitation> {
                 '${label(inv.str('roomTypeName'))} (ở cùng $from)',
               ),
             ),
-            Line(
-              t('Room Class', 'Hạng phòng'),
-              label(inv.str('roomClassName')),
-            ),
+            Line(t('Room Class', 'Hạng phòng'), label(inv.str('roomClassName'))),
             Line(t('Your Term price per Bed', 'Giá kỳ mỗi giường của bạn'), money(inv.number('termPrice'))),
             Line(
               t('Your deposit', 'Tiền cọc của bạn'),
@@ -965,7 +962,7 @@ class _OfferState extends State<_Offer> {
                 trailing: money(o.number('termPrice')),
                 lines: [
                   joinDot([
-                    if (o.str('block') != null) t('Block ${o.text('block')}', 'Block ${o.text('block')}'),
+                    if (o.str('block') != null) t('Block ${o.text('block')}', 'Tòa ${o.text('block')}'),
                     label(o.str('note')),
                   ]),
                   joinDot([label(o.str('fill')), t('Difference ', 'Chênh lệch ') + _signed(o.number('difference'))]),

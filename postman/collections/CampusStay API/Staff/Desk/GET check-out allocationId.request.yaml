@@ -11,3 +11,10 @@ pathVariables:
   - key: allocationId
     value: ''
     description: 'Allocation id'
+queryParams:
+  - key: electricity
+    value: ''
+    disabled: true
+  - key: water
+    value: ''
+    disabled: true

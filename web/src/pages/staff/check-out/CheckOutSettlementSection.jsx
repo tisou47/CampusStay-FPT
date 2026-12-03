@@ -68,7 +68,7 @@ export const CheckOutSettlementSection = forwardRef(function CheckOutSettlementS
           {!usage && !done && <span className="text-xs text-warning-fg">{t('Enter both meter readings to calculate it.')}</span>}
         </div>
         {/* Earlier Utility Invoices still unpaid are taken from the deposit too; shown only when there are some. */}
-        {(s.unpaid ?? 0) > 0 && <SettlementRow label="Unpaid utility invoices">{minus(s.unpaid)}</SettlementRow>}
+        {(s.unpaid ?? 0) > 0 && <SettlementRow label="Unpaid invoices">{minus(s.unpaid)}</SettlementRow>}
         <div className="flex flex-col gap-2 py-1">
             <SettlementRow label="Damage charge" tone={damageAmount > 0 ? 'text-warning-fg' : undefined} strong={damageAmount > 0}>
               {minus(damageAmount)}

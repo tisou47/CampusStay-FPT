@@ -206,7 +206,7 @@ class AssignmentIT {
                 .andExpect(jsonPath("$.issue.title").value("No longer eligible"))
                 .andExpect(jsonPath("$.preference").value("2-bed · Standard"));
 
-        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\"}")
+        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\",\"reason\":\"Test\"}")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONFLICTS_LEFT"));
         postJson("/assignment-runs/" + run + "/conflicts/" + a3 + "/resolve", manager, "{\"waitlist\":true}")
@@ -218,8 +218,8 @@ class AssignmentIT {
                 .andExpect(jsonPath("$.items[0].applicationId").value(a3));
 
         // Staff no longer run or commit the assignment; the Manager's commit approves the Block at once (ADR-19).
-        postJson("/assignment-runs/" + run + "/commit", staff, "{\"block\":\"A\"}").andExpect(status().isForbidden());
-        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\"}").andExpect(status().isNoContent());
+        postJson("/assignment-runs/" + run + "/commit", staff, "{\"block\":\"A\",\"reason\":\"Test\"}").andExpect(status().isForbidden());
+        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\",\"reason\":\"Test\"}").andExpect(status().isNoContent());
         postJson("/assignment-runs/" + run + "/conflicts/" + a3 + "/resolve", manager, "{\"waitlist\":true}")
                 .andExpect(status().isConflict());
         getAs("/approvals/assignment?termId=" + termId, manager)
@@ -301,7 +301,7 @@ class AssignmentIT {
                 "{\"termId\":\"%d\",\"dryRun\":true}".formatted(termId))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(), "$.id");
-        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\"}")
+        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\",\"reason\":\"Test\"}")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DRY_RUN"));
         getAs("/assignment-runs/" + run + "/proposal", manager)

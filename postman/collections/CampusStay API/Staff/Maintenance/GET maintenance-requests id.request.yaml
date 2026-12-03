@@ -2,9 +2,9 @@ $kind: http-request
 name: '/maintenance-requests/{id}'
 method: GET
 url: '{{baseUrl}}/maintenance-requests/:id'
-order: 2000
+order: 1000
 description: |-
-  `GET /maintenance-requests/{id}` (back-office view) → `{ id, title, status, room, bed, category, location, reportedAt, reporter: { name, role }, urgency, priority, staffMayEnter, description, photos: [{ url, name }], assignee, suggestedAssigneeId, visitWindow, events: [{ who, role, at, text, message, internal }], roomSummary: { residents, capacity, otherOpen, pastThisTerm } }`
+  `GET /maintenance-requests/{id}` (back-office view) → `{ id, title, status, room, bed, category, location, reportedAt, reporter: { name, role }, urgency, priority, staffMayEnter, description, photos: [{ url, name }], assignee, suggestedAssigneeId, visitWindow, events: [{ who, role, at, text, message, internal }], roomSummary: { residents, capacity, otherOpen, pastThisTerm }, visitHours: { from, until } | null }` (`visitHours`: the Block's desk hours)
 
   Contract: `tools/postman/api-contract.md` › Staff (also used by the Manager for its Block) › Maintenance
 pathVariables:

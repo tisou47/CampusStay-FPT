@@ -41,9 +41,11 @@ class Round2Offers {
     private final Applications applications;
     private final Parameters parameters;
     private final Clock clock;
+    private final EngineFactory engines;
 
     Round2Offers(JdbcClient jdbc, Inventory inventory, Catalog catalog, FeePolicy fees, Applications applications,
-            Parameters parameters, Clock clock) {
+            Parameters parameters, Clock clock, EngineFactory engines) {
+        this.engines = engines;
         this.jdbc = jdbc;
         this.inventory = inventory;
         this.catalog = catalog;
@@ -85,9 +87,13 @@ class Round2Offers {
         Instant expires = Instant.now(clock).plus(Duration.ofHours(parameters.intValue("round2.offer_hours")));
         int maxOptions = Math.max(1, parameters.intValue("round2.max_options"));
 
+        // The Term's priority groups first, then the earliest Deposit, as in Round 1 (R15).
+        Map<Long, Integer> rank = engines.applicants(waitlisted).stream().collect(Collectors.toMap(
+                AssignmentEngine.Applicant::applicationId, AssignmentEngine.Applicant::priorityRank));
         for (Applications.Candidate c : waitlisted.stream()
-                .sorted(Comparator.comparing(Applications.Candidate::submittedAt,
-                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .sorted(Comparator.comparing((Applications.Candidate a) -> rank.get(a.applicationId()))
+                        .thenComparing(Applications.Candidate::submittedAt,
+                                Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList()) {
             Map<String, Inventory.BedSlot> bestPerKind = new LinkedHashMap<>();
             for (Inventory.BedSlot b : ordered) {

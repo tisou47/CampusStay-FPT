@@ -1,0 +1,7 @@
+$kind: http-request
+name: '/admin/demo/accounts'
+method: GET
+url: '{{baseUrl}}/admin/demo/accounts'
+order: 5000
+description: |-
+  Not described in `tools/postman/api-contract.md`: found only in the backend's OpenAPI document (operation `accounts` of `demo-controller`). Add it to the contract or remove it from the backend.

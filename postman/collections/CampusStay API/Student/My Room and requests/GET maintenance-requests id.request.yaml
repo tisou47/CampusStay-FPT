@@ -2,9 +2,9 @@ $kind: http-request
 name: '/maintenance-requests/{id}'
 method: GET
 url: '{{baseUrl}}/maintenance-requests/:id'
-order: 9000
+order: 10000
 description: |-
-  `GET /maintenance-requests/{id}` (student view) → `{ id, title, status, room, category, location, reportedAt, assignee, visitWindow, description, events: [{ who, at, message }] }` (public updates only)
+  `GET /maintenance-requests/{id}` (student view) → `{ id, title, status, room, category, location, reportedAt, assignee, visitWindow, description, events: [{ who, at, message }], reportedByYou }` (public updates only; the Room's residents also read the back-office requests of their Room and are notified of their visit, status and public updates)
 
   Contract: `tools/postman/api-contract.md` › Student › My Room and requests
 pathVariables:

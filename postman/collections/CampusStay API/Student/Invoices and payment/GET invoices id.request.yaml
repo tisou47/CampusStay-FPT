@@ -4,7 +4,7 @@ method: GET
 url: '{{baseUrl}}/invoices/:id'
 order: 2000
 description: |-
-  `GET /invoices/{id}` → `{ id, title, type, typeLabel, amount, status, issuedAt, dueAt, paidAt, room, utilityDeposit, lines: [{ label, amount }] | null, breakdown: { segments: [{ from, to, note, residents, kwh, m3, electricityCost, waterCost, share }], subtotal, roundingNote, priceKwh, priceM3 } | null }`
+  `GET /invoices/{id}` → `{ id, title, type, typeLabel, amount, status, issuedAt, dueAt, paidAt, room, utilityDeposit, lines: [{ label, amount }] | null, breakdown: { segments: [{ from, to, note, residents, kwh, m3, electricityCost, waterCost, share }], subtotal, allowance: { freeKwhPerPerson, freeM3PerPerson, kwh, m3, freeKwh, freeM3, chargedKwh, chargedM3, discount } | null, roundingNote, priceKwh, priceM3 } | null }`. `subtotal` is after the free allowance; `allowance` is null when Admin sets none and on Invoices issued before it (01/12/2026)
 
   Contract: `tools/postman/api-contract.md` › Student › Invoices and payment
 pathVariables:

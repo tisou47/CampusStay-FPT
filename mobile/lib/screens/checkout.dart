@@ -100,7 +100,7 @@ class _CheckOutState extends State<_CheckOut> {
     final submittedAt = c?.str('declarationSubmittedAt');
     final locked = saved || checkedOut || submittedAt != null;
 
-    return Cards(
+    final form = Cards(
       children: [
         if (checkedOut) _Done(charges: c),
         _Period(allocation: a, leaving: leaving, checkedOut: checkedOut, agreed: agreed),
@@ -158,6 +158,7 @@ class _CheckOutState extends State<_CheckOut> {
         if (c != null && !locked) _Submit(declaration: _decl, meters: _meters, reload: widget.reload),
       ],
     );
+    return LeaveGuard(dirty: () => !locked && (_decl?.unsaved ?? 0) > 0, child: form);
   }
 }
 
@@ -571,6 +572,7 @@ class _DeclarationState extends State<_Declaration> {
                   : const Icon(Icons.photo_camera_outlined, size: 18),
               label: Text(
                 _photos[id]!.isEmpty ? t('Take a photo', 'Chụp ảnh') : t('Take another photo', 'Chụp thêm ảnh'),
+                semanticsLabel: '${t('Take a photo', 'Chụp ảnh')}: ${furnitureName(i)}',
               ),
             ),
           if (!locked && _photos[id]!.isEmpty)
@@ -661,7 +663,9 @@ class _DeclarationState extends State<_Declaration> {
             ),
       trailing: widget.locked
           ? Tag(
-              declared > 0 ? t('$declared not Good', '$declared món không nguyên vẹn') : t('All Good', 'Tất cả nguyên vẹn'),
+              declared > 0
+                  ? t('$declared not Good', '$declared món không nguyên vẹn')
+                  : t('All Good', 'Tất cả nguyên vẹn'),
               tone: declared > 0 ? Tone.warning : Tone.success,
             )
           : (declared > 0 ? Tag('$declared', tone: Tone.warning) : null),

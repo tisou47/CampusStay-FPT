@@ -160,7 +160,7 @@ function ItemDrawer({ id, statuses, onClose }) {
         !disposed && (
           <>
             <Button onClick={onClose}>Close</Button>
-            <Button variant="primary" icon={Check} onClick={() => save.run()} disabled={!item || save.pending || (status ?? item.status) === item.status}>
+            <Button variant="primary" icon={Check} onClick={() => save.run()} disabled={!item || save.pending || (status ?? item.status) === item.status || (status === 'Disposed' && !reason.trim())}>
               Save status
             </Button>
           </>
@@ -181,7 +181,7 @@ function ItemDrawer({ id, statuses, onClose }) {
                 <Field label="Status" className="w-48" error={save.error?.fields?.status}>
                   {(fid) => <Select id={fid} value={status ?? data.item.status} onChange={(e) => setStatus(e.target.value)} options={statuses.map((s) => ({ value: s, label: tr(s) }))} />}
                 </Field>
-                <Field label="Reason" className="flex-1">
+                <Field label="Reason" required={status === 'Disposed'} helper={status === 'Disposed' ? 'Disposing an item needs a reason.' : undefined} className="flex-1" error={save.error?.fields?.reason}>
                   {(fid) => <Input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Does not cool" />}
                 </Field>
               </div>

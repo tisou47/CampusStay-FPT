@@ -312,6 +312,6 @@ GitHub (1.8): `VM_HOST` = the DNS name, `VM_USER` = `deploy`, `API_DOMAIN` = the
 | Task | How |
 |---|---|
 | psql | `docker run --rm -it postgres:17-alpine psql "host=campusstay-db.postgres.database.azure.com dbname=campusstay user=campusstay sslmode=require"` |
-| Backups | Azure keeps 7 days with point-in-time restore (server → Backup and restore → Restore creates a new server; point `DB_URL` at it). `backup.sh` still archives the uploaded files |
+| Backups | Azure keeps 7 days with point-in-time restore (server → Backup and restore → Restore creates a new server; point `DB_URL` at it). `backup.sh` also dumps the database into `backups/` (a failed dump only warns) and archives the uploaded files; copy both off the VM weekly (§1.11) |
 | One-off dump | `docker run --rm -e PGPASSWORD="$(grep ^DB_PASSWORD= .env \| cut -d= -f2-)" postgres:17-alpine pg_dump -Fc "host=campusstay-db.postgres.database.azure.com dbname=campusstay user=campusstay sslmode=require" > backups/manual.dump` (the password stays out of the shell history) |
 | Stop paying | Delete the resource group `campusstay` (VM, IP, disk and database together) |

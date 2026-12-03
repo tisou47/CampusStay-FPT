@@ -136,7 +136,7 @@ function RunDetail({ id }) {
 }
 
 export default function Reconciliation() {
-  const { notify } = useToast()
+  const { notify, notifyError } = useToast()
   const [termId, setTermId] = useState(undefined)
   const [kind, setKind] = useState('enrolled')
   const [runId, setRunId] = useState(null)
@@ -160,7 +160,7 @@ export default function Reconciliation() {
       onError: () => {},
     },
   )
-  const template = useMutation(() => api.reconciliations.template(kind))
+  const template = useMutation(() => api.reconciliations.template(kind), { onError: (e) => notifyError(e, 'Could not download the template') })
   const shownRun = runId ?? o?.runs?.[0]?.id
 
   return (

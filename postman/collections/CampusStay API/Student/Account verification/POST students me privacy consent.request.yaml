@@ -1,0 +1,18 @@
+$kind: http-request
+name: '/students/me/privacy/consent'
+method: POST
+url: '{{baseUrl}}/students/me/privacy/consent'
+order: 4000
+description: |-
+  `POST /students/me/privacy/consent` `{ version }` → `204` (a student imported from the list accepts the notice here; `version` must be the current one)
+
+  Contract: `tools/postman/api-contract.md` › Student › Account verification
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "version": ""
+    }

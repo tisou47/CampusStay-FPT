@@ -4,7 +4,7 @@ method: PUT
 url: '{{baseUrl}}/admin/utility'
 order: 4000
 description: |-
-  `GET|PUT /admin/utility` → `{ priceKwh, priceM3, paymentDueDays, rounding, estimateMonthly, monthsHeld, blockChangesWhenOverdue, options: { paymentDueDays, rounding } }` (the reading day and the overdue reminder were removed: nothing used them, BE-3RD-07)
+  `GET|PUT /admin/utility` → `{ priceKwh, priceM3, freeKwh, freeM3, paymentDueDays, rounding, estimateMonthly, monthsHeld, blockChangesWhenOverdue, options: { paymentDueDays, rounding } }` (the reading day and the overdue reminder were removed: nothing used them, BE-3RD-07); `freeKwh`, `freeM3`: free electricity (kWh) and water (m³) per person per month, 0 to 100,000 (01/12/2026)
 
   Contract: `tools/postman/api-contract.md` › Admin › Policies
 headers:
@@ -16,6 +16,8 @@ body:
     {
       "priceKwh": 0,
       "priceM3": 0,
+      "freeKwh": 0,
+      "freeM3": 0,
       "paymentDueDays": 0,
       "rounding": "",
       "estimateMonthly": 0,

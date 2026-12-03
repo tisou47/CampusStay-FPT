@@ -181,10 +181,11 @@ public class InspectionScheduleService {
                 """).param("b", buildings).query(InspectionScheduleService::schedule).list();
         Set<Long> submittedSchedules = schedules.isEmpty() ? Set.of() : Set.copyOf(jdbc.sql("""
                 SELECT DISTINCT r.schedule_id FROM mnt_inspection_run r
-                WHERE r.schedule_id IN (:ids) AND r.status = 'SUBMITTED'
+                WHERE r.schedule_id IN (:ids) AND r.status = 'SUBMITTED' AND r.follow_up_of IS NULL
                   AND NOT EXISTS (
                       SELECT 1 FROM mnt_inspection_run r2
-                      WHERE r2.schedule_id = r.schedule_id AND r2.status <> 'SUBMITTED' AND r2.id > r.id
+                      WHERE r2.schedule_id = r.schedule_id AND r2.status <> 'SUBMITTED'
+                        AND r2.follow_up_of IS NULL AND r2.id > r.id
                   )
                 """).param("ids", schedules.stream().map(Schedule::id).toList()).query(Long.class).list());
         record LatestRun(long runId, String status) {
@@ -194,7 +195,7 @@ public class InspectionScheduleService {
             jdbc.sql("""
                     SELECT DISTINCT ON (r.schedule_id) r.schedule_id, r.id, r.status
                     FROM mnt_inspection_run r
-                    WHERE r.schedule_id IN (:ids)
+                    WHERE r.schedule_id IN (:ids) AND r.follow_up_of IS NULL
                     ORDER BY r.schedule_id, r.id DESC
                     """).param("ids", schedules.stream().map(Schedule::id).toList())
                     .query((rs, i) -> Map.entry(rs.getLong("schedule_id"),
@@ -400,8 +401,11 @@ public class InspectionScheduleService {
             if (checklist.isEmpty()) {
                 return false;
             }
-            // One run at a time: the next waits until the previous one is submitted (BE-3RD-12).
-            if (jdbc.sql("SELECT count(*) FROM mnt_inspection_run WHERE schedule_id = :s AND status <> 'SUBMITTED'")
+            // One run at a time: the next waits until the previous one is submitted (BE-3RD-12); a follow-up does not count.
+            if (jdbc.sql("""
+                    SELECT count(*) FROM mnt_inspection_run
+                    WHERE schedule_id = :s AND status <> 'SUBMITTED' AND follow_up_of IS NULL
+                    """)
                     .param("s", s.id()).query(Long.class).single() > 0) {
                 return false;
             }

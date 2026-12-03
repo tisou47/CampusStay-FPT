@@ -31,6 +31,7 @@ export const KINDS = {
   'guest-overdue': 'Family Day guests still inside after their slot',
   application: 'Applications to review',
   assignment: 'Blocks submitted for approval',
+  'next-term-fee': 'Next-term fees to issue',
   'late-check-in': 'Late check-in requests',
   'check-out-charge': 'Check-out charges to decide',
   'termination-overdue': 'Terminations past the move-out date',

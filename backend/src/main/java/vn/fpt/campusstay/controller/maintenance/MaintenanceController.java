@@ -104,6 +104,12 @@ class MaintenanceController {
         maintenance.confirm(id, body.fixed(), body.comment());
     }
 
+    @PostMapping("/maintenance-requests/{id}/withdraw")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void withdraw(@PathVariable String id) {
+        maintenance.withdraw(id);
+    }
+
     private static byte[] bytes(MultipartFile file) {
         try {
             return file.getBytes();

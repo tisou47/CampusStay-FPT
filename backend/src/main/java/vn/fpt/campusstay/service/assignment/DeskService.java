@@ -394,6 +394,10 @@ public class DeskService {
         LocalDate today = today();
         List<Check> checks = new ArrayList<>();
         checks.add(new Check("Bed allocated for " + term.name(), true));
+        if (a.residentAt() == null && jdbc.sql("SELECT " + DoorCodeRelease.BED_OCCUPIED
+                + " FROM asg_allocation a WHERE a.id = :id").param("id", a.id()).query(Boolean.class).single()) {
+            checks.add(new Check("Bed is free", false, "Check the student who lives in this Bed out first."));
+        }
         checks.add(new Check("Balance paid", due.map(d -> d.balance() <= 0).orElse(true)));
         checks.add(new Check("Utility Deposit paid", due.map(d -> d.utilityDeposit() <= 0).orElse(true)));
         if (term.checkInStart() != null && term.checkInEnd() != null) {

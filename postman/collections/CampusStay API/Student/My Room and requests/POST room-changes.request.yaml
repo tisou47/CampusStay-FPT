@@ -2,7 +2,7 @@ $kind: http-request
 name: '/room-changes'
 method: POST
 url: '{{baseUrl}}/room-changes'
-order: 12000
+order: 14000
 description: |-
   `POST /room-changes` `{ termId (the window's next Term), kind: 'same'|'type' (no 'class' since A-73: a room change keeps the Room Class), roomTypeId, reason, details? }` → `{ id }`
 

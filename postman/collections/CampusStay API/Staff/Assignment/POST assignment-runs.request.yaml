@@ -4,7 +4,7 @@ method: POST
 url: '{{baseUrl}}/assignment-runs'
 order: 2000
 description: |-
-  `POST /assignment-runs` `{ termId, dryRun }` → `{ id }`
+  `POST /assignment-runs` `{ termId, dryRun }` → `{ id }`; a final run with no Approved Application waiting for a Bed is refused with `409 NOTHING_TO_ASSIGN` (QA B09), a dry run still previews
 
   Contract: `tools/postman/api-contract.md` › Staff (also used by the Manager for its Block) › Assignment
 headers:
