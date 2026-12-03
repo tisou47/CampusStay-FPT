@@ -33,6 +33,16 @@ public class InvoiceStore {
             gender, building_id, breakdown::text AS breakdown, allocation_id
             """;
 
+    /**
+     * SQL on an Invoice {@code i}: a debt, the one definition of "overdue" for every rule. A transfer reported after the
+     * deadline stays a debt until a Manager confirms it; one reported in time is not a debt while it waits.
+     */
+    public static final String DEBT = """
+            (i.status = 'OVERDUE' OR i.status = 'AWAITING_CONFIRMATION' AND EXISTS (
+                SELECT 1 FROM bil_payment_claim dc WHERE dc.invoice_id = i.id AND dc.status = 'CLAIMED'
+                                                     AND dc.time_left_seconds = 0))
+            """;
+
     private final JdbcClient jdbc;
 
     public InvoiceStore(JdbcClient jdbc) {

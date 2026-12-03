@@ -155,7 +155,7 @@ public class OperationalMoveService {
     public Options options(String allocationId, String q) {
         AuthenticatedUser user = currentUser.require(Permission.MOVE_RESIDENTS);
         Moves.Placement p = allocationId != null && !allocationId.isBlank() ? placement(allocationId) : byCode(q);
-        Optional<Stays.NextTerm> own = stays.nextTerms(List.of(p.allocationId())).values().stream().findFirst();
+        Optional<Stays.NextTerm> own = own(p);
         Optional<Stays.Window> ownWindow = own.flatMap(n -> stays.window(n.termId()));
         TermSummary term = terms.findPublished(p.termId()).orElseThrow();
         Names names = names();
@@ -213,7 +213,7 @@ public class OperationalMoveService {
         errors.throwIfAny();
         Moves.Placement p = placement(cmd.allocationId());
         Moves.FreeBed bed = freeBed(p, cmd.bedId(), user);
-        Optional<Stays.NextTerm> own = stays.nextTerms(List.of(p.allocationId())).values().stream().findFirst();
+        Optional<Stays.NextTerm> own = own(p);
         Names names = names();
         String label = label(reason);
         Instant now = Instant.now(clock);
@@ -391,10 +391,17 @@ public class OperationalMoveService {
         return true;
     }
 
+    /** The placement as a Bed kept for the next Term: once lived in, it is the resident's current Bed. */
+    private Optional<Stays.NextTerm> own(Moves.Placement p) {
+        return p.residentAt() != null ? Optional.empty()
+                : stays.nextTerms(List.of(p.allocationId())).values().stream().findFirst();
+    }
+
     private Optional<Moves.Placement> nextTermPlacement(Moves.Placement p) {
         return jdbc.sql("""
                 SELECT id FROM asg_allocation
-                WHERE student_id = :s AND status = 'ACTIVE' AND renewal IS NOT NULL AND term_id <> :t
+                WHERE student_id = :s AND status = 'ACTIVE' AND renewal IS NOT NULL AND resident_at IS NULL
+                  AND term_id <> :t
                 """).param("s", p.studentId()).param("t", p.termId()).query(Long.class).optional()
                 .flatMap(moves::placement);
     }

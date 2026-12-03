@@ -181,6 +181,12 @@ class InspectionController {
         runs.unreachable(id, room);
     }
 
+    @PostMapping("/inspection-runs/{id}/rooms/{room}/reopen")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void reopenRoom(@PathVariable String id, @PathVariable String room) {
+        runs.reopenRoom(id, room);
+    }
+
     /** {@code confirmed}: the inspector reviewed the results and commits to them (kept in the Audit Log). */
     record SubmitRequest(Boolean confirmed) {
     }

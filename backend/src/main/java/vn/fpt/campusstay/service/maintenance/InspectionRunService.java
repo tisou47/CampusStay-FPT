@@ -486,6 +486,51 @@ public class InspectionRunService {
         audit.record("INSPECTION_SUBMITTED", unfinished > 0 ? AuditLog.Tone.WARNING : AuditLog.Tone.SUCCESS,
                 "Inspection run", run.id(), InspectionScheduleService.code(run.id()),
                 Map.of("inspected", inspected, "unfinished", unfinished, "confirmed", confirmed));
+        followUp(run, rows.stream().filter(r -> !r.status().equals("INSPECTED")).map(RoomRow::roomId).toList());
+    }
+
+    /** Days to inspect the Rooms a run left out. */
+    private static final int FOLLOW_UP_DAYS = 3;
+
+    /** The Rooms left out become one more run of the same inspector (R13); a follow-up is never followed up itself. */
+    private void followUp(Run run, List<Long> rooms) {
+        boolean again = jdbc.sql("SELECT follow_up_of IS NOT NULL FROM mnt_inspection_run WHERE id = :id")
+                .param("id", run.id()).query(Boolean.class).single();
+        if (rooms.isEmpty() || again) {
+            return;
+        }
+        Instant now = Instant.now(clock);
+        LocalDate today = LocalDate.ofInstant(now, TimeConfig.CAMPUS_ZONE);
+        Instant dueAt = today.plusDays(FOLLOW_UP_DAYS + 1L).atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant();
+        long id = jdbc.sql("""
+                INSERT INTO mnt_inspection_run (schedule_id, building_id, checklist_id, run_date, due_at, inspector_id,
+                                                follow_up_of, created_at)
+                SELECT schedule_id, building_id, checklist_id, :day, :due, inspector_id, id, :now
+                FROM mnt_inspection_run WHERE id = :run RETURNING id
+                """).param("day", today).param("due", Timestamp.from(dueAt)).param("now", Timestamp.from(now))
+                .param("run", run.id()).query(Long.class).single();
+        rooms.forEach(room -> jdbc.sql("INSERT INTO mnt_inspection_room (run_id, room_id) VALUES (:run, :room)")
+                .param("run", id).param("room", room).update());
+        if (run.inspectorId() != null) {
+            events.publishEvent(new vn.fpt.campusstay.event.InspectionAssigned(run.inspectorId(),
+                    "Rooms left from " + InspectionScheduleService.code(run.id()), InspectionScheduleService.code(id), dueAt));
+        }
+    }
+
+    /** A Room saved or marked not reachable by mistake opens again until the run is sent (FU1). */
+    @Transactional
+    public void reopenRoom(String id, String roomCode) {
+        currentUser.require(Permission.PROCESS_MAINTENANCE);
+        Run run = run(id, true);
+        open(run);
+        RoomRow room = room(run, roomCode);
+        if (room.status().equals("PENDING")) {
+            throw ApiException.conflict("ROOM_OPEN", "This Room is still open.");
+        }
+        jdbc.sql("UPDATE mnt_inspection_room SET status = 'PENDING', inspected_at = NULL WHERE id = :id")
+                .param("id", room.id()).update();
+        audit.record("INSPECTION_ROOM_REOPENED", AuditLog.Tone.INFO, "Inspection run", run.id(),
+                InspectionScheduleService.code(run.id()) + " · " + roomCode.trim(), null);
     }
 
     /** Days a sent run stays in the Staff list after its date. */

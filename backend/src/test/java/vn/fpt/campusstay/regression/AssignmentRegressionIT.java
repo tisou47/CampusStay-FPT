@@ -98,7 +98,7 @@ class AssignmentRegressionIT {
             r.postJson("/assignment-runs/" + run + "/conflicts/" + id + "/resolve", r.manager(), "{\"waitlist\":true}")
                     .andExpect(status().isOk());
         }
-        r.postJson("/assignment-runs/" + run + "/commit", r.manager(), "{\"block\":\"A\"}").andExpect(status().isNoContent());
+        r.postJson("/assignment-runs/" + run + "/commit", r.manager(), "{\"block\":\"A\",\"reason\":\"Test\"}").andExpect(status().isNoContent());
     }
 
     /** TC-ASG-063 (Wave 1 regression): BE-ASG-01: committing Block A must not offer Round-2 options on Beds proposed in Block C of the same live run. */
@@ -145,7 +145,7 @@ class AssignmentRegressionIT {
                 INSERT INTO asg_allocation (term_id, student_id, bed_id, source, allocated_at)
                 SELECT :t, u.id, :bed, 'MANUAL', now() FROM auth_user u WHERE u.email = :e
                 """).param("t", r.termId).param("bed", Long.parseLong(bed)).param("e", RegressionSupport.student(10)).update();
-        var res = r.postJson("/assignment-runs/" + run + "/commit", r.manager(), "{\"block\":\"C\"}").andReturn()
+        var res = r.postJson("/assignment-runs/" + run + "/commit", r.manager(), "{\"block\":\"C\",\"reason\":\"Test\"}").andReturn()
                 .getResponse();
         String conflicts = RegressionSupport.body(r.getAs("/assignment-runs/" + run + "/proposal?block=C&view=conflicts&pageSize=100",
                 r.manager()));

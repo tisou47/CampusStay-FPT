@@ -106,8 +106,13 @@ class FamilyDayIT {
                 {"block":"A","title":"%s","area":"Lobby of Block A","maxGuests":4,
                  "registrationOpensAt":"%s","registrationClosesAt":"%s",
                  "slots":[{"startsAt":"%s","endsAt":"%s","capacity":3},{"startsAt":"%s","endsAt":"%s","capacity":10}]}
-                """.formatted(title, at(Duration.ofHours(-1)), at(Duration.ofHours(1)), at(Duration.ofHours(2)),
-                at(Duration.ofHours(4)), at(Duration.ofHours(5)), at(Duration.ofHours(7)));
+                """.formatted(title, at(Duration.ofHours(-1)), at(Duration.ofHours(1)), tomorrow(9), tomorrow(11),
+                tomorrow(12), tomorrow(14));
+    }
+
+    private static String tomorrow(int hour) {
+        return java.time.ZonedDateTime.now(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE).plusDays(1)
+                .truncatedTo(ChronoUnit.DAYS).withHour(hour).toInstant().toString();
     }
 
     /** Creates and publishes a Family Day; returns its id. */

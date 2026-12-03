@@ -89,6 +89,28 @@ class Wave3OpsIT {
         assertThat(r.count("SELECT count(*) FROM sys_job_run WHERE job = 'test.job' AND ok")).isEqualTo(2);
     }
 
+    /** TC-CFG-646 (T2): no job runs while a demo stage replaces the data under it. */
+    @Test
+    void jobsWaitWhilePaused() throws Exception {
+        CountDownLatch inside = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<Boolean> load = CompletableFuture.supplyAsync(() -> jobs.paused(() -> {
+            inside.countDown();
+            try {
+                return release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        }));
+        assertThat(inside.await(10, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<Boolean> job = CompletableFuture.supplyAsync(() -> jobs.run("test.paused", () -> { }));
+        Thread.sleep(300);
+        assertThat(job).isNotDone();
+        release.countDown();
+        assertThat(load.get(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(job.get(10, TimeUnit.SECONDS)).isTrue();
+    }
+
     /**
      * TC-CFG-643: different jobs run one after another, never together (each holds two or three connections; on the
      * production pool of 10 several of them at once, after a jump of the demo clock, took every connection).

@@ -99,6 +99,8 @@ public class StudentFamilyDayService {
     private final AuditLog audit;
     private final Clock clock;
 
+    private static final java.util.regex.Pattern NAME = java.util.regex.Pattern.compile("[\\p{L}\\p{M} '’-]+");
+
     public StudentFamilyDayService(JdbcClient jdbc, FamilyDays days, CurrentUser currentUser, Residences residences,
             BlockDirectory blocks, Parameters parameters, ApplicationEventPublisher events, AuditLog audit,
             Clock clock) {
@@ -209,6 +211,8 @@ public class StudentFamilyDayService {
             Integer born = g == null ? null : g.birthYear();
             errors.check(name != null && name.length() >= 2 && name.length() <= 100, field + ".fullName",
                     "Write the guest's full name (2 to 100 characters).");
+            errors.check(name == null || NAME.matcher(name).matches(), field + ".fullName",
+                    "A name has only letters, spaces, apostrophes and hyphens.");
             errors.check(relationship != null && relationship.length() <= 40, field + ".relationship",
                     "Write how the guest is related to you (up to 40 characters).");
             boolean bornOk = born != null && born >= year - 120 && born <= year;

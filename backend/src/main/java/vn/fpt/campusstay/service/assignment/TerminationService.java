@@ -335,7 +335,10 @@ public class TerminationService {
 
     /** At move-out the next-Term Allocation ends with the stay (spec §6.15). */
     private void endNextTerm(long studentId) {
-        jdbc.sql("SELECT id FROM asg_allocation WHERE student_id = :s AND status = 'ACTIVE' AND renewal IS NOT NULL")
+        jdbc.sql("""
+                SELECT id FROM asg_allocation
+                WHERE student_id = :s AND status = 'ACTIVE' AND renewal IS NOT NULL AND resident_at IS NULL
+                """)
                 .param("s", studentId).query(Long.class).list().forEach(id -> stays.cancel(id, "TERMINATED"));
     }
 

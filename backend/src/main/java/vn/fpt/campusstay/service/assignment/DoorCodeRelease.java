@@ -71,6 +71,18 @@ public class DoorCodeRelease {
         this.clock = clock;
     }
 
+    /**
+     * SQL on an Allocation {@code a}: another student still lives in its Bed and has no Bed of their own in that Term
+     * (two residents who exchange Beds at the turnover do not wait for each other).
+     */
+    static final String BED_OCCUPIED = """
+            EXISTS (SELECT 1 FROM asg_allocation o
+                    WHERE o.bed_id = a.bed_id AND o.student_id <> a.student_id AND o.status = 'ACTIVE'
+                      AND o.resident_at IS NOT NULL
+                      AND NOT EXISTS (SELECT 1 FROM asg_allocation m WHERE m.student_id = o.student_id
+                                      AND m.term_id = a.term_id AND m.status = 'ACTIVE' AND m.bed_id <> a.bed_id))
+            """;
+
     /** The Balance was paid (same transaction as the payment). */
     @EventListener
     void on(PaymentConfirmed e) {
@@ -154,7 +166,7 @@ public class DoorCodeRelease {
                 FROM asg_allocation a
                 WHERE a.status = 'ACTIVE' AND a.code_released_at IS NULL
                   AND NOT EXISTS (SELECT 1 FROM asg_termination t WHERE t.allocation_id = a.id AND t.status = 'OVERDUE')
-                """ + filter + " ORDER BY a.id FOR UPDATE OF a SKIP LOCKED");
+                  AND NOT (""" + BED_OCCUPIED + ")" + filter + " ORDER BY a.id FOR UPDATE OF a SKIP LOCKED");
         if (by != null) {
             spec = spec.param("ids", ids);
         }

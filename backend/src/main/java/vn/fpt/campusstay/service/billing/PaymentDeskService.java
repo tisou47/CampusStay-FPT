@@ -55,7 +55,7 @@ public class PaymentDeskService {
     public record PaymentPage(List<PaymentItem> items, long total, Summary summary) {
     }
 
-    public record ConfirmCommand(String reference, String receiptName, byte[] receipt) {
+    public record ConfirmCommand(Long received, String reference, String receiptName, byte[] receipt) {
     }
 
     private record Row(String code, String studentName, String studentCode, String type, long amount, String method,
@@ -196,11 +196,18 @@ public class PaymentDeskService {
 
     /**
      * A Manager confirms one Invoice with an optional receipt: its payment claim, or a transfer the Manager saw
-     * although the student did not claim it (ADR-22). The amount is always the Invoice's.
+     * although the student did not claim it (ADR-22). Without an amount
+     * received, the Invoice's was.
      */
     @Transactional
     public void confirm(String invoiceCode, ConfirmCommand cmd) {
-        claims.confirmOne(invoiceCode, cmd.reference(), cmd.receiptName(), cmd.receipt());
+        claims.confirmOne(invoiceCode, cmd.received(), cmd.reference(), cmd.receiptName(), cmd.receipt());
+    }
+
+    /** A transfer that does not pay the Invoice: it goes back in full (R16). @return the refund's id */
+    @Transactional
+    public String returnTransfer(String invoiceCode, ConfirmCommand cmd) {
+        return claims.returnTransfer(invoiceCode, cmd.received(), cmd.reference(), cmd.receiptName(), cmd.receipt());
     }
 
     /** The transfer receipt a Manager attached when confirming. */

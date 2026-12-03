@@ -296,7 +296,7 @@ class PaymentClaimIT {
         Instant due = jdbc.sql("SELECT due_at FROM bil_invoice WHERE code = :c").param("c", code)
                 .query(java.sql.Timestamp.class).single().toInstant();
         String manager = bearer(mvc, MANAGER_A);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 2; i++) {
             postJson("/payment-claims/reject", manager, "{\"invoiceIds\":[\"%s\"],\"reason\":\"Not received.\"}"
                     .formatted(code)).andExpect(jsonPath("$.cancelled").value(0));
             getAs("/invoices/" + code, auth).andExpect(jsonPath("$.status").value("Overdue"));

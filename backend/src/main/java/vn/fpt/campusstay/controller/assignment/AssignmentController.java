@@ -32,7 +32,8 @@ class AssignmentController {
     record ResolveRequest(@Size(max = 40) String optionKey, Boolean waitlist) {
     }
 
-    record BlockRequest(@NotBlank(message = "Choose a Block.") @Size(max = 10) String block) {
+    record BlockRequest(@NotBlank(message = "Choose a Block.") @Size(max = 10) String block,
+            @Size(max = 500, message = "Keep the reason under 500 characters.") String reason) {
     }
 
     record ReturnRequest(@NotBlank(message = "Choose a Block.") @Size(max = 10) String block,
@@ -92,7 +93,7 @@ class AssignmentController {
     @PostMapping("/assignment-runs/{runId}/commit")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void commit(@PathVariable String runId, @Valid @RequestBody BlockRequest body) {
-        assignments.submit(runId, body.block());
+        assignments.submit(runId, body.block(), body.reason());
     }
 
     @GetMapping("/assignment-runs/{runId}/rooms")
@@ -103,7 +104,7 @@ class AssignmentController {
 
     @PostMapping("/assignment-runs/{runId}/approve")
     AssignmentService.Approved approve(@PathVariable String runId, @Valid @RequestBody BlockRequest body) {
-        return assignments.approve(runId, body.block());
+        return assignments.approve(runId, body.block(), body.reason());
     }
 
     @PostMapping("/assignment-runs/{runId}/return")

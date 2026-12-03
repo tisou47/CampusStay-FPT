@@ -197,7 +197,8 @@ class JdbcStays implements Stays {
     // ---------------------------------------------------------------- Assignment-internal steps
 
     /**
-     * Cancels a next-Term Allocation (its Bed is free for the next Term) and tells the other features.
+     * Cancels a next-Term Allocation (its Bed is free for the next Term) and tells the other features. One already
+     * lived in ends at the desk or at the turnover, never here.
      *
      * @param reason an end reason of {@link NextTermAllocationCancelled}
      * @return whether it was still active
@@ -208,7 +209,7 @@ class JdbcStays implements Stays {
         }
         Optional<Held> held = jdbc.sql("""
                 UPDATE asg_allocation SET status = 'CANCELLED', ended_at = :now, end_reason = :reason, version = version + 1
-                WHERE id = :id AND status = 'ACTIVE' AND renewal IS NOT NULL
+                WHERE id = :id AND status = 'ACTIVE' AND renewal IS NOT NULL AND resident_at IS NULL
                 RETURNING id, term_id, student_id, bed_id
                 """).param("now", Timestamp.from(Instant.now(clock))).param("reason", reason).param("id", allocationId)
                 .query((rs, i) -> new Held(rs.getLong("id"), rs.getLong("term_id"), rs.getLong("student_id"),

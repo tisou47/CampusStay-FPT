@@ -109,7 +109,7 @@ class DeskIT {
                 .andExpect(status().isOk());
         String run = JsonPath.read(postJson("/assignment-runs", manager, "{\"termId\":\"%d\"}".formatted(termId))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
-        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\"}").andExpect(status().isNoContent());
+        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\",\"reason\":\"Test\"}").andExpect(status().isNoContent());
         List<Placed> placed = new ArrayList<>();
         for (int i = 0; i < students.length; i++) {
             String room = getAs("/students/me/allocation", auths.get(i)).andExpect(status().isOk())

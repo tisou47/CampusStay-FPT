@@ -288,7 +288,26 @@ public class MaintenanceService {
                     WHERE id = :id
                     """).param("status", r.assigneeId() == null ? "SUBMITTED" : "ASSIGNED").param("id", r.id()).update();
             requests.event(r.id(), me, "STUDENT", "Reopened: not fixed yet", note, false, now);
+            // A new deadline from now; the one in charge keeps it (R12).
+            events.publishEvent(new MaintenanceReported(r.id(), r.code(), r.buildingId(), r.category(), r.urgency()));
         }
+    }
+
+    /** The student takes their own request back while nobody has started on it (R12). */
+    @Transactional
+    public void withdraw(String idOrCode) {
+        long me = currentUser.require(Role.STUDENT).userId();
+        RequestStore.Request r = visible(idOrCode, true);
+        if (r.reporterId() != me || !r.source().equals("STUDENT")) {
+            throw ApiException.forbidden("NOT_YOUR_REQUEST", "Only the student who reported it can withdraw a request.");
+        }
+        if (!Set.of("SUBMITTED", "ASSIGNED").contains(r.status())) {
+            throw ApiException.conflict("REQUEST_STARTED", "Work on this request has started, so it can no longer be withdrawn.");
+        }
+        Instant now = Instant.now(clock);
+        jdbc.sql("UPDATE mnt_request SET status = 'CLOSED', closed_at = :now, version = version + 1 WHERE id = :id")
+                .param("now", Timestamp.from(now)).param("id", r.id()).update();
+        requests.event(r.id(), me, "STUDENT", "Withdrawn by the student", null, false, now);
     }
 
     /**

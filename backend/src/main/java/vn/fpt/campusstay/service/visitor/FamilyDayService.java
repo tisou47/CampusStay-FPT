@@ -3,6 +3,8 @@ package vn.fpt.campusstay.service.visitor;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -24,6 +26,8 @@ import vn.fpt.campusstay.dto.PageQuery;
 import vn.fpt.campusstay.event.FamilyDayCancelled;
 import vn.fpt.campusstay.event.FamilyDayPublished;
 import vn.fpt.campusstay.event.FamilyDayRegistrationCancelled;
+import vn.fpt.campusstay.config.TimeConfig;
+import vn.fpt.campusstay.service.setting.Parameters;
 import vn.fpt.campusstay.exception.ApiException;
 import vn.fpt.campusstay.exception.FieldErrors;
 import vn.fpt.campusstay.security.AuthenticatedUser;
@@ -106,10 +110,12 @@ public class FamilyDayService {
     private final ApplicationEventPublisher events;
     private final AuditLog audit;
     private final Clock clock;
+    private final Parameters parameters;
 
     public FamilyDayService(JdbcClient jdbc, FamilyDays days, CurrentUser currentUser, BlockScope blockScope,
             BlockDirectory blocks, UserDirectory users, Residences residences, ApplicationEventPublisher events,
-            AuditLog audit, Clock clock) {
+            AuditLog audit, Clock clock, Parameters parameters) {
+        this.parameters = parameters;
         this.jdbc = jdbc;
         this.days = days;
         this.currentUser = currentUser;
@@ -305,6 +311,11 @@ public class FamilyDayService {
                 continue;
             }
             errors.check(s.endsAt().isAfter(s.startsAt()), field + ".endsAt", "A time slot must end after it starts.");
+            ZonedDateTime from = s.startsAt().atZone(TimeConfig.CAMPUS_ZONE), to = s.endsAt().atZone(TimeConfig.CAMPUS_ZONE);
+            int open = parameters.intValue("family_day.open_hour"), close = parameters.intValue("family_day.close_hour");
+            errors.check(from.toLocalDate().equals(to.toLocalDate()) && from.getHour() >= open
+                    && !to.toLocalTime().isAfter(LocalTime.of(close, 0)), field + ".endsAt",
+                    "A time slot is within one day, from " + open + ":00 to " + close + ":00.");
             errors.check(s.capacity() != null && s.capacity() >= 1 && s.capacity() <= 5000, field + ".capacity",
                     "Allow from 1 to 5000 guests in a time slot.");
             if (cmd.registrationClosesAt() != null) {

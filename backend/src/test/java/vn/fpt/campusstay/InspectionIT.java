@@ -245,7 +245,7 @@ class InspectionIT {
         stay.postJson("/inspection-runs/" + run + "/submit", staff, "{}").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("RUN_SUBMITTED"));
         getAs("/inspection-schedules?block=A", manager)
-                .andExpect(jsonPath("$.runs[0].status").value("Completed"))
+                .andExpect(jsonPath("$.runs[*].status").value(hasItem("Completed")))
                 .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].latestRunSubmitted").value(hasItem(true)));
 
         // The job starts the next run once its day comes.

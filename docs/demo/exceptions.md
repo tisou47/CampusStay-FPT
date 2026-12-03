@@ -1,8 +1,8 @@
 # Ngoại lệ của từng workflow và cách demo
 
-> Sinh tự động bởi `node tools/demo/exceptions.mjs` từ mã nguồn backend (2026-11-30). Đừng sửa tay: sửa phần cách tái hiện trong script rồi chạy lại.
+> Sinh tự động bởi `node tools/demo/exceptions.mjs` từ mã nguồn backend (2026-12-03). Đừng sửa tay: sửa phần cách tái hiện trong script rồi chạy lại.
 
-**Tổng số mã lỗi:** 210 (đếm `ApiException` có mã trong `backend/src/main/java`). Theo loại: nhập sai 13 · sai quyền 23 · trạng thái 102 · thời gian/trạng thái 63 · hệ thống 9. Có cách tái hiện viết riêng: 57; còn lại dùng cách chung của loại.
+**Tổng số mã lỗi:** 224 (đếm `ApiException` có mã trong `backend/src/main/java`). Theo loại: nhập sai 13 · sai quyền 24 · trạng thái 112 · thời gian/trạng thái 65 · hệ thống 10. Có cách tái hiện viết riêng: 57; còn lại dùng cách chung của loại.
 
 Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ sai ô nào thì thông báo hiện ngay dưới ô đó, không cần dữ liệu demo.
 
@@ -37,7 +37,6 @@ Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ 
 | `DEMO_JUMP_RUNNING` | Đang tua, chờ xong rồi thử lại. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `DEMO_RESET_RUNNING` | Đang nạp giai đoạn, chờ xong rồi thử lại. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `DEMO_STAGE_NEEDED` | Hãy nạp giai đoạn A, B hoặc C trước: tệp này liệt kê những người của học kỳ sau. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
-| `DEMO_TOOLS_OFF` | Công cụ demo đang tắt trên máy chủ này. | trạng thái | Máy chủ tắt DEMO_TOOLS → Admin › Demo data → Đặt lại hoặc Tua. | ✓ (test tự động) |
 
 ## Tài khoản, đăng nhập và quyền riêng tư
 
@@ -113,6 +112,7 @@ Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ 
 | `RENEWAL_REQUESTS_OPEN` | (thông điệp ghép lúc chạy) | thời gian/trạng thái | Stage A → manager01 → Xếp phòng → Chạy chính thức khi yêu cầu kỳ sau (D04) chưa duyệt hết. |  |
 | `RUN_CLOSED` | This run is … and cannot change. | thời gian/trạng thái | Stage B → manager01 → Đăng ký › Xếp phòng → mở lượt chạy đã chốt → Sửa đề xuất. |  |
 | `RUN_PARTLY_COMMITTED` | Blocks of … are already committed. Finish that run before starting a new one. | thời gian/trạng thái | *Cách chung:* Nạp stage có bản ghi liên quan, tua tới mốc vừa qua hạn trong thông điệp, rồi thao tác. |  |
+| `ASSIGNMENT_EARLY` | (thông điệp ghép lúc chạy) | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `ASSIGNMENT_IN_REVIEW` | Đề xuất vòng 1 của học kỳ này vẫn đang được xem xét. Hãy chốt hoặc hủy trước khi chạy vòng 2. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `BLOCK_SUBMITTED` | Tòa này đang chờ Quản lý duyệt nên chưa thể thay đổi. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `CONFLICTS_LEFT` | (thông điệp ghép lúc chạy) | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
@@ -132,12 +132,18 @@ Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ 
 | `REFUND_CLOSED` | Khoản hoàn tiền này không còn chờ chuyển khoản. | thời gian/trạng thái | Stage C → manager01 → Tài chính › Hoàn tiền → hoàn một khoản đã Paid lần thứ hai. |  |
 | `UTILITY_OVERDUE` | Hãy thanh toán hóa đơn điện nước quá hạn trước, sau đó mới đến tiền phòng học kỳ sau. | thời gian/trạng thái | Stage B (D07) → se200001 (nợ điện nước quá hạn) → Thanh toán › phí kỳ sau → Báo đã chuyển khoản. |  |
 | `ACCOUNT_ENTERED` | Sinh viên đã nhập tài khoản ngân hàng. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
+| `AMOUNT_SHORT` | Số tiền chuyển ít hơn hóa đơn. Hãy hoàn lại hoặc chờ sinh viên chuyển bù. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
+| `CLAIMS_EXHAUSTED` | Your transfer was not found too many times. Show the …receipt at the dormitory office: a Manager records the payment. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `INVOICE_NOT_PAYABLE` | This Invoice cannot be paid: it is …. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
+| `INVOICE_PAYABLE` | Khoản chuyển này đủ thanh toán hóa đơn: hãy xác nhận thay vì hoàn lại. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `NO_BANK_ACCOUNT` | Chưa cấu hình tài khoản ngân hàng nhận chuyển khoản. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `NO_CLAIM_WAITING` | Hóa đơn này không có báo chuyển khoản nào đang chờ. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `NO_REFUND_ACCOUNT` | Sinh viên chưa nhập tài khoản ngân hàng từ danh sách. Hãy nhắc sinh viên nhập. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `NOT_PAID` | Biên lai có sau khi hóa đơn được thanh toán. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `REFUND_NOT_APPROVED` | Chỉ khoản hoàn tiền đã được duyệt mới có thể đánh dấu đã chuyển. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
+| `REFUND_ON_HOLD` | A payment claim of this student waits for a decision. …Confirm or reject it first: it changes this refund. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
+| `REFUND_SAME_PERSON` | The Manager who decided a refund may not pay it. Ask …another Manager. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
+| `TRANSFER_RECORDED` | Khoản chuyển này đã được ghi nhận. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 
 ## Tiền phòng còn lại và nhận phòng muộn
 
@@ -208,6 +214,7 @@ Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ 
 | `WINDOW_NOT_OPEN` | The requests window of … has not opened yet. | thời gian/trạng thái | Stage 0 → Admin công bố kỳ có M2 sau hôm nay → sinh viên đang ở → Yêu cầu kỳ sau. |  |
 | `FEES_ISSUED` | The next-Term fees are issued, so next-Term Beds are fixed.… A Manager can still move a student. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `NO_NEXT_TERM_BED` | Sinh viên này không có giường cho học kỳ sau. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
+| `NOT_AN_EXTENSION` | Ở đây chỉ duyệt yêu cầu gia hạn. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `STAY_TOO_LONG` | A stay can be at most … Terms. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 
 ## Đổi phòng và hoán đổi giường
@@ -245,7 +252,9 @@ Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ 
 
 | Mã | Thông điệp | Loại | Cách tái hiện | Đã thử |
 |---|---|---|---|---|
+| `NOT_YOUR_REQUEST` | Chỉ sinh viên đã báo mới rút được yêu cầu. | sai quyền | *Cách chung:* Đăng nhập vai trò khác, hoặc Staff của Block khác, rồi mở đúng màn hình hoặc gọi API đó. |  |
 | `REQUEST_CLOSED` | Yêu cầu này không còn mở. | thời gian/trạng thái | Stage A (D06) → se200009 xác nhận đã sửa → staffa02 → Bắt đầu lại. |  |
+| `REQUEST_STARTED` | Yêu cầu đã bắt đầu được xử lý nên không rút được nữa. | thời gian/trạng thái | *Cách chung:* Nạp stage có bản ghi liên quan, tua tới mốc vừa qua hạn trong thông điệp, rồi thao tác. |  |
 | `ESCALATION_HANDLED` | Yêu cầu quá hạn này đã được xử lý. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `NO_FREE_BED` | Không còn giường trống ở phòng khác cho sinh viên này. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `NOT_RESIDENT` | Sinh viên hiện không ở phòng nào: không có gì để chuyển. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
@@ -255,6 +264,7 @@ Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ 
 | Mã | Thông điệp | Loại | Cách tái hiện | Đã thử |
 |---|---|---|---|---|
 | `INSPECTION_NOT_ASSIGNED` | Đợt kiểm tra này đã được giao cho nhân viên khác. | sai quyền | *Cách chung:* Đăng nhập vai trò khác, hoặc Staff của Block khác, rồi mở đúng màn hình hoặc gọi API đó. |  |
+| `ROOM_OPEN` | Phòng này vẫn đang mở. | thời gian/trạng thái | *Cách chung:* Nạp stage có bản ghi liên quan, tua tới mốc vừa qua hạn trong thông điệp, rồi thao tác. |  |
 | `RUN_SUBMITTED` | Lượt kiểm tra này đã được nộp. | thời gian/trạng thái | *Cách chung:* Nạp stage có bản ghi liên quan, tua tới mốc vừa qua hạn trong thông điệp, rồi thao tác. |  |
 | `CHECKLIST_ARCHIVED` | Danh mục kiểm tra này đã lưu trữ. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `CHECKLIST_IN_USE` | Danh mục kiểm tra này đã được dùng trong lịch hoặc đợt kiểm tra nên không thể xóa. Hãy lưu trữ để giữ lại lịch sử. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
@@ -283,6 +293,7 @@ Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ 
 | `ROOM_IN_SERVICE` | Room … is already in service. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `ROOM_OCCUPIED` | Move the … resident | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `ROOM_PROMISED` | Beds of Room … are offered or given to …students for a coming Term. Move or withdraw them before you set it out of service. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
+| `ROOM_RETIRED` | (thông điệp ghép lúc chạy) | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `SAME_LOCATION` | Item … is already in …. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `TYPE_REQUIRED` | A Room Class requires …. Remove it from the Room Class requirements first. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 
@@ -307,6 +318,7 @@ Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ 
 
 | Mã | Thông điệp | Loại | Cách tái hiện | Đã thử |
 |---|---|---|---|---|
+| `ASSISTANT_BUSY` | Trợ lý đang trả lời nhiều sinh viên. Hãy thử lại sau một phút. | hệ thống | *Cách chung:* Xảy ra khi máy chủ quá tải hoặc dịch vụ ngoài (trợ lý AI, Google) không trả lời; không cần dữ liệu demo. |  |
 | `ASSISTANT_INTERRUPTED` | Câu trả lời bị gián đoạn. Bạn hãy hỏi lại sau giây lát. | hệ thống | *Cách chung:* Xảy ra khi máy chủ quá tải hoặc dịch vụ ngoài (trợ lý AI, Google) không trả lời; không cần dữ liệu demo. |  |
 | `ASSISTANT_LIMIT` | Bạn đã hỏi nhiều câu trong một giờ qua. Hãy thử lại sau. | hệ thống | *Cách chung:* Xảy ra khi máy chủ quá tải hoặc dịch vụ ngoài (trợ lý AI, Google) không trả lời; không cần dữ liệu demo. |  |
 | `ASSISTANT_NO_ANSWER` | Trợ lý chưa trả lời được. Hãy hỏi bằng cách khác. | hệ thống | *Cách chung:* Xảy ra khi máy chủ quá tải hoặc dịch vụ ngoài (trợ lý AI, Google) không trả lời; không cần dữ liệu demo. |  |
@@ -319,11 +331,13 @@ Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ 
 | `FORBIDDEN` | Bạn không có quyền thực hiện thao tác này. | sai quyền | *Cách chung:* Đăng nhập vai trò khác, hoặc Staff của Block khác, rồi mở đúng màn hình hoặc gọi API đó. |  |
 | `NO_BLOCK` | Tài khoản của bạn chưa được gán tòa nào. Hãy liên hệ quản trị viên. | sai quyền | *Cách chung:* Đăng nhập vai trò khác, hoặc Staff của Block khác, rồi mở đúng màn hình hoặc gọi API đó. |  |
 | `UNAUTHENTICATED` | Phiên đăng nhập đã kết thúc. Hãy đăng nhập lại. | sai quyền | *Cách chung:* Đăng nhập vai trò khác, hoặc Staff của Block khác, rồi mở đúng màn hình hoặc gọi API đó. |  |
+| `APPLICATION_CHANGED` | Một đơn vừa thay đổi. Hãy tải lại trang và thử lại. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
+| `DEMO_TOOLS_OFF` | Công cụ demo đang tắt trên máy chủ này. | trạng thái | Máy chủ tắt DEMO_TOOLS → Admin › Demo data → Đặt lại hoặc Tua. | ✓ (test tự động) |
 | `DEVICE_IN_USE` | Thiết bị này vẫn đang nhận thông báo của một tài khoản khác. Hãy đăng xuất tài khoản đó trước. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 
 ## Mã chưa có cách tái hiện riêng
 
-153 mã dùng cách chung của loại. Nhóm *thời gian/trạng thái* là nhóm nên viết cách riêng trước:
+167 mã dùng cách chung của loại. Nhóm *thời gian/trạng thái* là nhóm nên viết cách riêng trước:
 
 - `RUN_PARTLY_COMMITTED` (Xếp phòng (chạy thử, chạy chính thức, chốt))
 - `DISPUTE_OPEN` (Trả phòng và tiền đền nội thất)
@@ -333,7 +347,9 @@ Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ 
 - `ALREADY_LOCKED` (Danh sách sinh viên, xác minh và đối soát)
 - `NOT_LOCKED` (Danh sách sinh viên, xác minh và đối soát)
 - `MOVE_CLOSED` (Phòng, hạng phòng, nội thất và mã cửa)
+- `ROOM_OPEN` (Kiểm tra phòng)
 - `RUN_SUBMITTED` (Kiểm tra phòng)
+- `REQUEST_STARTED` (Sửa chữa, SLA và leo thang)
 - `REQUEST_LOCKED` (Đợt đăng ký và học kỳ (Manager đề nghị, Admin dựng kỳ))
 
 ## Lộ trình demo trọn một kỳ

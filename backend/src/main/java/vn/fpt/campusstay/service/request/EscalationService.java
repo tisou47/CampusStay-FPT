@@ -165,12 +165,13 @@ public class EscalationService {
             // The deadline stored when the request was routed wins over today's timer (BE-OPS-05).
             Instant due = r.slaDueAt() != null ? r.slaDueAt() : r.reportedAt().plus(Duration.ofHours(limit));
             if (due.isBefore(now)) {
-                long hoursAllowed = Math.max(1, Duration.between(r.reportedAt(), due).toHours());
+                long hoursAllowed = r.reopenCount() > 0 ? limit : Math.max(1, Duration.between(r.reportedAt(), due).toHours());
                 reason = new Reason("SLA_BREACH", "Past the " + hoursAllowed + "-hour limit", "DANGER");
             } else if (r.assigneeId() == null && r.reportedAt().plus(Duration.ofHours(unassignedHours)).isBefore(now)) {
                 reason = new Reason("NO_ASSIGNEE", "No assignee after " + hours(unassignedHours), "WARNING");
             } else if (r.reopenCount() > 0) {
-                reason = new Reason("REOPENED", "Reopened by the student", "WARNING");
+                reason = r.reopenCount() < 3 ? new Reason("REOPENED", "Reopened by the student", "WARNING")
+                        : new Reason("REOPENED", "Reopened " + r.reopenCount() + " times by the student", "DANGER");
             }
             String subtitle = label("MAINTENANCE_CATEGORY", r.category()) + " · "
                     + ("URGENT".equals(r.urgency()) ? "Urgent" : "Normal");
