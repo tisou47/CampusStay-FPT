@@ -2,7 +2,7 @@ $kind: http-request
 name: '/week-schedule/me'
 method: GET
 url: '{{baseUrl}}/week-schedule/me'
-order: 5000
+order: 6000
 description: |-
   `GET /week-schedule/me` → `{ thisWeek, nextWeek, inShift, shiftToday }` (A-80)
 

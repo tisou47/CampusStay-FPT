@@ -4,7 +4,7 @@ method: POST
 url: '{{baseUrl}}/refunds/:id/decision'
 order: 4000
 description: |-
-  `POST /refunds/{id}/decision` `{ decision, note? }` (note required when rejecting or approving an exception) → `204`
+  `POST /refunds/{id}/decision` `{ decision, note?, ruleId? }` (note required when rejecting or approving an exception) → `204`. `ruleId` (W3-B3, BE-3RD-10): when approving, applies a custom refund rule the Admin added (one of `ruleOptions`): the amount becomes `paid × percent`, the rule's approver decides, the choice is audited. `400` on `ruleId` for a Utility Deposit settlement, an inactive or unknown rule, or a rule that gives 0 (reject instead)
 
   Contract: `tools/postman/api-contract.md` › Manager › Finance
 pathVariables:
@@ -19,5 +19,6 @@ body:
   content: |-
     {
       "decision": "",
-      "note": ""
+      "note": "",
+      "ruleId": ""
     }

@@ -2,7 +2,7 @@ $kind: http-request
 name: '/students/me/stay/extension'
 method: POST
 url: '{{baseUrl}}/students/me/stay/extension'
-order: 2000
+order: 3000
 description: |-
   `POST /students/me/stay/extension` `{ terms, reason? }`
 

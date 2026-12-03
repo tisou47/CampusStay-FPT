@@ -2,7 +2,7 @@ $kind: http-request
 name: '/payment-claims'
 method: GET
 url: '{{baseUrl}}/payment-claims?termId={{termId}}&block={{block}}'
-order: 8000
+order: 9000
 description: |-
   `GET /payment-claims?termId&block&type&since&q&page&pageSize` → `{ items: [{ invoiceId, studentName, studentCode, type, typeLabel, title, amount, claimedAt, dueAt, timeLeftSeconds, reference, rejected, transferContent }], total, summary: { count, amount }, types }`
 

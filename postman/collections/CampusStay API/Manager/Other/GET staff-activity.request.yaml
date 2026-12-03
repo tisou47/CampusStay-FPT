@@ -2,7 +2,7 @@ $kind: http-request
 name: '/staff-activity'
 method: GET
 url: '{{baseUrl}}/staff-activity?block={{block}}'
-order: 1000
+order: 2000
 description: |-
   `GET /staff-activity?block&staffId&flagged&from&to&page&pageSize` → `{ items, total, summary: { total, outOfShift, roleMismatch }, staffOptions }`
 

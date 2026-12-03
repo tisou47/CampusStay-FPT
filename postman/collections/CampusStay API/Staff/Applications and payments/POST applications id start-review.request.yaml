@@ -1,0 +1,13 @@
+$kind: http-request
+name: '/applications/{id}/start-review'
+method: POST
+url: '{{baseUrl}}/applications/:id/start-review'
+order: 3000
+description: |-
+  `POST /applications/{id}/start-review` → the review detail (as `GET /applications/{id}`): a Manager takes a Submitted Application into review (Under Review, audited `APPLICATION_REVIEW_STARTED`); `GET /applications/{id}` only reads (QA B08); `409 NOT_SUBMITTED` once it is decided
+
+  Contract: `tools/postman/api-contract.md` › Staff (also used by the Manager for its Block) › Applications and payments
+pathVariables:
+  - key: id
+    value: ''
+    description: 'The record id or code (Applications APP-…, Invoices INV-…, Maintenance Requests MR-…)'

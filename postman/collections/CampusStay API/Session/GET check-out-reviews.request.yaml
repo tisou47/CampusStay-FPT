@@ -1,0 +1,12 @@
+$kind: http-request
+name: '/check-out-reviews'
+method: GET
+url: '{{baseUrl}}/check-out-reviews?block={{block}}'
+order: 2000
+description: |-
+  `GET /check-out-reviews` rows carry `claimId` when the line is shared damage the student declined (A-83); `POST /check-out-reviews/claims/{claimId}` `{ keep, note }` (Manager, note required): kept, it is charged as if acknowledged (a DAMAGE Invoice when the check-out is already completed); dropped, nobody pays; 409 `NOTHING_TO_REVIEW` once decided
+
+  Contract: `tools/postman/api-contract.md` › Session and shared
+queryParams:
+  - key: block
+    value: '{{block}}'

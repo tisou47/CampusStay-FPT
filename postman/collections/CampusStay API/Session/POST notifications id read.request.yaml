@@ -2,7 +2,7 @@ $kind: http-request
 name: '/notifications/{id}/read'
 method: POST
 url: '{{baseUrl}}/notifications/:id/read'
-order: 11000
+order: 13000
 description: |-
   POST `/notifications/read-all`, `/notifications/{id}/read` — request: `id` may be `ann-<n>` (an announcement) — response: `204`
 

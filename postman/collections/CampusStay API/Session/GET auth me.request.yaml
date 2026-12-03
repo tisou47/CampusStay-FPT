@@ -2,7 +2,7 @@ $kind: http-request
 name: '/auth/me'
 method: GET
 url: '{{baseUrl}}/auth/me'
-order: 3000
+order: 4000
 description: |-
   GET `/auth/me` — request: — — response: `user`
 

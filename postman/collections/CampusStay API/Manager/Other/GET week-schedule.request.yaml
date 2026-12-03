@@ -2,7 +2,7 @@ $kind: http-request
 name: '/week-schedule'
 method: GET
 url: '{{baseUrl}}/week-schedule?block={{block}}'
-order: 3000
+order: 4000
 description: |-
   `GET /week-schedule?block` → `{ start, end, sentBlocks, pendingBlocks, sentAt, sentBy }`
 

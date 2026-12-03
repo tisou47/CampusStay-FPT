@@ -2,9 +2,9 @@ $kind: http-request
 name: '/check-out-reviews/{allocationId}/{itemId}'
 method: POST
 url: '{{baseUrl}}/check-out-reviews/:allocationId/:itemId'
-order: 8000
+order: 17000
 description: |-
-  Not described in `tools/postman/api-contract.md`: found only in the backend's OpenAPI document (operation `decide_5` of `check-out-furniture-controller`). Add it to the contract or remove it from the backend.
+  Not described in `tools/postman/api-contract.md`: found only in the backend's OpenAPI document (operation `decide_6` of `check-out-furniture-controller`). Add it to the contract or remove it from the backend.
 pathVariables:
   - key: allocationId
     value: ''

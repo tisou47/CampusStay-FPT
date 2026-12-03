@@ -4,7 +4,7 @@ method: GET
 url: '{{baseUrl}}/meter-periods/:id/readings/:room'
 order: 3000
 description: |-
-  `GET /meter-periods/{id}/readings/{room}` → `{ …item, priceKwh, priceM3, roundingNote, segments: [{ from, to, residents, kwh, m3, electricityCost, waterCost }], shares: [{ label, amount }] }`
+  `GET /meter-periods/{id}/readings/{room}` → `{ …item, priceKwh, priceM3, freeKwhPerPerson, freeM3PerPerson, roundingNote, segments: [{ from, to, residents, kwh, m3, electricityCost, waterCost }], shares: [{ label, amount }] }`
 
   Contract: `tools/postman/api-contract.md` › Staff (also used by the Manager for its Block) › Meter readings
 pathVariables:
