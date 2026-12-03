@@ -31,6 +31,17 @@ fi
 docker compose exec -T api tar -C /app/data -czf - files > "backups/${p}files-$stamp.tgz.tmp"
 mv "backups/${p}files-$stamp.tgz.tmp" "backups/${p}files-$stamp.tgz"
 
+# A copy outside the server: BACKUP_BLOB_URL in .env is the SAS URL of an Azure Blob container (runbook §1.11). The URL
+# is a secret, so curl reads it from its standard input, not from the command line.
+blob="$(tr -d '\r' < .env | sed -n 's/^BACKUP_BLOB_URL=//p')"
+if [ -z "$p" ] && [ -n "$blob" ]; then
+  for f in "backups/campusstay-$stamp.dump" "backups/files-$stamp.tgz"; do
+    [ -f "$f" ] || continue
+    printf 'url = "%s/%s?%s"\n' "${blob%%[?]*}" "$(basename "$f")" "${blob#*[?]}" | curl -fsS -K - -T "$f" -H 'x-ms-blob-type: BlockBlob' ||
+      echo "WARNING: $f was not copied outside the server" >&2
+  done
+fi
+
 for kind in "${p}campusstay" "${p}files"; do
   ls -1t backups/"$kind"-* 2>/dev/null | tail -n +"$((keep + 1))" | xargs -r rm --
 done

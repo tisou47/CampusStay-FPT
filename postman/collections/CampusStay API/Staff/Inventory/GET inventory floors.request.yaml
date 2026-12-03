@@ -1,0 +1,14 @@
+$kind: http-request
+name: '/inventory/floors'
+method: GET
+url: '{{baseUrl}}/inventory/floors?termId={{termId}}&block={{block}}'
+order: 1000
+description: |-
+  `GET /inventory/floors?termId&block` → `{ items: [{ floor, data }] }`: every floor of a Block, `data` as `GET /inventory/rooms` gives for that floor
+
+  Contract: `tools/postman/api-contract.md` › Staff (also used by the Manager for its Block) › Inventory
+queryParams:
+  - key: termId
+    value: '{{termId}}'
+  - key: block
+    value: '{{block}}'

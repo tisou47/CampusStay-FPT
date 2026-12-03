@@ -381,9 +381,9 @@ class HandoverIT {
     /** TC-ASG-705: a roommate's cut taken meanwhile, higher than the student's reading by the misreading accepted. */
     @Test
     void aReadingWithinTheAcceptedMisreadingIsFiled() throws Exception {
-        newcomer(30, "A-207", "A");
-        doorCode("A-207");
-        meterCut("A-207", 500, 50);
+        newcomer(30, "A-210", "A");
+        doorCode("A-210");
+        meterCut("A-210", 500, 50);
         jdbc.sql("UPDATE cfg_parameter SET value = '2' WHERE key = 'handover.electricity_below_tolerance'").update();
         String student = bearer(mvc, StayFlow.student(30));
         send(post("/students/me/handover/start"), student, "");

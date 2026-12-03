@@ -4,7 +4,7 @@ method: POST
 url: '{{baseUrl}}/next-term-fees/issue'
 order: 1000
 description: |-
-  `POST /next-term-fees/issue` `{ termId }` → `{ issued, total, notices }` (A-41)
+  `POST /next-term-fees/issue` `{ termId }` → `{ issued, total, notices }` (A-41); `dueAt` is M7, or `renewal.fee_min_hours` (72) after the issue when that is later, also once check-in has opened
 
   Contract: `tools/postman/api-contract.md` › Manager › Next Term
 headers:

@@ -2,7 +2,7 @@ $kind: http-request
 name: '/inventory/rooms'
 method: GET
 url: '{{baseUrl}}/inventory/rooms?termId={{termId}}&block={{block}}&floor='
-order: 2000
+order: 3000
 description: |-
   `GET /inventory/rooms?termId&block&floor` → `{ roomClassName, rooms: [{ code, block, floor, roomTypeName, roomClassName, capacity, outOfService: { since, reason, by, note } | null, beds: [{ id, state: 'unpaid'|'paid'|'resident'|'leaving'|'next_term'|'available'|'oos', occupant: { name, studentCode } | null }] }], summary: { beds, allocated, available, outOfService, residents } }` (B-06, B-10)
 
