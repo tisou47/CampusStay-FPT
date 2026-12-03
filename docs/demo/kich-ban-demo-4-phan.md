@@ -1,209 +1,298 @@
-# Kịch bản demo theo timeline: nạp giai đoạn A một lần, sau đó chỉ tua
+# Kịch bản demo theo timeline (điện nước, bảo trì, kiểm kê phòng, nhận phòng, trả phòng)
 
-Theo **Admin › Hệ thống › Dữ liệu demo › Lộ trình demo** (`backend/src/main/resources/db/demo/route.csv`, 14 bước).
-Không còn nạp giai đoạn B hay D: dữ liệu của mỗi mốc do hệ thống tự sinh khi tua đồng hồ. **Đám đông demo** (`DemoCrowd`, ADR-37) đóng vai các sinh viên, nhân viên và quản lý không thuộc kịch bản: duyệt đơn, xếp phòng, trả tiền, chốt điện nước, trả phòng, đổi mã cửa, kiểm tra phòng trước nhận phòng, nộp biên bản kiểm kê. Nó chừa lại vài ca ở Block A để người demo làm trực tiếp.
+Theo **Admin › Hệ thống › Dữ liệu demo › Lộ trình demo** (`backend/src/main/resources/db/demo/route.csv`), timeline giống hệt `main`, chỉ bỏ dòng "nạp giai đoạn D".
+Chỉ nạp **giai đoạn A** một lần, sau đó **chỉ tua**. Không reset giữa chừng, không nạp B, C hay D.
 
-Đã chạy thử toàn bộ trên bản local ngày 03/12/2026: nạp A rồi tua qua từng mốc. Ngày trong ngoặc là của lần chạy thử. Nếu nạp A vào ngày khác, mọi mốc dời theo. **Tên sinh viên do đám đông chừa lại có thể khác giữa các lần nạp**, nên mỗi bước có ghi chỗ tìm họ trên màn hình.
+Khi tua qua một mốc, hệ thống **tự nạp dữ liệu mẫu của luồng em ở đúng mốc đó** (job `demo.timeline`, chỉ chạy khi `DEMO_TOOLS=true`). Dữ liệu cộng dồn: mốc sau thấy cả dữ liệu của mốc trước. Phần của nhóm (đăng ký, xếp phòng, phí) không bị đụng tới; nếu nhóm đã tự xếp chỗ cho một sinh viên trong kịch bản thì dữ liệu mẫu bỏ qua sinh viên đó.
+
+Đã chạy thử trên bản local ngày 03/12/2026: nạp A rồi tua lần lượt từng dòng tới Mở nhận phòng. Ngày và số trong ngoặc là của lần chạy thử; nạp A ngày khác thì các mốc dời theo, số công tơ có thể khác.
 
 **Quy ước**
-- Mọi tài khoản có đuôi `@fpt.edu.vn`, mật khẩu `123`. Đăng nhập ở trang đăng nhập, tick **Ghi nhớ đăng nhập**.
+- Mọi tài khoản có đuôi `@fpt.edu.vn`, mật khẩu `123`.
 - `Menu › Mục` là đường đi trên thanh bên trái. **Đậm** là nút hoặc ô phải bấm/nhập.
-- Tua: **admin01** › Lộ trình demo › dòng của mốc › **Tới mốc** → gõ `TUA` → xác nhận. Giữa hai mốc có thể bấm **+1 giờ** / **+1 ngày** ở khung **Tua đồng hồ**.
-- **Tua không lùi được.** Muốn tập lại từ đầu thì nạp lại **giai đoạn A** (bước 2).
-- Một lần tua mất từ vài giây tới **3–5 phút**. Lâu nhất là Hết kỳ ở và Hạn trả phòng, vì đám đông trả phòng cho cả nghìn người. Hãy tua trước khi lên trình bày, hoặc tua trong lúc nói phần giới thiệu.
-- Thao tác của nhân viên ngoài ca 07:00–19:00 hiện hộp **"Ngoài ca làm"** → bấm **Xác nhận và tiếp tục**.
-- **Không bấm "Nạp giai đoạn 0"** (bước 1): nó xóa mọi học kỳ.
+- Tua: **admin01** › Lộ trình demo › dòng của mốc › **Tới mốc** → gõ `TUA` → xác nhận. Tua không lùi được: muốn làm lại thì nạp lại **giai đoạn A** (dòng 2, gõ `RESET`).
+- Nhân viên thao tác ngoài ca 07:00–19:00 sẽ hiện hộp **"Ngoài ca làm"** → bấm **Xác nhận và tiếp tục**.
+- **Làm hết Màn 1 trước khi tua.** Tua qua mốc M3 thì biên bản tầng 9 tự hết hạn, yêu cầu bảo trì quá SLA, nợ điện nước chuyển bậc.
 
-## Tổng quan
+## Mốc nào demo gì
 
-| Màn | Ở Lộ trình | Thời điểm (lần thử) | Ai làm | Nội dung |
+| Màn | Dòng ở Lộ trình | Ngày (lần thử) | Dữ liệu mẫu tự nạp khi tới mốc | Luồng demo |
 |---|---|---|---|---|
-| 1 | Bước 2 · giai đoạn A (đã nạp, chưa tua) | 03/12/2026 | staffa01, staffa02, sinh viên tầng 7–9, manager01 | Phần 1 điện nước · Phần 2 bảo trì · Phần 3 report 1 và report 2 tầng 9 |
-| 2 | Bước 3 → 9 · Tới mốc lần lượt | 09/12 → 02/01 | admin01, manager01 | Đăng ký kỳ sau chạy hết (đám đông lo) |
-| 3 | Bước 10 · Hết kỳ ở | 17/01/2027 | staffa01, staffa02 | Phần 4 trả phòng · mã cửa · report 1 · bảo trì từ kiểm tra |
-| 4 | Bước 11 · Hạn trả phòng | 18/01/2027 | staffa01 | Phần 5 trả phòng quá hạn, tiền đền nội thất |
-| 5 | Bước 12 · Mở nhận phòng (+1 ngày nếu cần) | 20/01/2027 | sinh viên mới, staffa01 | Phần 6 report 2: khớp, lệch nhỏ, lệch lớn |
-| 6 | Bước 13 · Hết hạn nhận phòng | 26/01/2027 | staffa01 | Biên bản chưa nộp lấy report 1 |
+| 1 | 2 · Giai đoạn A (nạp, chưa tua) | 03/12/2026 | Có sẵn khi nạp A | **Điện nước**: nhập chỉ số, nợ 3 bậc · **Bảo trì** và SLA · **Kiểm kê phòng** (report 1 A-906) · **Mã cửa** · **Nhận phòng** kỳ đang ở (report 2 tầng 9) · đền đồ dùng chung |
+| 2 | 3 → 5 | 09/12 → 16/12 | Không | Chỉ tua (phần của nhóm) |
+| 3 | 6 · M5 Hạn đối soát | 20/12/2026 | Xếp chỗ kỳ Spring 2027: se220004, se220005 (chưa trả tiền phòng, se220005 xin nhận phòng muộn) và 5 sinh viên nhận phòng ở Tòa A (đã trả đủ) | **Tiền phòng và nhận phòng muộn** |
+| 4 | 7 → 9 | 22/12 → 02/01/2027 | Không | Tua; ở dòng 8 thấy ai chưa trả tiền phòng bị hủy chỗ |
+| 5 | 10 · Hết kỳ ở | 17/01/2027 | Không (hệ thống tự gửi nhắc ghi chỉ số) | **Điện nước**: chốt kỳ 12/2026 · **Trả phòng** có đền nội thất · **Đổi mã cửa** |
+| 6 | 11 · Hạn trả phòng | 18/01/2027 | **Report 1** của 5 phòng sinh viên mới sẽ nhận (staffa02); bàn học A-104 Hao mòn đã mở đơn sửa; A-111 chờ mã cửa mới | **Trả phòng quá hạn** · **Kiểm kê phòng trước nhận phòng** kỳ mới |
+| 7 | 12 · Mở nhận phòng | 20/01/2027 | Mã cửa phát cho người đã trả đủ, **biên bản nhận phòng** mở kèm report 1; 4 ca ở 4 trạng thái, 1 ca chờ mã cửa | **Nhận phòng** (report 2): khớp, lệch lớn, lệch nhỏ, xuống phòng, chờ mã cửa, nhắc nộp |
+| 8 | 13 · Hết hạn nhận phòng | 26/01/2027 | Không (hệ thống tự chốt biên bản chưa nộp) | Biên bản quá hạn lấy report 1 làm bản cuối |
+
+Tóm lại: **điện nước** ở Màn 1 (nhập, nợ) và Màn 5 (chốt kỳ); **kiểm kê phòng (report 1)** ở Màn 1 và Màn 6; **nhận phòng (report 2)** ở Màn 1 và Màn 7; **trả phòng** ở Màn 5 và Màn 6; **bảo trì** ở Màn 1.
 
 ---
 
-## Màn 1 · Giai đoạn A (trạng thái hiện tại của production)
+## Màn 1 · Giai đoạn A (03/12/2026)
 
-Timeline: kỳ **Fall 2026** đang ở (hết kỳ 17/01/2027). Kỳ **Spring 2027** đang mở đăng ký và nhận yêu cầu kỳ sau. Các mốc kế tiếp: M3 Đóng yêu cầu (09/12), Đóng đăng ký (12/12), M4 (16/12), công bố kết quả (18/12), M5 (20/12), M6 (22/12), Hạn tiền phòng còn lại (31/12), M7 (02/01), Hết kỳ ở (17/01), Hạn trả phòng (18/01), Nhận phòng 20–26/01.
+Timeline: kỳ **Fall 2026** đang ở (hết kỳ 17/01/2027). Kỳ **Spring 2027** đang mở đăng ký.
 
-**Lời nói:** "Hệ thống chạy theo một timeline cố định. Em mở ở giữa kỳ Fall 2026 và tua dần tới hết đợt nhận phòng của Spring 2027. Ở mỗi mốc, phần việc của số đông hệ thống đã làm sẵn, em làm trực tiếp các ca còn lại."
+**Lời nói:** "Hệ thống chạy theo một timeline cố định. Em mở ở giữa kỳ Fall 2026, demo các việc vận hành hằng ngày, rồi tua tới tuần chuyển kỳ để demo trả phòng."
 
-### Phần 1 · Điện nước và nợ (D07)
+### Phần 1 · Điện nước: nhập chỉ số tháng (D07)
 
-**Bước 1.1 · staffa01 nhập chỉ số tháng**
-1. **admin01** › Lộ trình demo › tab **File mẫu** → tải file **chỉ số điện nước Block A** (`demo-meter-readings-block-a.csv`).
-2. Đăng nhập **staffa01**, thanh trên cùng **Học kỳ** = Fall 2026.
-3. `Vận hành › Chốt chỉ số điện nước` → kỳ **12/2026** → **Tải lên tệp đã điền** → chọn file vừa tải.
-4. **Không bấm "Chốt kỳ và lập hóa đơn"**: kỳ tháng 12 chưa hết. Đến Hết kỳ ở (màn 3), đám đông chốt kỳ này cho cả 8 tòa và hóa đơn tháng 12 tự ra.
+1. **admin01** › Lộ trình demo › tab **File mẫu** → tải **chỉ số điện nước Block A** (`demo-meter-readings-block-a.csv`, 111 phòng).
+2. Đăng nhập **staffa01**, thanh trên cùng **Học kỳ** = **Fall 2026**.
+3. `Vận hành › Chốt chỉ số điện nước` → kỳ **12/2026** → **Tải lên tệp đã điền** → chọn file → báo **đã nhập 111 phòng**.
+4. Còn **3 phòng Chưa có** (tầng 9, không có trong file). Bấm từng phòng, nhập chỉ số **không thấp hơn** số đang hiện:
 
-**Bước 1.2 · ba bậc nợ**
-- **se200001** (A-701) › `Thanh toán`: hóa đơn tháng 10 **Quá hạn**, có **cảnh báo lần 1**.
-- **se200003** (A-702) › `Thanh toán`: hai tháng quá hạn, **cảnh báo cuối** có ngày chấm dứt.
-- **se200004** (A-703) › `Phòng của tôi`: **thông báo chấm dứt ở**, phải dọn đi trong vài ngày.
+   | Phòng | Điện (kWh) | Nước (m³) |
+   |---|---|---|
+   | A-902 | `1760` | `50` |
+   | A-903 | `1800` | `60` |
+   | A-905 | `1900` | `70` |
+
+5. **Không bấm "Chốt kỳ và lập hóa đơn"**: tháng 12 chưa hết. Màn 5 sẽ chốt kỳ này.
+
+**Lời nói:** "Mỗi tháng nhân viên ghi công tơ từng phòng, nhập tay hoặc tải file. Hết tháng thì chốt kỳ, hệ thống chia tiền theo số ngày mỗi người ở và trừ phần miễn phí."
+
+### Phần 2 · Điện nước: nợ 3 bậc (D07)
+
+| Đăng nhập | Vào | Thấy |
+|---|---|---|
+| **se200001** (A-701) | `Thanh toán` | Hóa đơn tháng 10 **Quá hạn**, có **cảnh báo lần 1** |
+| **se200003** (A-702) | `Thanh toán` | Hai tháng quá hạn, **cảnh báo cuối** có ngày chấm dứt (lần thử 10/12) |
+| **se200004** (A-703) | `Phòng của tôi` | **Thông báo chấm dứt ở**, phải dọn đi trong vài ngày |
 
 **Lời nói:** "Hóa đơn quá hạn đi theo ba bậc: cảnh báo lần 1, cảnh báo cuối có ngày chấm dứt, rồi chấm dứt ở."
 
-### Phần 2 · Bảo trì và SLA (D06)
+### Phần 3 · Bảo trì và SLA (D06)
 
-1. **staffa02** › `Vận hành › Bảo trì`: yêu cầu khẩn về **máy lạnh của se200009**, còn khoảng 1 giờ tới hạn SLA → **Bắt đầu** → xử lý xong (ghi cách sửa).
-2. **se200009** › `Bảo trì` → yêu cầu vừa xong → **xác nhận đã sửa**. Lịch sử của món đồ ghi lại lần sửa.
-3. **manager01** › `Vận hành › Yêu cầu quá hạn`: yêu cầu của **se200010** quá hạn và chưa giao → giao lại cho một nhân viên.
+1. **staffa02** › `Vận hành › Bảo trì` → yêu cầu khẩn **máy lạnh của se200009** (còn khoảng 1 giờ tới hạn SLA) → **Bắt đầu** → ghi cách sửa → báo **đã xử lý xong**.
+2. **se200009** › `Bảo trì` → yêu cầu đó → **xác nhận đã sửa** → yêu cầu **Đóng**; lịch sử của máy lạnh ghi lại lần sửa.
+3. **manager01** › `Vận hành › Yêu cầu quá hạn` → yêu cầu của **se200010** (quá hạn, chưa giao) → **giao lại** cho staffa02.
 
-### Phần 3 · Report 1 và report 2 tầng 9 Block A (D14, D15, D16)
+**Lời nói:** "Mức ưu tiên của yêu cầu lấy theo Mức độ bảo trì do Admin đặt; mỗi mức có SLA. Quá SLA thì yêu cầu hiện ở danh sách quá hạn của Quản lý."
 
-**Lời nói:** "Report 1 là bản kỹ thuật viên kiểm phòng trước khi giao. Report 2 là biên bản sinh viên tự khai khi nhận phòng. Hai bản được so với nhau."
+### Phần 4 · Kiểm tra phòng trước nhận phòng, report 1 (D14)
 
-**Bước 3.1 · staffa02 kiểm A-901 (report 1)**
-1. **staffa02** › `Vận hành › Kiểm tra phòng` → đợt **"Kiểm tra phòng trước nhận phòng · Tòa A"** (5 phòng tầng 9, A-902…A-905 đã xong).
-2. Bấm **A-901** (*Cần làm*):
-   - **1. Công tơ điện nước**: Điện `1650`, Nước `45`;
+Đợt **"Kiểm tra phòng trước nhận phòng · Tòa A"** có 7 phòng tầng 9. Sáu phòng có sinh viên nhận (A-901…A-905, A-907) **đã có report 1** (kiểm 3 ngày trước, mọi món Tốt, đã ghi công tơ), nên biên bản nhận phòng nào cũng có bản gốc để so. **A-906** là phòng trống, kiểm trực tiếp khi demo.
+
+1. **staffa02** › `Vận hành › Kiểm tra phòng` → đợt **"Kiểm tra phòng trước nhận phòng · Tòa A"** → 6/7 phòng **Xong**.
+2. Bấm **A-906** (*Cần làm*):
+   - **1. Công tơ điện nước**: nhập số trên công tơ (ví dụ Điện `1500`, Nước `50`);
    - **2. Danh mục & nội thất**: **Đánh dấu tất cả Tốt / Đạt**, rồi đổi **Bàn học · Giường B** thành **Hư hơn một nửa**, ô **Bạn thấy gì?** nhập `Gãy một chân bàn`.
-3. **Lưu phòng** → A-901 thành **Xong**, có đơn bảo trì **MR-…** cho cái bàn → **Nộp kết quả** → tick cam kết → **Gửi kết quả**.
+3. **Lưu phòng** → A-906 thành **Xong**, có đơn bảo trì **MR-…** cho cái bàn.
+4. **Nộp kết quả** → tick **Tôi cam kết đã tự kiểm tra…** → **Gửi kết quả** → **Đã nộp kết quả**.
+5. **manager01** › `Vận hành › Lịch kiểm tra` → mở đợt: 7 phòng, mỗi phòng kèm số món hư (0 nếu ổn). `Tổng hợp Report` → lọc **Report 1** → mở **A-901** để thấy bản gốc mà SA210001 sẽ được so.
 
-**Bước 3.2 · staffa01 đổi mã cửa A-901 → SA210001 nhận phòng**
-1. **staffa01** › `Phòng › Mã cửa` → tab **Cần đổi mã** → **A-901** → **Đổi mã** → **Nhập mã** `246810` → **Dùng mã này** → **Khóa đã dùng mã này**.
-2. **sa210001** › `Phòng của tôi` → **Xem mã cửa**. **Kiểm kê nhận phòng** đã tự mở → khai từng món, công tơ đúng report 1 (`1650` / `45`) → **Nộp biên bản** → **Đã chốt**.
+**Lời nói:** "Report 1 là bản kỹ thuật viên kiểm phòng trước khi giao. Món Hư hỏng tự tạo đơn bảo trì. Sinh viên chỉ nhận phòng sau khi phòng đã có report 1, vì report 1 là gốc để so với biên bản sinh viên tự khai."
 
-**Bước 3.3 · các ca còn lại của tầng 9**
-- **sa210003** (A-902): biên bản mở nhưng chưa khai gì → tự khai như bước 3.2.
-- **sa210005** (A-903 · A): đã nộp, **thiếu tủ quần áo** và công tơ cao hơn 43,5 kWh (**Lệch lớn**) → **staffa01** › `Nhận & trả phòng › Biên bản kiểm kê nhận phòng` → tab **Cần xem** → bấm tên → **Kiểm tra phòng cùng sinh viên** → hẹn giờ.
-- **sa210009** (A-904): đã hẹn xuống phòng 16:00 hôm nay → tab **Xuống phòng** → **Ghi nhận thực tế** → ghi bàn học **Hư hỏng** → **Gửi cho sinh viên** → **sa210009** bấm **Đồng ý**.
-- **sa210010** (A-905): `Phòng của tôi` có yêu cầu **xác nhận đã làm hỏng một thiết bị dùng chung** → xác nhận (tính khi trả phòng) hoặc từ chối (manager01 quyết ở `Phê duyệt › Phí trả phòng`).
+### Phần 5 · Mã cửa và nhận phòng, report 2 (D14, D15)
 
----
+Các ca có sẵn (mọi phòng đều có report 1):
 
-## Màn 2 · Bước 3 → 9: đăng ký kỳ Spring 2027 (đám đông lo)
-
-**admin01** › Lộ trình demo, tua lần lượt từng dòng. Sau mỗi lần tua, trang hiện các tác vụ đã chạy và số việc của từng tác vụ. Lần chạy thử:
-
-| Bước · mốc | Hệ thống và đám đông làm (lần thử) | Mở ra xem |
-|---|---|---|
-| 3 · M3 Đóng yêu cầu (09/12) | Đám đông duyệt 290 đơn đăng ký; 873 chỗ "chờ gia hạn" bị hủy; 79 đơn chưa đóng cọc hết hạn | manager01 › `Cư dân › Yêu cầu kỳ sau` |
-| 4 · Đóng đăng ký (12/12) | Tạo các đợt kiểm tra định kỳ | — |
-| 5 · M4 Hạn duyệt (16/12) | Nhắc yêu cầu chưa duyệt | — |
-| (công bố kết quả 18/12, nằm trong lần tua bước 6) | Đám đông duyệt yêu cầu kỳ sau, chạy và **chốt xếp phòng** từng tòa | manager01 › `Đăng ký › Xếp phòng` |
-| 6 · M5 Đối soát (20/12) | Đám đông tải danh sách đang học | manager01 › `Cư dân › Đối soát` |
-| 7 · M6 Phát hành phí (22/12) | Phí kỳ sau được phát hành, khoảng 1.800 hóa đơn được trả rải rác các ngày sau | manager01 › `Tài chính › Xác nhận thanh toán` |
-| 8 · Hạn tiền phòng (31/12) | ~1.600 khoản đã trả; **67 giường mất** vì chưa trả tiền phòng (giữ cọc) | manager01 › `Đăng ký › Xếp phòng` |
-| 9 · M7 Hạn phí kỳ sau (02/01) | 186 phí kỳ sau chưa trả bị hủy, giường được giải phóng | manager01 › `Đăng ký › Xếp phòng › Vòng 2` |
-
-**Lời nói:** "Đây là phần đăng ký của các bạn khác trong nhóm. Em tua qua để kỳ mới có đủ người ở và kỳ cũ có người rời đi cho các luồng của em."
-
----
-
-## Màn 3 · Bước 10 · Hết kỳ ở Fall 2026 (17/01/2027)
-
-**admin01** › dòng **10** → **Tới mốc** (3–5 phút). Lần thử, đám đông làm 2.863 việc:
-- trả phòng tại quầy cho khoảng **40 % người rời đi** (429 người), số còn lại để tới hạn;
-- **chốt kỳ điện nước 12/2026** của cả 8 tòa, hóa đơn tháng 12 ra;
-- đổi mã cửa các phòng đã trống;
-- tạo đợt **"Kiểm tra phòng trước nhận phòng · Tòa A"** cho các phòng sẽ có người mới (30 phòng) và kiểm gần hết; món **Hư hỏng / Hao mòn** tự tạo đơn bảo trì (44 đơn).
-
-Chừa lại cho người demo:
-
-| Việc | Lần thử | Tìm ở đâu |
-|---|---|---|
-| 3 người rời đi Block A chưa trả phòng | SE200209 Nguyen Phuoc Khanh (A-1001 · B), SS180251 Duong Tuan Hai (A-1002 · A), SE210375 Doan Cong Nam (A-1003 · A) | staffa01 › `Nhận & trả phòng › Trả phòng` (Học kỳ Fall 2026), danh sách chưa trả phòng |
-| Sinh viên kịch bản rời đi | **se210004** (A-503, D11), se210003 (A-502), cư dân các phòng demo A-50x, A-70x, A-80x, A-90x | cùng chỗ |
-| 3 phòng report 1 chưa kiểm | A-901, A-906, A-907 | staffa02 › `Vận hành › Kiểm tra phòng` → đợt "Kiểm tra phòng trước nhận phòng · Tòa A" ngày 18/01 |
-| 1 phòng Block A cần đổi mã | phòng đầu tiên đám đông bỏ qua | staffa01 › `Phòng › Mã cửa` → tab **Cần đổi mã** |
-| Đơn bảo trì từ kiểm tra | MR-… (đã giao staffa02) | staffa02 › `Vận hành › Bảo trì` |
-
-### Phần 4 · Trả phòng tại quầy
-
-**Lời nói:** "Khi trả phòng, nhân viên ghi công tơ cuối và tình trạng từng món đồ, có sinh viên đứng cạnh. Đồ xấu đi so với lúc nhận thì phải đền: giá thật × tỷ lệ (Hư một phần 25 %, Hư hơn một nửa 50 %, Hư hoàn toàn 100 %). Tiền điện nước và tiền đền trừ vào 600.000 đ cọc điện nước, còn dư thì hoàn."
-
-1. **staffa01**, **Học kỳ** = Fall 2026 → `Nhận & trả phòng › Trả phòng` → tìm **se210004** → bấm **Tran Phuoc Khoa (A-503)**.
-2. **1. Chỉ số công tơ cuối**: nhập số **cao hơn chỉ số cũ** đang hiện (ví dụ cũ + 60 kWh, cũ + 4 m³).
-3. **2. Tình trạng phòng & nội thất** → **Có hư hỏng (thêm phí)** → **Bàn học · Giường A** chọn **Hư một phần**, các món khác **Nguyên vẹn**.
-4. Khối **Quyết toán** tự tính: cọc 600.000 đ − phần điện nước cuối − phí hư hỏng = tiền hoàn (gửi Quản lý duyệt) hoặc hóa đơn trả thêm.
-5. **Xác nhận trả phòng** → đọc **Tóm tắt quyết toán** → **Xác nhận và hoàn tất**.
-6. Làm nhanh một người đám đông chừa lại (ví dụ SE200209), chọn không hư hỏng để thấy trường hợp hoàn cọc.
-7. Kết quả: phòng sang `Phòng › Mã cửa`, tab **Cần đổi mã** (lý do Trả phòng).
-
-### Phần 4b · Đổi mã cửa
-
-**staffa01** › `Phòng › Mã cửa` → tab **Cần đổi mã** → phòng vừa trả (hoặc phòng Block A đám đông chừa lại) → **Đổi mã** → **Tạo mã ngẫu nhiên** → **Tạo mã** → **Khóa đã dùng mã này**.
-
-### Phần 4c · Report 1 các phòng còn lại
-
-1. **staffa02** › `Vận hành › Kiểm tra phòng` → đợt **"Kiểm tra phòng trước nhận phòng · Tòa A"** ngày 18/01 (30 phòng, còn 3 *Cần làm*).
-2. Bấm **A-906**: nhập công tơ không thấp hơn chỉ số trước, **Đánh dấu tất cả Tốt / Đạt**, đổi một món thành **Hư một phần** → **Lưu phòng**. Làm tương tự A-907 và A-901.
-3. Có thể không bấm **Nộp kết quả**: hệ thống tự nộp và gửi Quản lý vào ngày trước khi mở nhận phòng. Muốn nộp ngay: **Nộp kết quả** → tick cam kết → **Gửi kết quả**.
-4. **manager01** › `Vận hành › Lịch kiểm tra` → mở đợt: mọi phòng kèm số món hư. `Tổng hợp Report` → lọc **Report 1**.
-5. **staffa02** › `Vận hành › Bảo trì`: các đơn **MR-…** nguồn *Kiểm tra*, mỗi món Hư hỏng một đơn.
-
----
-
-## Màn 4 · Bước 11 · Hạn trả phòng (18/01/2027)
-
-**admin01** › dòng **11** → **Tới mốc** (2–4 phút). Đám đông trả phòng nốt những người rời đi của nó (lần thử tổng cộng hơn 1.000 lượt). Ai còn ở lại đều là của người demo, và giờ thành **Quá hạn**: 3 người Block A ở màn 3 (nếu chưa làm), sinh viên kịch bản, cư dân các phòng demo tầng 5–9.
-
-### Phần 5 · Trả phòng quá hạn SE210003
-
-1. **staffa01**, Học kỳ = **Fall 2026 · Đã kết thúc** → `Nhận & trả phòng › Trả phòng` → tab **Quá hạn** → **Cao Tan Tri (SE210003 · A-502 · A)**.
-2. Công tơ cuối cao hơn chỉ số cũ đang hiện → **Có hư hỏng (thêm phí)** → **Bàn học · Giường A: Hư một phần** (giá thật 1.500.000 đ → phí 375.000 đ).
-3. **Xác nhận trả phòng** → **Xác nhận và hoàn tất**. Nếu tiền điện nước cuối và tiền đền vượt cọc, phần dư thành hóa đơn *Check-out balance*.
-
-**Lời nói:** "Quá hạn vẫn quyết toán như bình thường; phòng chưa trả thì chưa đổi được mã cửa cho người mới."
-
----
-
-## Màn 5 · Bước 12 · Mở nhận phòng Spring 2027 (20/01/2027)
-
-**admin01** › dòng **12** → **Tới mốc**. Hôm trước, report 1 của Block A đã tự nộp và gửi Quản lý. Lúc mở nhận phòng:
-- mã cửa được phát cho mọi cư dân mới đã trả đủ (lần thử 623), biên bản kiểm kê (report 2) tự mở;
-- đám đông nộp khoảng **một phần tư mỗi ngày, tối đa 70 %**: phần lớn khớp report 1 (chốt ngay), một số có món Hư hỏng (**Lệch nhỏ**) hoặc công tơ cao hơn nhiều (**Lệch lớn**).
-
-Muốn có thêm biên bản để duyệt thì bấm **+1 ngày** (lần thử sau 2 ngày: 59 đã chốt, 8 Lệch lớn, 1 Lệch nhỏ, 32 chưa nộp).
-
-> Lệch nhỏ chỉ có ở phòng có report 1 (Block A). Lệch lớn của đám đông rơi vào các tòa khác, nên ở Block A người demo **tự tạo một ca Lệch lớn** (bước 6.2).
-
-### Phần 6 · Report 2
-
-**Lời nói:** "Ai trả đủ tiền thì nhận mã cửa, biên bản kiểm kê tự mở. Sinh viên khai từng món và công tơ. Khớp report 1 thì chốt ngay; lệch nhỏ thì nhân viên duyệt tại quầy; lệch lớn thì phải xuống phòng."
-
-Tìm sinh viên: **staffa01** (Học kỳ = Spring 2027) › `Nhận & trả phòng › Biên bản kiểm kê nhận phòng` (tab **Cần xem**, **Xuống phòng**, danh sách đang khai). Lần thử ở Block A:
-
-| Tài khoản | Phòng · giường | Lúc mở nhận phòng | Gốc (report 1) |
+| Tài khoản | Phòng | Trạng thái lúc nạp A | Làm gì |
 |---|---|---|---|
-| se220692 (Nguyen Anh Hoang) | A-1001 · A | chưa nộp | 1840 kWh · 88 m³ |
-| se220796 (Nguyen Huu Bao) | A-1002 · A | chưa nộp | 3166 kWh · 134 m³ |
-| se220338 (Bui Tuan Tuan) | A-203 · A | chưa nộp → sau +1 ngày: **Lệch nhỏ** (giường Hao mòn → Hư hỏng) | 2224 kWh · 80 m³ |
-| sa210068 (Le Van Phong) | A-307 · B | đã chốt, **Khớp** | 3233 kWh · 129 m³ |
+| **sa210001** | A-901 · A | Đã trả tiền, nhận phòng muộn đã duyệt, **chờ mã cửa mới** | 5.1 → 5.2 |
+| **sa210003** | A-902 · A | Biên bản đã mở, chưa khai | 5.3 |
+| **sa210005** | A-903 · A | Đã nộp, **Lệch lớn** (thiếu tủ quần áo, điện +43,5 kWh) | 5.4 |
+| sa210008 | A-903 · B | Đã chốt, **Khớp** (bạn cùng phòng của sa210005) | chỉ xem |
+| **sa210009** | A-904 · A | Đã hẹn **xuống phòng** (16:00 hôm nay; nạp sau 14:00 thì 10:00 sáng mai) | 5.5 |
+| **sa210011** | A-907 · A | Đã nộp, **Lệch nhỏ** (bàn học Hư hỏng) | 5.6 |
 
-**Bước 6.1 · Khớp → chốt ngay**
-1. Đăng nhập **se220692** › `Phòng của tôi` → **Xem mã cửa** → **Kiểm kê nhận phòng**.
-2. Mỗi món chọn đúng tình trạng gốc (thường **Nguyên vẹn**); **Công tơ của phòng** nhập đúng gốc `1840` / `88`.
+**Bước 5.1 · staffa01 đổi mã cửa A-901**
+1. **staffa01** › `Phòng › Mã cửa` → tab **Cần đổi mã** → **A-901** → **Đổi mã**.
+2. Chọn **Nhập mã** → `246810` → **Dùng mã này** → **Khóa đã dùng mã này** → **Đã đổi mã cửa phòng A-901**.
+3. Mã được phát cho sa210001 ở lần phát mã kế tiếp (tối đa 15 phút), hoặc ngay khi bấm **+1 giờ** ở khung Tua đồng hồ. Có thể dùng luôn `Nhận & trả phòng › Nhận phòng` → tìm **SA210001** → **SV đã tới – mở nhận phòng** để mở ngay.
+
+**Bước 5.2 · sa210001 nhận phòng, khai khớp → chốt ngay**
+1. **sa210001** › `Phòng của tôi` → **Xem mã cửa**. **Kiểm kê nhận phòng** đã tự mở; tab **1 · Gốc** có đủ công tơ và tình trạng từng món (lần thử: 1.143 kWh · 45 m³, 6 món).
+2. Mỗi món chọn đúng như bản gốc (**Nguyên vẹn**); công tơ nhập đúng số của bản gốc.
 3. **Nộp biên bản** → **Đã chốt**; điện nước tính từ lúc nộp.
 
-**Bước 6.2 · Lệch lớn → xuống phòng**
-1. Đăng nhập **se220796** › **Kiểm kê nhận phòng** → **Tủ quần áo: Thiếu**, ghi chú `Không có tủ quần áo cạnh giường em`; Điện nhập gốc **+45** (`3211`), Nước nhập gốc (`134`) → **Nộp biên bản** → chờ nhân viên (**Lệch lớn**).
-2. **staffa01** › Biên bản kiểm kê nhận phòng → tab **Cần xem** → **Nguyen Huu Bao** → khung **Xử lý** báo phải kiểm tra tại phòng → **Kiểm tra phòng cùng sinh viên** → chọn giờ gợi ý → **Hẹn xuống phòng**.
-3. **Ghi nhận thực tế**: Tủ quần áo giữ **Thiếu**, ghi chú `Xác nhận thiếu tại phòng`; Điện sửa về `3166` (sinh viên đọc nhầm) → tick **Sinh viên có mặt và đồng ý với kết quả kiểm tra** → **Chốt Báo cáo Final tại phòng**.
-4. Kết quả: **Đã chốt (Đã kiểm tại phòng)**. Món thiếu ghi "có trước khi sinh viên vào", có yêu cầu bảo trì hoặc lấy đồ dự phòng trong kho của tòa.
+**Bước 5.3 · sa210003 (A-902) tự khai**: biên bản đã mở, chưa khai gì → khai từng món, công tơ đúng bản gốc (1.703 kWh · 45 m³) → **Nộp biên bản** → **Đã chốt**.
 
-> Sinh viên không có mặt: bỏ tick, bấm **Gửi cho sinh viên** → sinh viên vào `Phòng của tôi › Kiểm kê nhận phòng` bấm **Đồng ý**.
+**Bước 5.4 · sa210005 (A-903) lệch lớn → xuống phòng**
+1. **staffa01** › `Nhận & trả phòng › Biên bản kiểm kê nhận phòng` → tab **Cần xem** → **sa210005** (*Lệch lớn*).
+2. **Kiểm tra phòng cùng sinh viên** → chọn giờ gợi ý → **Hẹn xuống phòng** → **Ghi nhận thực tế**.
+3. Tủ quần áo giữ **Thiếu**, ghi chú `Xác nhận thiếu tại phòng`; Điện sửa về số của bản gốc (1.584) → tick **Sinh viên có mặt và đồng ý với kết quả kiểm tra** → **Chốt Báo cáo Final tại phòng** → **Đã chốt (Đã kiểm tại phòng)**.
 
-**Bước 6.3 · Lệch nhỏ → duyệt tại quầy** (sau **+1 ngày**)
-1. **staffa01** › tab **Cần xem** → **Bui Tuan Tuan** (A-203, *Lệch nhỏ*): *Giường · Hao mòn → Hư hỏng*.
-2. **Chấp nhận biên bản SV và chốt** → **Đã chốt**; giường ghi "có trước khi sinh viên vào", có đơn bảo trì.
+**Bước 5.5 · sa210009 (A-904) đã hẹn xuống phòng**
+1. **staffa01** › tab **Xuống phòng** → **sa210009** → **Ghi nhận thực tế** → bàn học **Hư hỏng** → bỏ tick có mặt → **Gửi cho sinh viên**.
+2. **sa210009** › `Phòng của tôi › Kiểm kê nhận phòng` → **Đồng ý**.
 
-**Lời nói:** "Hư hỏng ghi ở report 2 là có trước khi sinh viên vào, không bao giờ tính tiền cho họ khi trả phòng."
+**Bước 5.6 · sa210011 (A-907) lệch nhỏ → duyệt tại quầy**
+1. **staffa01** › tab **Cần xem** → **sa210011** (*Lệch nhỏ*: Bàn học · Tốt → Hư hỏng, "Mặt bàn học bị nứt một góc.").
+2. **Chấp nhận biên bản SV và chốt** → **Đã chốt**; bàn học ghi "có trước khi sinh viên vào", có đơn bảo trì.
+
+**Bước 5.7 · nhắc sinh viên chưa nộp**
+1. **staffa01** › `Nhận & trả phòng › Nhận phòng` → thẻ **Chưa nộp biên bản** (sa210001 sau 5.1, sa210003 nếu chưa làm 5.3).
+2. **Nhắc tất cả SV chưa nộp biên bản** → gửi → mỗi sinh viên nhận một thông báo (lần thử: **gửi 2/2**).
+
+**Lời nói:** "Khớp report 1 thì chốt ngay; lệch nhỏ thì nhân viên duyệt tại quầy; lệch lớn thì phải xuống phòng. Hư hỏng ghi ở đây là có trước khi sinh viên vào, không bao giờ tính tiền cho họ khi trả phòng."
+
+### Phần 6 · Tiền đền đồ dùng chung (D16)
+
+1. **sa210010** (A-905) › `Phòng của tôi` → yêu cầu **xác nhận đã làm hỏng một thiết bị dùng chung** → **Xác nhận** (sẽ tính khi trả phòng) hoặc **Từ chối**.
+2. Nếu từ chối: **manager01** › `Phê duyệt › Phí trả phòng` → giữ hoặc bỏ khoản phí.
 
 ---
 
-## Màn 6 · Bước 13 · Hết hạn nhận phòng (26/01/2027)
+## Màn 2 · Dòng 3 → 5: tua qua phần đăng ký kỳ Spring 2027
 
-1. **admin01** › dòng **13** → **Tới mốc**. Lần thử: 32 biên bản chưa nộp được chốt bằng report 1 (tác vụ *Phát mã cửa, chốt kiểm kê, chấm dứt quá hạn*).
-2. **staffa01** › Biên bản kiểm kê nhận phòng: các biên bản đó có nguồn **Tự động**; điện nước tính từ lúc nhận mã cửa (hoặc ngày đến muộn đã duyệt).
-3. Biên bản đã chốt ở màn 5 không đổi.
+**admin01** › Lộ trình demo → **Tới mốc** lần lượt dòng **3, 4, 5** (mỗi lần vài giây). Không thao tác gì thêm.
+
+Hệ thống tự làm khi tua (lần thử): ở M3, 872 chỗ "chờ gia hạn" bị hủy, 79 đơn chưa đóng cọc hết hạn, 7 yêu cầu bị đẩy lên cấp trên; ở Đóng đăng ký, tạo 8 đợt kiểm tra định kỳ.
+
+**Lời nói:** "Phần đăng ký kỳ sau là của các bạn khác. Em tua qua tới lúc công bố kết quả."
+
+---
+
+## Màn 3 · Dòng 6 · M5 Hạn đối soát (20/12/2026)
+
+**admin01** › dòng **6** → **Tới mốc**. Trong kết quả tua có dòng **"Dữ liệu demo của mốc (xếp chỗ, report 1)"** đã xử lý 7.
+
+Dữ liệu mẫu vừa nạp (kỳ **Spring 2027**, Quản lý xếp chỗ, có thông báo cho sinh viên):
+
+| Tài khoản | Phòng | Tiền phòng còn lại | Ghi chú |
+|---|---|---|---|
+| **se220004** | D-903 · A | **Chưa trả** (lần thử 11.940.000 đ) | Hạn 31/12/2026 17:00 |
+| **se220005** | D-906 · A | **Chưa trả** (lần thử 7.530.000 đ) | Đã xin **nhận phòng muộn**, chờ duyệt |
+| ss220055, sa220014, se220406, se220020, se210034 | A-1003 B, A-1010 A, A-104 B, A-105 C, A-111 F | Đã trả đủ | Dùng ở Màn 6 và 7 |
+
+### Phần 7 · Tiền phòng và nhận phòng muộn (D09)
+
+1. **se220004** › `Phòng của tôi` → thấy phòng **D-903 · A** và **Tiền phòng còn lại · Chưa trả**, hạn 31/12 → bấm thanh toán, **báo đã chuyển tiền**.
+2. **manager01** › `Tài chính › Xác nhận thanh toán` → khoản của **SE220004** → **Xác nhận**. Tiền phòng thành **Đã trả**.
+3. **manager01** › `Phê duyệt › Nhận phòng muộn` → yêu cầu của **SE220005** (xin tới 31/01/2027, lý do đám cưới gia đình) → **Duyệt**, chọn ngày đến; hạn tiền phòng chỉ được dời tối đa tới ngày đó.
+
+**Lời nói:** "Sinh viên mới được xếp phòng phải trả phần tiền phòng còn lại trước hạn, không thì mất giường và mất cọc. Ai tới muộn thì xin nhận phòng muộn; Quản lý duyệt và dời hạn trả tiền tới ngày đến."
+
+---
+
+## Màn 4 · Dòng 7 → 9: tua tới hết hạn phí
+
+**admin01** › **Tới mốc** dòng **7, 8, 9**.
+
+Ở dòng **8 · Hạn tiền phòng còn lại**: ai chưa trả bị hủy chỗ (job **Giải phóng giường chưa trả tiền phòng**). Nếu bỏ qua Phần 7, **se220004** và **se220005** đều mất giường (lần thử: 2 chỗ bị hủy, hóa đơn tiền phòng bị hủy, yêu cầu nhận phòng muộn chưa duyệt bị từ chối). Đã làm Phần 7 thì se220004 giữ giường.
+
+---
+
+## Màn 5 · Dòng 10 · Hết kỳ ở Fall 2026 (17/01/2027)
+
+**admin01** › dòng **10** → **Tới mốc** (vài giây). Hệ thống gửi **nhắc ghi chỉ số điện nước**.
+
+### Phần 8 · Chốt kỳ điện nước 12/2026
+
+1. **staffa01**, **Học kỳ** = Fall 2026 → `Vận hành › Chốt chỉ số điện nước` → kỳ **12/2026**: mọi phòng Block A đã có chỉ số (nhập ở Phần 1).
+2. Bấm **Chốt kỳ và lập hóa đơn** → xác nhận → hóa đơn điện nước tháng 12 được lập (lần thử **315 hóa đơn**, mỗi cư dân một hóa đơn).
+3. **se200001** › `Thanh toán`: có thêm hóa đơn điện nước **tháng 12 · Chưa trả**.
+
+> Nếu báo "N phòng chưa có chỉ số": nhập tay các phòng đó (Phần 1 bước 4) rồi chốt lại.
+
+### Phần 9 · Trả phòng có đền nội thất (D11)
+
+**Lời nói:** "Hết kỳ ở, người không ở kỳ sau phải trả phòng trước hạn. Nhân viên ghi công tơ cuối và tình trạng từng món có sinh viên đứng cạnh. Đồ xấu đi so với lúc nhận thì đền: giá thật × tỷ lệ (Hư một phần 25 %, Hư hơn một nửa 50 %, Hư hoàn toàn 100 %). Điện nước cuối và tiền đền trừ vào 600.000 đ cọc điện nước, còn dư thì hoàn."
+
+1. **staffa01**, **Học kỳ** = Fall 2026 → `Nhận & trả phòng › Trả phòng`: **108 người** Block A chờ trả phòng (lần thử), hạn trả phòng 18/01.
+2. Tìm **se210004** → bấm **Tran Phuoc Khoa (A-503 · A)**.
+3. **1. Chỉ số công tơ cuối**: nhập số **cao hơn chỉ số cũ** đang hiện (ví dụ cũ + 60 kWh, cũ + 4 m³).
+4. **2. Tình trạng phòng & nội thất** → **Có hư hỏng (thêm phí)** → **Bàn học · Giường A** chọn **Hư một phần** (giá thật 1.500.000 đ → **375.000 đ**), các món khác **Nguyên vẹn**.
+5. Khối **Quyết toán** tự tính: cọc **600.000 đ** − điện nước cuối − **375.000 đ** = tiền hoàn (gửi Quản lý duyệt) hoặc hóa đơn trả thêm.
+6. **Xác nhận trả phòng** → đọc **Tóm tắt quyết toán** → **Xác nhận và hoàn tất** → **Đã trả phòng**.
+
+### Phần 10 · Đổi mã cửa sau khi trả phòng
+
+1. **staffa01** › `Phòng › Mã cửa` → tab **Cần đổi mã** → **A-503** (lý do Trả phòng).
+2. **Đổi mã** → **Tạo mã ngẫu nhiên** → **Tạo mã** → **Khóa đã dùng mã này** → **Đã đổi mã cửa phòng A-503**.
+
+**Lời nói:** "Mỗi lần có người rời đi, phòng phải đổi mã cửa; người còn ở được báo mã đã đổi, thông báo không kèm mã."
+
+---
+
+## Màn 6 · Dòng 11 · Hạn trả phòng (18/01/2027)
+
+**admin01** › dòng **11** → **Tới mốc**. Ai chưa trả phòng thành **Quá hạn**. Dữ liệu mẫu vừa nạp: **report 1** của 5 phòng sinh viên mới sẽ nhận.
+
+### Phần 11 · Trả phòng quá hạn SE210003
+
+1. **staffa01**, Học kỳ = **Fall 2026 · Đã kết thúc** → `Nhận & trả phòng › Trả phòng` → tab **Quá hạn** → tìm **SE210003** → **Cao Tan Tri (A-502 · A)**.
+2. Công tơ cuối cao hơn chỉ số cũ → **Có hư hỏng (thêm phí)** → **Bàn học · Giường A: Hư một phần** (375.000 đ).
+3. **Xác nhận trả phòng** → **Xác nhận và hoàn tất**. Nếu điện nước cuối và tiền đền vượt cọc, phần dư thành hóa đơn *Check-out balance*.
+
+**Lời nói:** "Quá hạn vẫn quyết toán như bình thường. Phòng chưa trả thì chưa đổi được mã cửa cho người mới."
+
+### Phần 12 · Kiểm kê phòng trước nhận phòng kỳ Spring 2027 (report 1)
+
+1. **staffa02** › `Vận hành › Kiểm tra phòng` → đợt **"Kiểm tra phòng trước nhận phòng · Tòa A · SP27"** (**Đã nộp**, 5/5 phòng **Xong**).
+2. Mở từng phòng để thấy công tơ và tình trạng từng món (lần thử):
+
+   | Phòng | Điện · Nước | Ghi chú | Sinh viên sẽ nhận |
+   |---|---|---|---|
+   | A-1003 | 2.046 kWh · 75 m³ | Mọi món Tốt | ss220055 (giường B) |
+   | A-1010 | 2.853 kWh · 135 m³ | Mọi món Tốt | sa220014 (giường A) |
+   | A-104 | 1.841 kWh · 64 m³ | **Bàn học giường B Hao mòn**, đã mở đơn sửa (staffa02) | se220406 (giường B) |
+   | A-105 | 2.700 kWh · 125 m³ | Mọi món Tốt | se220020 (giường C) |
+   | A-111 | 2.689 kWh · 126 m³ | Mọi món Tốt | se210034 (giường F) |
+
+3. **staffa02** › `Vận hành › Bảo trì` → đơn **Desk DESK-A104B needs a repair** (nguồn Kiểm tra phòng).
+4. **staffa01** › `Phòng › Mã cửa` → tab **Cần đổi mã**: có **A-111** (lý do Trả phòng). **Chưa đổi**: để dành cho Màn 7.
+
+**Lời nói:** "Trước khi kỳ mới nhận phòng, kỹ thuật viên kiểm từng phòng sẽ giao: ghi công tơ và tình trạng từng món. Đó là report 1, gốc để so với biên bản sinh viên tự khai khi nhận phòng."
+
+---
+
+## Màn 7 · Dòng 12 · Mở nhận phòng Spring 2027 (20/01/2027)
+
+**admin01** › dòng **12** → **Tới mốc**. Hệ thống phát mã cửa cho người đã trả đủ, **biên bản nhận phòng tự mở** kèm report 1; dữ liệu mẫu đặt 4 biên bản vào 4 trạng thái (job **"Dữ liệu demo của mốc (biên bản nhận phòng)"** xử lý 3).
+
+| Tài khoản | Phòng | Trạng thái (lần thử) | Làm gì |
+|---|---|---|---|
+| **ss220055** | A-1003 · B | Có mã cửa, biên bản **chưa khai** (gốc 2.046 kWh · 75 m³) | 13.1 |
+| **sa220014** | A-1010 · A | Đã nộp, **Lệch lớn**: tủ quần áo Tốt → Thiếu, điện +45 kWh (cho phép 21) | 13.2 |
+| **se220406** | A-104 · B | Đã nộp, **Lệch nhỏ**: bàn học Hao mòn → Hư hỏng (1.841 → 1.843) | 13.3 |
+| **se220020** | A-105 · C | **Xuống phòng** lúc **16:00** ngày mở nhận phòng (tua tới sau 14:00 thì 10:00 hôm sau); điện +38 kWh, cho phép 21 | 13.4 |
+| **se210034** | A-111 · F | Đã trả đủ nhưng **chờ mã cửa mới** của A-111 | 13.5 |
+
+### Phần 13 · Nhận phòng (report 2)
+
+**13.1 · ss220055 khai khớp → chốt ngay**
+1. **ss220055** › `Phòng của tôi` → **Xem mã cửa** → **Kiểm kê nhận phòng** (đã mở, hạn 26/01). Tab **1 · Gốc** có công tơ và tình trạng từng món.
+2. Mỗi món chọn **Nguyên vẹn**; công tơ nhập đúng hoặc nhỉnh hơn số gốc (ví dụ `2046.5`, `75.1`) → **Nộp biên bản** → **Đã chốt**; điện nước tính từ lúc này.
+
+**13.2 · sa220014 lệch lớn → xuống phòng rồi chốt**
+1. **staffa01** › `Nhận & trả phòng › Biên bản kiểm kê nhận phòng` → tab **Cần xem** → **SA220014** (*Lệch lớn*).
+2. **Kiểm tra phòng cùng sinh viên** → chọn giờ gợi ý → **Hẹn xuống phòng** → **Ghi nhận thực tế**.
+3. Tủ quần áo giữ **Thiếu**, ghi chú `Xác nhận thiếu tại phòng`; Điện sửa về số gốc (2.853) → tick **Sinh viên có mặt và đồng ý với kết quả kiểm tra** → **Chốt Báo cáo Final tại phòng**.
+
+**13.3 · se220406 lệch nhỏ → duyệt tại quầy**
+1. **staffa01** › tab **Cần xem** → **SE220406** (*Lệch nhỏ*: Bàn học · Hao mòn → Hư hỏng, "Mặt bàn học bị nứt một góc.").
+2. **Chấp nhận biên bản SV và chốt** → **Đã chốt**; bàn học ghi "có trước khi sinh viên vào", không tính tiền khi trả phòng.
+
+**13.4 · se220020 Staff xuống phòng lúc 16:00**
+1. **staffa01** › tab **Xuống phòng** → **SE220020** → **Ghi nhận thực tế** → nhập công tơ đo tại phòng → bỏ tick có mặt → **Gửi cho sinh viên**.
+2. **se220020** › `Phòng của tôi › Kiểm kê nhận phòng` → **Đồng ý**.
+
+**13.5 · se210034 chờ mã cửa A-111**
+1. **se210034** › `Phòng của tôi`: đã trả đủ nhưng chưa có mã cửa (phòng đang đổi mã).
+2. **staffa01** › `Phòng › Mã cửa` → tab **Cần đổi mã** → **A-111** → **Đổi mã** → **Nhập mã** `135790` → **Dùng mã này** → **Khóa đã dùng mã này**.
+3. **admin01** › khung Tua đồng hồ → **+1 giờ** (hoặc chờ tối đa 15 phút). **se210034** có mã cửa và biên bản tự mở, gốc 2.689 kWh · 126 m³.
+
+**13.6 · Nhắc sinh viên chưa nộp**
+1. **staffa01** › `Nhận & trả phòng › Nhận phòng` → thẻ **Chưa nộp biên bản** (ss220055 nếu chưa làm 13.1, se210034 sau 13.5).
+2. **Nhắc tất cả SV chưa nộp biên bản** → mỗi sinh viên nhận một thông báo.
+
+**Lời nói:** "Khớp report 1 thì chốt ngay; lệch nhỏ thì nhân viên duyệt tại quầy; lệch lớn thì phải xuống phòng. Hư hỏng ghi ở đây là có trước khi sinh viên vào, không bao giờ tính tiền cho họ khi trả phòng. Phòng còn chờ đổi mã cửa thì sinh viên chưa nhận được phòng."
+
+---
+
+## Màn 8 · Dòng 13 · Hết hạn nhận phòng (26/01/2027)
+
+**admin01** › dòng **13** → **Tới mốc**. Biên bản nào chưa nộp (ví dụ ss220055 nếu bỏ qua 13.1) tự chốt: **report 1 thành bản cuối**, điện nước tính từ lúc nhận mã cửa. **staffa01** › `Biên bản kiểm kê nhận phòng` → tab **Đã chốt** để thấy.
+
+Dòng 14 (Ngày thăm thân) là của nhóm.
+
+---
 
 ## Diễn tập lại
 
-Nạp lại **giai đoạn A** (bước 2, gõ `RESET`) rồi tua lại từ đầu. Với lần nạp mới, tên người do đám đông chừa lại có thể khác: tìm ở các tab đã ghi trong từng màn.
+Nạp lại **giai đoạn A** (dòng 2, gõ `RESET`), làm lại Màn 1, rồi tua. Dữ liệu mẫu của các mốc tự nạp lại khi tua tới.

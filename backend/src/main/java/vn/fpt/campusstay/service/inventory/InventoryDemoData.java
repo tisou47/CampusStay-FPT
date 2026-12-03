@@ -108,7 +108,7 @@ class InventoryDemoData implements DemoData {
 
     /**
      * Stages A–C: A-901 waits for a new door code (its last resident left), so S40, paid with an approved late arrival,
-     * does not receive the Room yet. Once staffa01 inspects A-901 and confirms its new code, the release gives S40 the
+     * does not receive the Room yet. A-901 already has its report 1 (mnt.sql); once staffa01 confirms its new code, the release gives S40 the
      * code and opens their check-in inventory by itself (user decision 25/11/2026: no start button).
      */
     private void awaitA901Code() {

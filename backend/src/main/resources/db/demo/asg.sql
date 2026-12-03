@@ -175,13 +175,14 @@ SELECT DISTINCT p.run_id, p.building_id, 'COMMITTED', ru.started_by, ru.finished
 FROM asg_proposal_item p JOIN asg_run ru ON ru.id = p.run_id
 WHERE p.building_id IS NOT NULL;
 
--- ---------- check-in inventories (S40–S45, every stage) ----------
+-- ---------- check-in inventories (S40–S46, every stage) ----------
 -- Term N places on floor 9 of Block A. S40 paid and has an approved late arrival, but A-901 waits for a new door
--- code (InventoryDemoData) and staffa01 has still to inspect it: once the code is confirmed, the release gives S40 the
+-- code (InventoryDemoData); its report 1 is done: once the code is confirmed, the release gives S40 the
 -- code and opens the inventory by itself (no start button since 25/11/2026). S41 started it 6 hours ago; S42 filed it with a missing wardrobe and a
 -- meter far above the Room's record (Major difference, for Staff to review); S43 is S42's roommate whose
 -- inventory is final (it prefills S42's shared items); S44's inventory waits for Staff's visit today; S45 has lived
--- in A-905 since the start of the Term and is asked to confirm damage to a shared item.
+-- in A-905 since the start of the Term and is asked to confirm damage to a shared item; S46 filed a damaged desk in
+-- A-907 (Minor difference, for Staff to accept at the desk).
 INSERT INTO asg_stay (student_id, first_term_id, last_term_id, committed_terms, terms_used, started_at)
 SELECT h.student_id, t.n_id, t.n_id, 1, 1, t.now - interval '20 days' FROM demo_handover h CROSS JOIN demo_t t;
 
@@ -196,7 +197,7 @@ JOIN asg_stay s ON s.student_id = h.student_id AND s.first_term_id = t.n_id
 JOIN (SELECT d.student_id,
              CASE d.scenario WHEN 'S40' THEN NULL WHEN 'S41' THEN t2.now - interval '6 hours'
                              WHEN 'S42' THEN t2.now - interval '30 hours' WHEN 'S43' THEN t2.now - interval '10 days'
-                             WHEN 'S44' THEN t2.now - interval '2 days'
+                             WHEN 'S44' THEN t2.now - interval '2 days' WHEN 'S46' THEN t2.now - interval '26 hours'
                              ELSE ((t2.n_start) + TIME '10:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' END AS since,
              CASE d.scenario WHEN 'S43' THEN t2.now - interval '10 days' + interval '1 hour'
                              WHEN 'S45' THEN ((t2.n_start) + TIME '11:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' END AS final
@@ -217,22 +218,26 @@ INSERT INTO asg_handover (allocation_id, room_id, status, source, opened_at, due
                           verify_requested_at, verify_requested_by, visit_at, verified_electricity, verified_water,
                           finalized_at, utility_from, reminders_sent)
 SELECT al.id, h.room_id,
-       CASE h.scenario WHEN 'S41' THEN 'DRAFT' WHEN 'S42' THEN 'SUBMITTED' WHEN 'S44' THEN 'VERIFYING' ELSE 'FINAL' END,
+       CASE h.scenario WHEN 'S41' THEN 'DRAFT' WHEN 'S42' THEN 'SUBMITTED' WHEN 'S46' THEN 'SUBMITTED'
+                       WHEN 'S44' THEN 'VERIFYING' ELSE 'FINAL' END,
        CASE WHEN h.scenario IN ('S43', 'S45') THEN 'STUDENT' END,
        al.code_released_at, al.code_released_at + interval '48 hours',
-       CASE h.scenario WHEN 'S42' THEN t.now - interval '3 hours' WHEN 'S44' THEN t.now - interval '1 day'
+       CASE h.scenario WHEN 'S42' THEN t.now - interval '3 hours' WHEN 'S46' THEN t.now - interval '2 hours'
+                       WHEN 'S44' THEN t.now - interval '1 day'
                        WHEN 'S41' THEN NULL ELSE al.utility_from END,
        CASE h.scenario WHEN 'S41' THEN NULL WHEN 'S42' THEN h.meter_e + 43.5 ELSE h.meter_e + 0.8 END,
        CASE h.scenario WHEN 'S41' THEN NULL ELSE h.meter_w + 0.1 END,
        h.meter_e, h.meter_w,
        CASE WHEN h.scenario = 'S45' THEN al.utility_from - interval '1 day' ELSE t.now - interval '3 days' END,
-       CASE h.scenario WHEN 'S42' THEN 'MAJOR' WHEN 'S44' THEN 'MINOR' WHEN 'S43' THEN 'MATCHED'
+       CASE h.scenario WHEN 'S42' THEN 'MAJOR' WHEN 'S44' THEN 'MINOR' WHEN 'S46' THEN 'MINOR' WHEN 'S43' THEN 'MATCHED'
                        WHEN 'S45' THEN 'MATCHED' END,
        CASE h.scenario WHEN 'S42' THEN 'Wardrobe: Good → Missing' || chr(10) || 'Electricity +43.5 kWh (allowed 13.5 kWh)'
-                       WHEN 'S44' THEN 'Desk: Good → Damaged' END,
+                       WHEN 'S44' THEN 'Desk: Good → Damaged' WHEN 'S46' THEN 'Desk: Good → Damaged' END,
        CASE WHEN h.scenario = 'S44' THEN t.now - interval '20 hours' END,
        CASE WHEN h.scenario = 'S44' THEN (SELECT id FROM demo_staff WHERE account = 'staffa01') END,
-       CASE WHEN h.scenario = 'S44' THEN (t.today + TIME '16:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' END,
+       CASE WHEN h.scenario = 'S44' THEN CASE WHEN t.now + interval '2 hours' <= (t.today + TIME '16:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+                                                 THEN (t.today + TIME '16:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+                                                 ELSE ((t.today + 1) + TIME '10:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' END END,
        NULL, NULL, -- Staff record their own readings only in the Room (none before the visit)
        al.utility_from, al.utility_from, CASE WHEN h.scenario = 'S41' THEN 0 ELSE 2 END
 FROM demo_handover h CROSS JOIN demo_t t JOIN asg_allocation al ON al.student_id = h.student_id AND al.term_id = t.n_id
@@ -246,9 +251,11 @@ SELECT ho.id, i.id,
             WHEN 'S41' THEN NULL -- still being filed by the student: nothing answered in advance
             WHEN 'S42' THEN CASE WHEN ft.code = 'WRD' THEN 'MISSING' WHEN i.bed_id IS NULL THEN 'WORN' ELSE 'GOOD' END
             WHEN 'S44' THEN CASE WHEN ft.code = 'DESK' THEN 'DAMAGED' ELSE 'GOOD' END
+            WHEN 'S46' THEN CASE WHEN ft.code = 'DESK' THEN 'DAMAGED' ELSE 'GOOD' END
             ELSE 'GOOD' END,
        CASE WHEN h.scenario = 'S42' AND ft.code = 'WRD' THEN 'Không có tủ quần áo cạnh giường em.'
-            WHEN h.scenario = 'S44' AND ft.code = 'DESK' THEN 'Ngăn kéo bàn học bị hỏng.' END,
+            WHEN h.scenario = 'S44' AND ft.code = 'DESK' THEN 'Ngăn kéo bàn học bị hỏng.'
+            WHEN h.scenario = 'S46' AND ft.code = 'DESK' THEN 'Mặt bàn học bị nứt một góc.' END,
        'GOOD', 'INSPECTION',
        NULL, FALSE
 FROM asg_handover ho JOIN asg_allocation al ON al.id = ho.allocation_id
@@ -343,7 +350,9 @@ SELECT x.id, c.room_id,
                     WHEN 'VERIFYING' THEN 'Electricity +38 kWh (allowed 7.5 kWh)' END,
        CASE WHEN c.state = 'VERIFYING' THEN c.now - interval '20 hours' END,
        CASE WHEN c.state = 'VERIFYING' THEN (SELECT id FROM demo_staff WHERE account = 'staff' || lower(c.block) || '01') END,
-       CASE WHEN c.state = 'VERIFYING' AND c.named = 5 THEN (c.today + TIME '16:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+       CASE WHEN c.state = 'VERIFYING' AND c.named = 5 THEN CASE WHEN c.now + interval '2 hours' <= (c.today + TIME '16:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+                                                                 THEN (c.today + TIME '16:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+                                                                 ELSE ((c.today + 1) + TIME '10:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' END
             WHEN c.state = 'VERIFYING' THEN ((c.today + 1) + TIME '10:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' END,
        NULL, NULL, -- nothing recorded by Staff before the visit
        c.finalized, c.utility_from,

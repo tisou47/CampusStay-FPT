@@ -76,7 +76,7 @@ WITH src AS (
     WHERE u.amount > 0)
 SELECT s.id, 'INV-' || t.n_code || '-' || lpad(s.id::text, greatest(6, length(s.id::text)), '0'), t.n_id,
        s.student_id, s.allocation_id, s.building_id, 'UTILITY', 'Utility · ' || s.label, s.amount,
-       CASE WHEN s.overdue THEN 'OVERDUE' ELSE 'PAID' END,
+       CASE WHEN s.overdue THEN 'OVERDUE' WHEN s.unpaid THEN 'UNPAID' ELSE 'PAID' END,
        jsonb_build_array(jsonb_build_object('label', 'Electricity and water · Room ' || s.room_code, 'amount', s.amount)),
        jsonb_build_object(
            'room', s.room_code,
@@ -96,9 +96,9 @@ SELECT s.id, 'INV-' || t.n_code || '-' || lpad(s.id::text, greatest(6, length(s.
                                 ELSE 'Each share is rounded up to ' || to_char(s.step, 'FM999,999,999') || ' VND.' END,
            'priceKwh', s.price_kwh, 'priceM3', s.price_m3),
        'CSTAY' || lpad(s.id::text, greatest(6, length(s.id::text)), '0'), s.closed_at, s.due_at,
-       CASE WHEN NOT s.overdue THEN least(s.closed_at + interval '1 hour' * (6 + s.h), s.due_at - interval '1 hour',
+       CASE WHEN NOT s.overdue AND NOT s.unpaid THEN least(s.closed_at + interval '1 hour' * (6 + s.h), s.due_at - interval '1 hour',
                                           t.now - interval '1 hour') END,
-       CASE WHEN NOT s.overdue THEN 'TRANSFER' END, 'Room ' || s.room_code || ' · ' || s.label, s.name, s.code, s.gender
+       CASE WHEN NOT s.overdue AND NOT s.unpaid THEN 'TRANSFER' END, 'Room ' || s.room_code || ' · ' || s.label, s.name, s.code, s.gender
 FROM src s CROSS JOIN demo_t t;
 
 -- Their warnings: the first one after the oldest overdue Invoice; S20 and S21 also the final one, with its date.
@@ -107,7 +107,7 @@ INSERT INTO bil_utility_warning (allocation_id, student_id, term_id, building_id
 SELECT i.allocation_id, i.student_id, i.term_id, i.building_id, 'FIRST', i.id, 1, i.amount, NULL,
        i.due_at + interval '1 day'
 FROM demo_res d
-JOIN demo_util_month m ON m.age = CASE WHEN d.scenario = 'S19' THEN 1 ELSE 2 END
+JOIN demo_util_month m ON m.debt_age = CASE WHEN d.scenario = 'S19' THEN 1 ELSE 2 END
 JOIN bil_invoice i ON i.student_id = d.student_id AND i.type = 'UTILITY' AND i.title = 'Utility · ' || m.label
 WHERE d.scenario IN ('S19', 'S20', 'S21');
 
@@ -115,9 +115,10 @@ INSERT INTO bil_utility_warning (allocation_id, student_id, term_id, building_id
                                  terminate_on, issued_at)
 SELECT i.allocation_id, i.student_id, i.term_id, i.building_id, 'FINAL', i.id, 2,
        (SELECT sum(u.amount) FROM demo_util_share u WHERE u.student_id = d.student_id AND u.overdue),
-       CASE WHEN d.scenario = 'S21' THEN t.today - 2 ELSE t.today + 7 END, t.now - interval '3 days'
+       CASE WHEN d.scenario = 'S21' THEN t.today - 2 ELSE t.today + 7 END,
+       least(t.now, greatest(t.now - interval '3 days', m.due_at + interval '1 day'))
 FROM demo_res d CROSS JOIN demo_t t
-JOIN demo_util_month m ON m.age = 1
+JOIN demo_util_month m ON m.debt_age = 1
 JOIN bil_invoice i ON i.student_id = d.student_id AND i.type = 'UTILITY' AND i.title = 'Utility · ' || m.label
 WHERE d.scenario IN ('S20', 'S21');
 

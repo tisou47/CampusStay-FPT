@@ -202,8 +202,8 @@ public class DemoResetService {
     }
 
     /**
-     * The students of the check-in inventory scenarios (S40–S45) are chosen by db/demo/plan.sql (the first K21
-     * students of Block A's gender not used elsewhere): their accounts replace {S40} … {S45} in scenarios.csv.
+     * The students of the check-in inventory scenarios (S40–S46) are chosen by db/demo/plan.sql (the first K21
+     * students of Block A's gender not used elsewhere): their accounts replace {S40} … {S46} in scenarios.csv.
      */
     private List<Scenario> withAccounts(List<Scenario> scenarios) {
         List<String> codes = jdbc.sql("""
@@ -211,7 +211,7 @@ public class DemoResetService {
                 WHERE u.demo AND u.status = 'ACTIVE' AND s.cohort = 'K21'
                   AND s.gender = (SELECT trim(gender) FROM inv_building WHERE code = 'A')
                   AND s.student_code NOT IN (:reserved)
-                ORDER BY s.student_code LIMIT 6
+                ORDER BY s.student_code LIMIT 7
                 """).param("reserved", SCENARIO_CODES).query(String.class).list();
         // Check-in week (D): D1-D9 are the first new resident (by code) of the first nine Rooms of Block A that new
         // residents of the latest Term receive (db/demo/plan.sql, demo_checkin); empty in the other stages.

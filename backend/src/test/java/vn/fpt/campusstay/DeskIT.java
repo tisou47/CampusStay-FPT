@@ -458,7 +458,7 @@ class DeskIT {
      * TC-ASG-078: the desk reminds students to file the check-in inventory (user decision 26/11/2026): only students whose check-in
      * inventory is open and not submitted are reminded (paid, door code released; not a resident staying on the same
      * Bed), with the standard text (the check-in period) or the Staff's own; other
-     * Blocks' Staff find nobody, students have no desk, and nothing is sent once the period is over.
+     * Blocks' Staff find nobody, students have no desk; once the period is over only an inventory still due is reminded.
      */
     @Test
     void desksRemindStudentsToFileTheInventory() throws Exception {
@@ -519,6 +519,15 @@ class DeskIT {
 
         jdbc.sql("UPDATE cfg_term SET check_in_end = :end WHERE id = :t")
                 .param("end", LocalDate.now(TimeConfig.CAMPUS_ZONE).minusDays(1)).param("t", termId).update();
+        // Past the period, an inventory still open and due (a place given during the Term) is still reminded.
+        postJson("/check-in/reminders", staff, one)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sent").value(1));
+        jdbc.sql("""
+                UPDATE asg_handover SET due_at = now() - interval '1 minute'
+                WHERE allocation_id IN (SELECT a.id FROM asg_allocation a JOIN auth_user u ON u.id = a.student_id
+                                        WHERE u.email = :e)
+                """).param("e", student(21)).update();
         postJson("/check-in/reminders", staff, one)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CHECK_IN_PERIOD_OVER"));

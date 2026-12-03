@@ -399,7 +399,7 @@ class DemoClockIT {
                 .isEqualTo("FAILED:true");
     }
 
-    /** TC-CFG-628: without a Term in its requests window the route still shows its 15 steps; the next Term's steps have no milestone and none is reached. */
+    /** TC-CFG-628: without a Term in its requests window the route still shows its 14 steps; the next Term's steps have no milestone and none is reached. */
     @Test
     void routeWithoutTerms() throws Exception {
         String json = DemoJumps.clockStatus(mvc, bearer(mvc, ADMIN));

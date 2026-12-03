@@ -189,7 +189,7 @@ public class DeskService {
 
     private record HandoverSummary(long id, long allocationId, String status, String source, String comparison,
             Instant openedAt, Instant submittedAt, Instant finalizedAt, Instant utilityFrom, BigDecimal electricity,
-            BigDecimal water) {
+            BigDecimal water, Instant dueAt) {
     }
 
     private record LateInfo(long allocationId, String status, LocalDate requestedFor, LocalDate deadline,
@@ -402,6 +402,7 @@ public class DeskService {
         BlockSelection scope = blockScope.resolve(block);
         TermSummary term = term(termId);
         LocalDate today = today();
+        Instant now = Instant.now(clock);
         boolean periodOver = term.checkInEnd() != null && today.isAfter(term.checkInEnd());
         String text = message == null || message.isBlank() ? null : message.strip();
         List<Placed> placed = active(term.id(), scope.ids());
@@ -416,10 +417,13 @@ public class DeskService {
                     boolean hasLateWindow = late != null && ("PENDING".equals(late.status())
                             || ("APPROVED".equals(late.status())
                                     && (late.deadline() == null || !today.isAfter(late.deadline()))));
-                    if (periodOver && !hasLateWindow) {
+                    HandoverSummary h = handoverMap.get(p.alloc().id());
+                    // An inventory opened after the period (a place given during the Term) is still due: remind it.
+                    boolean openDraft = h != null && "Draft".equals(h.status())
+                            && (h.dueAt() == null || h.dueAt().isAfter(now));
+                    if (periodOver && !hasLateWindow && !openDraft) {
                         return false;
                     }
-                    HandoverSummary h = handoverMap.get(p.alloc().id());
                     boolean unpaid = dues.containsKey(p.alloc().id());
                     if (unpaid) {
                         // Blocked (unpaid) student: remind to pay balance / utility deposit to proceed with check-in.
@@ -662,7 +666,7 @@ public class DeskService {
         Map<Long, HandoverSummary> map = new HashMap<>();
         jdbc.sql("""
                 SELECT DISTINCT ON (allocation_id) id, allocation_id, status, source, comparison, opened_at,
-                       submitted_at, finalized_at, utility_from,
+                       submitted_at, finalized_at, utility_from, due_at,
                        coalesce(verified_electricity, electricity, baseline_electricity) AS electricity,
                        coalesce(verified_water, water, baseline_water) AS water
                 FROM asg_handover
@@ -676,7 +680,8 @@ public class DeskService {
                                 : HandoverCore.COMPARISONS.getOrDefault(rs.getString("comparison"),
                                         rs.getString("comparison")),
                         instant(rs, "opened_at"), instant(rs, "submitted_at"), instant(rs, "finalized_at"),
-                        instant(rs, "utility_from"), rs.getBigDecimal("electricity"), rs.getBigDecimal("water")))
+                        instant(rs, "utility_from"), rs.getBigDecimal("electricity"), rs.getBigDecimal("water"),
+                        instant(rs, "due_at")))
                 .list().forEach(h -> map.put(h.allocationId(), h));
         return map;
     }

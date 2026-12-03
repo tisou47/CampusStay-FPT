@@ -70,10 +70,11 @@ INSERT INTO mnt_request_event (request_id, actor_id, actor_role, text, message, 
 SELECT r.id, r.reporter_id, 'STUDENT', 'Status: Closed', 'Fixed, thank you!', FALSE, r.closed_at
 FROM mnt_request r WHERE r.closed_at IS NOT NULL;
 
--- ---------- pre-arrival inspection of Block A, floor 9 (S40–S45) ----------
+-- ---------- pre-arrival inspection of Block A, floor 9 (S40–S46) ----------
 -- Published dormitory checklists and a pre-arrival schedule of manager01 for Block A; its run is assigned to
--- staffa01: A-902 … A-905 were inspected three days ago (every item Good, meters read), A-901 (S40's Room) is still
--- to do. The meters are the record the students' inventories are compared with.
+-- staffa01: A-901 … A-905 and A-907 were inspected three days ago (every item Good, meters read), so every student
+-- who files a check-in inventory there has a report 1; A-906, empty, is still to do (inspected live in the demo). The
+-- meters are the record the students' inventories are compared with.
 INSERT INTO mnt_checklist (family_key, name, version, status, published_at, updated_at)
 SELECT v.family_key, v.name, 1, 'PUBLISHED', t.now - interval '30 days', t.now - interval '30 days'
 FROM demo_t t
@@ -156,15 +157,18 @@ JOIN mnt_checklist c ON c.family_key = 'DEMO_TURNOVER' AND c.status = 'PUBLISHED
 WHERE s.name = 'Kiểm tra phòng trước nhận phòng · Tòa A';
 
 INSERT INTO mnt_inspection_room (run_id, room_id, status, inspected_at, electricity, water, inspected_by)
-SELECT ru.id, r.room_id, CASE WHEN r.code = 'A-901' THEN 'PENDING' ELSE 'INSPECTED' END,
-       CASE WHEN r.code <> 'A-901' THEN t.now - interval '3 days' END,
-       CASE WHEN r.code <> 'A-901' THEN h.meter_e END, CASE WHEN r.code <> 'A-901' THEN h.meter_w END,
-       CASE WHEN r.code <> 'A-901' THEN ru.inspector_id END
+-- Every Room a floor-9 student receives was inspected (report 1) before the student filed; A-906, empty, waits for
+-- staffa02 (the live part of the demo).
+SELECT ru.id, r.room_id, CASE WHEN r.code = 'A-906' THEN 'PENDING' ELSE 'INSPECTED' END,
+       CASE WHEN r.code <> 'A-906' THEN t.now - interval '3 days' END,
+       CASE WHEN r.code <> 'A-906' THEN coalesce(h.meter_e, (1000 + (r.room_id % 97) * 7 + 80)::numeric(10,1)) END,
+       CASE WHEN r.code <> 'A-906' THEN coalesce(h.meter_w, (30 + r.room_id % 40 + 6)::numeric(10,1)) END,
+       CASE WHEN r.code <> 'A-906' THEN ru.inspector_id END
 FROM mnt_inspection_run ru JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id
 CROSS JOIN demo_t t
-JOIN demo_rooms r ON r.code IN ('A-901', 'A-902', 'A-903', 'A-904', 'A-905')
-JOIN (SELECT DISTINCT room_id, meter_e, meter_w FROM demo_handover) h ON h.room_id = r.room_id
-WHERE s.name = 'Kiểm tra phòng trước nhận phòng · Tòa A';
+JOIN demo_rooms r ON r.code IN ('A-901', 'A-902', 'A-903', 'A-904', 'A-905', 'A-906', 'A-907')
+LEFT JOIN (SELECT DISTINCT room_id, meter_e, meter_w FROM demo_handover) h ON h.room_id = r.room_id
+WHERE s.name = 'Kiểm tra phòng trước nhận phòng · Tòa A' AND t.stage <> 'D';
 
 INSERT INTO mnt_inspection_result (inspection_room_id, item_id, result)
 SELECT ir.id, ci.id, 'PASS'

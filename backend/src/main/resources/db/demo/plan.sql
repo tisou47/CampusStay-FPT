@@ -95,7 +95,7 @@ WHERE r.code IN ('A-501', 'A-502', 'A-503', 'A-505', 'A-506', 'A-507', 'A-508', 
 -- to confirm damage to a shared item. The students are the first K21 students of Block A's gender not used by
 -- another scenario (their codes show on Staff › Check-in › Inventories and on the Demo data page).
 INSERT INTO demo_rooms SELECT r.id, r.code FROM inv_room r
-WHERE r.code IN ('A-901', 'A-902', 'A-903', 'A-904', 'A-905');
+WHERE r.code IN ('A-901', 'A-902', 'A-903', 'A-904', 'A-905', 'A-906', 'A-907');
 
 CREATE TEMP TABLE demo_handover ON COMMIT DROP AS
 WITH pick AS (
@@ -105,12 +105,15 @@ WITH pick AS (
       AND s.gender = (SELECT trim(gender) FROM inv_building WHERE code = 'A')
       AND s.user_id NOT IN (SELECT student_id FROM demo_reserved))
 -- S40 waits for A-901's new door code (approved late arrival), S41 inventory started, S42 filed with a major difference,
--- S43 final (S42's roommate), S44 Staff visit the Room, S45 resident with shared damage to confirm.
+-- S43 final (S42's roommate), S44 Staff visit the Room, S45 resident with shared damage to confirm, S46 filed with a
+-- minor difference (a damaged desk) for Staff to accept at the desk. Every one of these Rooms has report 1 (mnt.sql);
+-- A-906 stays empty: it is the Room staffa02 inspects live (report 1).
 SELECT p.student_id, p.code, v.scenario, b.id AS bed_id, r.id AS room_id, r.code AS room_code, r.building_id,
        (1000 + (r.id % 97) * 7 + 80)::numeric(10,1) AS meter_e, (30 + r.id % 40 + 6)::numeric(10,1) AS meter_w
 FROM pick p
 JOIN (VALUES (1, 'S40', 'A-901', 'A'), (2, 'S41', 'A-902', 'A'), (3, 'S42', 'A-903', 'A'), (4, 'S43', 'A-903', 'B'),
-             (5, 'S44', 'A-904', 'A'), (6, 'S45', 'A-905', 'A')) v (n, scenario, room, bed) ON v.n = p.n
+             (5, 'S44', 'A-904', 'A'), (6, 'S45', 'A-905', 'A'), (7, 'S46', 'A-907', 'A'))
+     v (n, scenario, room, bed) ON v.n = p.n
 JOIN inv_room r ON r.code = v.room JOIN inv_bed b ON b.room_id = r.id AND b.label = v.bed;
 
 INSERT INTO demo_reserved SELECT student_id, code FROM demo_handover;
@@ -288,22 +291,30 @@ WHERE r.student_id = a.student_id;
 -- Every calendar month of Term N before this one was closed by its Block's Staff: a reading for every Room and a
 -- Utility Invoice for every resident, split as Meter readings › Close period does (no meter cut in these months, so
 -- one segment; shares by the time each resident lived in the Room since the door code). This month stays open.
+-- debt_age: 1 for the latest month whose Invoices are past due by a day (the debtors' warnings are out by then), 2 for
+-- the month before; null for a month not yet due (early in a month, last month's Invoices are still due).
 CREATE TEMP TABLE demo_util_month ON COMMIT DROP AS
 WITH m AS (
     SELECT (date_trunc('month', t.today::timestamp) - interval '1 month' * g)::date AS period_start, g AS age, t.n_start,
            t.now
     FROM demo_t t CROSS JOIN generate_series(1, 12) g),
 e AS (
-    SELECT m.*, (m.period_start + interval '1 month' - interval '1 day')::date AS period_end FROM m)
-SELECT e.period_start, e.period_end, to_char(e.period_start, 'MM/YYYY') AS label, e.age,
-       least(((e.period_end + 2) + TIME '16:00') AT TIME ZONE 'Asia/Ho_Chi_Minh', e.now - interval '3 hours') AS closed_at,
-       ((e.period_end + 1 + u.payment_due_days) + TIME '00:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS due_at
-FROM e CROSS JOIN cfg_utility_policy u
-WHERE e.period_end >= e.n_start;
+    SELECT m.*, (m.period_start + interval '1 month' - interval '1 day')::date AS period_end FROM m),
+d AS (
+    SELECT e.period_start, e.period_end, to_char(e.period_start, 'MM/YYYY') AS label, e.age, e.now,
+           least(((e.period_end + 2) + TIME '16:00') AT TIME ZONE 'Asia/Ho_Chi_Minh', e.now - interval '3 hours') AS closed_at,
+           ((e.period_end + 1 + u.payment_due_days) + TIME '00:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS due_at
+    FROM e CROSS JOIN cfg_utility_policy u
+    WHERE e.period_end >= e.n_start)
+SELECT d.period_start, d.period_end, d.label, d.age, d.closed_at, d.due_at,
+       CASE WHEN d.due_at + interval '1 day' <= d.now
+            THEN row_number() OVER (PARTITION BY d.due_at + interval '1 day' <= d.now ORDER BY d.period_start DESC) END
+           AS debt_age
+FROM d;
 
 -- Residence starts with the door code (asg.sql: resident_at = Term start - 3 + h % 5, 10:00): hours in each month.
 CREATE TEMP TABLE demo_util_stay ON COMMIT DROP AS
-SELECT d.student_id, d.room_id, d.room_code, d.scenario, d.h, m.label, m.age,
+SELECT d.student_id, d.room_id, d.room_code, d.scenario, d.h, m.label, m.age, m.debt_age, m.due_at,
        (least(m.period_end, t.n_end) + 1 - greatest(m.period_start, t.n_start + d.h % 5)) * 24
            - CASE WHEN t.n_start + d.h % 5 >= m.period_start THEN 10 ELSE 0 END AS hours
 FROM demo_res d CROSS JOIN demo_t t JOIN demo_util_month m ON m.period_end >= t.n_start + d.h % 5
@@ -326,7 +337,8 @@ SELECT u.*,
 FROM u
 WINDOW w AS (PARTITION BY u.room_id ORDER BY u.period_start ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING);
 
--- Each resident's share, rounded as Admin › Utility says; S19 owes last month, S20 and S21 also the month before.
+-- Each resident's share, rounded as Admin › Utility says; S19 owes the latest month past due, S20 and S21 also the
+-- month before (debt_age).
 -- As Close period does (UtilitySplit): the free allowance per person follows the hours lived in the month, and each
 -- utility's own share is netted (all of it under the allowance, else cost × allowance ÷ usage).
 CREATE TEMP TABLE demo_util_share ON COMMIT DROP AS
@@ -335,7 +347,7 @@ WITH p AS (
            CASE WHEN rounding LIKE 'ROUND\_UP\_%' THEN greatest(1, substring(rounding FROM 10)::bigint) ELSE 1 END AS step
     FROM cfg_utility_policy),
 x AS (
-    SELECT s.student_id, s.room_id, s.room_code, s.scenario, s.h, s.label, s.age, r.residents, r.kwh, r.m3,
+    SELECT s.student_id, s.room_id, s.room_code, s.scenario, s.h, s.label, s.age, s.debt_age, r.residents, r.kwh, r.m3,
            r.kwh * p.price_kwh AS electricity_cost, r.m3 * p.price_m3 AS water_cost, p.price_kwh, p.price_m3, p.step,
            (r.kwh * p.price_kwh)::numeric * s.hours / r.hours AS e_share,
            (r.m3 * p.price_m3)::numeric * s.hours / r.hours AS w_share,
@@ -356,8 +368,10 @@ z AS (
     SELECT y.*, greatest(0, y.e_share + y.w_share - y.discount) AS exact FROM y)
 SELECT z.*, round(z.e_share + z.w_share)::bigint AS share, round(z.discount)::bigint AS discount_vnd,
        (ceil(ceil(z.exact) / z.step) * z.step)::bigint AS amount,
-       coalesce((z.scenario IN ('S19', 'S20', 'S21') AND z.age = 1) OR (z.scenario IN ('S20', 'S21') AND z.age = 2),
-                FALSE) AS overdue
+       coalesce((z.scenario IN ('S19', 'S20', 'S21') AND z.debt_age = 1)
+                OR (z.scenario IN ('S20', 'S21') AND z.debt_age = 2), FALSE) AS overdue,
+       -- A debtor has not paid a month not yet due either.
+       coalesce(z.scenario IN ('S19', 'S20', 'S21') AND z.debt_age IS NULL, FALSE) AS unpaid
 FROM z;
 
 -- ---------- check-in week (D): the Room handover of Term N+1 ----------
