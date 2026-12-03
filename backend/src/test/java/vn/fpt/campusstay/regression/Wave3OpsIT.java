@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -120,6 +121,34 @@ class Wave3OpsIT {
         assertThat(first.get(10, TimeUnit.SECONDS)).isTrue();
         assertThat(second.get(10, TimeUnit.SECONDS)).isTrue();
         assertThat(most).hasValue(1);
+    }
+
+    /**
+     * TC-CFG-644: the last run of every job, with its failures of the last 24 hours, stays quick on a week of runs.
+     * Admin's work summary asks for it every minute; on production each call took minutes (the failure count was
+     * counted again for every row of the week) and nine of them at once took every connection (03/12).
+     */
+    @Test
+    void lastRunsStayQuick() {
+        jdbc.sql("DELETE FROM sys_job_run WHERE job LIKE 'perf.%'").update();
+        jdbc.sql("""
+                INSERT INTO sys_job_run (job, started_at, finished_at, ok)
+                SELECT 'perf.often', now() - g * interval '30 seconds', now() - g * interval '30 seconds' + interval '1 second',
+                       g % 2 = 0
+                FROM generate_series(1, 28000) g
+                """).update();
+        jdbc.sql("INSERT INTO sys_job_run (job, started_at, finished_at, ok) VALUES ('perf.once', now() - interval '2 days', now(), TRUE)")
+                .update();
+        long began = System.nanoTime();
+        List<ScheduledJobs.LastRun> runs = jobs.lastRuns();
+        long ms = (System.nanoTime() - began) / 1_000_000;
+        ScheduledJobs.LastRun often = runs.stream().filter(r -> r.job().equals("perf.often")).findFirst().orElseThrow();
+        assertThat(often.ok()).isFalse(); // the latest run (g = 1)
+        assertThat(often.failedLast24h()).isEqualTo(1440); // odd g within the day: 1, 3 … 2879
+        ScheduledJobs.LastRun once = runs.stream().filter(r -> r.job().equals("perf.once")).findFirst().orElseThrow();
+        assertThat(once.ok()).isTrue();
+        assertThat(once.failedLast24h()).isZero();
+        assertThat(ms).isLessThan(2000);
     }
 
     /** TC-CFG-301: D2: a failing run is recorded with its error class only, and shown on the health page. */
