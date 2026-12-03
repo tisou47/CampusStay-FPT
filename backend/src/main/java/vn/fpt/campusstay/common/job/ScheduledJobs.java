@@ -11,6 +11,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.locks.ReentrantLock;
 
 import javax.sql.DataSource;
 
@@ -28,8 +31,9 @@ import vn.fpt.campusstay.exception.ApiException;
 /**
  * Runs every {@code @Scheduled} job (D1, D2). One server at a time: the job takes the PostgreSQL advisory lock
  * {@code pg_try_advisory_xact_lock(JOB_LOCKS, name.hashCode())} on a connection of its own, held until the job ends,
- * and a server that does not get it skips that run. Each run that ran is recorded in {@code sys_job_run} (in its own
- * transaction, so a job that rolls back is still recorded), with the error's class and code only.
+ * and a server that does not get it skips that run. On one server the jobs run one at a time. Each run that ran is
+ * recorded in {@code sys_job_run} (in its own transaction, so a job that rolls back is still recorded), with the
+ * error's class and code only.
  */
 @Component
 public class ScheduledJobs {
@@ -47,6 +51,13 @@ public class ScheduledJobs {
     private final JdbcClient jdbc;
     private final TransactionTemplate own;
     private final Clock clock;
+    /**
+     * This server's jobs run one at a time: each holds two or three connections (its lock, its work, the listeners
+     * after its commit), and in production several at once, after a jump of the demo clock, took the whole pool of 10
+     * for minutes. Fair, so a job that waits long still gets its turn.
+     */
+    private final Semaphore oneAtATime = new Semaphore(1, true);
+    private final ConcurrentHashMap<String, ReentrantLock> names = new ConcurrentHashMap<>();
 
     public ScheduledJobs(DataSource dataSource, JdbcClient jdbc, PlatformTransactionManager tx, @RealClock Clock clock) {
         this.dataSource = dataSource;
@@ -79,6 +90,27 @@ public class ScheduledJobs {
     }
 
     private boolean run(String job, Runnable work, boolean wait) {
+        // A second run of a job running here skips (or waits, for the catch-up) before it takes any connection.
+        ReentrantLock name = names.computeIfAbsent(job, k -> new ReentrantLock());
+        if (wait) {
+            name.lock();
+        } else if (!name.tryLock()) {
+            log.debug("Job {} skipped: it runs now", job);
+            return false;
+        }
+        try {
+            oneAtATime.acquireUninterruptibly();
+            try {
+                return locked(job, work, wait);
+            } finally {
+                oneAtATime.release();
+            }
+        } finally {
+            name.unlock();
+        }
+    }
+
+    private boolean locked(String job, Runnable work, boolean wait) {
         try (Connection lock = dataSource.getConnection()) {
             lock.setAutoCommit(false);
             try {

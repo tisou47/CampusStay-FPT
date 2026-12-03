@@ -88,6 +88,40 @@ class Wave3OpsIT {
         assertThat(r.count("SELECT count(*) FROM sys_job_run WHERE job = 'test.job' AND ok")).isEqualTo(2);
     }
 
+    /**
+     * TC-CFG-643: different jobs run one after another, never together (each holds two or three connections; on the
+     * production pool of 10 several of them at once, after a jump of the demo clock, took every connection).
+     */
+    @Test
+    void differentJobsRunOneAtATime() throws Exception {
+        CountDownLatch inside = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger running = new AtomicInteger();
+        AtomicInteger most = new AtomicInteger();
+        Runnable work = () -> most.accumulateAndGet(running.incrementAndGet(), Math::max);
+        CompletableFuture<Boolean> first = CompletableFuture.supplyAsync(() -> jobs.run("test.first", () -> {
+            work.run();
+            inside.countDown();
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            running.decrementAndGet();
+        }));
+        assertThat(inside.await(10, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<Boolean> second = CompletableFuture.supplyAsync(() -> jobs.run("test.second", () -> {
+            work.run();
+            running.decrementAndGet();
+        }));
+        Thread.sleep(300);
+        assertThat(second).isNotDone(); // waits for the first, holding no connection
+        release.countDown();
+        assertThat(first.get(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(second.get(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(most).hasValue(1);
+    }
+
     /** TC-CFG-301: D2: a failing run is recorded with its error class only, and shown on the health page. */
     @Test
     void failedRunIsRecordedWithoutMessage() throws Exception {
