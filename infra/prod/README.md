@@ -136,7 +136,7 @@ The base data (`db/seed`) adds 8 Blocks with their Rooms and Beds, the Room Type
    In psql (paste the hash between the quotes): `UPDATE auth_user SET password_hash = '<hash>';` then `\q`.
 
 ### 1.11 Backups
-`mkdir -p /opt/campusstay/backups` (the cron line logs there), then `crontab -e` as `deploy` and add the line from the top of [`backup.sh`](backup.sh). It writes a database dump and an archive of the uploaded files (receipts, photos) and keeps the newest 14 of each on the VPS. A backup on the same machine does not survive losing it: copy them to your computer now and then, and take a provider snapshot before risky changes:
+`mkdir -p /opt/campusstay/backups` (the cron line logs there), then `crontab -e` as `deploy` and add the line from the top of [`backup.sh`](backup.sh). It writes a database dump and an archive of the uploaded files (receipts, photos) and keeps the newest 14 of each on the VPS. A backup on the same machine does not survive losing it. Create a private container in an Azure storage account, a SAS URL of it with *Create* and *Write* only, and put it in `.env` as `BACKUP_BLOB_URL=…`: each daily backup is then copied there too. Without it, copy them to your computer now and then, and take a provider snapshot before risky changes:
 `scp "deploy@<API_DOMAIN>:/opt/campusstay/backups/*-<stamp>*" .`
 
 ## 2. One-time setup: Vercel (web)
