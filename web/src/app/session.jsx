@@ -1,14 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { api } from '@/api/endpoints'
-import { readSession, writeSession } from '@/api/client'
+import { readSession, sessionOf, writeSession } from '@/api/client'
 import { useQuery } from '@/api/hooks'
 import { useI18n } from '@/i18n'
 import { clearAssistantHistory } from '@/lib/assistantHistory'
 
 /*
  * Signed-in user and the working context every screen shares:
- *  - session: { token, user: { id, name, email, role, studentCode?, title?, blocks?, locale, passwordSet, verification? } }
+ *  - session: { session, user } with the HttpOnly cookie, or { token, user } where the browser refused it (ADR-32); user: { id, name, email, role, studentCode?, title?, blocks?, locale, passwordSet, verification? } }
  *  - account setup (ADR-26): an account from Google sign-up sets a password first, and a student the student list
  *    does not know sends the sign-up form; until then every portal page leads to that step
  *  - language: the account's language takes over at sign-in; setLanguage changes the screen and saves it
@@ -67,7 +67,7 @@ export function SessionProvider({ children }) {
   const signIn = useCallback(async (email, password, remember) => {
     const result = await api.auth.signIn({ email, password, remember })
     resetTerm()
-    writeSession({ token: result.token, user: result.user }, Boolean(remember))
+    writeSession(await sessionOf(result), Boolean(remember))
     setLang(result.user.locale)
     return result.user
   }, [setLang, resetTerm])
@@ -76,7 +76,7 @@ export function SessionProvider({ children }) {
   const signInWithGoogle = useCallback(async (code, remember, redirectUri) => {
     const result = await api.auth.google({ code, remember, redirectUri })
     resetTerm()
-    writeSession({ token: result.token, user: result.user }, Boolean(remember))
+    writeSession(await sessionOf(result), Boolean(remember))
     setLang(result.user.locale)
     return result.user
   }, [setLang, resetTerm])
@@ -84,7 +84,7 @@ export function SessionProvider({ children }) {
   /** Reads the signed-in user again (after setting the first password or sending the sign-up form). */
   const refreshUser = useCallback(async () => {
     const current = readSession()
-    if (!current?.token) return null
+    if (!current) return null
     const fresh = await api.auth.me()
     writeSession({ ...current, user: fresh })
     return fresh
