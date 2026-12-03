@@ -675,6 +675,10 @@ export const api = {
     verification: (id, body) => http.put(`/handovers/${id}/verification`, body),
     cancel: (id, body) => http.post(`/handovers/${id}/cancel`, body),
     acceptLate: (id, body) => http.post(`/handovers/${id}/late`, body),
+    /** → { items: [{ id, assetCode, type, typeVi, condition, note, block, planned }] }: the Block store's spares of the item's type. */
+    spares: (id, itemId, opts) => http.get(`/handovers/${id}/items/${itemId}/spares`, undefined, opts),
+    /** { spareId } → detail: Staff bring the spare into the Room in the Missing (Damaged) item's place; the item gets a request. */
+    replace: (id, itemId, body) => http.post(`/handovers/${id}/items/${itemId}/replace`, body),
   },
   checkOutFurniture: {
     view: (allocationId, opts) => http.get(`/check-outs/${allocationId}/furniture`, undefined, opts),

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Check, Clock, MessageSquare, SearchX, UserCheck, Users, Wrench } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Clock, MessageSquare, Package, SearchX, UserCheck, Users, Wrench } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
 import { useToast } from '@/app/toast'
@@ -106,6 +106,63 @@ function FurnitureItem({ r }) {
   )
 }
 
+const SPARE_SWAP_RE = /^(?:Replaced|Phiên bản cũ) by (\S+)(?: from the(?: Block (\S+))? store)?\.?$|^Đã thay bằng (\S+) từ kho(?: tòa (\S+))?\.?$/i
+const FOUND_IN_RE = /^(?:Found in|Phát hiện khi) (.+?)\.?$/i
+
+function parseMaintenanceDescription(description, findingNote) {
+  let spareCode = null
+  let spareBlock = null
+  let sourceRef = null
+  const notes = []
+
+  const scan = (raw, keepNotes) => {
+    if (!raw) return
+    for (const seg of String(raw).split(' · ')) {
+      const s = seg.trim()
+      if (!s) continue
+      const sm = SPARE_SWAP_RE.exec(s)
+      if (sm) {
+        spareCode = spareCode || sm[1] || sm[3]
+        spareBlock = spareBlock || sm[2] || sm[4] || null
+        continue
+      }
+      const fm = FOUND_IN_RE.exec(s)
+      if (fm) {
+        sourceRef = sourceRef || fm[1].trim()
+        continue
+      }
+      if (keepNotes) notes.push(s)
+    }
+  }
+
+  scan(description, true)
+  scan(findingNote, false)
+
+  let sourceLabel = null
+  let sourceCode = null
+  if (sourceRef) {
+    const ho = /HO-\d+/i.exec(sourceRef)
+    const ins = /INS-\d+/i.exec(sourceRef)
+    if (ho) {
+      sourceCode = ho[0].toUpperCase()
+      sourceLabel = `Kiểm kê ${sourceCode}`
+    } else if (ins) {
+      sourceCode = ins[0].toUpperCase()
+      sourceLabel = `Kiểm tra ${sourceCode}`
+    } else {
+      sourceLabel = tr(sourceRef)
+    }
+  }
+
+  return {
+    spareCode,
+    spareBlock,
+    sourceCode,
+    sourceLabel,
+    cleanNote: notes.join(' · ').trim(),
+  }
+}
+
 /**
  * What the inspection that created the request found (Report 1): the item's condition, kept apart from the request's
  * own status, with the inspector's note, the run and the time.
@@ -114,6 +171,13 @@ function InspectionFinding({ finding, item }) {
   if (!finding) return null
   const label = finding.condition ? conditionName(finding.condition) : t(finding.result ?? 'Fail')
   const tone = finding.condition ? conditionTone[finding.condition] ?? 'neutral' : 'error'
+  const cleanedFindingNote = finding.note
+    ? finding.note
+        .split(' · ')
+        .filter((s) => !SPARE_SWAP_RE.test(s.trim()))
+        .join(' · ')
+        .trim()
+    : ''
   return (
     <div className="flex flex-col gap-1.5 rounded-md border border-line bg-subtle/60 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -127,7 +191,7 @@ function InspectionFinding({ finding, item }) {
       </div>
       <p className="text-sm text-fg-secondary">
         {[finding.runId, finding.inspectedAt ? formatDateTime(finding.inspectedAt) : null].filter(Boolean).join(' · ')}
-        {finding.note ? <span className="text-fg"> · {finding.note}</span> : null}
+        {cleanedFindingNote ? <span className="text-fg"> · {cleanedFindingNote}</span> : null}
       </p>
     </div>
   )
@@ -244,7 +308,7 @@ function RequestDetail({ r, staff }) {
           </div>
         }
         title={
-          <span className="block max-w-[34vw] truncate" title={tr(r.title)}>
+          <span className="block max-w-[52vw] truncate" title={tr(r.title)}>
             {tr(r.title)}
           </span>
         }
@@ -311,7 +375,7 @@ function RequestDetail({ r, staff }) {
         </Alert>
       )}
       {r.status === 'Resolved' && isEmptyRoom && (
-        <Alert type="success" title="Đã xử lý xong (Phòng trống)" className="shrink-0">
+        <Alert type="success" title="Resolved (empty Room)" className="shrink-0">
           Hạng mục trong biên bản đã về Đạt / Nguyên vẹn.
         </Alert>
       )}
@@ -327,11 +391,58 @@ function RequestDetail({ r, staff }) {
       <div className="grid flex-1 grid-cols-1 items-start gap-4 pb-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-4">
           {/* What the student reported */}
-          <Card className="flex shrink-0 flex-col gap-4">
+          <Card className="flex shrink-0 flex-col gap-3.5">
             <InspectionFinding finding={r.inspectionFinding} item={r.furnitureItem} />
-            {r.description && r.description.trim() !== r.inspectionFinding?.note?.trim() && (
-              <p className="rounded-md bg-subtle px-4 py-3 text-base whitespace-pre-line text-fg">{tr(r.description)}</p>
-            )}
+            {(() => {
+              const parsed = parseMaintenanceDescription(r.description, r.inspectionFinding?.note)
+              const showNote =
+                (parsed.cleanNote && parsed.cleanNote !== r.inspectionFinding?.note?.trim()) ||
+                (!r.inspectionFinding && parsed.sourceLabel)
+              return (
+                <>
+                  {parsed.spareCode && (
+                    <div className="grid grid-cols-1 gap-2.5 rounded-lg border border-line bg-subtle/40 p-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
+                      <div className="flex flex-col gap-1 rounded-md border border-line bg-surface px-3 py-2">
+                        <span className="text-xs font-medium text-fg-tertiary">Nội thất cũ (thiếu / cần xử lý)</span>
+                        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                          {r.furnitureItem && <span className="text-fg-secondary">{typeName(r.furnitureItem)} ·</span>}
+                          <span className="rounded bg-warning-bg px-1.5 py-0.5 font-mono text-xs font-semibold text-warning-fg">
+                            {r.furnitureItem?.assetCode ?? '—'}
+                          </span>
+                        </div>
+                      </div>
+                      <ArrowRight size={16} aria-hidden="true" className="mx-auto hidden shrink-0 text-fg-tertiary sm:block" />
+                      <div className="flex flex-col gap-1 rounded-md border border-emerald-200 bg-success-bg/60 px-3 py-2">
+                        <span className="flex items-center gap-1 text-xs font-medium text-success-fg">
+                          <Package size={13} aria-hidden="true" className="shrink-0" />
+                          <span>Nội thất mới lấy từ kho{parsed.spareBlock ? ` (Kho Tòa ${parsed.spareBlock})` : ''}</span>
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                          {r.furnitureItem && <span className="text-fg-secondary">{typeName(r.furnitureItem)} ·</span>}
+                          <span className="rounded border border-emerald-300 bg-surface px-1.5 py-0.5 font-mono text-xs font-semibold text-success-fg">
+                            {parsed.spareCode}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  {showNote && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-subtle px-3.5 py-2 text-sm text-fg">
+                      {parsed.cleanNote ? (
+                        <span className="min-w-0 flex-1 whitespace-pre-line">{tr(parsed.cleanNote)}</span>
+                      ) : (
+                        <span className="text-fg-secondary">Ghi nhận từ biên bản phòng</span>
+                      )}
+                      {parsed.sourceLabel && (
+                        <span className="shrink-0 rounded border border-line bg-surface px-2 py-0.5 font-mono text-xs font-medium text-fg-secondary">
+                          {parsed.sourceLabel}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </>
+              )
+            })()}
             {r.photos?.length > 0 && (
               <ul className="flex flex-wrap gap-2" aria-label={t('Photos')}>
                 {r.photos.map((p) => (
@@ -346,7 +457,7 @@ function RequestDetail({ r, staff }) {
             {/* One row: the facts take their own width, the furniture item the rest; one label style throughout. */}
             <dl className="grid grid-cols-2 gap-x-8 gap-y-4 lg:grid-cols-[auto_auto_auto_minmax(220px,1fr)]">
               <Fact label="Where">{where}</Fact>
-              <Fact label="Tình trạng lưu trú">
+              <Fact label="Occupancy status">
                 {isEmptyRoom ? (
                   <Tag tone="neutral">Phòng trống</Tag>
                 ) : (
@@ -556,7 +667,7 @@ function RequestDetail({ r, staff }) {
           }
         >
           <div className="flex flex-col gap-3 text-sm text-fg">
-            <Alert type="warning" title="Phòng trống: bạn xác nhận thay SV">
+            <Alert type="warning" title="Empty Room: you confirm for the students">
               Đơn <strong>{r.id}</strong> sẽ đóng ngay và hạng mục trong biên bản về <strong>Đạt / Nguyên vẹn</strong>.
             </Alert>
             <p className="text-fg-secondary">
@@ -591,7 +702,7 @@ function RequestDetail({ r, staff }) {
           }
         >
           <div className="flex flex-col gap-3 text-sm text-fg">
-            <Alert type="info" title="Cần SV xác nhận để đóng đơn">
+            <Alert type="info" title="A student confirms to close the request">
               Bạn đã <strong>sửa xong</strong> tại phòng <strong>{roomCode}</strong> và đã báo cho SV.
             </Alert>
             <p className="text-fg-secondary">

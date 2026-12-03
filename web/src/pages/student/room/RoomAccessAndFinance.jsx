@@ -170,7 +170,10 @@ export function DoorCodeCard({ compact = false } = {}) {
           </p>
         </>
       ) : (
-        <InfoRow icon={KeyRound} label={t('Room {code}', { code: d.room })} value={tr(d.note)} />
+        <div className="flex flex-col gap-1 rounded-lg bg-subtle/70 px-3 py-2.5">
+          {d.room && <span className="text-xs font-medium text-fg-tertiary">{t('Room {code}', { code: d.room })}</span>}
+          <p className="text-sm leading-relaxed text-fg-secondary">{tr(d.note)}</p>
+        </div>
       )}
     </Card>
   )
@@ -297,10 +300,10 @@ export function LateCheckInPanel({ initialCompose = false }) {
               {r.status === 'Approved' ? (
                 <InfoRow icon={Clock} label="Approved until" value={formatDate(r.deadline)} />
               ) : (
-                <InfoRow icon={Clock} label="Request sent" value={r.createdAt ? formatDateTime(r.createdAt) : '—'} />
+                <InfoRow icon={Clock} label="Sent at" value={r.createdAt ? formatDateTime(r.createdAt) : '—'} />
               )}
               {r.status === 'Approved' ? (
-                <InfoRow icon={Clock} label="Request sent" value={r.createdAt ? formatDateTime(r.createdAt) : '—'} />
+                <InfoRow icon={Clock} label="Sent at" value={r.createdAt ? formatDateTime(r.createdAt) : '—'} />
               ) : (
                 checkInEnd && <InfoRow icon={Calendar} label="Standard check-in end" value={formatDate(checkInEnd)} />
               )}
@@ -381,21 +384,21 @@ export function LateCheckInPanel({ initialCompose = false }) {
           </Alert>
         )}
         {dayExceedsAllowed && (
-          <Alert type="warning" title="Cảnh báo: Quá thời gian gia hạn check-in cho phép">
+          <Alert type="warning" title="Warning: past the allowed late check-in">
             Ngày dự kiến nhận phòng của bạn ({formatDate(day)}) vượt quá khung thời gian gia hạn nhận phòng tối đa mà Quản lý cấu hình ({formatDate(latestAllowed)}). Bạn vẫn được nhận mã cửa và làm biên bản kiểm kê phòng khi đến, nhưng <strong>bạn sẽ chịu thiệt về điện nước vì hệ thống sẽ tính điện nước từ ngày đầu tiên bắt đầu đợt nhận phòng ({formatDate(checkInStart)})</strong>.
           </Alert>
         )}
         {dayWithinAllowedLate && (
-          <Alert type="info" title="Trong khung thời gian gia hạn nhận phòng muộn cho phép">
+          <Alert type="info" title="Within the allowed late check-in">
             Ngày bạn chọn ({formatDate(day)}) nằm trong khung gia hạn nhận phòng muộn cho phép (tối đa đến {formatDate(latestAllowed)}). Khi đến nhận phòng và làm biên bản kiểm kê + chốt công tơ đúng hạn này, điện nước sẽ được ghi nhận tính từ thời điểm biên bản Final của bạn. Lưu ý: nếu bạn đến muộn quá hạn cho phép, hệ thống sẽ tính điện nước từ ngày đầu tiên nhận phòng ({formatDate(checkInStart)}).
           </Alert>
         )}
         {reqExceedsAllowed ? (
-          <Alert type="warning" title="Cảnh báo: Nhận phòng muộn vượt quá thời gian hệ thống cho phép">
-            Bạn đăng ký nhận phòng muộn ({formatDate(reqTargetDay)}) vượt quá khung gia hạn tối đa của hệ thống ({formatDate(latestAllowed)}). Bạn vẫn được cấp mã cửa và làm biên bản kiểm kê tài sản phòng khi đến KTX, tuy nhiên bạn sẽ chịu thiệt phần điện nước: <strong>hệ thống sẽ tính tiền điện nước từ ngày đầu tiên bắt đầu nhận phòng ({formatDate(checkInStart)})</strong>.
+          <Alert type="warning" title="Warning: later than the system allows">
+            Ngày nhận phòng muộn {r?.deadline ? 'được duyệt' : 'bạn xin'} ({formatDate(reqTargetDay)}) vượt quá khung gia hạn tối đa của hệ thống ({formatDate(latestAllowed)}). Bạn vẫn được cấp mã cửa và làm biên bản kiểm kê tài sản phòng khi đến KTX, tuy nhiên bạn sẽ chịu thiệt phần điện nước: <strong>hệ thống sẽ tính tiền điện nước từ ngày đầu tiên bắt đầu nhận phòng ({formatDate(checkInStart)})</strong>.
           </Alert>
         ) : reqIsLate ? (
-          <Alert type="info" title="Lưu ý về tính điện nước khi nhận phòng muộn">
+          <Alert type="info" title="Utility on a late check-in">
             Bạn đăng ký nhận phòng muộn sau ngày kết thúc nhận phòng chuẩn ({formatDate(checkInEnd)}). Nếu bạn đến nhận phòng và nộp biên bản kiểm kê cùng chỉ số công tơ đúng hạn gia hạn ({formatDate(reqTargetDay)}), điện nước sẽ tính từ thời điểm bạn hoàn tất kiểm kê. Nếu bạn đến trễ hơn thời gian hệ thống cho phép ({formatDate(latestAllowed)}), bạn sẽ chịu thiệt vì hệ thống sẽ lấy mốc tính điện nước từ ngày đầu tiên nhận phòng ({formatDate(checkInStart)}).
           </Alert>
         ) : (

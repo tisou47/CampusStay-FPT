@@ -312,8 +312,8 @@ function InspectionReports({ kind, checklist, typeSelect }) {
               onChange={setRoomFilter}
               options={[
                 { value: '', label: 'All' },
-                { value: 'damaged', label: 'Có mục hư hỏng' },
-                { value: 'clean', label: '0 mục hư hỏng' },
+                { value: 'damaged', label: 'Has damaged items' },
+                { value: 'clean', label: 'No damaged items' },
               ]}
             />
             <Count n={filteredRooms.length} label={t('{n} rooms', { n: formatNumber(filteredRooms.length) })} />

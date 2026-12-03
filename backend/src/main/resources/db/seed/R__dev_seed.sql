@@ -121,15 +121,16 @@ WHERE b.code BETWEEN 'A' AND 'H'
 ON CONFLICT (asset_code) DO NOTHING;
 
 -- Every furniture type has spares in every Block store (user decision 01/12/2026), so an inspection can replace a
--- Damaged or Missing item of any type at once: 4 beds, wardrobes, desks and fans, 3 air conditioners and water
--- heaters, 2 fridges, 3 of any other type the Admin added.
+-- Damaged or Missing item of any type at once, and Staff can replace a Missing item of a check-in inventory from the
+-- store (user decision 03/12/2026): 10 beds, wardrobes, desks and fans, 6 air conditioners and water heaters,
+-- 4 fridges, 6 of any other type the Admin added.
 INSERT INTO inv_furniture_item (asset_code, furniture_type_id, status, store_building_id)
 SELECT t.code || '-' || b.code || 'STORE-' || n.n, t.id, 'IN_STORE', b.id
 FROM inv_building b
 CROSS JOIN inv_furniture_type t
-LEFT JOIN (VALUES ('BED', 4), ('WRD', 4), ('DESK', 4), ('FAN', 4), ('AC', 3), ('WH', 3), ('FRG', 2)) AS v(type, spares)
+LEFT JOIN (VALUES ('BED', 10), ('WRD', 10), ('DESK', 10), ('FAN', 10), ('AC', 6), ('WH', 6), ('FRG', 4)) AS v(type, spares)
        ON v.type = t.code
-CROSS JOIN LATERAL generate_series(1, coalesce(v.spares, 3)) AS n(n)
+CROSS JOIN LATERAL generate_series(1, coalesce(v.spares, 6)) AS n(n)
 WHERE b.code BETWEEN 'A' AND 'H' AND t.status = 'ACTIVE'
 ON CONFLICT (asset_code) DO NOTHING;
 

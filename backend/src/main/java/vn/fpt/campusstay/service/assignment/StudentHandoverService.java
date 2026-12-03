@@ -523,6 +523,9 @@ public class StudentHandoverService {
         boolean meters = !core.metersFromReportOne(h, a, Instant.now(clock));
         List<HandoverCore.ItemRow> rawItems = core.items(h.id());
         List<Long> allItemIds = rawItems.stream().map(HandoverCore.ItemRow::itemId).toList();
+        // An item Staff replaced from the store left the Room: the inventory still names it.
+        inventory.furnitureItems(allItemIds.stream().filter(i -> !lines.containsKey(i)).toList())
+                .forEach(l -> lines.put(l.id(), l));
         record MaintRow(long itemId, String code, String status, Instant repairedAt, int residents) {
         }
         Map<Long, MaintRow> maintByItem = new HashMap<>();

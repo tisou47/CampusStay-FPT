@@ -1,4 +1,8 @@
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { PackagePlus } from 'lucide-react'
+import { Button } from '@/components/ui/Button'
+import { Tag } from '@/components/ui/Tag'
 import { ErrorState } from '@/components/ui/States'
 import { t, tr } from '@/i18n'
 import { cx } from '@/lib/cx'
@@ -6,7 +10,7 @@ import { formatDateTime, formatNumber } from '@/lib/format'
 import { conditionName, typeName } from '@/lib/furniture'
 import { StatusBadge } from './components/Badges'
 import { MaintenanceCode, RecordRepair } from './components/MaintenanceCode'
-import { FocusTopBar, LateMetersNote, ReportActionPanel, useReportActions } from './components/ReportUI'
+import { FocusTopBar, LateMetersNote, ReplaceFromStoreModal, ReportActionPanel, useReportActions } from './components/ReportUI'
 import { photoCount, signedDelta, usePhotoCaptureConfig, useQueuePosition, useReport, useReportsBase, useShortcuts } from './checkinReports'
 import { LockedFinalCard } from './StudentReportsPage'
 
@@ -73,6 +77,7 @@ export default function ReportDetailPage() {
   const here = `${base}/${id}`
   const from = `?from=${position.from}`
   const actions = useReportActions(detail, { onDone: () => navigate(`${here}${from}`) })
+  const [replacing, setReplacing] = useState(null)
 
   useShortcuts({
     1: () => navigate(`${here}/report/1${from}`),
@@ -108,7 +113,15 @@ export default function ReportDetailPage() {
               <div className="flex flex-col gap-1">
                 <span className="text-xs font-semibold text-fg-brand">{t(meta.kicker)}</span>
                 <h1 className="text-h1 font-bold tracking-tight text-fg">{t(meta.title)}</h1>
-                <p className="text-sm text-fg-secondary">{[t(meta.by), at ? formatDateTime(at) : null].filter(Boolean).join(' · ')}</p>
+                <p className="text-sm text-fg-secondary">
+                  {[
+                    // Report 1 names the Staff member who inspected the Room for the record.
+                    n === '1' && detail.baselineBy ? t('{name} (Staff), before the student moved in', { name: detail.baselineBy }) : t(meta.by),
+                    at ? formatDateTime(at) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
               </div>
               {!missing && (
                 <div className="flex gap-8">
@@ -209,7 +222,32 @@ export default function ReportDetailPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3">
-                          <StatusBadge value={value(i)} />
+                          <div className="flex flex-col items-start gap-1">
+                            <StatusBadge value={value(i)} />
+                            {/* Only the Final report (3) shows or offers taking a spare from the Block store; Report 2 stays purely what the student declared. */}
+                            {n === '3' && i.raw.replacedBy && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-success-bg px-2 py-0.5 text-[11px] leading-4 font-medium text-success-fg">
+                                <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-success" />
+                                {t('Replaced by {code} from the store', { code: i.raw.replacedBy })}
+                              </span>
+                            )}
+                            {n === '3' &&
+                              !i.raw.replacedBy &&
+                              ['Missing', 'Damaged'].includes(i.raw.finalCondition) &&
+                              ['Missing', 'Damaged'].includes(value(i)) &&
+                              !['Draft', 'Cancelled'].includes(detail.row.status) && (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  icon={PackagePlus}
+                                  iconSize={13}
+                                  className="h-6 gap-1 px-2 text-xs lg:h-6"
+                                  onClick={() => setReplacing(i.raw)}
+                                >
+                                  {t('Take a spare from the store')}
+                                </Button>
+                              )}
+                          </div>
                         </td>
                         {n === '1' && (
                           <td className="px-4 py-3">
@@ -234,7 +272,9 @@ export default function ReportDetailPage() {
                                     {mRepairedAt && <span className="text-fg-secondary tabular-nums">· {formatDateTime(mRepairedAt)}</span>}
                                   </span>
                                 ) : (
-                                  <span className="text-warning-fg">{tr(mStatus ?? 'In progress')}</span>
+                                  <span className="text-warning-fg">
+                                    {mStatus === 'Resolved' ? t('Resolved · waiting for the residents to confirm') : tr(mStatus ?? 'In progress')}
+                                  </span>
                                 )}
                               </div>
                             ) : (
@@ -262,6 +302,7 @@ export default function ReportDetailPage() {
         </aside>
       </div>
       {actions.dialogs}
+      {replacing && <ReplaceFromStoreModal detail={detail} item={replacing} onClose={() => setReplacing(null)} />}
     </>
   )
 }

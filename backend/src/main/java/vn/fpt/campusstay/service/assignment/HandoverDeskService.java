@@ -64,6 +64,7 @@ public class HandoverDeskService {
      *                        {@code recordRepairedAt} when it repaired the item;
      *                        {@code recordNow} report 1 today (Good once repaired), {@code recordAtFiling} when the
      *                        student filed, {@code recordAtFinal} when the inventory was made final (null before)
+     * @param replacedBy     the spare (asset code) Staff brought from the Block store in the item's place, if any
      */
     public record Item(String itemId, String assetCode, String type, String typeVi, String bed, boolean personal,
             String baseline, String baselineSource, String baselineNote, List<Photo> baselinePhotos, String condition,
@@ -72,7 +73,7 @@ public class HandoverDeskService {
             Instant maintenanceRepairedAt, String maintenanceAssigneeId, String maintenanceAssignee,
             String recordRequestCode, String recordRequestStatus, Instant recordRepairedAt, String recordAssigneeId,
             String recordAssignee, String recordNow, String recordAtFiling,
-            String recordAtFinal, String finalCondition) {
+            String recordAtFinal, String finalCondition, String replacedBy) {
     }
 
     public record Meter(BigDecimal baseline, Instant baselineAt, BigDecimal student, BigDecimal verified) {
@@ -82,7 +83,7 @@ public class HandoverDeskService {
             List<Photo> baselineMeterPhotos, List<Photo> meterPhotos, List<Item> items, String studentComment,
             String confirmReason, String source, Instant finalizedAt, Instant utilityFrom, String lateNote,
             String cancelledReason, boolean sentToStudent, VisitWindow visitWindow, List<String> createdRequests,
-            boolean metersFromReportOne) {
+            boolean metersFromReportOne, String baselineBy) {
     }
 
     /**
@@ -455,6 +456,139 @@ public class HandoverDeskService {
         return detail(core.byId(h.id(), false).orElseThrow());
     }
 
+    /**
+     * A free item of the Block store that can replace an inventory item; {@code planned} = the store already set it
+     * aside for this item (a Missing item of an inventory made final).
+     */
+    public record Spare(String id, String assetCode, String type, String typeVi, String condition, String note,
+            String block, boolean planned) {
+    }
+
+    public record Spares(List<Spare> items) {
+    }
+
+    /** The spares of the item's type in the Room's Block store, the one set aside for it first, then Good ones. */
+    @Transactional(readOnly = true)
+    public Spares spares(String id, String itemId) {
+        currentUser.require(Permission.DESK);
+        HandoverCore.Row h = find(id, false);
+        HandoverCore.ItemRow item = replaceable(h, itemId);
+        Inventory.FurnitureLine line = itemLine(h.roomId(), item.itemId());
+        Long planned = plannedSpare(h.roomId(), line.assetCode());
+        List<Spare> free = new ArrayList<>();
+        if (planned != null) {
+            inventory.furnitureItems(List.of(planned)).stream().filter(l -> "IN_STORE".equals(l.status()))
+                    .forEach(l -> free.add(new Spare(String.valueOf(l.id()), l.assetCode(), l.type(), l.typeVi(),
+                            StudentHandoverService.label(l.condition()), null, null, true)));
+        }
+        inventory.spares(h.roomId(), line.typeId()).forEach(s -> free.add(new Spare(String.valueOf(s.id()),
+                s.assetCode(), s.type(), s.typeVi(), StudentHandoverService.label(s.condition()), s.note(), s.block(),
+                false)));
+        return new Spares(free);
+    }
+
+    /**
+     * Staff bring a spare from the Block store for an item the inventory found Missing or Damaged (user decision
+     * 03/12/2026): the item gets its Maintenance Request (or keeps the open one), then the spare moves into the Room in
+     * its place at once and the item goes to the store. The inventory keeps which spare replaced it.
+     */
+    @Transactional
+    public Detail replaceFromStore(String id, String itemId, String spareId) {
+        AuthenticatedUser me = currentUser.require(Permission.DESK);
+        HandoverCore.Row h = find(id, true);
+        HandoverCore.ItemRow item = replaceable(h, itemId);
+        Inventory.FurnitureLine line = itemLine(h.roomId(), item.itemId());
+        long spare;
+        try {
+            spare = Long.parseLong(spareId == null ? "" : spareId.trim());
+        } catch (NumberFormatException e) {
+            throw FieldErrors.single("spareId", "Choose a spare from the store.");
+        }
+        // The spare the store set aside for this item is free to take now.
+        jdbc.sql("""
+                UPDATE inv_furniture_move SET status = 'CANCELLED', closed_by = :by, closed_at = :now
+                WHERE item_id = :spare AND to_room_id = :room AND status = 'PLANNED'
+                """).param("by", me.userId()).param("now", Timestamp.from(Instant.now(clock))).param("spare", spare)
+                .param("room", h.roomId()).update();
+        Inventory.Spare chosen = inventory.spares(h.roomId(), line.typeId()).stream().filter(s -> s.id() == spare)
+                .findFirst().orElseThrow(() -> ApiException.conflict("SPARE_NOT_AVAILABLE",
+                        "This spare is no longer free in the Block store. Choose another one."));
+        String condition = item.finalCondition();
+        String sourceTag = "check-in inventory " + HandoverCore.code(h.id());
+        String found = item.verifiedNote() != null ? item.verifiedNote() : item.note();
+        String swap = "Replaced by " + chosen.assetCode() + " from the Block " + chosen.block() + " store";
+        events.publishEvent(new vn.fpt.campusstay.event.FurnitureFoundDamaged(h.roomId(), item.itemId(), condition,
+                found == null || found.isBlank() ? swap : found.trim() + " · " + swap, me.userId(), sourceTag, true,
+                core.staffOf(me.userId())));
+        String request = jdbc.sql("""
+                SELECT code FROM mnt_request WHERE furniture_item_id = :item AND status NOT IN ('RESOLVED', 'CLOSED')
+                ORDER BY id DESC LIMIT 1
+                """).param("item", item.itemId()).query(String.class).optional().orElse(null);
+        inventory.replaceFromStore(h.roomId(), item.itemId(), chosen.id(),
+                "Check-in inventory " + HandoverCore.code(h.id()) + (request == null ? "" : " · " + request),
+                me.userId());
+        jdbc.sql("""
+                UPDATE asg_handover_item SET spare_item_id = :spare, replaced_at = :now, replaced_by = :by
+                WHERE handover_id = :h AND furniture_item_id = :i
+                """).param("spare", chosen.id()).param("now", Timestamp.from(Instant.now(clock)))
+                .param("by", me.userId()).param("h", h.id()).param("i", item.itemId()).update();
+        audit.record("CHECK_IN_ITEM_REPLACED", AuditLog.Tone.INFO, "Check-in inventory", h.id(),
+                HandoverCore.code(h.id()), Map.of("item", line.assetCode(), "spare", chosen.assetCode(),
+                        "request", request == null ? "" : request));
+        return detail(core.byId(h.id(), false).orElseThrow());
+    }
+
+    /** The inventory's item, found Missing or Damaged and not replaced yet. */
+    private HandoverCore.ItemRow replaceable(HandoverCore.Row h, String itemId) {
+        if (h.status().equals("CANCELLED") || h.status().equals("DRAFT")) {
+            throw ApiException.conflict("NOT_REPLACEABLE", "The student has not filed this inventory yet.");
+        }
+        long id;
+        try {
+            id = StudentHandoverService.parseItem(itemId);
+        } catch (RuntimeException e) {
+            throw FieldErrors.single("itemId", "Choose an item of this inventory.");
+        }
+        HandoverCore.ItemRow item = core.items(h.id()).stream().filter(i -> i.itemId() == id).findFirst()
+                .orElseThrow(() -> FieldErrors.single("itemId", "Choose an item of this inventory."));
+        if (replacedBy(h.id()).containsKey(item.itemId())) {
+            throw ApiException.conflict("ALREADY_REPLACED", "This item was already replaced from the store.");
+        }
+        String condition = item.finalCondition();
+        if (!"MISSING".equals(condition) && !"DAMAGED".equals(condition)) {
+            throw ApiException.conflict("NOT_REPLACEABLE", "Only a Missing or Damaged item is replaced from the store.");
+        }
+        return item;
+    }
+
+    private Inventory.FurnitureLine itemLine(long roomId, long itemId) {
+        return inventory.furnitureLines(roomId).stream().filter(l -> l.id() == itemId).findFirst()
+                .orElseThrow(() -> ApiException.conflict("NOT_REPLACEABLE", "This item is no longer in the Room."));
+    }
+
+    /** The spare the store set aside (a planned move) for the Room's item with this asset code. */
+    private Long plannedSpare(long roomId, String assetCode) {
+        return jdbc.sql("""
+                SELECT item_id FROM inv_furniture_move
+                WHERE to_room_id = :room AND status = 'PLANNED' AND reason LIKE :tag
+                ORDER BY id DESC LIMIT 1
+                """).param("room", roomId).param("tag", "%(" + assetCode + ")%").query(Long.class).optional()
+                .orElse(null);
+    }
+
+    /** The inventory's items replaced from the store: item → the spare's asset code. */
+    private Map<Long, String> replacedBy(long handoverId) {
+        Map<Long, String> map = new HashMap<>();
+        jdbc.sql("""
+                SELECT i.furniture_item_id, f.asset_code FROM asg_handover_item i
+                JOIN inv_furniture_item f ON f.id = i.spare_item_id
+                WHERE i.handover_id = :h
+                """).param("h", handoverId)
+                .query((rs, n) -> Map.entry(rs.getLong(1), rs.getString(2))).list()
+                .forEach(e -> map.put(e.getKey(), e.getValue()));
+        return map;
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private HandoverCore.Row find(String id, boolean lock) {
@@ -502,6 +636,10 @@ public class HandoverDeskService {
         List<InspectionRecords.Photo> basePhotos = inspections.latestPhotos(h.roomId());
         List<HandoverCore.PhotoRow> photos = core.photos(h.id());
         List<HandoverCore.ItemRow> rawItems = core.items(h.id());
+        // An item replaced from the store left the Room: the inventory still names it.
+        List<Long> gone = rawItems.stream().map(HandoverCore.ItemRow::itemId).filter(i -> !lines.containsKey(i)).toList();
+        inventory.furnitureItems(gone).forEach(l -> lines.put(l.id(), l));
+        Map<Long, String> replaced = replacedBy(h.id());
         record MaintRow(long itemId, String code, String status, Instant repairedAt, int residents, Long assigneeId) {
         }
         // The Maintenance Request that answers each item Staff found Damaged, Missing or Worn: the one this inventory
@@ -556,7 +694,7 @@ public class HandoverDeskService {
                     SELECT DISTINCT ON (r.furniture_item_id) r.furniture_item_id, r.code, r.status, r.assignee_id
                     FROM mnt_request r
                     WHERE r.room_id = :room AND r.furniture_item_id IN (:items) AND r.reported_at <= :opened
-                      AND r.status NOT IN ('RESOLVED', 'CLOSED')
+                      AND r.status <> 'CLOSED' -- resolved: waiting for the residents' confirmation, still report 1's
                     ORDER BY r.furniture_item_id, r.id DESC
                     """)
                     .param("room", h.roomId())
@@ -632,7 +770,7 @@ public class HandoverDeskService {
                     StudentHandoverService.label(i.recordAt(null)),
                     StudentHandoverService.label(recordAtFiling),
                     h.finalizedAt() == null ? null : StudentHandoverService.label(i.recordAt(h.finalizedAt())),
-                    finalCond);
+                    finalCond, replaced.get(i.itemId()));
         }).toList();
         List<Photo> baselineMeterPhotos = basePhotos.stream().filter(p -> p.itemId() == null)
                 .map(p -> new Photo(String.valueOf(p.id()), links.link(p.fileId()))).toList();
@@ -655,7 +793,10 @@ public class HandoverDeskService {
                     case "VERIFIED" -> "Checked in the Room";
                     default -> "As filed";
                 }, h.finalizedAt(), h.utilityFrom(), h.lateNote(), h.cancelledReason(), h.verifiedAt() != null,
-                h.status().equals("SUBMITTED") ? visitWindow() : null, createdRequests, metersFromReportOne(h));
+                h.status().equals("SUBMITTED") ? visitWindow() : null, createdRequests, metersFromReportOne(h),
+                // Report 1: the Staff member who inspected the Room for the record (null without an inspection).
+                inspections.inspectorAt(h.roomId(), h.baselineAt()).map(u -> users.displayNames(List.of(u)).get(u))
+                        .orElse(null));
     }
 
     private static String statusLabel(String status) {

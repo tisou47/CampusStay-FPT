@@ -439,6 +439,63 @@ class HandoverIT {
     }
 
     /**
+     * TC-ASG-707 (user decision 03/12/2026): an item the inventory found Missing is replaced by Staff with a spare of
+     * its type from the Block store: the spare moves into the Room at once, the item goes to the store, it gets a
+     * Maintenance Request, and the inventory shows which spare replaced it. An item is not replaced twice.
+     */
+    @Test
+    void missingItemIsReplacedFromTheStore() throws Exception {
+        newcomer(38, "A-206", "A");
+        doorCode("A-206");
+        meterCut("A-206", 500, 50);
+        String student = bearer(mvc, StayFlow.student(38));
+        String id = JsonPath.read(json(send(post("/students/me/handover/start"), student, "")), "$.id");
+        String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
+        List<String> items = JsonPath.read(view, "$.items[*].itemId");
+        String missing = items.getFirst();
+        String list = String.join(",", items.stream().map(item -> "{\"itemId\":\"" + item + "\",\"condition\":\""
+                + (item.equals(missing) ? "Missing" : "Good") + "\",\"note\":\"Not in the Room\"}").toList());
+        send(post("/students/me/handover/submit"), student, "{\"items\":[" + list + "],\"electricity\":500,\"water\":50}")
+                .andExpect(status().isOk());
+        long itemId = Long.parseLong(missing.replaceAll("[^0-9]", ""));
+        long roomId = jdbc.sql("SELECT id FROM inv_room WHERE code = 'A-206'").query(Long.class).single();
+        jdbc.sql("""
+                INSERT INTO inv_furniture_item (asset_code, furniture_type_id, status, store_building_id)
+                SELECT 'TC707-ASTORE-1', i.furniture_type_id, 'IN_STORE', r.building_id
+                FROM inv_furniture_item i JOIN inv_room r ON r.id = i.room_id WHERE i.id = :item
+                """).param("item", itemId).update();
+        long spareId = jdbc.sql("SELECT id FROM inv_furniture_item WHERE asset_code = 'TC707-ASTORE-1'")
+                .query(Long.class).single();
+
+        String staff = bearer(mvc, STAFF_A);
+        String base = "/handovers/" + id + "/items/";
+        mvc.perform(get(base + missing + "/spares").header(HttpHeaders.AUTHORIZATION, staff))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].assetCode", hasItem("TC707-ASTORE-1")));
+        send(post(base + missing + "/replace"), staff, "{\"spareId\":\"" + spareId + "\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.itemId == '%s')].replacedBy".formatted(missing),
+                        hasItem("TC707-ASTORE-1")))
+                .andExpect(jsonPath("$.items[?(@.itemId == '%s')].assetCode".formatted(missing)).isNotEmpty());
+        send(post(base + missing + "/replace"), staff, "{\"spareId\":\"" + spareId + "\"}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ALREADY_REPLACED"));
+
+        assertThat(jdbc.sql("SELECT room_id FROM inv_furniture_item WHERE id = :id").param("id", spareId)
+                .query(Long.class).single()).isEqualTo(roomId);
+        assertThat(jdbc.sql("SELECT room_id IS NULL AND store_building_id IS NOT NULL FROM inv_furniture_item"
+                + " WHERE id = :id").param("id", itemId).query(Boolean.class).single()).isTrue();
+        assertThat(jdbc.sql("""
+                SELECT description FROM mnt_request WHERE furniture_item_id = :item AND status NOT IN ('RESOLVED', 'CLOSED')
+                """).param("item", itemId).query(String.class).single())
+                .contains("Replaced by TC707-ASTORE-1 from the Block A store");
+        // The Staff member who replaced it takes the request at once (no request left "Unassigned").
+        assertThat(jdbc.sql("""
+                SELECT status || ':' || (assignee_id IS NOT NULL) FROM mnt_request
+                WHERE furniture_item_id = :item AND status NOT IN ('RESOLVED', 'CLOSED')
+                """).param("item", itemId).query(String.class).single()).isEqualTo("ASSIGNED:true");
+    }
+
+    /**
      * TC-ASG-061: with the student in the Room, Staff sign the Final report there: the inventory is final at once
      * (no agreement on the app), the student is checked in, and check-out compares with that Final report.
      */

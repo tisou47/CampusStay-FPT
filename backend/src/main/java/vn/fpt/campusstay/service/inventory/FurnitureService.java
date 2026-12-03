@@ -111,7 +111,8 @@ public class FurnitureService {
     /** A student's view of an item of their Room, with the photos of their declaration. */
     public record RoomItem(String itemId, String assetCode, String type, String typeVi, String status, String bed,
             boolean personal, boolean reportable, String reportedCondition, String reportedNote, Instant reportedAt,
-            List<ReportPhoto> reportedPhotos) {
+            List<ReportPhoto> reportedPhotos, String replacedFor, String condition, String repairCode,
+            String repairStatus) {
     }
 
     /** A photo of a student's furniture declaration. */
@@ -609,10 +610,38 @@ public class FurnitureService {
         }
         Map<Long, List<ReportPhoto>> photos = allocId == null ? Map.of() : reportPhotos(allocId);
         record Raw(long id, String assetCode, String type, String typeVi, String status, Long bedId, String bedLabel,
-                boolean personal) {
+                boolean personal, String condition) {
         }
+        // A spare Staff brought from the store in place of a damaged or missing item: the open request of the item it
+        // replaced, so the Room shows why its old item is gone (it is repaired in the store).
+        Map<Long, String> replacedFor = new HashMap<>();
+        jdbc.sql("""
+                SELECT DISTINCT ON (hi.spare_item_id) hi.spare_item_id, r.code
+                FROM asg_handover_item hi
+                JOIN inv_furniture_item s ON s.id = hi.spare_item_id AND s.room_id = :room
+                JOIN mnt_request r ON r.furniture_item_id = hi.furniture_item_id AND r.status NOT IN ('RESOLVED', 'CLOSED')
+                ORDER BY hi.spare_item_id, r.id DESC
+                """).param("room", room.id())
+                .query((rs, i) -> Map.entry(rs.getLong(1), rs.getString(2))).list()
+                .forEach(e -> replacedFor.put(e.getKey(), e.getValue()));
+        // The item's open repair (a Worn item stays In use while it waits, user decision 27/11/2026, so the student sees
+        // its condition and the request beside the status).
+        record Repair(String code, String status) {
+        }
+        Map<Long, Repair> repairs = new HashMap<>();
+        jdbc.sql("""
+                SELECT DISTINCT ON (r.furniture_item_id) r.furniture_item_id, r.code, r.status
+                FROM mnt_request r JOIN inv_furniture_item i ON i.id = r.furniture_item_id AND i.room_id = :room
+                WHERE r.status IN ('SUBMITTED', 'ASSIGNED', 'IN_PROGRESS')
+                ORDER BY r.furniture_item_id, r.id DESC
+                """).param("room", room.id())
+                .query((rs, i) -> Map.entry(rs.getLong(1), new Repair(rs.getString(2), switch (rs.getString(3)) {
+                    case "SUBMITTED" -> "Submitted";
+                    case "ASSIGNED" -> "Assigned";
+                    default -> "In progress";
+                }))).list().forEach(e -> repairs.put(e.getKey(), e.getValue()));
         List<RoomItem> items = jdbc.sql("""
-                SELECT i.id, i.asset_code, t.name, t.name_vi, i.status, i.bed_id, b.label AS bed_label,
+                SELECT i.id, i.asset_code, t.name, t.name_vi, i.status, i.condition, i.bed_id, b.label AS bed_label,
                        (t.use_scope = 'PERSONAL') AS personal
                 FROM inv_furniture_item i
                 JOIN inv_furniture_type t ON t.id = i.furniture_type_id
@@ -622,7 +651,8 @@ public class FurnitureService {
                 """).param("room", room.id())
                 .query((rs, i) -> new Raw(rs.getLong("id"), rs.getString("asset_code"), rs.getString("name"),
                         rs.getString("name_vi"), STATUSES.getOrDefault(rs.getString("status"), rs.getString("status")),
-                        rs.getObject("bed_id", Long.class), rs.getString("bed_label"), rs.getBoolean("personal")))
+                        rs.getObject("bed_id", Long.class), rs.getString("bed_label"), rs.getBoolean("personal"),
+                        rs.getString("condition")))
                 .list().stream().map(r -> {
                     Report rep = reports.get(r.id());
                     boolean reportable = !r.personal() || r.bedId() == null || r.bedId().equals(stay.bedId());
@@ -634,7 +664,10 @@ public class FurnitureService {
                     };
                     return new RoomItem("furniture-" + r.id(), r.assetCode(), r.type(), r.typeVi(), r.status(),
                             r.bedLabel(), r.personal(), reportable, repCond, rep == null ? null : rep.note(),
-                            rep == null ? null : rep.at(), photos.getOrDefault(r.id(), List.of()));
+                            rep == null ? null : rep.at(), photos.getOrDefault(r.id(), List.of()),
+                            replacedFor.get(r.id()), conditionLabel(r.condition()),
+                            repairs.containsKey(r.id()) ? repairs.get(r.id()).code() : null,
+                            repairs.containsKey(r.id()) ? repairs.get(r.id()).status() : null);
                 }).toList();
         return new MyFurniture(room.code(), items);
     }

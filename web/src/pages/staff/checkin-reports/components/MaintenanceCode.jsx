@@ -67,7 +67,9 @@ export function RecordRepair({ item, formatDateTime, conditionName, tr }) {
           {item.baseMade && <span className="text-fg-secondary">{t('When the record was made: {value}', { value: conditionName(item.baseMade) })}</span>}
         </>
       ) : (
-        <span className="text-warning-fg">{tr(raw.recordRequestStatus ?? 'In progress')}</span>
+        <span className="text-warning-fg">
+          {raw.recordRequestStatus === 'Resolved' ? t('Resolved · waiting for the residents to confirm') : tr(raw.recordRequestStatus ?? 'In progress')}
+        </span>
       )}
     </div>
   )

@@ -237,7 +237,8 @@ class MaintenanceIT {
                 .andExpect(jsonPath("$.items[*].title", hasItem("Maintenance update")))
                 .andExpect(jsonPath("$.items[*].title", hasItem("Repair visit · Room A-303")))
                 .andExpect(jsonPath("$.items[*].body", hasItem(
-                        "Staff will come to Room A-303 on " + day + " 14:00 – 16:00 for: Shower leaks. Please be in the Room at that time.")));
+                        "Staff will come to Room A-303 on " + day + " 14:00 – 16:00 to repair: Shower leaks. Please be in the Room at that time to let them in,"
+                                + " help with the repair and confirm the fix when it is done.")));
 
         postJson(path + "/updates", staff, "{\"message\":\"Order the valve first.\",\"internal\":true}")
                 .andExpect(status().isNoContent());
@@ -408,7 +409,7 @@ class MaintenanceIT {
                 .andExpect(jsonPath("$.events[*].message", hasItem("Bringing a new drawer.")));
         assertThat(jdbc.sql("""
                 SELECT count(*) FROM ntf_notification n JOIN auth_user u ON u.id = n.user_id
-                WHERE u.email = :e AND n.link = '/student/requests'
+                WHERE u.email = :e AND n.link LIKE '/student/requests%'
                 """).param("e", student(22)).query(Long.class).single()).isGreaterThanOrEqualTo(2);
         postJson(path + "/confirm", resident, "{\"fixed\":true}")
                 .andExpect(status().isConflict())
@@ -467,5 +468,48 @@ class MaintenanceIT {
         patchAs("/maintenance-requests/" + id, bearer(mvc, STAFF_A), "{\"visitWindow\":\"01/01/2020 08:00 - 09:00\"}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.fields.visitWindow").value("Choose a visit window that has not ended yet."));
+    }
+
+    /**
+     * TC-MNT-512 (user decision 03/12/2026): a furniture item's status follows its open requests, whoever opened them:
+     * Broken while a request waits, In repair while it is In progress, back to In use when no request holds it. A
+     * request opened only for wear leaves the item In use.
+     */
+    @Test
+    void itemStatusFollowsItsRequests() {
+        long staffId = userId(STAFF_A);
+        long item = jdbc.sql("""
+                SELECT i.id FROM inv_furniture_item i JOIN inv_room r ON r.id = i.room_id
+                WHERE r.code = 'A-306' AND i.status = 'IN_USE' ORDER BY i.id LIMIT 1
+                """).query(Long.class).single();
+        java.util.function.Supplier<String> status = () -> jdbc.sql("SELECT status FROM inv_furniture_item WHERE id = :id")
+                .param("id", item).query(String.class).single();
+        long request = jdbc.sql("""
+                WITH next AS (SELECT nextval(pg_get_serial_sequence('mnt_request', 'id')) AS id)
+                INSERT INTO mnt_request (id, code, term_id, room_id, building_id, room_code, reporter_id, source, title,
+                                         description, category, location, urgency, priority, staff_may_enter,
+                                         reported_at, assignee_id, status, furniture_item_id)
+                OVERRIDING SYSTEM VALUE
+                SELECT next.id, 'MR-' || lpad(next.id::text, 6, '0'), :term, r.id, r.building_id, r.code, :staff,
+                       'STUDENT', 'Air conditioner leaks', 'Water drips from the unit.', 'FURNITURE', 'ROOM',
+                       'NORMAL', 'HIGH', TRUE, now(), :staff, 'ASSIGNED', :item
+                FROM next, inv_room r WHERE r.code = 'A-306'
+                RETURNING id
+                """).param("term", termId).param("staff", staffId).param("item", item).query(Long.class).single();
+        assertThat(status.get()).isEqualTo("BROKEN");
+        jdbc.sql("UPDATE mnt_request SET status = 'IN_PROGRESS' WHERE id = :id").param("id", request).update();
+        assertThat(status.get()).isEqualTo("IN_REPAIR");
+        jdbc.sql("UPDATE mnt_request SET status = 'ASSIGNED' WHERE id = :id").param("id", request).update();
+        assertThat(status.get()).isEqualTo("BROKEN");
+        jdbc.sql("UPDATE mnt_request SET rule_condition = 'WORN' WHERE id = :id").param("id", request).update();
+        assertThat(status.get()).isEqualTo("IN_USE");
+        jdbc.sql("UPDATE mnt_request SET rule_condition = NULL WHERE id = :id").param("id", request).update();
+        assertThat(status.get()).isEqualTo("BROKEN");
+        // The request names another item now: nothing holds this one.
+        jdbc.sql("UPDATE mnt_request SET furniture_item_id = NULL, status = 'CLOSED', closed_at = now() WHERE id = :id")
+                .param("id", request).update();
+        assertThat(status.get()).isEqualTo("IN_USE");
+        assertThat(jdbc.sql("SELECT count(*) FROM inv_furniture_event WHERE item_id = :id AND kind = 'STATUS'")
+                .param("id", item).query(Long.class).single()).isGreaterThanOrEqualTo(4);
     }
 }

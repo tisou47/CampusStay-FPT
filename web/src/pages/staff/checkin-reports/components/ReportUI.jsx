@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowLeft, CalendarClock, CircleCheck, Columns3, FileText, RotateCcw, Wrench } from 'lucide-react'
 import { api } from '@/api/endpoints'
-import { useMutation } from '@/api/hooks'
+import { useMutation, useQuery } from '@/api/hooks'
 import { useToast } from '@/app/toast'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Choice'
@@ -285,7 +285,7 @@ export function VerificationModal({ detail, prefill = {}, onClose }) {
   // prefill: the comparison's conclusions ({ itemId | 'electricity' | 'water': 'base' | 'student' }) start the form.
   const pick = (key, record, student, current) => (current != null ? current : prefill[key] === 'base' ? record : student)
   const [items, setItems] = useState(
-    Object.fromEntries(detail.items.map((i) => [i.itemId, { condition: pick(String(i.itemId), i.baseline, i.condition, i.verified) ?? i.condition ?? 'Good', note: i.verifiedNote ?? '' }])),
+    Object.fromEntries(detail.items.map((i) => [i.itemId, { condition: pick(String(i.itemId), i.recordNow ?? i.baseline, i.condition, i.verified) ?? i.condition ?? 'Good', note: i.verifiedNote ?? '' }])),
   )
   const [electricity, setElectricity] = useState(pick('electricity', detail.electricity?.baseline, detail.electricity?.student, detail.electricity?.verified) ?? '')
   const [water, setWater] = useState(pick('water', detail.water?.baseline, detail.water?.student, detail.water?.verified) ?? '')
@@ -384,7 +384,8 @@ export function VerificationModal({ detail, prefill = {}, onClose }) {
                   <TwoLine primary={`${typeName(i)} · ${i.assetCode ?? ''}`} secondary={i.bed ? t('Bed {bed}', { bed: i.bed }) : t('Shared')} />
                 </Td>
                 <Td>
-                  <StatusBadge value={i.baseline} />
+                  {/* The record as it is now: a repair resolved since report 1 makes the item Good again. */}
+                  <StatusBadge value={i.recordNow ?? i.baseline} />
                 </Td>
                 <Td>
                   <StatusBadge value={i.condition} />
@@ -531,6 +532,73 @@ function LateModal({ detail, onClose, onSave, pending }) {
             </li>
           ))}
         </ul>
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * Staff bring a spare of the item's type from the Block store into the Room in place of an item the inventory found
+ * Missing (or Damaged): the spare moves in at once, the item goes to the store and gets a Maintenance Request.
+ */
+export function ReplaceFromStoreModal({ detail, item, onClose }) {
+  const { notify, notifyError } = useToast()
+  const id = detail.row.id
+  const spares = useQuery(['handovers', 'spares', id, item.itemId], ({ signal }) => api.handover.spares(id, item.itemId, { signal }))
+  const list = spares.data?.items ?? []
+  const [chosen, setChosen] = useState('')
+  const spareId = chosen || list[0]?.id || ''
+  const replace = useMutation(() => api.handover.replace(id, item.itemId, { spareId }), {
+    invalidates: ['handovers', 'check-in', 'maintenance', 'furniture'],
+    onSuccess: (res) => {
+      const code = (res?.items ?? []).find((i) => i.itemId === item.itemId)?.maintenanceCode
+      const spare = list.find((s) => s.id === spareId)
+      notify({
+        title: 'Replaced from the store',
+        message: `${t('{spare} is now in the Room in place of {item}.', { spare: spare?.assetCode ?? '', item: item.assetCode ?? '' })}${code ? ` ${t('{ids} created in maintenance.', { ids: code })}` : ''}`,
+      })
+      onClose()
+    },
+    onError: (e) => notifyError(e, 'Could not replace the item'),
+  })
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      width={560}
+      title="Replace from the Block store"
+      description="Bring a spare of the same type into the Room now. The item goes to the store and gets a maintenance request."
+      footer={
+        <>
+          <Button onClick={onClose}>Back</Button>
+          <Button variant="primary" icon={Wrench} disabled={!spareId || replace.pending} onClick={() => replace.run()}>
+            Bring it into the Room
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <TwoLine primary={`${typeName(item)} · ${item.assetCode ?? ''}`} secondary={item.bed ? t('Bed {bed}', { bed: item.bed }) : t('Shared')} />
+        {spares.loading ? (
+          <div aria-busy="true" className="h-10 animate-pulse rounded-md bg-subtle" />
+        ) : list.length === 0 ? (
+          <Alert type="warning" title="No spare in the store">
+            {t('The Block store has no free item of this type. Ask the Admin to add one in Furniture.')}
+          </Alert>
+        ) : (
+          <Field label="Spare from the store">
+            <Select
+              value={spareId}
+              onChange={(e) => setChosen(e.target.value)}
+              options={list.map((s) => ({
+                value: s.id,
+                label: [s.assetCode, s.condition ? t(s.condition) : null, s.planned ? t('Set aside for this item') : s.block ? t('Block {block} store', { block: s.block }) : null]
+                  .filter(Boolean)
+                  .join(' · '),
+              }))}
+            />
+          </Field>
+        )}
       </div>
     </Modal>
   )

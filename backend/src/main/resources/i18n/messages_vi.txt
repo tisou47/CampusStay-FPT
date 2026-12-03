@@ -1254,3 +1254,9 @@ Give each repair category one rule. ⟶ Mỗi danh mục sửa chữa chỉ có 
 Describe each sign in at most {0} characters. ⟶ Hãy mô tả mỗi dấu hiệu tối đa {0} ký tự.
 Describe each level in at most {0} characters. ⟶ Hãy mô tả mỗi mức tối đa {0} ký tự.
 Give each furniture type and condition one description. ⟶ Mỗi loại nội thất và tình trạng chỉ có một mô tả.
+Choose an item of this inventory. ⟶ Hãy chọn một đồ nội thất của biên bản này.
+Choose a spare from the store. ⟶ Hãy chọn một món dự phòng trong kho.
+The student has not filed this inventory yet. ⟶ Sinh viên chưa nộp biên bản này.
+This item was already replaced from the store. ⟶ Đồ này đã được thay bằng đồ trong kho.
+Only a Missing or Damaged item is replaced from the store. ⟶ Chỉ đồ bị thiếu hoặc hư hỏng mới được thay bằng đồ trong kho.
+This item is no longer in the Room. ⟶ Đồ này không còn ở trong phòng.

@@ -360,7 +360,10 @@ public class MaintenanceDeskService {
         FurnitureRef item = r.furnitureItemId() == null ? null : furniture.stream()
                 .filter(f -> f.id().equals(String.valueOf(r.furnitureItemId()))).findFirst()
                 .map(f -> new FurnitureRef(f.id(), f.assetCode(), f.type(), f.typeVi()))
-                .orElse(new FurnitureRef(String.valueOf(r.furnitureItemId()), null, null, null));
+                // An item replaced from the store is no longer in the Room: still name it.
+                .orElseGet(() -> inventory.furnitureItems(List.of(r.furnitureItemId())).stream().findFirst()
+                        .map(l -> new FurnitureRef(String.valueOf(l.id()), l.assetCode(), l.type(), l.typeVi()))
+                        .orElse(new FurnitureRef(String.valueOf(r.furnitureItemId()), null, null, null)));
         return new Detail(r.code(), r.title(), RequestStore.statusLabel(r.status()), r.roomCode(), bed,
                 labels.label("MAINTENANCE_CATEGORY", r.category()), labels.label("MAINTENANCE_LOCATION", r.location()),
                 r.reportedAt(), new Reporter(names.get(r.reporterId()), SOURCES.get(r.source())),

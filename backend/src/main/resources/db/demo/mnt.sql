@@ -248,7 +248,8 @@ JOIN demo_checkin_item i ON i.room_id = ir.room_id
 WHERE ir.status = 'INSPECTED';
 
 -- Each item report 1 found Damaged opened its repair, as an inspection does: still open when check-in started (the
--- repair was not done in time), assigned to the Block's Maintenance Technician; the desk of D8's Room is staffa01's
+-- repair was not done in time), assigned to the Staff member who inspected the Room (the one who finds it handles it,
+-- user decision 03/12/2026); the desk of D8's Room is staffa01's
 -- (D22): its Room has no student who started an inventory yet, so resolving it makes the desk Good in report 1.
 INSERT INTO mnt_request (code, term_id, room_id, building_id, room_code, reporter_id, source, title, description,
                          category, location, urgency, priority, staff_may_enter, status, assignee_id, sla_due_at,
@@ -258,7 +259,7 @@ SELECT 'MR-DEMO-I' || row_number() OVER (ORDER BY ir.room_id, i.item_id), t.x_id
        'Failed in inspection INS-' || ir.run_id || '.', 'FURNITURE', 'ROOM', 'NORMAL', 'MEDIUM', TRUE, 'ASSIGNED',
        CASE WHEN ir.room_id = (SELECT room_id FROM demo_checkin WHERE named = 8 LIMIT 1)
             THEN (SELECT id FROM demo_staff WHERE account = 'staffa01')
-            ELSE coalesce((SELECT id FROM demo_staff WHERE account = 'staff' || lower(bl.code) || '02'), ir.inspected_by) END,
+            ELSE ir.inspected_by END,
        t.now + interval '2 days', ir.inspected_at, i.item_id
 FROM mnt_inspection_room ir JOIN mnt_inspection_run ru ON ru.id = ir.run_id
 JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id AND s.name LIKE 'Kiểm tra phòng trước nhận phòng · Tòa %'

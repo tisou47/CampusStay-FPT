@@ -408,7 +408,10 @@ class HandoverCore {
         List<HandoverComparison.Item> items = new ArrayList<>();
         Map<Long, Inventory.FurnitureLine> lines = new HashMap<>();
         inventory.furnitureLines(h.roomId()).forEach(l -> lines.put(l.id(), l));
-        for (ItemRow i : items(h.id())) {
+        List<ItemRow> rows = items(h.id());
+        inventory.furnitureItems(rows.stream().map(ItemRow::itemId).filter(i -> !lines.containsKey(i)).toList())
+                .forEach(l -> lines.put(l.id(), l));
+        for (ItemRow i : rows) {
             Inventory.FurnitureLine line = lines.get(i.itemId());
             items.add(new HandoverComparison.Item(i.itemId(),
                     line == null ? "Item " + i.itemId() : line.type() + " " + line.assetCode(), i.condition(),
@@ -478,6 +481,8 @@ class HandoverCore {
         // (user decision 03/12/2026). An item report 1 already has a request for keeps that request
         // (FurnitureFoundListener): no second code is opened.
         boolean verified = source.equals("VERIFIED");
+        // The Staff member who checked the Room takes the requests at once (user decision 03/12/2026).
+        Long assignee = verified ? staffOf(by) : null;
         for (ItemRow i : items) {
             String condition = i.finalCondition();
             boolean found = condition != null && (condition.equals("DAMAGED") || condition.equals("MISSING"));
@@ -487,14 +492,14 @@ class HandoverCore {
                     """).param("pre", found).param("h", h.id()).param("item", i.itemId()).update();
             if (needsRepair && verified) {
                 events.publishEvent(new FurnitureFoundDamaged(h.roomId(), i.itemId(), condition,
-                        i.verifiedNote() != null ? i.verifiedNote() : i.note(), reporter, sourceTag));
+                        i.verifiedNote() != null ? i.verifiedNote() : i.note(), reporter, sourceTag, false, assignee));
             }
         }
         if (verified) {
             recordRepairItems(h.roomId(), items.stream().filter(i -> {
                 String c = i.finalCondition();
                 return "DAMAGED".equals(c) || "MISSING".equals(c) || "WORN".equals(c);
-            }).toList(), reporter, sourceTag);
+            }).toList(), reporter, sourceTag, assignee);
         }
         BigDecimal electricity = source.equals("VERIFIED") && h.verifiedElectricity() != null ? h.verifiedElectricity()
                 : source.equals("AUTO") ? h.baselineElectricity() : h.electricity();
@@ -575,14 +580,23 @@ class HandoverCore {
      * finalization), or when the inventory is finalized. Duplicate calls are idempotent because
      * {@code FurnitureFoundListener} skips items that already have an open Maintenance Request.
      */
-    void recordRepairItems(long roomId, List<ItemRow> items, long reporterId, String sourceTag) {
+    void recordRepairItems(long roomId, List<ItemRow> items, long reporterId, String sourceTag, Long assignee) {
         for (ItemRow i : items) {
             String condition = i.verified() != null ? i.verified() : i.finalCondition();
             if ("DAMAGED".equals(condition) || "MISSING".equals(condition) || "WORN".equals(condition)) {
                 events.publishEvent(new FurnitureFoundDamaged(roomId, i.itemId(), condition,
-                        i.verifiedNote() != null ? i.verifiedNote() : i.note(), reporterId, sourceTag));
+                        i.verifiedNote() != null ? i.verifiedNote() : i.note(), reporterId, sourceTag, false, assignee));
             }
         }
+    }
+
+    /** {@code userId} when it is a Staff member (who takes a request they found in the Room), else null. */
+    Long staffOf(Long userId) {
+        if (userId == null) {
+            return null;
+        }
+        return jdbc.sql("SELECT role = 'STAFF' FROM auth_user WHERE id = :id").param("id", userId)
+                .query(Boolean.class).optional().filter(Boolean::booleanValue).map(b -> userId).orElse(null);
     }
 
     static String code(long id) {

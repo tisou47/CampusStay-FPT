@@ -98,6 +98,18 @@ class JdbcInspectionRecords implements InspectionRecords {
         return result;
     }
     @Override
+    public Optional<Long> inspectorAt(long roomId, java.time.Instant at) {
+        return jdbc.sql("""
+                SELECT coalesce(ir.inspected_by, r.inspector_id) FROM mnt_inspection_room ir
+                JOIN mnt_inspection_run r ON r.id = ir.run_id
+                WHERE ir.room_id = :room AND ir.status = 'INSPECTED'
+                  AND (CAST(:at AS timestamptz) IS NULL OR ir.inspected_at <= CAST(:at AS timestamptz))
+                ORDER BY ir.inspected_at DESC NULLS LAST, ir.id DESC LIMIT 1
+                """).param("room", roomId).param("at", at == null ? null : java.sql.Timestamp.from(at))
+                .query(Long.class).optional();
+    }
+
+    @Override
     public Optional<Meters> latestMeters(long roomId) {
         return jdbc.sql("""
                 SELECT electricity, water, inspected_at FROM mnt_inspection_room
