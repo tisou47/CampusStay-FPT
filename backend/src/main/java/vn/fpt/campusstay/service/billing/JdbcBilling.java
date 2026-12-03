@@ -20,6 +20,7 @@ import java.util.Set;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import vn.fpt.campusstay.exception.ApiException;
 import vn.fpt.campusstay.event.PaymentClaimRejected;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -115,7 +116,7 @@ class JdbcBilling implements Billing {
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordMeterCut(long roomId, String room, BigDecimal electricity, BigDecimal water, String reason,
             Long allocationId, long recordedBy, String fieldPrefix) {
-        settlements.checkReading(roomId, room, electricity, water, fieldPrefix);
+        settlements.checkReading(roomId, room, electricity, water, fieldPrefix, true);
         jdbc.sql("""
                 INSERT INTO bil_meter_cut (room_id, cut_date, electricity, water, reason, allocation_id, recorded_by)
                 VALUES (:room, :day, :electricity, :water, :reason, :allocation, :by)
@@ -549,7 +550,7 @@ class JdbcBilling implements Billing {
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordMeterCutOn(long roomId, String room, LocalDate day, BigDecimal electricity, BigDecimal water,
             String reason, Long allocationId, long recordedBy) {
-        settlements.checkReading(roomId, room, electricity, water, "");
+        settlements.checkReading(roomId, room, electricity, water, "", false);
         jdbc.sql("""
                 INSERT INTO bil_meter_cut (room_id, cut_date, electricity, water, reason, allocation_id, recorded_by)
                 VALUES (:room, :day, :electricity, :water, :reason, :allocation, :by)
@@ -567,7 +568,7 @@ class JdbcBilling implements Billing {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = ApiException.class) // callers estimate again without the reading
     public Settlement estimateCheckOut(SettlementRequest request) {
         return settlements.compute(request).settlement();
     }

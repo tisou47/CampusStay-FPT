@@ -147,6 +147,7 @@ public class InspectionRunService {
     private static final Map<String, String> PRIORITY = Map.of("CRITICAL", "HIGH", "MAJOR", "MEDIUM", "MINOR", "LOW",
             "TRIVIAL", "LOW");
 
+    private static final java.math.BigDecimal READING_MAX = new java.math.BigDecimal("99999999");
     private static final int NOTE_MAX = 500;
 
     /** Days to inspect the Rooms a run left out. */
@@ -475,6 +476,9 @@ public class InspectionRunService {
                 "Enter the electricity reading (kWh).");
         errors.check(meters.water() != null && meters.water().signum() >= 0, "water", "Enter the water reading (m³).");
         errors.throwIfAny();
+        errors.check(meters.electricity().compareTo(READING_MAX) <= 0, "electricity", "Enter a valid reading.");
+        errors.check(meters.water().compareTo(READING_MAX) <= 0, "water", "Enter a valid reading.");
+        errors.throwIfAny();
         if (!Boolean.TRUE.equals(meters.replaced())) {
             java.time.format.DateTimeFormatter dayFmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
             billing.lastReading(room.roomId()).ifPresent(last -> {
@@ -487,6 +491,9 @@ public class InspectionRunService {
                                 + day + "). Tick \"Meter replaced\" if it is a new meter.");
             });
             errors.throwIfAny();
+            billing.readingProblem(room.roomId(), meters.electricity(), meters.water()).ifPresent(message -> {
+                throw FieldErrors.single(message.contains(" m³ ") ? "water" : "electricity", message);
+            });
         }
         return meters;
     }
