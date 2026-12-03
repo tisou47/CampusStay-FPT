@@ -49,6 +49,13 @@
   "source": "AdminUserService"
  },
  {
+  "code": "ALREADY_AGREED",
+  "kind": "conflict",
+  "message": "You have already agreed with these charges.",
+  "vi": "Bạn đã đồng ý với khoản đền này.",
+  "source": "MyCheckOut"
+ },
+ {
   "code": "ALREADY_CHECKED_IN",
   "kind": "conflict",
   "message": "You have already checked in.",
@@ -75,6 +82,13 @@
   "message": "This late check-in was already decided.",
   "vi": "Yêu cầu nhận phòng muộn này đã được quyết định.",
   "source": "LateCheckInService"
+ },
+ {
+  "code": "ALREADY_DECIDED",
+  "kind": "conflict",
+  "message": "This erasure request has already been decided.",
+  "vi": "Yêu cầu xóa dữ liệu này đã được xử lý.",
+  "source": "PrivacyService"
  },
  {
   "code": "ALREADY_DECIDED",
@@ -140,6 +154,20 @@
   "source": "StudentVerificationService"
  },
  {
+  "code": "AMOUNT_SHORT",
+  "kind": "conflict",
+  "message": "The transfer is less than the Invoice. Return it, or wait for the rest.",
+  "vi": "Số tiền chuyển ít hơn hóa đơn. Hãy hoàn lại hoặc chờ sinh viên chuyển bù.",
+  "source": "PaymentClaimService"
+ },
+ {
+  "code": "APPLICATION_CHANGED",
+  "kind": "conflict",
+  "message": "An application changed a moment ago. Reload the page and try again.",
+  "vi": "Một đơn vừa thay đổi. Hãy tải lại trang và thử lại.",
+  "source": "JdbcApplications"
+ },
+ {
   "code": "ASSIGNED_TO_SOMEONE_ELSE",
   "kind": "conflict",
   "message": "This request is assigned to ",
@@ -152,6 +180,20 @@
   "message": "A Round-1 proposal of this Term is still in review. Commit or discard it before Round 2.",
   "vi": "Đề xuất vòng 1 của học kỳ này vẫn đang được xem xét. Hãy chốt hoặc hủy trước khi chạy vòng 2.",
   "source": "AssignmentService"
+ },
+ {
+  "code": "ASSISTANT_BUSY",
+  "kind": "unavailable",
+  "message": "The assistant is answering many students. Try again in a minute.",
+  "vi": "Trợ lý đang trả lời nhiều sinh viên. Hãy thử lại sau một phút.",
+  "source": "AssistantService"
+ },
+ {
+  "code": "ASSISTANT_INTERRUPTED",
+  "kind": "unavailable",
+  "message": "The answer was cut off. Ask again in a moment.",
+  "vi": "Câu trả lời bị gián đoạn. Bạn hãy hỏi lại sau giây lát.",
+  "source": "OllamaAssistantModel"
  },
  {
   "code": "ASSISTANT_LIMIT",
@@ -213,7 +255,7 @@
   "code": "BAD_PARAMETER",
   "kind": "badRequest",
   "message": "Choose a role: Student, Staff, Manager, Admin or System.",
-  "vi": null,
+  "vi": "Hãy chọn vai trò: Sinh viên, Nhân viên, Quản lý, Quản trị viên hoặc Hệ thống.",
   "source": "AuditTrailService"
  },
  {
@@ -296,16 +338,16 @@
  {
   "code": "BED_NOT_AVAILABLE",
   "kind": "conflict",
-  "message": "No matching Bed is free for this request.",
-  "vi": "Không còn giường phù hợp còn trống cho yêu cầu này.",
-  "source": "NextTermRequestsService"
+  "message": "This Bed is not free for this request any more. Choose another one.",
+  "vi": "Giường này không còn trống cho yêu cầu này. Hãy chọn giường khác.",
+  "source": "EscalationService"
  },
  {
   "code": "BED_NOT_AVAILABLE",
   "kind": "conflict",
-  "message": "This Bed is not free for this request any more. Choose another one.",
-  "vi": "Giường này không còn trống cho yêu cầu này. Hãy chọn giường khác.",
-  "source": "RoomChangeService"
+  "message": "No matching Bed is free for this request.",
+  "vi": "Không còn giường phù hợp còn trống cho yêu cầu này.",
+  "source": "NextTermRequestsService"
  },
  {
   "code": "BED_TAKEN",
@@ -389,7 +431,7 @@
   "kind": "conflict",
   "message": "Check-in is blocked: ",
   "vi": null,
-  "source": "DeskService"
+  "source": "CheckInDesk"
  },
  {
   "code": "CHECK_IN_NOT_READY",
@@ -423,7 +465,7 @@
   "code": "CHECKLIST_IN_USE",
   "kind": "conflict",
   "message": "This checklist has already been used in inspection schedules or runs and cannot be deleted. Archive it instead to preserve history.",
-  "vi": null,
+  "vi": "Danh mục kiểm tra này đã được dùng trong lịch hoặc đợt kiểm tra nên không thể xóa. Hãy lưu trữ để giữ lại lịch sử.",
   "source": "ChecklistService"
  },
  {
@@ -455,6 +497,13 @@
   "source": "PaymentClaimService"
  },
  {
+  "code": "CLAIMS_EXHAUSTED",
+  "kind": "conflict",
+  "message": "Your transfer was not found too many times. Show the ",
+  "vi": null,
+  "source": "PaymentClaimService"
+ },
+ {
   "code": "CONFLICTS_LEFT",
   "kind": "conflict",
   "message": "Resolve the ",
@@ -473,7 +522,7 @@
   "kind": "forbidden",
   "message": "Only a Manager moves furniture to another Block.",
   "vi": "Chỉ Quản lý mới được chuyển nội thất sang tòa khác.",
-  "source": "FurnitureService"
+  "source": "FurnitureMoves"
  },
  {
   "code": "DEADLINE_PASSED",
@@ -483,11 +532,32 @@
   "source": "PaymentClaimService"
  },
  {
+  "code": "DECLARATION_SUBMITTED",
+  "kind": "conflict",
+  "message": "You have submitted your check-out declaration; it can no longer be changed.",
+  "vi": "Bạn đã nộp kê khai trả phòng; không thể thay đổi nữa.",
+  "source": "MyCheckOut"
+ },
+ {
   "code": "DEMO_BASE_DATA_MISSING",
   "kind": "conflict",
   "message": "The demo accounts of the base data are missing. Load the base data (db/seed) first.",
   "vi": "Thiếu các tài khoản demo của dữ liệu nền. Hãy nạp dữ liệu nền (db/seed) trước.",
   "source": "DemoResetService"
+ },
+ {
+  "code": "DEMO_JUMP_RUNNING",
+  "kind": "conflict",
+  "message": "A jump is running. Wait for it to end, then try again.",
+  "vi": "Đang tua, chờ xong rồi thử lại.",
+  "source": "DemoClockService"
+ },
+ {
+  "code": "DEMO_RESET_RUNNING",
+  "kind": "conflict",
+  "message": "A stage is being loaded. Wait for it to end, then try again.",
+  "vi": "Đang nạp giai đoạn, chờ xong rồi thử lại.",
+  "source": "DemoClockService"
  },
  {
   "code": "DEMO_STAGE_NEEDED",
@@ -515,7 +585,28 @@
   "kind": "conflict",
   "message": "The demo tools are off on this server.",
   "vi": "Công cụ demo đang tắt trên máy chủ này.",
-  "source": "DemoResetService"
+  "source": "DemoAccountsService"
+ },
+ {
+  "code": "DEVICE_IN_USE",
+  "kind": "conflict",
+  "message": "This device still receives another account's notifications. Sign out of that account first.",
+  "vi": "Thiết bị này vẫn đang nhận thông báo của một tài khoản khác. Hãy đăng xuất tài khoản đó trước.",
+  "source": "DeviceService"
+ },
+ {
+  "code": "DISPUTE_OPEN",
+  "kind": "conflict",
+  "message": "Staff are already checking your disagreement.",
+  "vi": "Nhân viên đang xem lại ý kiến không đồng ý của bạn.",
+  "source": "MyCheckOut"
+ },
+ {
+  "code": "DISPUTE_OPEN",
+  "kind": "conflict",
+  "message": "Staff are checking your disagreement; agree once they answer.",
+  "vi": "Nhân viên đang xem lại ý kiến của bạn; hãy đồng ý sau khi nhân viên trả lời.",
+  "source": "MyCheckOut"
  },
  {
   "code": "DOOR_CODE_NOT_READY",
@@ -544,6 +635,13 @@
   "message": "You already have the most emergency contacts allowed. Edit or remove one first.",
   "vi": "Bạn đã có số người liên hệ khẩn cấp tối đa. Hãy sửa hoặc xóa bớt một người trước.",
   "source": "StudentContactService"
+ },
+ {
+  "code": "ERASURE_PENDING",
+  "kind": "conflict",
+  "message": "Your erasure request is already waiting for a Manager.",
+  "vi": "Yêu cầu xóa dữ liệu của bạn đang chờ Quản lý xử lý.",
+  "source": "PrivacyService"
  },
  {
   "code": "ESCALATION_HANDLED",
@@ -679,6 +777,13 @@
   "source": "BlockScope"
  },
  {
+  "code": "FURNITURE_ITEM_FIXED",
+  "kind": "conflict",
+  "message": "This request was created for this furniture item, which cannot change.",
+  "vi": "Yêu cầu này được tạo cho món nội thất này nên không thể đổi.",
+  "source": "MaintenanceDeskService"
+ },
+ {
   "code": "FURNITURE_MISSING",
   "kind": "conflict",
   "message": "The store of Block ",
@@ -745,8 +850,8 @@
   "code": "INSPECTION_NOT_ASSIGNED",
   "kind": "forbidden",
   "message": "This inspection run is assigned to another staff member.",
-  "vi": null,
-  "source": "InspectionRunService"
+  "vi": "Đợt kiểm tra này đã được giao cho nhân viên khác.",
+  "source": "InspectionRunStore"
  },
  {
   "code": "INVENTORY_FINAL",
@@ -805,6 +910,13 @@
   "source": "PaymentClaimService"
  },
  {
+  "code": "INVOICE_PAYABLE",
+  "kind": "conflict",
+  "message": "This transfer pays the Invoice: confirm it instead.",
+  "vi": "Khoản chuyển này đủ thanh toán hóa đơn: hãy xác nhận thay vì hoàn lại.",
+  "source": "PaymentClaimService"
+ },
+ {
   "code": "ITEM_CLOSED",
   "kind": "conflict",
   "message": "Some of this work was closed or moved meanwhile. Reload the list and try again.",
@@ -823,7 +935,7 @@
   "kind": "conflict",
   "message": "Item ",
   "vi": null,
-  "source": "FurnitureService"
+  "source": "FurnitureMoves"
  },
  {
   "code": "LAST_ADMIN",
@@ -875,6 +987,13 @@
   "source": "LateCheckInService"
  },
  {
+  "code": "LATE_REQUEST_EXISTS",
+  "kind": "conflict",
+  "message": "You already asked for a late check-in this Term.",
+  "vi": "Bạn đã gửi yêu cầu nhận phòng muộn trong học kỳ này.",
+  "source": "LateCheckInService"
+ },
+ {
   "code": "LINK_INVALID",
   "kind": "badRequest",
   "message": "This link is invalid or has expired. Request a new one.",
@@ -907,14 +1026,14 @@
   "kind": "conflict",
   "message": "This move is already ",
   "vi": null,
-  "source": "FurnitureService"
+  "source": "FurnitureMoves"
  },
  {
   "code": "MOVE_PLANNED",
   "kind": "conflict",
   "message": "Item ",
   "vi": null,
-  "source": "FurnitureService"
+  "source": "FurnitureMoves"
  },
  {
   "code": "NO_BANK_ACCOUNT",
@@ -945,6 +1064,13 @@
   "source": "PaymentClaimService"
  },
  {
+  "code": "NO_FREE_BED",
+  "kind": "conflict",
+  "message": "No Bed is free in another Room for this student.",
+  "vi": "Không còn giường trống ở phòng khác cho sinh viên này.",
+  "source": "EscalationService"
+ },
+ {
   "code": "NO_INVENTORY_NEEDED",
   "kind": "conflict",
   "message": "You have no Room to receive with a check-in inventory.",
@@ -973,6 +1099,13 @@
   "source": "NextTermContext"
  },
  {
+  "code": "NO_OPEN_DISPUTE",
+  "kind": "conflict",
+  "message": "The student has no disagreement to answer.",
+  "vi": "Sinh viên không có ý kiến không đồng ý nào cần trả lời.",
+  "source": "CheckOutFurnitureService"
+ },
+ {
   "code": "NO_PRICE",
   "kind": "conflict",
   "message": "Room ",
@@ -992,6 +1125,13 @@
   "message": "Room ",
   "vi": null,
   "source": "DoorCodeService"
+ },
+ {
+  "code": "NO_REFUND_ACCOUNT",
+  "kind": "conflict",
+  "message": "The student has not entered a bank account from the list yet. Remind them to enter it.",
+  "vi": "Sinh viên chưa nhập tài khoản ngân hàng từ danh sách. Hãy nhắc sinh viên nhập.",
+  "source": "FinanceService"
  },
  {
   "code": "NO_ROOM_CLASS",
@@ -1029,17 +1169,24 @@
   "source": "SwapService"
  },
  {
+  "code": "NOT_AN_EXTENSION",
+  "kind": "conflict",
+  "message": "Only an extension is decided here.",
+  "vi": "Ở đây chỉ duyệt yêu cầu gia hạn.",
+  "source": "StayRequestService"
+ },
+ {
   "code": "NOT_ARCHIVED",
   "kind": "conflict",
   "message": "Only an archived checklist can be restored.",
-  "vi": null,
+  "vi": "Chỉ khôi phục được danh mục kiểm tra đã lưu trữ.",
   "source": "ChecklistService"
  },
  {
   "code": "NOT_CHECKED_IN",
   "kind": "badRequest",
   "message": "This student has not checked in yet and cannot check out.",
-  "vi": null,
+  "vi": "Sinh viên này chưa nhận phòng nên chưa thể trả phòng.",
   "source": "DeskService"
  },
  {
@@ -1092,6 +1239,13 @@
   "source": "TermRequestService"
  },
  {
+  "code": "NOT_RESIDENT",
+  "kind": "conflict",
+  "message": "The student does not live in a Room now: there is nothing to move.",
+  "vi": "Sinh viên hiện không ở phòng nào: không có gì để chuyển.",
+  "source": "EscalationService"
+ },
+ {
   "code": "NOT_RESOLVED",
   "kind": "conflict",
   "message": "Mark the request resolved before you close it.",
@@ -1111,6 +1265,13 @@
   "message": "Assign the request before you mark it resolved.",
   "vi": "Hãy giao việc trước khi đánh dấu đã xử lý.",
   "source": "MaintenanceDeskService"
+ },
+ {
+  "code": "NOT_SUBMITTED",
+  "kind": "conflict",
+  "message": "Only a submitted application can be taken into review.",
+  "vi": "Chỉ đơn đã nộp mới có thể đưa vào xét duyệt.",
+  "source": "ApplicationReviewService"
  },
  {
   "code": "NOT_SUBMITTED",
@@ -1148,11 +1309,18 @@
   "source": "Round2Service"
  },
  {
+  "code": "NOT_YOUR_REQUEST",
+  "kind": "forbidden",
+  "message": "Only the student who reported it can withdraw a request.",
+  "vi": "Chỉ sinh viên đã báo mới rút được yêu cầu.",
+  "source": "MaintenanceService"
+ },
+ {
   "code": "NOTHING_TO_AGREE",
   "kind": "conflict",
   "message": "Staff have not recorded your check-out yet.",
   "vi": "Nhân viên chưa ghi nhận việc trả phòng của bạn.",
-  "source": "CheckOutFurnitureService"
+  "source": "MyCheckOut"
  },
  {
   "code": "NOTHING_TO_AGREE",
@@ -1162,11 +1330,25 @@
   "source": "StudentHandoverService"
  },
  {
+  "code": "NOTHING_TO_ASSIGN",
+  "kind": "conflict",
+  "message": "No approved application of ",
+  "vi": null,
+  "source": "AssignmentService"
+ },
+ {
+  "code": "NOTHING_TO_DISPUTE",
+  "kind": "conflict",
+  "message": "Staff have not recorded your check-out yet.",
+  "vi": "Nhân viên chưa ghi nhận việc trả phòng của bạn.",
+  "source": "MyCheckOut"
+ },
+ {
   "code": "NOTHING_TO_REVIEW",
   "kind": "conflict",
   "message": "This item is not waiting for a Manager.",
   "vi": "Món này không chờ Manager quyết định.",
-  "source": "CheckOutFurnitureService"
+  "source": "CheckOutChargeReviews"
  },
  {
   "code": null,
@@ -1275,52 +1457,52 @@
  },
  {
   "code": null,
-  "kind": "notFound",
-  "message": "No check-out to review.",
-  "vi": "Không có lần trả phòng nào cần xem.",
-  "source": "CheckOutFurnitureService"
- },
- {
-  "code": null,
-  "kind": "notFound",
-  "message": "This damage record does not exist.",
-  "vi": "Ghi nhận hư hỏng này không tồn tại.",
-  "source": "CheckOutFurnitureService"
- },
- {
-  "code": null,
-  "kind": "notFound",
-  "message": "This damage record does not exist or can no longer be answered.",
-  "vi": "Ghi nhận hư hỏng này không tồn tại hoặc đã hết hạn trả lời.",
-  "source": "CheckOutFurnitureService"
- },
- {
-  "code": null,
-  "kind": "notFound",
-  "message": "This Allocation does not exist.",
-  "vi": "Chỗ ở này không tồn tại.",
-  "source": "CheckOutFurnitureService"
+  "kind": "conflict",
+  "message": "ASSIGNMENT_EARLY",
+  "vi": null,
+  "source": "AssignmentService"
  },
  {
   "code": null,
   "kind": "notFound",
   "message": "No Bed is allocated to this student.",
   "vi": "Sinh viên này chưa được xếp giường.",
-  "source": "DeskService"
+  "source": "CheckInDesk"
  },
  {
   "code": null,
   "kind": "conflict",
   "message": "ALREADY_CHECKED_IN",
   "vi": null,
-  "source": "DeskService"
+  "source": "CheckInDesk"
  },
  {
   "code": null,
   "kind": "conflict",
   "message": "MANY_MATCHES",
   "vi": null,
-  "source": "DeskService"
+  "source": "CheckInDesk"
+ },
+ {
+  "code": null,
+  "kind": "notFound",
+  "message": "No check-out to review.",
+  "vi": "Không có lần trả phòng nào cần xem.",
+  "source": "CheckOutChargeReviews"
+ },
+ {
+  "code": null,
+  "kind": "notFound",
+  "message": "This damage record does not exist.",
+  "vi": "Ghi nhận hư hỏng này không tồn tại.",
+  "source": "CheckOutChargeReviews"
+ },
+ {
+  "code": null,
+  "kind": "notFound",
+  "message": "This Allocation does not exist.",
+  "vi": "Chỗ ở này không tồn tại.",
+  "source": "CheckOutChargeStore"
  },
  {
   "code": null,
@@ -1359,6 +1541,27 @@
  },
  {
   "code": null,
+  "kind": "notFound",
+  "message": "This photo does not exist.",
+  "vi": "Ảnh này không tồn tại.",
+  "source": "MyCheckOut"
+ },
+ {
+  "code": null,
+  "kind": "notFound",
+  "message": "You do not hold a Bed this Term.",
+  "vi": "Bạn chưa có giường trong học kỳ này.",
+  "source": "MyCheckOut"
+ },
+ {
+  "code": null,
+  "kind": "notFound",
+  "message": "This damage record does not exist or can no longer be answered.",
+  "vi": "Ghi nhận hư hỏng này không tồn tại hoặc đã hết hạn trả lời.",
+  "source": "MyCheckOut"
+ },
+ {
+  "code": null,
   "kind": "conflict",
   "message": "FEES_BLOCKED",
   "vi": null,
@@ -1391,13 +1594,6 @@
   "message": "No Term has a requests window yet.",
   "vi": "Chưa có học kỳ nào có thời gian gửi yêu cầu.",
   "source": "RenewalService"
- },
- {
-  "code": null,
-  "kind": "notFound",
-  "message": "This photo does not exist.",
-  "vi": "Ảnh này không tồn tại.",
-  "source": "StudentHandoverService"
  },
  {
   "code": null,
@@ -1447,6 +1643,13 @@
   "message": "WEAK_PASSWORD",
   "vi": null,
   "source": "PasswordPolicy"
+ },
+ {
+  "code": null,
+  "kind": "notFound",
+  "message": "This erasure request does not exist.",
+  "vi": "Yêu cầu xóa dữ liệu này không tồn tại.",
+  "source": "PrivacyService"
  },
  {
   "code": null,
@@ -1563,22 +1766,22 @@
  {
   "code": null,
   "kind": "notFound",
-  "message": "You do not hold a Bed this Term.",
-  "vi": "Bạn chưa có giường trong học kỳ này.",
-  "source": "DoorCodeService"
+  "message": "This move does not exist.",
+  "vi": "Lần chuyển này không tồn tại.",
+  "source": "FurnitureMoves"
+ },
+ {
+  "code": null,
+  "kind": "conflict",
+  "message": "ROOM_RETIRED",
+  "vi": null,
+  "source": "FurnitureMoves"
  },
  {
   "code": null,
   "kind": "notFound",
   "message": "This furniture item does not exist.",
   "vi": "Món nội thất này không tồn tại.",
-  "source": "FurnitureService"
- },
- {
-  "code": null,
-  "kind": "notFound",
-  "message": "This move does not exist.",
-  "vi": "Lần chuyển này không tồn tại.",
   "source": "FurnitureService"
  },
  {
@@ -1600,7 +1803,7 @@
   "kind": "notFound",
   "message": "This inspection run does not exist.",
   "vi": "Lượt kiểm tra này không tồn tại.",
-  "source": "InspectionRunService"
+  "source": "InspectionRunStore"
  },
  {
   "code": null,
@@ -1918,6 +2121,20 @@
   "source": "FinanceService"
  },
  {
+  "code": "REFUND_ON_HOLD",
+  "kind": "conflict",
+  "message": "A payment claim of this student waits for a decision. ",
+  "vi": null,
+  "source": "FinanceService"
+ },
+ {
+  "code": "REFUND_SAME_PERSON",
+  "kind": "conflict",
+  "message": "The Manager who decided a refund may not pay it. Ask ",
+  "vi": null,
+  "source": "FinanceService"
+ },
+ {
   "code": "REGISTRATION_CANCELLED",
   "kind": "conflict",
   "message": "This registration is already cancelled.",
@@ -1969,6 +2186,13 @@
  {
   "code": "REQUEST_CLOSED",
   "kind": "conflict",
+  "message": "This request is closed: only internal notes can be added.",
+  "vi": "Yêu cầu này đã đóng: chỉ có thể thêm ghi chú nội bộ.",
+  "source": "MaintenanceDeskService"
+ },
+ {
+  "code": "REQUEST_CLOSED",
+  "kind": "conflict",
   "message": "This request is closed.",
   "vi": "Đề nghị này đã đóng.",
   "source": "TermRequestService"
@@ -1979,6 +2203,13 @@
   "message": "Only a submitted request can be taken in progress.",
   "vi": "Chỉ đề nghị đã gửi mới có thể chuyển sang đang xử lý.",
   "source": "TermRequestService"
+ },
+ {
+  "code": "REQUEST_STARTED",
+  "kind": "conflict",
+  "message": "Work on this request has started, so it can no longer be withdrawn.",
+  "vi": "Yêu cầu đã bắt đầu được xử lý nên không rút được nữa.",
+  "source": "MaintenanceService"
  },
  {
   "code": "REQUESTS_CLOSED",
@@ -2037,6 +2268,13 @@
   "source": "InventoryService"
  },
  {
+  "code": "ROOM_OPEN",
+  "kind": "conflict",
+  "message": "This Room is still open.",
+  "vi": "Phòng này vẫn đang mở.",
+  "source": "InspectionRunService"
+ },
+ {
   "code": "ROOM_PROMISED",
   "kind": "conflict",
   "message": "Beds of Room ",
@@ -2090,14 +2328,28 @@
   "kind": "conflict",
   "message": "This inspection run is already submitted.",
   "vi": "Lượt kiểm tra này đã được nộp.",
-  "source": "InspectionRunService"
+  "source": "InspectionRunStore"
  },
  {
   "code": "SAME_LOCATION",
   "kind": "conflict",
   "message": "Item ",
   "vi": null,
-  "source": "FurnitureService"
+  "source": "FurnitureMoves"
+ },
+ {
+  "code": "SAME_ROOM",
+  "kind": "conflict",
+  "message": "This Bed is in the student's own Room. Choose a Bed in another Room.",
+  "vi": "Giường này ở ngay phòng hiện tại của sinh viên. Hãy chọn giường ở phòng khác.",
+  "source": "RoomChangeService"
+ },
+ {
+  "code": "STAFF_ASSIGN_SELF_ONLY",
+  "kind": "forbidden",
+  "message": "Staff take a request for themselves only. A Manager assigns it to someone else.",
+  "vi": "Nhân viên chỉ được tự nhận yêu cầu cho mình. Quản lý mới được giao cho người khác.",
+  "source": "MaintenanceDeskService"
  },
  {
   "code": "STAY_TOO_LONG",
@@ -2112,6 +2364,13 @@
   "message": "The student has not agreed with the furniture charges yet. Ask them to agree on the app.",
   "vi": "Sinh viên chưa đồng ý với khoản đền nội thất. Hãy nhờ sinh viên bấm đồng ý trên app.",
   "source": "DeskService"
+ },
+ {
+  "code": "SUBMIT_NOT_CONFIRMED",
+  "kind": "conflict",
+  "message": "Some Rooms are not finished. Confirm to send the results anyway.",
+  "vi": "Một số phòng chưa kiểm tra xong. Hãy xác nhận để vẫn gửi kết quả.",
+  "source": "InspectionRunService"
  },
  {
   "code": "SWAP_CHECKS_FAILED",
@@ -2182,6 +2441,13 @@
   "message": "Too many attempts from this device. Wait a few minutes and try again.",
   "vi": "Thiết bị này đã thử quá nhiều lần. Hãy đợi vài phút rồi thử lại.",
   "source": "AuthRateLimiter"
+ },
+ {
+  "code": "TRANSFER_RECORDED",
+  "kind": "conflict",
+  "message": "This transfer is already recorded.",
+  "vi": "Khoản chuyển này đã được ghi nhận.",
+  "source": "PaymentClaimService"
  },
  {
   "code": "TYPE_REQUIRED",

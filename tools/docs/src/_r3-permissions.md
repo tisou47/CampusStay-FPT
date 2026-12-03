@@ -18,7 +18,8 @@
 | MOVE_RESIDENTS | Move residents during a Term for an operational reason (Staff inside their Blocks) |  | Yes | Yes |  |
 | ISSUE_TERM_FEES | Issue the next-Term room fees |  |  | Yes |  |
 | RECONCILE_ENROLLMENT | Reconcile the enrolled list with residents and applicants |  |  | Yes |  |
-| DECIDE_REFUNDS | Decide refunds and late check-ins |  |  | Yes |  |
+| DECIDE_REFUNDS | Decide refunds |  |  | Yes |  |
+| DECIDE_LATE_CHECK_INS | Decide late check-ins |  |  | Yes |  |
 | REVIEW_CHECK_OUT_CHARGES | Keep or drop furniture charges a student did not accept at check-out |  |  | Yes |  |
 | TERMINATE_STAYS | Start and cancel terminations of stays |  |  | Yes |  |
 | MANAGE_BLOCK | Manage staff, routing and Block settings |  |  | Yes |  |

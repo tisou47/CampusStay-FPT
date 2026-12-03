@@ -1,17 +1,17 @@
 | Feature | Test cases | Test classes |
 |---|---|---|
-| Accounts, staff and audit (AUTH) | 101 | 22 |
-| Terms and settings (CFG) | 34 | 10 |
-| Inventory (INV) | 34 | 8 |
-| Applications (APP) | 19 | 4 |
-| Assignment and residence (ASG) | 59 | 14 |
-| Billing (BIL) | 34 | 9 |
-| Requests and Term transition (REQ) | 23 | 7 |
-| Maintenance and inspections (MNT) | 12 | 5 |
-| Notifications (NTF) | 28 | 14 |
-| Reports (RPT) | 17 | 5 |
-| Family Day (VIS) | 10 | 1 |
-| AI assistant (AST) | 14 | 5 |
-| Web application logic (node:test) | 7 | — |
-| Mobile application (Flutter test) | 30 | — |
+| Accounts, staff and audit (AUTH) | 114 | 26 |
+| Terms and settings (CFG) | 94 | 22 |
+| Inventory (INV) | 35 | 8 |
+| Applications (APP) | 20 | 5 |
+| Assignment and residence (ASG) | 84 | 20 |
+| Billing (BIL) | 71 | 17 |
+| Requests and Term transition (REQ) | 34 | 10 |
+| Maintenance and inspections (MNT) | 23 | 8 |
+| Notifications (NTF) | 32 | 16 |
+| Reports (RPT) | 20 | 6 |
+| Family Day (VIS) | 11 | 2 |
+| AI assistant (AST) | 27 | 8 |
+| Web application logic (node:test) | 33 | — |
+| Mobile application (Flutter test) | 67 | — |
 | System tests on the deployed system (manual) | 16 | 1 |

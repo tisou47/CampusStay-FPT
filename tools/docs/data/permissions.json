@@ -138,7 +138,14 @@
  },
  {
   "permission": "DECIDE_REFUNDS",
-  "label": "Decide refunds and late check-ins",
+  "label": "Decide refunds",
+  "roles": [
+   "MANAGER"
+  ]
+ },
+ {
+  "permission": "DECIDE_LATE_CHECK_INS",
+  "label": "Decide late check-ins",
   "roles": [
    "MANAGER"
   ]

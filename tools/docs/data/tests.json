@@ -1,5 +1,5 @@
 {
- "runDate": "2026-11-23",
+ "runDate": "2026-12-03",
  "cases": [
   {
    "id": "TC-CFG-002",
@@ -96,6 +96,24 @@
    "class": "AdminConfigIT",
    "method": "utilityPolicy",
    "title": "Admin › Utility loads with its option lists, rejects values outside them and audits a change.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AdminConfigIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-601",
+   "class": "AdminConfigIT",
+   "method": "utilityFreeAllowanceRoundTrips",
+   "title": "Admin › Utility saves the free electricity and water per person per month.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AdminConfigIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-602",
+   "class": "AdminConfigIT",
+   "method": "utilityFreeAllowanceRejectsNegative",
+   "title": "a negative or missing free amount is refused and nothing is saved.",
    "file": "backend/src/test/java/vn/fpt/campusstay/AdminConfigIT.java",
    "level": "integration",
    "result": "Passed"
@@ -374,7 +392,7 @@
    "id": "TC-APP-010",
    "class": "AssignmentIT",
    "method": "reviewQueueAndRejection",
-   "title": "the queue, the review view (opening it starts the review), rejection needs a note, once only.",
+   "title": "the queue, the review view (opening it only reads; the Manager starts the review), rejection needs a note, once only.",
    "file": "backend/src/test/java/vn/fpt/campusstay/AssignmentIT.java",
    "level": "integration",
    "result": "Passed"
@@ -411,6 +429,15 @@
    "class": "AssistantIT",
    "method": "answersFromTheStudentsOwnData",
    "title": "a student's question reaches the model with the guide in the student's language and the student's own data (their Room, without the check-in pass); the model's answer is returned; the question, a follow-up too, is preceded by a reminder of the language and to answer from the data.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AssistantIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AST-506",
+   "class": "AssistantIT",
+   "method": "answersAFewStudentsAtOnce",
+   "title": "(BE-PLT-18): while the model writes as many answers as it may, the next question is told to come back.",
    "file": "backend/src/test/java/vn/fpt/campusstay/AssistantIT.java",
    "level": "integration",
    "result": "Passed"
@@ -466,6 +493,69 @@
    "method": "offlineWithoutModelServer",
    "title": "without a model server the status says off and a question answers 503 ASSISTANT_OFFLINE.",
    "file": "backend/src/test/java/vn/fpt/campusstay/AssistantOfflineIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AST-501",
+   "class": "AssistantStreamIT",
+   "method": "streamsTheAnswer",
+   "title": "the answer comes as {@code delta} events while the model writes, then {@code done} with the whole answer and its signature; the model got the guide, the reminder and the question as for the unstreamed chat.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AssistantStreamIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AST-507",
+   "class": "AssistantStreamIT",
+   "method": "headersAreSentBeforeTheAnswerIsWritten",
+   "title": "the headers are sent before another thread writes the answer: two threads writing them at once broke the response now and then (\"Expires\" twice, or ASSISTANT_INTERRUPTED).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AssistantStreamIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AST-502",
+   "class": "AssistantStreamIT",
+   "method": "doorCodeAnswerWithoutTheModel",
+   "title": "a door-code question gets the fixed answer, streamed without asking the model.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AssistantStreamIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AST-503",
+   "class": "AssistantStreamIT",
+   "method": "chineseScriptIsRetriedThenRefused",
+   "title": "an answer in Chinese script is never sent: its chunks are held back, a {@code reset} event clears what was shown and the model is asked once more; a second answer in Chinese ends with an {@code error} event ASSISTANT_NO_ANSWER.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AssistantStreamIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AST-507",
+   "class": "AssistantStreamIT",
+   "method": "theStreamEndsCleanly",
+   "title": "the dispatch that ends the stream (it carries no bearer token) is let through: denied, it cut the connection after the last event, and the browser said \"NetworkError\" under a whole answer.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AssistantStreamIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AST-506",
+   "class": "AssistantStreamIT",
+   "method": "chineseScriptStopsTheAnswerAtOnce",
+   "title": "the model's answer is stopped at its first Chinese character (the rest is not read), the words shown before it are cleared by {@code reset}, and the model is asked again with what it wrote up to there.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AssistantStreamIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AST-504",
+   "class": "AssistantStreamIT",
+   "method": "checksBeforeStreaming",
+   "title": "the rules checked before the stream starts answer as plain errors: validation, a conversation not ending with a question, Staff (403) and the student's hourly limit (429), shared with the unstreamed chat.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AssistantStreamIT.java",
    "level": "integration",
    "result": "Passed"
   },
@@ -614,6 +704,15 @@
    "result": "Passed"
   },
   {
+   "id": "TC-CFG-505",
+   "class": "BlockSettingsIT",
+   "method": "quietHoursTooEarlyAreRefused",
+   "title": "quiet hours cannot start before 21:00, the first time the screen offers (BE-3RD-15).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/BlockSettingsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-AUTH-019",
    "class": "BlockStaffIT",
    "method": "listsTheBlocksStaff",
@@ -646,6 +745,429 @@
    "method": "requestsANewAccount",
    "title": "the Manager asks Admin for a new account in the Block; one waiting request per email.",
    "file": "backend/src/test/java/vn/fpt/campusstay/BlockStaffIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-613",
+   "class": "CatchUpIT",
+   "method": "debtReachesTerminationInOneCatchUp",
+   "title": "two overdue Utility months, one jump of 30 days: warnings, then the termination on its day.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/CatchUpIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-614",
+   "class": "CatchUpIT",
+   "method": "remindersFireOnTheirDaysAcrossALongJump",
+   "title": "a Balance due in 20 days, one jump of 30 days: both reminders were sent on their days.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/CatchUpIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUT-240",
+   "class": "CookieSessionIT",
+   "method": "cookieAttributes",
+   "title": "the cookie is out of scripts' reach, and only asked-for; \"Remember me\" outlives the browser.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/CookieSessionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUT-241",
+   "class": "CookieSessionIT",
+   "method": "twoSessionsInOneBrowser",
+   "title": "two accounts in two tabs keep their own sessions; the header says which.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/CookieSessionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUT-242",
+   "class": "CookieSessionIT",
+   "method": "cookieAloneIsNotEnough",
+   "title": "the cookie alone (a form on another site) is nobody; another site may not send the header.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/CookieSessionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUT-244",
+   "class": "CookieSessionIT",
+   "method": "keepsTenSignIns",
+   "title": "a browser keeps ten sign-ins; the next one removes the oldest.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/CookieSessionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUT-243",
+   "class": "CookieSessionIT",
+   "method": "signOutRemovesTheCookie",
+   "title": "signing out ends the session and removes its cookie.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/CookieSessionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-634",
+   "class": "DemoAccountsIT",
+   "method": "onlyAdmin",
+   "title": "only the Admin reads the scenario accounts.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoAccountsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-635",
+   "class": "DemoAccountsIT",
+   "method": "backOfficeAccountsHaveNoRecords",
+   "title": "back-office accounts are listed without records.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoAccountsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-636",
+   "class": "DemoAccountsIT",
+   "method": "placeholdersAreNotStudents",
+   "title": "a placeholder not filled (no stage D) is not taken for an account.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoAccountsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-637",
+   "class": "DemoAccountsIT",
+   "method": "unknownStudentHasNoRecords",
+   "title": "a student code with no account here has no records, and no error.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoAccountsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-638",
+   "class": "DemoAccountsIT",
+   "method": "studentRecordsAreRead",
+   "title": "a student's records come from the features' StudentRecords (here the Application).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoAccountsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-640",
+   "class": "DemoAccountsIT",
+   "method": "realStudentIsNotShown",
+   "title": "a real (not demo) student who took a scenario code shows no records on the demo page.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoAccountsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-639",
+   "class": "DemoAccountsOffIT",
+   "method": "toolsOff",
+   "title": "the endpoint refuses with DEMO_TOOLS_OFF.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoAccountsOffIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-601",
+   "class": "DemoClockIT",
+   "method": "sessionSurvivesThirtyDayOffset",
+   "title": "a session opened before a 30-day jump still works (sessions keep real time).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-602",
+   "class": "DemoClockIT",
+   "method": "offsetSurvivesRestart",
+   "title": "the offset stored in sys_demo_clock is read again when the server starts.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-603",
+   "class": "DemoClockIT",
+   "method": "recordsTakeDemoTime",
+   "title": "rows written after a jump carry the demo time, also where the INSERT leaves the column to its default.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-604",
+   "class": "DemoClockIT",
+   "method": "businessDefaultsFollowDemoClock",
+   "title": "business columns default to app_now(), which follows the demo clock; sessions and tokens keep now().",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-605",
+   "class": "DemoClockIT",
+   "method": "onlyAdmin",
+   "title": "only the Admin reads the demo clock.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-606",
+   "class": "DemoClockIT",
+   "method": "listsMilestonesOfPublishedTerms",
+   "title": "the milestones come from the published Terms' dates, with Vietnamese labels.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-607",
+   "class": "DemoClockIT",
+   "method": "refusesPastMilestoneAndMissingConfirm",
+   "title": "a jump needs TUA typed and a milestone that has not passed.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-608",
+   "class": "DemoClockIT",
+   "method": "jumpExpiresUnpaidApplication",
+   "title": "a jump runs the jobs: an unpaid Application whose Deposit window passed expires at once.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-609",
+   "class": "DemoClockIT",
+   "method": "catchUpGoesThroughJobLocks",
+   "title": "the catch-up goes through the jobs' locks: every job records its run.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-610",
+   "class": "DemoClockIT",
+   "method": "secondJumpWhileRunningIsRefused",
+   "title": "a second jump while one runs is refused; the first one ends as planned.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-626",
+   "class": "DemoClockIT",
+   "method": "jumpAnswersAtOnceAndReportsProgress",
+   "title": "a jump answers at once and reports its progress while it runs, then ends Done.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-627",
+   "class": "DemoClockIT",
+   "method": "jumpLogKeepsResultsWithLabels",
+   "title": "the jump log keeps each job's result with a label for the audience.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-611",
+   "class": "DemoClockIT",
+   "method": "resetPutsClockBack",
+   "title": "resetting a stage puts the clock back to real time.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-615",
+   "class": "DemoClockIT",
+   "method": "deviceGuardKeepsRealTime",
+   "title": "the device takeover guard reads sessions in real time: a jump does not let a second account take a signed-in phone.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-616",
+   "class": "DemoClockIT",
+   "method": "resetDuringAJumpWins",
+   "title": "a stage reset during a long jump wins: the clock ends at real time, not at the jump's target.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-617",
+   "class": "DemoClockIT",
+   "method": "catchUpWaitsForARunningJob",
+   "title": "a job the scheduler is running when the clock stops is waited for, not skipped.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-618",
+   "class": "DemoClockIT",
+   "method": "jobRunsKeepRealTime",
+   "title": "the record of job runs keeps real time, so System health stays right after a reset.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-619",
+   "class": "DemoClockIT",
+   "method": "refusedRequestsCarryTheOffset",
+   "title": "a request refused by Spring Security (401) still says how far the clock runs ahead.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-620",
+   "class": "DemoClockIT",
+   "method": "auditLogKeepsRealTime",
+   "title": "the Audit Log keeps real time: an action after a 5-day jump is recorded now, not 5 days ahead.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-621",
+   "class": "DemoClockIT",
+   "method": "offsetIsReadWhenTheServerIsReady",
+   "title": "the offset is read again when the server is ready (the ApplicationReadyEvent listener).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-622",
+   "class": "DemoClockIT",
+   "method": "sameMilestoneTwiceAtOnce",
+   "title": "two Admins jumping to the same milestone at once: the first moves the clock, the second is refused.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-623",
+   "class": "DemoClockIT",
+   "method": "headerAtRealTime",
+   "title": "a demo server always says how far the clock runs ahead, 0 at real time, so the apps show the clock.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-624",
+   "class": "DemoClockIT",
+   "method": "resetClearsJumpLog",
+   "title": "resetting a stage starts a new demo: the jump log is emptied.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-625",
+   "class": "DemoClockIT",
+   "method": "restartMarksRunningJumpFailed",
+   "title": "a jump left running by a stopped server is marked failed when the server is ready again.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-628",
+   "class": "DemoClockIT",
+   "method": "routeWithoutTerms",
+   "title": "without a Term in its requests window the route still shows its 14 steps; the next Term's steps have no milestone and none is reached.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-629",
+   "class": "DemoClockIT",
+   "method": "evidenceFromAJumpPassingTheMilestone",
+   "title": "a +1 hour jump that passes M3 gives the route's M3 step its evidence; the timeline shows the Term.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-630",
+   "class": "DemoClockIT",
+   "method": "evidenceOnTheLastStepAJumpReached",
+   "title": "one jump passing two milestones: its results show on the last step it reached; the step it passed says so.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-631",
+   "class": "DemoClockIT",
+   "method": "termNStaysOnTheRouteAfterItsCheckOut",
+   "title": "once Term N's check-out deadline passed, its steps keep their milestones (passed), not \"load stage A\".",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-632",
+   "class": "DemoClockIT",
+   "method": "staleRunningJumpDoesNotBlock",
+   "title": "a RUNNING row left by a jump whose end could not be written does not block the demo clock: it fails and the new jump starts.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-633",
+   "class": "DemoClockIT",
+   "method": "jumpDuringAResetSaysSo",
+   "title": "a jump asked while a stage is being loaded is refused with its own reason, not \"a jump is running\".",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-612",
+   "class": "DemoClockOffIT",
+   "method": "toolsOffRefusesAndClearsOffset",
+   "title": "the clock endpoints refuse, and an offset left in the database is cleared at start.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoClockOffIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-641",
+   "class": "DemoLoadIT",
+   "method": "stageLoadsInTheBackground",
+   "title": "a stage loads in the background (202): the clock shows each step, then the counts; it is audited.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoLoadIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-642",
+   "class": "DemoLoadIT",
+   "method": "nothingStartsWhileAStageLoads",
+   "title": "while a stage loads, another load and a jump of the clock are refused (409 DEMO_RESET_RUNNING).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DemoLoadIT.java",
    "level": "integration",
    "result": "Passed"
   },
@@ -722,10 +1244,28 @@
    "result": "Passed"
   },
   {
+   "id": "TC-APP-028",
+   "class": "DeskIT",
+   "method": "myApplicationsShowStayEnded",
+   "title": "My Applications says when an Allocated Application's stay is over (its Allocation ended).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DeskIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-ASG-045",
    "class": "DeskIT",
    "method": "checkOutRecordsDamagePerItem",
    "title": "check-out records the damage of each furniture item of the Room (spec §6.16): the damage charge is their sum, a damaged item becomes Broken with the reason in its history, an item of another Room is refused; the list shows the Term's check-out date and whether a leaver is past it.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/DeskIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-616",
+   "class": "DeskIT",
+   "method": "checkOutDeductsAProratedAllowance",
+   "title": "the check-out share is charged only above the free allowance of the days since the last reading.",
    "file": "backend/src/test/java/vn/fpt/campusstay/DeskIT.java",
    "level": "integration",
    "result": "Passed"
@@ -792,6 +1332,15 @@
    "file": "backend/src/test/java/vn/fpt/campusstay/DoorCodeIT.java",
    "level": "integration",
    "result": "Passed"
+  },
+  {
+   "id": "TC-API-001",
+   "class": "EndpointFuzzIT",
+   "method": "neverAServerError",
+   "title": "no endpoint answers 5xx, and every refusal has a message, on the stages of the demo timeline.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/EndpointFuzzIT.java",
+   "level": "integration",
+   "result": "Not run"
   },
   {
    "id": "TC-REQ-016",
@@ -938,6 +1487,15 @@
    "result": "Passed"
   },
   {
+   "id": "TC-BIL-050",
+   "class": "FinanceIT",
+   "method": "financeListsSearchByStudent",
+   "title": "Collections and refunds search their three lists by part of the student's name (any case) or student code, and the Invoice lists also by Invoice code; LIKE wildcards are plain text; a blank search lists all.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/FinanceIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-INV-015",
    "class": "FurnitureIT",
    "method": "listsItemsInScope",
@@ -983,6 +1541,33 @@
    "result": "Passed"
   },
   {
+   "id": "TC-CFG-500",
+   "class": "HandoverIT",
+   "method": "viewCarriesTheSubmitHours",
+   "title": "the student's inventory view says how many hours the inventory may take ({@code handover.submit_hours}) before and after it is started, so the Ready dialog does not hard-code 48 (WEB-STU-27).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/HandoverIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-501",
+   "class": "HandoverIT",
+   "method": "remindersFollowTheParameters",
+   "title": "the inventory reminders follow {@code handover.remind_hours} (first) and {@code handover.remind_last_hours} (last) instead of a fixed 24 and 4 hours (BE-ASG-17).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/HandoverIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-502",
+   "class": "HandoverIT",
+   "method": "sharedDamageDueDaysFollowTheParameter",
+   "title": "the roommates' shares of shared furniture damage are due {@code checkout.damage_due_days} after the check-out, not a fixed 7 days (BE-ASG-17).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/HandoverIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-ASG-053",
    "class": "HandoverIT",
    "method": "startsOnlyWhenTheFourConditionsHold",
@@ -1019,6 +1604,24 @@
    "result": "Passed"
   },
   {
+   "id": "TC-ASG-063",
+   "class": "HandoverIT",
+   "method": "readingsAreBoundedByReportOne",
+   "title": "Report 1 (Staff's inspection before arrival) bounds the student's meters even when Billing's latest reading is lower: a reading below it is refused, one far above the accepted use is refused as a typo, and one within the misreading allowance matches.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/HandoverIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-705",
+   "class": "HandoverIT",
+   "method": "aReadingWithinTheAcceptedMisreadingIsFiled",
+   "title": "a roommate's cut taken meanwhile, higher than the student's reading by the misreading accepted.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/HandoverIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-ASG-061",
    "class": "HandoverIT",
    "method": "finalReportSignedInTheRoom",
@@ -1040,7 +1643,7 @@
    "id": "TC-ASG-057",
    "class": "HandoverIT",
    "method": "deadlineClosesTheInventory",
-   "title": "a draft past its deadline becomes final with the Room's record; Utility counts from the code.",
+   "title": "a draft past its deadline becomes final with the Room's record; Utility counts from the code's release, or from the approved late arrival day when that is later (this newcomer arrives late: owner decision 25/11/2026).",
    "file": "backend/src/test/java/vn/fpt/campusstay/HandoverIT.java",
    "level": "integration",
    "result": "Passed"
@@ -1055,6 +1658,15 @@
    "result": "Passed"
   },
   {
+   "id": "TC-ASG-077",
+   "class": "HandoverIT",
+   "method": "aStudentDisputesTheChargesAndStaffAnswer",
+   "title": "a student who does not agree with the charges says which items and why; they cannot agree until the Staff member checks again and answers (a reason is required on both sides); then they agree.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/HandoverIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-ASG-059",
    "class": "HandoverIT",
    "method": "sharedDamageNeedsTheStudentsAcknowledgement",
@@ -1064,10 +1676,37 @@
    "result": "Passed"
   },
   {
+   "id": "TC-ASG-702",
+   "class": "HandoverIT",
+   "method": "declinedDamageIsDecidedByAManager",
+   "title": "(owner decision 25/11/2026): shared damage the student declined waits for a Manager on the check-out charges; Staff cannot decide it; kept, it is charged as if acknowledged; dropped, nobody pays.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/HandoverIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-ASG-062",
    "class": "HandoverIT",
    "method": "sharedDamageIsSplitAmongTheResidents",
    "title": "damage Staff record on a shared item at a check-out is split evenly among the Room's residents: the leaver's line carries their share (with the rounding remainder), and when the check-out is completed each roommate gets a DAMAGE Invoice for theirs, which becomes Overdue like any charge when it is not paid in time.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/HandoverIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-700",
+   "class": "HandoverIT",
+   "method": "paidNewcomerGetsTheCodeWithoutTheInventory",
+   "title": "(owner decision 25/11/2026): once check-in is open, a paid newcomer receives the door code without starting the check-in inventory; the inventory is still expected.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/HandoverIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-701",
+   "class": "HandoverIT",
+   "method": "neverStartedInventoryIsClosedByTheDeadline",
+   "title": "(owner decision 25/11/2026): a resident who never opened the inventory is closed by the deadline with the Room's record: final, check-in recorded, Utility from the code's release.",
    "file": "backend/src/test/java/vn/fpt/campusstay/HandoverIT.java",
    "level": "integration",
    "result": "Passed"
@@ -1085,7 +1724,7 @@
    "id": "TC-MNT-005",
    "class": "InspectionIT",
    "method": "scheduleAndRun",
-   "title": "a schedule starts its first run at once and notifies residents; Staff record the Rooms with their own checks (people, furniture), a failed item creates a Maintenance Request with the severity's priority (a failed furniture item one that names it); the run is submitted; the job starts the next.",
+   "title": "a schedule starts its first run at once and notifies residents; Staff record the Rooms with their own checks (people, furniture), a failed item creates a Maintenance Request with the severity's priority (a failed furniture item one that names it, which cannot change); each request goes to the Staff member who inspected the Room, not to the routing rule; the run is submitted; the job starts the next.",
    "file": "backend/src/test/java/vn/fpt/campusstay/InspectionIT.java",
    "level": "integration",
    "result": "Passed"
@@ -1226,6 +1865,15 @@
    "result": "Passed"
   },
   {
+   "id": "TC-REG-720",
+   "class": "LifecycleIT",
+   "method": "rulesHoldAtEveryMilestone",
+   "title": ", 721: from the open registration (A) and from the next-Term fees (B), to the last milestone.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/LifecycleIT.java",
+   "level": "integration",
+   "result": "Not run"
+  },
+  {
    "id": "TC-AUTH-036",
    "class": "LocaleIT",
    "method": "accountLanguage",
@@ -1274,7 +1922,25 @@
    "id": "TC-MNT-009",
    "class": "MaintenanceIT",
    "method": "personInChargeChangesTheStatus",
-   "title": "only the person in charge changes the status; another Staff member of the Block takes the request over first (recorded in its history), and a Manager may act on any request.",
+   "title": "Staff see and work only the Maintenance Requests assigned to them: another person's or an unassigned one is not found in the queue, the detail or a change, and they cannot assign it to someone else; the person in charge changes its status and may give it back; a Manager assigns, moves and acts on any request.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MaintenanceIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-MNT-016",
+   "class": "MaintenanceIT",
+   "method": "visitWindowKeepsToTheBlocksHours",
+   "title": "a new visit window starts from now on, within one day and inside the Block's desk hours (07:30 – 21:00 in the test seed); an unchanged window saves with other fields, and the detail gives the hours.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MaintenanceIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-MNT-017",
+   "class": "MaintenanceIT",
+   "method": "roomResidentsFollowAnInspectionRequest",
+   "title": "a request an inspection opened in a Room reaches the students living there: it is in their requests ({@code reportedByYou: false}), they open it, hear about the planned visit and public updates and, once it is resolved, confirm the fix to close it; a student of another Room neither sees nor confirms it.",
    "file": "backend/src/test/java/vn/fpt/campusstay/MaintenanceIT.java",
    "level": "integration",
    "result": "Passed"
@@ -1284,6 +1950,15 @@
    "class": "MaintenanceIT",
    "method": "queueIsScoped",
    "title": "the queue is scoped: another Block's Staff neither see nor count the request; Managers do (ADR-19).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MaintenanceIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-MNT-500",
+   "class": "MaintenanceIT",
+   "method": "visitWindowInThePastIsRefused",
+   "title": "a visit window that has already ended is refused, not announced to the student (BE-OPS-13).",
    "file": "backend/src/test/java/vn/fpt/campusstay/MaintenanceIT.java",
    "level": "integration",
    "result": "Passed"
@@ -1370,6 +2045,168 @@
    "result": "Passed"
   },
   {
+   "id": "TC-BIL-615",
+   "class": "MeterIT",
+   "method": "sharesAreChargedAboveTheFreeAllowance",
+   "title": "residents pay only above their free allowance, and the Room's detail states the allowance.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MeterIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-040",
+   "class": "MilestoneOrderIT",
+   "method": "milestonesInOrder",
+   "title": "the wizard refuses milestones in an impossible order, on the field to change (R18).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MilestoneOrderIT.java",
+   "level": "integration",
+   "result": "Not run"
+  },
+  {
+   "id": "TC-CFG-041",
+   "class": "MilestoneOrderIT",
+   "method": "commitBeforeRegistrationIsSettled",
+   "title": "a Block is committed while registration is open only with a reason, kept in the audit log (R8).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MilestoneOrderIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-042",
+   "class": "MilestoneOrderIT",
+   "method": "round2KeepsThePriorityOrder",
+   "title": "Round 2 offers Beds by priority group first, then by the time of the Deposit (R15).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MilestoneOrderIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REG-700",
+   "class": "MoneyAndBedIT",
+   "method": "notEnrolledBeforeMovingIn",
+   "title": "(R11): \"Not enrolled\" for a student placed but not living here yet releases the Bed and refunds.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MoneyAndBedIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REG-701",
+   "class": "MoneyAndBedIT",
+   "method": "feesIssuedAfterTheirDeadline",
+   "title": "(R1): fees issued late get a full payment window, also after check-in opened: paid, the door code follows; unpaid, the Bed is free.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MoneyAndBedIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REG-702",
+   "class": "MoneyAndBedIT",
+   "method": "overdueTerminationOfAContinuedResident",
+   "title": "(R2): a continued resident, terminated and overdue, keeps the current Bed until the desk.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MoneyAndBedIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REG-703",
+   "class": "MoneyAndBedIT",
+   "method": "claimedDebtIsStillDebt",
+   "title": "(R3): an overdue Invoice only claimed as transferred still blocks the next-Term fee.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MoneyAndBedIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REG-704",
+   "class": "MoneyAndBedIT",
+   "method": "claimMadeInTimeIsNoDebt",
+   "title": "(R3): a claim made before the deadline is not a debt while Managers are slow.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MoneyAndBedIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REG-705",
+   "class": "MoneyAndBedIT",
+   "method": "falseClaimsAreLimited",
+   "title": "(R3): after too many rejected claims only a Manager records the payment.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MoneyAndBedIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REG-713",
+   "class": "MoneyAndBedIT",
+   "method": "transfersOfAnotherAmount",
+   "title": "(R16): a transfer of another amount, or for a cancelled Invoice, never loses the student's money.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MoneyAndBedIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REG-706",
+   "class": "MoneyAndBedIT",
+   "method": "feeConfirmedAfterTheBedWasReleased",
+   "title": "(R4): a next-Term fee confirmed after its Bed was released is refunded in full.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MoneyAndBedIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REG-707",
+   "class": "MoneyAndBedIT",
+   "method": "balanceConfirmedAfterTheBedWasReleased",
+   "title": "(R4): a Balance confirmed after \"Not enrolled\" released the Bed is refunded in full.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MoneyAndBedIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REG-708",
+   "class": "MoneyAndBedIT",
+   "method": "undecidedApplicationEndsWhenCheckInStarts",
+   "title": "(R5): an Application nobody decided closes with a full refund when check-in starts.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MoneyAndBedIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REG-709",
+   "class": "MoneyAndBedIT",
+   "method": "residentAfterTheWindowOpened",
+   "title": "(R7): who becomes a resident after M2 and before M3 gets a next-Term Bed too, once.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MoneyAndBedIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REG-710",
+   "class": "MoneyAndBedIT",
+   "method": "terminationCancelledAfterTheWindowOpened",
+   "title": "(R7): a termination cancelled after M2 gives the next-Term Bed.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MoneyAndBedIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REG-711",
+   "class": "MoneyAndBedIT",
+   "method": "checkOutWithAWaitingUtilityClaim",
+   "title": "(R6): a check-out refund waits for the Utility claim, and the debt is taken from it when rejected.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MoneyAndBedIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REG-712",
+   "class": "MoneyAndBedIT",
+   "method": "checkInWhileThePreviousOccupantIsStillThere",
+   "title": "(R10): nobody is checked in to a Bed somebody still lives in.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/MoneyAndBedIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-REQ-019",
    "class": "NextTermRequestIT",
    "method": "extensionsAndEndOfStay",
@@ -1383,6 +2220,15 @@
    "class": "NextTermRequestIT",
    "method": "noRoomClassChangeRequests",
    "title": "Room Class change requests are gone (user decision 19/11/2026): students cannot ask for one and Staff cannot list or decide one; a Room's class per Term is set by Managers only.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/NextTermRequestIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REQ-501",
+   "class": "NextTermRequestIT",
+   "method": "endOfStayIsNotDecided",
+   "title": "an end of stay is never decided by Staff (it is approved at once); one left Pending (old demo data) is refused with 409 NOT_AN_EXTENSION, alone or in a bulk decision, instead of failing.",
    "file": "backend/src/test/java/vn/fpt/campusstay/NextTermRequestIT.java",
    "level": "integration",
    "result": "Passed"
@@ -1460,15 +2306,6 @@
    "result": "Passed"
   },
   {
-   "id": "TC-RPT-013",
-   "class": "OperationsIT",
-   "method": "search",
-   "title": "the back-office search finds students by code or name, Rooms with or without the dash and request codes inside the user's Blocks; Staff of another Block find neither the Room nor its resident; short queries find nothing and students may not search.",
-   "file": "backend/src/test/java/vn/fpt/campusstay/OperationsIT.java",
-   "level": "integration",
-   "result": "Passed"
-  },
-  {
    "id": "TC-REQ-022",
    "class": "OperationsIT",
    "method": "routingShowsWorkload",
@@ -1487,6 +2324,87 @@
    "result": "Passed"
   },
   {
+   "id": "TC-OPS-700",
+   "class": "OperationsRulesIT",
+   "method": "passOfAStudentWhoLeft",
+   "title": "(R11): the pass of a student who left the Block does not work, and their registration is given up.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/OperationsRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-OPS-701",
+   "class": "OperationsRulesIT",
+   "method": "guestInsideStays",
+   "title": "(R11): a guest already inside is left alone when the student leaves.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/OperationsRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-OPS-702",
+   "class": "OperationsRulesIT",
+   "method": "overdueGuestsAreRemindedAutomatically",
+   "title": "(R14): the first reminder goes out by itself 15 minutes after the time slot, once.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/OperationsRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-OPS-703",
+   "class": "OperationsRulesIT",
+   "method": "familyDayHoursAndNames",
+   "title": "(R17): a time slot stays in one day within the opening hours; a guest's name has only letters.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/OperationsRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-OPS-704",
+   "class": "OperationsRulesIT",
+   "method": "reopenAndWithdraw",
+   "title": "(R12): reopening starts a new deadline; the student withdraws a request nobody started.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/OperationsRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-OPS-705",
+   "class": "OperationsRulesIT",
+   "method": "inspectionFollowUp",
+   "title": "(R13, FU1): a saved Room opens again before the run is sent; the Rooms left out become a follow-up.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/OperationsRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-OPS-706",
+   "class": "OperationsRulesIT",
+   "method": "foundGoodAgain",
+   "title": "(FU2): an item found good again is In use again, with its history.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/OperationsRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-OPS-707",
+   "class": "OperationsRulesIT",
+   "method": "disposedWithAReason",
+   "title": "(FU3): an item is disposed with a reason.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/OperationsRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-OPS-708",
+   "class": "OperationsRulesIT",
+   "method": "moveIntoARetiredRoom",
+   "title": "(FU4): a planned move into a Room no longer used cannot be finished.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/OperationsRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-AUTH-022",
    "class": "PasswordFlowIT",
    "method": "resetChangesPasswordAndRevokesSessions",
@@ -1500,6 +2418,15 @@
    "class": "PasswordFlowIT",
    "method": "resetLinkCannotBeReused",
    "title": "(negative): a reset link works only once.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/PasswordFlowIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUTH-100",
+   "class": "PasswordFlowIT",
+   "method": "checkLinkBeforeTheForm",
+   "title": "the link check says at once whether a link works, uses nothing, and refuses a used or unknown link.",
    "file": "backend/src/test/java/vn/fpt/campusstay/PasswordFlowIT.java",
    "level": "integration",
    "result": "Passed"
@@ -1577,10 +2504,37 @@
    "result": "Passed"
   },
   {
+   "id": "TC-CFG-504",
+   "class": "PaymentClaimIT",
+   "method": "claimViewCarriesTheRejectionLimit",
+   "title": "the claim view says how many rejections cancel the Invoice ({@code payment.rejections_to_cancel}) for a Deposit, and {@code null} for a Utility Invoice, which is never cancelled (WEB-STU-09).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/PaymentClaimIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-BIL-036",
    "class": "PaymentClaimIT",
    "method": "remindersAndHourlySummary",
    "title": "Balance reminders go out 3 and 1 days before the deadline, once each, never for a claim waiting; the Managers hear once an hour how many claims wait.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/PaymentClaimIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-500",
+   "class": "PaymentClaimIT",
+   "method": "nextTermFeesCanBeFiltered",
+   "title": "next-Term fees can be filtered on Payments and in the claims queue (BE-APP-BIL-09).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/PaymentClaimIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-501",
+   "class": "PaymentClaimIT",
+   "method": "skippedReasonsAreTranslated",
+   "title": "the reasons of skipped Invoices in a bulk decision come in the Manager's language (BE-APP-BIL-14).",
    "file": "backend/src/test/java/vn/fpt/campusstay/PaymentClaimIT.java",
    "level": "integration",
    "result": "Passed"
@@ -1627,6 +2581,69 @@
    "method": "invoicesArePrivate",
    "title": "(permission): another student's Invoice is 404; the Admin may read it.",
    "file": "backend/src/test/java/vn/fpt/campusstay/PaymentsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUTH-401",
+   "class": "PrivacyIT",
+   "method": "consentToTheCurrentNoticeOnly",
+   "title": "a student accepts only the current privacy notice; the acceptance is recorded with its version, and an older version is refused.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/PrivacyIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUTH-402",
+   "class": "PrivacyIT",
+   "method": "exportHoldsOnlyTheStudentsOwnData",
+   "title": "the export holds the student's own account and profile, sent as a download, and is audited.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/PrivacyIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUTH-403",
+   "class": "PrivacyIT",
+   "method": "erasureIsBlockedWhileTheStudentHoldsABed",
+   "title": "an erasure request waits for a Manager (one at a time); a student holding a Bed is refused with ERASURE_HAS_ALLOCATION and the request stays Pending; a rejection needs a note.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/PrivacyIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUTH-404",
+   "class": "PrivacyIT",
+   "method": "approvedErasureAnonymisesTheAccount",
+   "title": "approving the erasure of a student with no stay and no money open anonymises the account and ends its sessions; the Managers' list shows it Completed.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/PrivacyIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUTH-405",
+   "class": "PrivacyIT",
+   "method": "erasureQueueIsForManagers",
+   "title": "the erasure queue is for Managers; a student gets 403.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/PrivacyIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-410",
+   "class": "PrivacyIT",
+   "method": "refundAccountsAreClearedAfterTheRetention",
+   "title": "a refund bank account is cleared once the last refund was paid longer ago than the retention period and no refund of the student is open; an account with an open refund is kept.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/PrivacyIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-411",
+   "class": "PrivacyIT",
+   "method": "scheduledRetentionRunsInATransaction",
+   "title": "the scheduled run (and the demo clock's catch-up) clears the accounts too: it runs the job inside a transaction although it calls it from the bean itself.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/PrivacyIT.java",
    "level": "integration",
    "result": "Passed"
   },
@@ -1838,6 +2855,51 @@
    "result": "Passed"
   },
   {
+   "id": "TC-REQ-510",
+   "class": "RequestRulesIT",
+   "method": "ruleFieldsAreChecked",
+   "title": "every field of a routing rule is checked, when it is made and when it is changed.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/RequestRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REQ-511",
+   "class": "RequestRulesIT",
+   "method": "gapsAndWhoGetsTheRequest",
+   "title": "a rule whose people are off duty or left the Block is shown as a gap, and routing never loses a request.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/RequestRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REQ-512",
+   "class": "RequestRulesIT",
+   "method": "reopenedRequestsEscalate",
+   "title": "a reopened request escalates, more strongly from the third time; a note has a limit.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/RequestRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REQ-513",
+   "class": "RequestRulesIT",
+   "method": "roomChangeEscalationChoices",
+   "title": "an escalated Room-Change Request: the Manager names the temporary Bed; a closed one is not reassigned.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/RequestRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REQ-514",
+   "class": "RequestRulesIT",
+   "method": "swapAnswers",
+   "title": "a swap invitation is answered once, in time, with an answer; a rejection without a reason says who.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/RequestRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-ASG-032",
    "class": "ResidenceIT",
    "method": "doorCodeIsReleasedToPaidResidents",
@@ -1964,6 +3026,15 @@
    "result": "Passed"
   },
   {
+   "id": "TC-CFG-503",
+   "class": "Round2IT",
+   "method": "offersFollowTheMaxOptionsParameter",
+   "title": "a Round-2 offer holds at most {@code round2.max_options} Beds, not a fixed 3 (BE-ASG-17).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Round2IT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-APP-024",
    "class": "Round2IT",
    "method": "managerRunsRound2",
@@ -1995,6 +3066,15 @@
    "class": "RoutingIT",
    "method": "roomChangesFollowTheRules",
    "title": "a next-Term Room-Change Request goes to the Block's rule and is due at the decision deadline of its requests window (M4, spec §6.18).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/RoutingIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REQ-500",
+   "class": "RoutingIT",
+   "method": "typeChangeDropsTheCategory",
+   "title": "a Maintenance rule limited to a category, changed to Room change, then covers all (BE-OPS-11).",
    "file": "backend/src/test/java/vn/fpt/campusstay/RoutingIT.java",
    "level": "integration",
    "result": "Passed"
@@ -2040,6 +3120,15 @@
    "class": "ShiftGateIT",
    "method": "managersReadTheRecord",
    "title": "Managers read the record per person and the flagged changes; others' staff 404; Staff 403.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/ShiftGateIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUTH-500",
+   "class": "ShiftGateIT",
+   "method": "overlappingShiftsAreRefused",
+   "title": "two shifts of the same day that overlap are refused; back-to-back shifts are kept (BE-AUTH-11).",
    "file": "backend/src/test/java/vn/fpt/campusstay/ShiftGateIT.java",
    "level": "integration",
    "result": "Passed"
@@ -2459,6 +3548,159 @@
    "result": "Passed"
   },
   {
+   "id": "TC-ASG-606",
+   "class": "Wave3QaLoadIT",
+   "method": "assignmentRunOverACampusSizedIntake",
+   "title": "one assignment run over 6,200 approved Applications (half male, half female) and 6,400 free Beds of 4-bed Basic Rooms in 8 Blocks (4 per gender): everyone is proposed a Bed of a Block of their gender, in less than the ceiling time and statement count.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3QaLoadIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-605",
+   "class": "Wave3QaLoadIT",
+   "method": "thirtySevenPaymentConfirmationsAtOnce",
+   "title": "37 claims (a typical morning of Deposits) confirmed in one bulk request: every Invoice is paid exactly once and the confirmed count and amount add up to the Invoices' total.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3QaLoadIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-606",
+   "class": "Wave3QaLoadIT",
+   "method": "twoManagersConfirmTheSameClaimsAtOnce",
+   "title": "the same 37 claims confirmed by two Managers at the same moment in opposite orders: no deadlock, both answers are 200, every Invoice is paid exactly once and the two answers add up to the total.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3QaLoadIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-603",
+   "class": "Wave3QaRegressionIT",
+   "method": "assignmentRunKeepsGendersInTheirBlocks",
+   "title": "a real assignment run (EngineFactory reading the Blocks of the test seed: A male, B female) proposes every male applicant a Bed of Block A and every female one a Bed of Block B, and lists each in that Block.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3QaRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-604",
+   "class": "Wave3QaRegressionIT",
+   "method": "renewedAllocationChecksOutOnce",
+   "title": "a continuing resident who never went to the desk in the next Term (renewed on the same Bed, door code released at the turnover) is checked out at the end of that Term: 200, the Utility Deposit held over the whole Stay (paid with the first Term's Balance) is refunded once, and a second check-out answers 409.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3QaRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-605",
+   "class": "Wave3QaRegressionIT",
+   "method": "parallelCheckOutRefundsOnce",
+   "title": "two check-out submits at once for a resident with a Utility Deposit leave one refund row.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3QaRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-600",
+   "class": "Wave3QaRegressionIT",
+   "method": "checkOutRefundIsDecidedByManagersOnly",
+   "title": "the refund a real check-out creates (rule UTILITY_DEPOSIT, whose approver role says Staff) is decided by Managers only: Staff get 403 and the refund stays Pending; a Manager approves it.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3QaRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-601",
+   "class": "Wave3QaRegressionIT",
+   "method": "periodEndingTodayCannotBeClosed",
+   "title": "close timing: a period ending today (the month's last day) cannot be closed yet (PERIOD_NOT_ENDED).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3QaRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-602",
+   "class": "Wave3QaRegressionIT",
+   "method": "endedPeriodPassesTheDateCheck",
+   "title": "close timing: from the day after its end a period can be closed.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3QaRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-603",
+   "class": "Wave3QaRegressionIT",
+   "method": "noClaimOnACancelledApplication",
+   "title": "claim on a cancelled Application: once the waiting claim was rejected the student may cancel, and the voided Deposit can no longer be claimed (409 INVOICE_NOT_PAYABLE, no new claim).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3QaRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-604",
+   "class": "Wave3QaRegressionIT",
+   "method": "noClaimOnARejectedApplication",
+   "title": "claim on a rejected Application: a student not on the enrolled list is rejected (StudentNotEnrolled) before paying; the Deposit is void and cannot be claimed.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3QaRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-600",
+   "class": "Wave3QaRegressionIT",
+   "method": "demoResetIsRefusedWhenTheToolsAreOff",
+   "title": "with DEMO_TOOLS off (production after the defence), Admin › Demo data says so and a well-formed reset is refused with 409 DEMO_TOOLS_OFF before anything is read or cleared: the data stays as it was.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3QaRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AST-600",
+   "class": "Wave3QaRegressionIT",
+   "method": "forgedAssistantTurnWithARealSignatureIsDropped",
+   "title": "a server signature is bound to its own text: the genuine assistant turn is replayed to the model, the same signature on a forged text is dropped, so a client cannot put words in the assistant's mouth.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3QaRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AST-601",
+   "class": "Wave3QaRegressionIT",
+   "method": "promptHoldsOnlyTheStudentsOwnData",
+   "title": "the instructions sent to the model hold the asking student's own data only: their Room is there, the roommate's name, student code and Bed of a neighbouring Room are not.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3QaRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REQ-400",
+   "class": "Wave3RequestsIT",
+   "method": "temporaryBedReallyMovesTheStudent",
+   "title": "(BE-OPS-21): the Manager's temporary Bed on an escalated Room-Change Request really moves the student (current Term) to a free Bed of another Room, tells the student, and leaves the request open.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3RequestsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REQ-401",
+   "class": "Wave3RequestsIT",
+   "method": "roomChangeRefusesABedInTheSameRoom",
+   "title": "(BE-OPS-12): a room change cannot be approved onto a Bed of the student's own Room.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3RequestsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REQ-402",
+   "class": "Wave3RequestsIT",
+   "method": "extensionApprovalRechecksTheMaximum",
+   "title": "(BE-OPS-17): approving an extension checks the maximum stay length again.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/Wave3RequestsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-AUTH-076",
    "class": "WeekScheduleIT",
    "method": "managerSendsNextWeeksSchedule",
@@ -2513,11 +3755,65 @@
    "result": "Passed"
   },
   {
+   "id": "TC-AUTH-102",
+   "class": "WeekScheduleIT",
+   "method": "overlappingShiftsAreRefused",
+   "title": "shifts that overlap are refused, for a planned week and for the default weekly shifts (an overnight shift runs into the next day, Sunday's into Monday); shifts that only meet are accepted.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/WeekScheduleIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUTH-103",
+   "class": "WeekScheduleIT",
+   "method": "pastDaysOfThisWeekKeepTheirShifts",
+   "title": "in this week the days already past keep their shifts: a plan or a reset changes today and the days after only.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/WeekScheduleIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-AUTH-078",
    "class": "WeekScheduleIT",
    "method": "handlesFollowTheStaffPortal",
    "title": "what Staff handle follows the Staff portal; each Staff screen's changes belong to one kind.",
    "file": "backend/src/test/java/vn/fpt/campusstay/WeekScheduleIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-RPT-018",
+   "class": "WorkSummaryIT",
+   "method": "staffCountTheirOwnWork",
+   "title": "a Staff member counts the Maintenance Requests assigned to them (overdue by their SLA) and the door codes to set in their own Blocks; Staff of another Block see neither.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/WorkSummaryIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-RPT-019",
+   "class": "WorkSummaryIT",
+   "method": "managersCountEscalations",
+   "title": "Managers count the open escalations of every Block, already overdue; Staff do not get them.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/WorkSummaryIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-RPT-020",
+   "class": "WorkSummaryIT",
+   "method": "studentsAreRefusedAndAdminSeesOnlyTheirs",
+   "title": "students may not read the work inbox; the Admin gets none of the Staff or Manager kinds.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/WorkSummaryIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-RPT-021",
+   "class": "WorkSummaryIT",
+   "method": "unassignedRequestsCountForTheBlocksStaff",
+   "title": "a Maintenance Request nobody took counts for every Staff member of its Block, due when it would be escalated ({@code sla.unassigned_max_hours}, one hour in the seed: due soon); Staff of another Block do not see it.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/WorkSummaryIT.java",
    "level": "integration",
    "result": "Passed"
   },
@@ -2544,6 +3840,15 @@
    "class": "MessagesTest",
    "method": "keepsWhatItCannotTranslate",
    "title": "a text without a translation, an unknown language and null are returned unchanged.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/common/i18n/MessagesTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-NTF-500",
+   "class": "MessagesTest",
+   "method": "everyLiteralErrorMessageIsTranslated",
+   "title": "every error message written as one literal in the code (ApiException, FieldErrors) has its Vietnamese text (BE-PLT-24). Messages built from parts are checked by their own tests.",
    "file": "backend/src/test/java/vn/fpt/campusstay/common/i18n/MessagesTest.java",
    "level": "unit",
    "result": "Passed"
@@ -2783,6 +4088,42 @@
    "result": "Passed"
   },
   {
+   "id": "TC-BIL-621",
+   "class": "DecisionRulesIT",
+   "method": "refundDecisions",
+   "title": "what a refund decision needs, the rule chosen for it, who decides it and that it is decided once.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/DecisionRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-622",
+   "class": "DecisionRulesIT",
+   "method": "refundPayments",
+   "title": "a refund is paid once approved, with its reference, by somebody else when Admin asks for it.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/DecisionRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-706",
+   "class": "DecisionRulesIT",
+   "method": "assignmentConflicts",
+   "title": "the ways out each kind of assignment conflict offers, and what resolving one refuses.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/DecisionRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-MNT-501",
+   "class": "DecisionRulesIT",
+   "method": "inspectedRoom",
+   "title": "an inspected Room's furniture by condition (a damaged item becomes a Maintenance Request, a missing one takes a spare or becomes one too), what an answer refuses, and the meters: not lower unless the meter was replaced.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/DecisionRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-ASG-068",
    "class": "DeskRegressionIT",
    "method": "be2nd01_residentWithoutDeskCheckInCanCheckOut",
@@ -2801,6 +4142,15 @@
    "result": "Passed"
   },
   {
+   "id": "TC-BIL-620",
+   "class": "DeskRegressionIT",
+   "method": "aReadingWithADigitTooManyIsRefused",
+   "title": "a reading no Room can have reached since the last one is refused as a typo, never billed.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/DeskRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-ASG-070",
    "class": "DeskRegressionIT",
    "method": "beAsg03_sharedDamageChargesTheRoommatesOfTheCheckOut",
@@ -2814,6 +4164,15 @@
    "class": "DeskRegressionIT",
    "method": "inStayFurnitureReportReachesTheCheckOutDesk",
    "title": "(BE-OPS-09): a resident's in-stay furniture report shows on My Room and at the check-out desk.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/DeskRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-INV-035",
+   "class": "DeskRegressionIT",
+   "method": "furnitureDeclarationPhotosReachTheCheckOutDesk",
+   "title": "a declared item and the meter readings need a photo first; the photos and readings show on My Room and at the check-out desk; a student removes only their own photos, Good keeps them; the declaration is submitted only once every item and the meters have a photo, and is final after that.",
    "file": "backend/src/test/java/vn/fpt/campusstay/regression/DeskRegressionIT.java",
    "level": "integration",
    "result": "Passed"
@@ -2841,6 +4200,24 @@
    "class": "FileLinksRegressionIT",
    "method": "signedLinksAreCheckedStrictly",
    "title": "a signed link opens the file with nosniff; a changed sig, another id or a past exp is 404.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/FileLinksRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-MNT-301",
+   "class": "FileLinksRegressionIT",
+   "method": "inlineFilesAreSandboxed",
+   "title": "BE-PLT-16: an inline file is sandboxed, so nothing in it runs on the API origin.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/FileLinksRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-PLT-500",
+   "class": "FileLinksRegressionIT",
+   "method": "missingBytesAnswerNotFound",
+   "title": "a file row whose bytes are gone from disk answers 404 \"does not exist\", not 500 (BE-PLT-17).",
    "file": "backend/src/test/java/vn/fpt/campusstay/regression/FileLinksRegressionIT.java",
    "level": "integration",
    "result": "Passed"
@@ -3089,6 +4466,330 @@
    "result": "Passed"
   },
   {
+   "id": "TC-ASG-401",
+   "class": "Wave3AssignmentRegressionIT",
+   "method": "sharedDamageIsChargedOnce",
+   "title": "(BE-ASG-12): three roommates; the first leaver's check-out records a shared desk Damaged and the two others pay their share. When Staff record the same damage at the second check-out, nobody is charged again.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3AssignmentRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-402",
+   "class": "Wave3AssignmentRegressionIT",
+   "method": "blocklessItemIsWaitlisted",
+   "title": "(BE-ASG-20): a student listed without a Block is waitlisted when the run's last Block is committed.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3AssignmentRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-403",
+   "class": "Wave3AssignmentRegressionIT",
+   "method": "deskLateCheckInIsLimited",
+   "title": "(BE-ASG-13): the desk cannot record a late arrival past the last day the online request allows.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3AssignmentRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-404",
+   "class": "Wave3AssignmentRegressionIT",
+   "method": "duplicateOnlineLateCheckInStoresNoFile",
+   "title": "(BE-ASG-14): a second online late check-in is refused before its evidence file is stored.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3AssignmentRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-405",
+   "class": "Wave3AssignmentRegressionIT",
+   "method": "lateCheckInAndCheckOutDraftFollowAMove",
+   "title": "(BE-2ND-09): an approved late check-in and a saved check-out draft follow the student when Staff move them to another Bed.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3AssignmentRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-400",
+   "class": "Wave3BillingRegressionIT",
+   "method": "customRefundRuleApplies",
+   "title": "(BE-3RD-10): a Manager applies an Admin's custom 80 % rule when approving a refund of 1,000,000: the refund becomes 800,000 under that rule, and the choice is audited.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3BillingRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-401",
+   "class": "Wave3BillingRegressionIT",
+   "method": "customRuleRefusedForSettlementOrInactive",
+   "title": "(BE-3RD-10): a custom rule cannot replace the Utility Deposit settlement, nor an inactive rule.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3BillingRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-402",
+   "class": "Wave3BillingRegressionIT",
+   "method": "inactiveRuleIsNotAnnounced",
+   "title": "(BE-3RD-10): adding a refund rule that is switched off announces nothing to the students.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3BillingRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-403",
+   "class": "Wave3BillingRegressionIT",
+   "method": "waitlistRefundIsLinkedToTheDeposit",
+   "title": "(BE-APP-BIL-08): a student leaving the waitlist gets a refund linked to the paid Deposit Invoice.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3BillingRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-404",
+   "class": "Wave3BillingRegressionIT",
+   "method": "collectedTodayCountsConfirmations",
+   "title": "(BE-APP-BIL-10): a transfer claimed yesterday and confirmed today counts in \"Collected today\".",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3BillingRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-405",
+   "class": "Wave3BillingRegressionIT",
+   "method": "backOfficeVisitDoesNotStartQrWindow",
+   "title": "(BE-APP-BIL-12): a Manager opening a student's payment page does not start the student's QR window.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3BillingRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-406",
+   "class": "Wave3BillingRegressionIT",
+   "method": "rejectedClaimExplainsTheState",
+   "title": "(BE-APP-BIL-19): after a rejected claim the student reads the reason, the rejections left and the new deadline, and reminders start again for the new deadline.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3BillingRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-407",
+   "class": "Wave3BillingRegressionIT",
+   "method": "refundPaymentQr",
+   "title": "(BE-APP-BIL-18): the refund payment page gives a VietQR of the student's account, amount and REFUND-id.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3BillingRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-408",
+   "class": "Wave3BillingRegressionIT",
+   "method": "refundPaymentWithoutAccount",
+   "title": "(BE-APP-BIL-18): without a bank account the refund payment page answers 409 NO_REFUND_ACCOUNT.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3BillingRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-VIS-400",
+   "class": "Wave3OperationsRegressionIT",
+   "method": "registrationWaitsForTheCancellation",
+   "title": "(BE-3RD-14): a registration that arrives while a Manager is cancelling the Family Day waits for the cancellation and is refused, instead of surviving on a cancelled day.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3OperationsRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-MNT-400",
+   "class": "Wave3OperationsRegressionIT",
+   "method": "oneOffScheduleCompletes",
+   "title": "(BE-3RD-12): a one-off schedule is Completed after its run.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3OperationsRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-MNT-401",
+   "class": "Wave3OperationsRegressionIT",
+   "method": "reactivatedScheduleRunsAgain",
+   "title": "(BE-3RD-12): a Completed schedule set back to Active is due again.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3OperationsRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-MNT-402",
+   "class": "Wave3OperationsRegressionIT",
+   "method": "runsDoNotOverlap",
+   "title": "(BE-3RD-12): a schedule does not open a new run while its previous run is not submitted.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3OperationsRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-MNT-403",
+   "class": "Wave3OperationsRegressionIT",
+   "method": "closedRequestTakesOnlyInternalNotes",
+   "title": "(BE-OPS-14): a public update on a Closed request is refused; an internal note is still allowed.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3OperationsRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-MNT-404",
+   "class": "Wave3OperationsRegressionIT",
+   "method": "resolvedRequestClosesAutomatically",
+   "title": "(BE-OPS-15): a request Resolved longer than maintenance.auto_close_days ago closes by itself.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3OperationsRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-300",
+   "class": "Wave3OpsIT",
+   "method": "concurrentRunsOfOneJobActOnce",
+   "title": "D1: two concurrent runs of one job: only one acts, the other skips; the run is recorded.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3OpsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-646",
+   "class": "Wave3OpsIT",
+   "method": "jobsWaitWhilePaused",
+   "title": "(T2): no job runs while a demo stage replaces the data under it.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3OpsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-643",
+   "class": "Wave3OpsIT",
+   "method": "differentJobsRunOneAtATime",
+   "title": "different jobs run one after another, never together (each holds two or three connections; on the production pool of 10 several of them at once, after a jump of the demo clock, took every connection).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3OpsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-644",
+   "class": "Wave3OpsIT",
+   "method": "lastRunsStayQuick",
+   "title": "the last run of every job, with its failures of the last 24 hours, stays quick on a week of runs. Admin's work summary asks for it every minute; on production each call took minutes (the failure count was counted again for every row of the week) and nine of them at once took every connection (03/12).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3OpsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-301",
+   "class": "Wave3OpsIT",
+   "method": "failedRunIsRecordedWithoutMessage",
+   "title": "D2: a failing run is recorded with its error class only, and shown on the health page.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3OpsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-CFG-302",
+   "class": "Wave3OpsIT",
+   "method": "healthIsAdminOnly",
+   "title": "D2: system health and metrics are for the Admin only.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3OpsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUTH-303",
+   "class": "Wave3OpsIT",
+   "method": "rateLimitSurvivesRestart",
+   "title": "D1: failed attempts are kept in the database, so a restarted server still counts them.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3OpsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AST-300",
+   "class": "Wave3OpsIT",
+   "method": "assistantLimitIsKeptInDatabase",
+   "title": "D1: the assistant's hourly limit is counted in the database (a restart keeps it).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3OpsIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-NTF-300",
+   "class": "Wave3SecurityRegressionIT",
+   "method": "notificationFailureKeepsPaymentConfirmation",
+   "title": "BE-2ND-08: a notification that cannot be built does not roll back the payment confirmation.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3SecurityRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-300",
+   "class": "Wave3SecurityRegressionIT",
+   "method": "duplicateTerminationDoesNotRollBackBilling",
+   "title": "BE-ASG-21: a termination opened by another transaction while Billing's debt rule fires does not roll back Billing's transaction.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3SecurityRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-301",
+   "class": "Wave3SecurityRegressionIT",
+   "method": "forfeitWaitsForLockedAllocation",
+   "title": "BE-ASG-11: a Balance cancelled by rejected claims forfeits the Allocation even while it is locked.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3SecurityRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-MNT-300",
+   "class": "Wave3SecurityRegressionIT",
+   "method": "adminCannotReadMaintenanceQueue",
+   "title": "BE-OPS-10: the Admin (no PROCESS_MAINTENANCE) cannot read the maintenance queue or a request.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3SecurityRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-REQ-300",
+   "class": "Wave3SecurityRegressionIT",
+   "method": "adminCannotReadRoomChangeAndSwapQueues",
+   "title": "BE-OPS-10: the Admin (no DECIDE_ROOM_CHANGES) cannot read the room-change and swap queues.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3SecurityRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUTH-301",
+   "class": "Wave3SecurityRegressionIT",
+   "method": "lockedAccountRevealsNothingToWrongPassword",
+   "title": "BE-AUTH-06: a locked account answers a wrong password like any other (no ACCOUNT_LOCKED).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3SecurityRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-NTF-301",
+   "class": "Wave3SecurityRegressionIT",
+   "method": "deviceTokenIsReboundOnlyAfterOwnerLetsGo",
+   "title": "BE-PLT-20: a device token moves to another account only after its owner let it go.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/regression/Wave3SecurityRegressionIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUTH-300",
+   "class": "EndpointRoleSweepIT",
+   "method": "studentIsDeniedEveryBackOfficeEndpoint",
+   "title": "a student token gets 403 on every back-office endpoint (default deny at the URL level).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/security/EndpointRoleSweepIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-AUTH-034",
    "class": "SecurityConfigCorsTest",
    "method": "admitsExactOriginAndPreviewPattern",
@@ -3098,10 +4799,10 @@
    "result": "Passed"
   },
   {
-   "id": "TC-AUTH-035",
+   "id": "TC-AUTH-302",
    "class": "SecurityConfigCorsTest",
-   "method": "refusesOtherOriginsAndBlankSetting",
-   "title": "(negative): other origins are refused, and a blank setting keeps CORS closed.",
+   "method": "admitsOnlyThisProjectsPreviews",
+   "title": "BE-AUTH-09: the production setting admits this project's previews and not other Vercel projects.",
    "file": "backend/src/test/java/vn/fpt/campusstay/security/SecurityConfigCorsTest.java",
    "level": "unit",
    "result": "Passed"
@@ -3152,11 +4853,65 @@
    "result": "Passed"
   },
   {
+   "id": "TC-ASG-400",
+   "class": "AssignmentEngineTest",
+   "method": "startedRoomsFillBeforeEmptyOnes",
+   "title": "(BE-ASG-25): a student who fits the occupant of a started Room fairly (0.3, not low) joins it rather than opening an empty Room; one who fits below LOW_FIT still gets the empty Room.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/assignment/AssignmentEngineTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
    "id": "TC-ASG-006",
    "class": "AssignmentEngineTest",
    "method": "lowFitIsInformation",
    "title": "a placement with few shared attributes is kept and marked LOW_FIT (information only).",
    "file": "backend/src/test/java/vn/fpt/campusstay/service/assignment/AssignmentEngineTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-600",
+   "class": "AssignmentEngineTest",
+   "method": "femaleApplicantNeverGetsAMaleBlockBed",
+   "title": "a female applicant next to free male-Block Beds only is never placed there: NO_BED.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/assignment/AssignmentEngineTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-601",
+   "class": "AssignmentEngineTest",
+   "method": "mixedApplicantsStayInTheBlockOfTheirGender",
+   "title": "mixed applicants (singles and an invited pair of each gender) over two Blocks: everyone lands in the Block of their gender, nobody shares a Room with the other gender, and the overflow of one gender gets NO_BED even though the other Block still has free Beds.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/assignment/AssignmentEngineTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-602",
+   "class": "AssignmentEngineTest",
+   "method": "conflictResolutionKeepsTheGender",
+   "title": "resolving one conflict ({@code placeSingle}, the Manager's \"another Room Type\") also keeps the gender: a female student asking for a 2-bed Room gets nothing while only male 2-bed Rooms are free.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/assignment/AssignmentEngineTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-703",
+   "class": "BalanceDeadlineTest",
+   "method": "theTermsMilestoneWhileItIsAhead",
+   "title": "a commit before the Term's milestone gets the milestone, not the commit time plus the policy's days.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/assignment/BalanceDeadlineTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-704",
+   "class": "BalanceDeadlineTest",
+   "method": "thePolicysDaysAfterTheMilestone",
+   "title": "once the milestone has passed (Round 2, a late Block), or with none, the policy's days count.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/assignment/BalanceDeadlineTest.java",
    "level": "unit",
    "result": "Passed"
   },
@@ -3206,6 +4961,15 @@
    "result": "Passed"
   },
   {
+   "id": "TC-ASG-064",
+   "class": "HandoverComparisonTest",
+   "method": "readingBelowTheRecordIsMajor",
+   "title": "meters only go up: a reading below the record beyond the lower tolerance is a Major difference, one within it matches.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/assignment/HandoverComparisonTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
    "id": "TC-ASG-052",
    "class": "HandoverComparisonTest",
    "method": "itemsWithoutRecordAreNotCompared",
@@ -3233,20 +4997,29 @@
    "result": "Passed"
   },
   {
-   "id": "TC-AST-007",
+   "id": "TC-AST-500",
    "class": "OllamaAssistantModelTest",
-   "method": "offlineWhenTheServerFails",
-   "title": "a missing model (404) or an unreachable server answers 503 ASSISTANT_OFFLINE.",
+   "method": "streamsTheAnswerLineByLine",
+   "title": "streamed, the chat is posted with {@code stream: true}; each line's text is passed on as it comes and the whole answer is returned (BE-PLT-26).",
    "file": "backend/src/test/java/vn/fpt/campusstay/service/assistant/OllamaAssistantModelTest.java",
    "level": "unit",
    "result": "Passed"
   },
   {
-   "id": "TC-AUTH-100",
-   "class": "AuthRateLimiterTest",
-   "method": "sweepsExpiredClientsEveryThousandRecords",
-   "title": "(M4): keys of clients seen long ago are swept, so the map does not grow without bound.",
-   "file": "backend/src/test/java/vn/fpt/campusstay/service/auth/AuthRateLimiterTest.java",
+   "id": "TC-AST-505",
+   "class": "OllamaAssistantModelTest",
+   "method": "aCutStreamIsInterrupted",
+   "title": "a stream cut after its first words, in the middle of a line or between two lines (no last line with {@code done}), is 503 ASSISTANT_INTERRUPTED, not a parse fault (the browser said \"NetworkError\"); cut before any word it is ASSISTANT_OFFLINE.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/assistant/OllamaAssistantModelTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AST-007",
+   "class": "OllamaAssistantModelTest",
+   "method": "offlineWhenTheServerFails",
+   "title": "a missing model (404) or an unreachable server answers 503 ASSISTANT_OFFLINE.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/assistant/OllamaAssistantModelTest.java",
    "level": "unit",
    "result": "Passed"
   },
@@ -3377,6 +5150,42 @@
    "result": "Passed"
   },
   {
+   "id": "TC-AUTH-501",
+   "class": "GoogleSignUpIT",
+   "method": "demoResetGoesBackToTheFirstSignIn",
+   "title": "a demo reset puts the real (not fictional) accounts back to their first sign-in, so it can be shown again: a Google student must set a password and send the sign-up form again; an invited back-office account is Invited again, with no password and no Google link; both are signed out. A real Admin is left alone (whoever runs the demo keeps their access).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/auth/GoogleSignUpIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-AUTH-400",
+   "class": "StudentFieldsTest",
+   "method": "bareYearIsNotASpreadsheetDay",
+   "title": "(BE-3RD-19): a four-digit year of birth is a year, never a spreadsheet day number; real day numbers (dates after 1954) and written dates still parse.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/auth/StudentFieldsTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-613",
+   "class": "MeterBreakdownTest",
+   "method": "breakdownShowsTheAllowance",
+   "title": "the breakdown shows the free allowance, the charged usage and a subtotal after the allowance.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/billing/MeterBreakdownTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-614",
+   "class": "MeterBreakdownTest",
+   "method": "noAllowanceNoAllowancePart",
+   "title": "with no free allowance the breakdown has no allowance part and the subtotal is the full share.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/billing/MeterBreakdownTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
    "id": "TC-BIL-050",
    "class": "MeterRemindersIT",
    "method": "lateMonthIsFlaggedAndRemindedOnce",
@@ -3419,6 +5228,96 @@
    "title": "without a reading at the end there is nothing to share yet.",
    "file": "backend/src/test/java/vn/fpt/campusstay/service/billing/UtilitySplitTest.java",
    "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-607",
+   "class": "UtilitySplitTest",
+   "method": "zeroAllowanceKeepsTodaysAmounts",
+   "title": "with no free allowance the amounts are the same as before; the usage is still reported.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/billing/UtilitySplitTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-608",
+   "class": "UtilitySplitTest",
+   "method": "usageUnderTheAllowanceCostsNothing",
+   "title": "a Room that stays under its residents' free allowance costs nothing.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/billing/UtilitySplitTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-609",
+   "class": "UtilitySplitTest",
+   "method": "onlyTheExcessIsCharged",
+   "title": "only the usage above each resident's allowance is charged.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/billing/UtilitySplitTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-610",
+   "class": "UtilitySplitTest",
+   "method": "aLateArrivalGetsAProratedAllowance",
+   "title": "a resident who moved in mid-month gets the allowance of the days they lived in the Room.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/billing/UtilitySplitTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-611",
+   "class": "UtilitySplitTest",
+   "method": "waterUnderDoesNotOffsetElectricityOver",
+   "title": "water left under its allowance does not lower the electricity charge.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/billing/UtilitySplitTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-612",
+   "class": "UtilitySplitTest",
+   "method": "allowanceFollowsThePeriodNotThePoints",
+   "title": "the allowance follows the time lived in the period, not the readings' span.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/billing/UtilitySplitTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-617",
+   "class": "UtilitySplitTest",
+   "method": "underTheAllowanceWithThreeResidentsCostsNothing",
+   "title": "three residents under the allowance owe nothing, although a third does not divide evenly.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/billing/UtilitySplitTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-618",
+   "class": "UtilitySplitTest",
+   "method": "aLateArrivalUnderTheAllowanceCostsNothing",
+   "title": "a resident who moved in mid-month and stayed under their prorated allowance owes nothing.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/billing/UtilitySplitTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-BIL-619",
+   "class": "UtilitySplitTest",
+   "method": "discountIsTheFreeShareOfTheCost",
+   "title": "the free part never exceeds what the usage costs: cost × min(1, allowance ÷ usage).",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/billing/UtilitySplitTest.java",
+   "level": "unit",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-NTF-501",
+   "class": "DemoMailIT",
+   "method": "onlyScenarioAccountsGetEmails",
+   "title": "a fictional account of a scenario (manager01) and a real address get the email; a fictional student of no scenario does not, and nothing is queued for them.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/service/notification/DemoMailIT.java",
+   "level": "integration",
    "result": "Passed"
   },
   {
@@ -3468,15 +5367,33 @@
   }
  ],
  "runs": {
-  "backendUnit": 46,
-  "backendIt": 343,
-  "web": 7,
-  "mobile": 30,
-  "backendFailed": 0,
+  "backendUnit": 85,
+  "backendIt": 557,
+  "web": 33,
+  "mobile": 67,
+  "backendFailed": 15,
   "webFailed": 0,
   "mobileFailed": 0
  },
  "backend": [
+  {
+   "class": "BusinessTimeTest",
+   "method": "noDatabaseTimeInBusinessSql",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "BusinessTimeTest",
+   "method": "newMigrationsDefaultToAppNow",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "BusinessTimeTest",
+   "method": "entitiesUseTheApplicationClock",
+   "result": "Passed",
+   "level": "unit"
+  },
   {
    "class": "SheetFileTest",
    "method": "readsOnlyTheSheetTheWorkbookNames",
@@ -3491,6 +5408,12 @@
   },
   {
    "class": "MessagesTest",
+   "method": "everyLiteralErrorMessageIsTranslated",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "MessagesTest",
    "method": "translatesExactTextsAndTemplates",
    "result": "Passed",
    "level": "unit"
@@ -3498,6 +5421,24 @@
   {
    "class": "MessagesTest",
    "method": "keepsWhatItCannotTranslate",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "DemoClockTest",
+   "method": "offsetIsZeroWhenToolsOff",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "DemoClockTest",
+   "method": "zoneIsUtc",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "DemoClockTest",
+   "method": "addsOffsetWhenOn",
    "result": "Passed",
    "level": "unit"
   },
@@ -3539,7 +5480,25 @@
   },
   {
    "class": "SecurityConfigCorsTest",
+   "method": "exposesDemoOffset",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "SecurityConfigCorsTest",
    "method": "refusesOtherOriginsAndBlankSetting",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "SecurityConfigCorsTest",
+   "method": "admitsOnlyThisProjectsPreviews",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "AssignmentEngineTest",
+   "method": "mixedApplicantsStayInTheBlockOfTheirGender",
    "result": "Passed",
    "level": "unit"
   },
@@ -3551,13 +5510,31 @@
   },
   {
    "class": "AssignmentEngineTest",
+   "method": "femaleApplicantNeverGetsAMaleBlockBed",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "AssignmentEngineTest",
    "method": "lowFitIsInformation",
    "result": "Passed",
    "level": "unit"
   },
   {
    "class": "AssignmentEngineTest",
+   "method": "conflictResolutionKeepsTheGender",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "AssignmentEngineTest",
    "method": "pairFirstIntoEmptyTwoBedRoom",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "AssignmentEngineTest",
+   "method": "startedRoomsFillBeforeEmptyOnes",
    "result": "Passed",
    "level": "unit"
   },
@@ -3580,8 +5557,26 @@
    "level": "unit"
   },
   {
+   "class": "BalanceDeadlineTest",
+   "method": "thePolicysDaysAfterTheMilestone",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "BalanceDeadlineTest",
+   "method": "theTermsMilestoneWhileItIsAhead",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
    "class": "HandoverComparisonTest",
    "method": "meterLimitGrowsWithTimeAndResidents",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "HandoverComparisonTest",
+   "method": "readingBelowTheRecordIsMajor",
    "result": "Passed",
    "level": "unit"
   },
@@ -3635,6 +5630,12 @@
   },
   {
    "class": "OllamaAssistantModelTest",
+   "method": "streamsTheAnswerLineByLine",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "OllamaAssistantModelTest",
    "method": "postsTheChatAndReadsTheAnswer",
    "result": "Passed",
    "level": "unit"
@@ -3646,8 +5647,8 @@
    "level": "unit"
   },
   {
-   "class": "AuthRateLimiterTest",
-   "method": "sweepsExpiredClientsEveryThousandRecords",
+   "class": "OllamaAssistantModelTest",
+   "method": "aCutStreamIsInterrupted",
    "result": "Passed",
    "level": "unit"
   },
@@ -3706,6 +5707,24 @@
    "level": "unit"
   },
   {
+   "class": "StudentFieldsTest",
+   "method": "bareYearIsNotASpreadsheetDay",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "MeterBreakdownTest",
+   "method": "breakdownShowsTheAllowance",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "MeterBreakdownTest",
+   "method": "noAllowanceNoAllowancePart",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
    "class": "UtilitySplitTest",
    "method": "noEndReadingNoShares",
    "result": "Passed",
@@ -3719,6 +5738,36 @@
   },
   {
    "class": "UtilitySplitTest",
+   "method": "usageUnderTheAllowanceCostsNothing",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "UtilitySplitTest",
+   "method": "discountIsTheFreeShareOfTheCost",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "UtilitySplitTest",
+   "method": "waterUnderDoesNotOffsetElectricityOver",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "UtilitySplitTest",
+   "method": "aLateArrivalGetsAProratedAllowance",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "UtilitySplitTest",
+   "method": "underTheAllowanceWithThreeResidentsCostsNothing",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "UtilitySplitTest",
    "method": "equalSharesForTheWholeMonth",
    "result": "Passed",
    "level": "unit"
@@ -3726,6 +5775,30 @@
   {
    "class": "UtilitySplitTest",
    "method": "aCheckOutSplitsTheMonthIntoSegments",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "UtilitySplitTest",
+   "method": "aLateArrivalUnderTheAllowanceCostsNothing",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "UtilitySplitTest",
+   "method": "allowanceFollowsThePeriodNotThePoints",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "UtilitySplitTest",
+   "method": "onlyTheExcessIsCharged",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "UtilitySplitTest",
+   "method": "zeroAllowanceKeepsTodaysAmounts",
    "result": "Passed",
    "level": "unit"
   },
@@ -3750,6 +5823,66 @@
   {
    "class": "ExportServiceTest",
    "method": "writesSafeCells",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "DemoAccountsTest",
+   "method": "readsTwoCodesWrittenAsOne",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "DemoAccountsTest",
+   "method": "readsCodesEmailsAndBackOfficeAccounts",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "DemoAccountsTest",
+   "method": "readsACodeFollowedByItsRoom",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "DemoAccountsTest",
+   "method": "skipsWordsAndPlaceholders",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "DemoClockStopsTest",
+   "method": "stopsOnceADayThenAtTheTarget",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "DemoClockStopsTest",
+   "method": "longJumpStopsAtMostSixtyTimes",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "DemoClockStopsTest",
+   "method": "shortJumpStopsOnlyAtTheTarget",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "DemoLoadProgressTest",
+   "method": "oneLoadAtATime",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "DemoRouteTest",
+   "method": "readsFourteenSteps",
+   "result": "Passed",
+   "level": "unit"
+  },
+  {
+   "class": "DemoRouteTest",
+   "method": "refusesALineWithoutTwelveColumns",
    "result": "Passed",
    "level": "unit"
   },
@@ -3791,6 +5924,12 @@
   },
   {
    "class": "AdminConfigIT",
+   "method": "utilityFreeAllowanceRejectsNegative",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "AdminConfigIT",
    "method": "utilityPolicy",
    "result": "Passed",
    "level": "integration"
@@ -3798,6 +5937,12 @@
   {
    "class": "AdminConfigIT",
    "method": "rejectedApplicationRefundRuleStaysOn",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "AdminConfigIT",
+   "method": "utilityFreeAllowanceRoundTrips",
    "result": "Passed",
    "level": "integration"
   },
@@ -4037,6 +6182,12 @@
   },
   {
    "class": "AssistantIT",
+   "method": "answersAFewStudentsAtOnce",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "AssistantIT",
    "method": "neverAsksTheModelForTheDoorCode",
    "result": "Passed",
    "level": "integration"
@@ -4062,6 +6213,48 @@
   {
    "class": "AssistantOfflineIT",
    "method": "offlineWithoutModelServer",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "AssistantStreamIT",
+   "method": "headersAreSentBeforeTheAnswerIsWritten",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "AssistantStreamIT",
+   "method": "checksBeforeStreaming",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "AssistantStreamIT",
+   "method": "doorCodeAnswerWithoutTheModel",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "AssistantStreamIT",
+   "method": "chineseScriptIsRetriedThenRefused",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "AssistantStreamIT",
+   "method": "streamsTheAnswer",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "AssistantStreamIT",
+   "method": "chineseScriptStopsTheAnswerAtOnce",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "AssistantStreamIT",
+   "method": "theStreamEndsCleanly",
    "result": "Passed",
    "level": "integration"
   },
@@ -4151,6 +6344,12 @@
   },
   {
    "class": "BlockSettingsIT",
+   "method": "quietHoursTooEarlyAreRefused",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "BlockSettingsIT",
    "method": "savesHouseRulesWithoutDeskHours",
    "result": "Passed",
    "level": "integration"
@@ -4186,6 +6385,288 @@
    "level": "integration"
   },
   {
+   "class": "CatchUpIT",
+   "method": "remindersFireOnTheirDaysAcrossALongJump",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "CatchUpIT",
+   "method": "debtReachesTerminationInOneCatchUp",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "CookieSessionIT",
+   "method": "twoSessionsInOneBrowser",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "CookieSessionIT",
+   "method": "cookieAloneIsNotEnough",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "CookieSessionIT",
+   "method": "keepsTenSignIns",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "CookieSessionIT",
+   "method": "cookieAttributes",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "CookieSessionIT",
+   "method": "signOutRemovesTheCookie",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoAccountsIT",
+   "method": "realStudentIsNotShown",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoAccountsIT",
+   "method": "unknownStudentHasNoRecords",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoAccountsIT",
+   "method": "onlyAdmin",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoAccountsIT",
+   "method": "placeholdersAreNotStudents",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoAccountsIT",
+   "method": "studentRecordsAreRead",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoAccountsIT",
+   "method": "backOfficeAccountsHaveNoRecords",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoAccountsOffIT",
+   "method": "toolsOff",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "termNStaysOnTheRouteAfterItsCheckOut",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "sameMilestoneTwiceAtOnce",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "secondJumpWhileRunningIsRefused",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "jumpDuringAResetSaysSo",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "offsetSurvivesRestart",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "sessionSurvivesThirtyDayOffset",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "evidenceFromAJumpPassingTheMilestone",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "deviceGuardKeepsRealTime",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "evidenceOnTheLastStepAJumpReached",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "jobRunsKeepRealTime",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "routeWithoutTerms",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "auditLogKeepsRealTime",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "listsMilestonesOfPublishedTerms",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "resetDuringAJumpWins",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "refusesPastMilestoneAndMissingConfirm",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "resetPutsClockBack",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "offsetIsReadWhenTheServerIsReady",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "jumpExpiresUnpaidApplication",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "onlyAdmin",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "businessDefaultsFollowDemoClock",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "jumpLogKeepsResultsWithLabels",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "headerAtRealTime",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "resetClearsJumpLog",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "staleRunningJumpDoesNotBlock",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "catchUpGoesThroughJobLocks",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "recordsTakeDemoTime",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "catchUpWaitsForARunningJob",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "restartMarksRunningJumpFailed",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "refusedRequestsCarryTheOffset",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockIT",
+   "method": "jumpAnswersAtOnceAndReportsProgress",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoClockOffIT",
+   "method": "toolsOffRefusesAndClearsOffset",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoLoadIT",
+   "method": "stageLoadsInTheBackground",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoLoadIT",
+   "method": "nothingStartsWhileAStageLoads",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
    "class": "DemoResetIT",
    "method": "resetChecksStageConfirmationAndBaseData",
    "result": "Passed",
@@ -4205,6 +6686,12 @@
   },
   {
    "class": "DeskIT",
+   "method": "myApplicationsShowStayEnded",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DeskIT",
    "method": "finalReadingsRoomByRoom",
    "result": "Passed",
    "level": "integration"
@@ -4212,6 +6699,12 @@
   {
    "class": "DeskIT",
    "method": "checkInNeedsBalanceAndUtilityDeposit",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DeskIT",
+   "method": "checkOutDeductsAProratedAllowance",
    "result": "Passed",
    "level": "integration"
   },
@@ -4278,6 +6771,24 @@
   {
    "class": "DoorCodeIT",
    "method": "rotatesTheCodeWhenSomeoneLeaves",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "EndpointFuzzIT",
+   "method": "neverAServerError(String)[1]",
+   "result": "Failed",
+   "level": "integration"
+  },
+  {
+   "class": "EndpointFuzzIT",
+   "method": "neverAServerError(String)[2]",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "EndpointFuzzIT",
+   "method": "neverAServerError(String)[3]",
    "result": "Passed",
    "level": "integration"
   },
@@ -4378,6 +6889,12 @@
    "level": "integration"
   },
   {
+   "class": "FinanceIT",
+   "method": "financeListsSearchByStudent",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
    "class": "FurnitureIT",
    "method": "changesStatus",
    "result": "Passed",
@@ -4415,6 +6932,12 @@
   },
   {
    "class": "HandoverIT",
+   "method": "paidNewcomerGetsTheCodeWithoutTheInventory",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "HandoverIT",
    "method": "majorDifferenceIsCheckedInTheRoom",
    "result": "Passed",
    "level": "integration"
@@ -4427,7 +6950,25 @@
   },
   {
    "class": "HandoverIT",
+   "method": "declinedDamageIsDecidedByAManager",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "HandoverIT",
    "method": "matchingInventoryIsFinalAtOnce",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "HandoverIT",
+   "method": "neverStartedInventoryIsClosedByTheDeadline",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "HandoverIT",
+   "method": "readingsAreBoundedByReportOne",
    "result": "Passed",
    "level": "integration"
   },
@@ -4445,7 +6986,31 @@
   },
   {
    "class": "HandoverIT",
+   "method": "aReadingWithinTheAcceptedMisreadingIsFiled",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "HandoverIT",
+   "method": "viewCarriesTheSubmitHours",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "HandoverIT",
+   "method": "remindersFollowTheParameters",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "HandoverIT",
    "method": "deadlineClosesTheInventory",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "HandoverIT",
+   "method": "aStudentDisputesTheChargesAndStaffAnswer",
    "result": "Passed",
    "level": "integration"
   },
@@ -4458,6 +7023,12 @@
   {
    "class": "HandoverIT",
    "method": "sharedDamageNeedsTheStudentsAcknowledgement",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "HandoverIT",
+   "method": "sharedDamageDueDaysFollowTheParameter",
    "result": "Passed",
    "level": "integration"
   },
@@ -4570,6 +7141,18 @@
    "level": "integration"
   },
   {
+   "class": "LifecycleIT",
+   "method": "rulesHoldAtEveryMilestone(String)[1]",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "LifecycleIT",
+   "method": "rulesHoldAtEveryMilestone(String)[2]",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
    "class": "LocaleIT",
    "method": "notificationsInBothLanguages",
    "result": "Passed",
@@ -4595,6 +7178,12 @@
   },
   {
    "class": "MaintenanceIT",
+   "method": "roomResidentsFollowAnInspectionRequest",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MaintenanceIT",
    "method": "queueIsScoped",
    "result": "Passed",
    "level": "integration"
@@ -4602,6 +7191,18 @@
   {
    "class": "MaintenanceIT",
    "method": "personInChargeChangesTheStatus",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MaintenanceIT",
+   "method": "visitWindowInThePastIsRefused",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MaintenanceIT",
+   "method": "visitWindowKeepsToTheBlocksHours",
    "result": "Passed",
    "level": "integration"
   },
@@ -4666,6 +7267,150 @@
    "level": "integration"
   },
   {
+   "class": "MeterIT",
+   "method": "sharesAreChargedAboveTheFreeAllowance",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MilestoneOrderIT",
+   "method": "round2KeepsThePriorityOrder",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MilestoneOrderIT",
+   "method": "commitBeforeRegistrationIsSettled",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MilestoneOrderIT",
+   "method": "milestonesInOrder(int, int, String, String, String)[1]",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MilestoneOrderIT",
+   "method": "milestonesInOrder(int, int, String, String, String)[2]",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MilestoneOrderIT",
+   "method": "milestonesInOrder(int, int, String, String, String)[3]",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MilestoneOrderIT",
+   "method": "milestonesInOrder(int, int, String, String, String)[4]",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MilestoneOrderIT",
+   "method": "milestonesInOrder(int, int, String, String, String)[5]",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MilestoneOrderIT",
+   "method": "milestonesInOrder(int, int, String, String, String)[6]",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MilestoneOrderIT",
+   "method": "milestonesInOrder(int, int, String, String, String)[7]",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MoneyAndBedIT",
+   "method": "feesIssuedAfterTheirDeadline",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MoneyAndBedIT",
+   "method": "feeConfirmedAfterTheBedWasReleased",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MoneyAndBedIT",
+   "method": "claimedDebtIsStillDebt",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MoneyAndBedIT",
+   "method": "checkInWhileThePreviousOccupantIsStillThere",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MoneyAndBedIT",
+   "method": "falseClaimsAreLimited",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MoneyAndBedIT",
+   "method": "notEnrolledBeforeMovingIn",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MoneyAndBedIT",
+   "method": "claimMadeInTimeIsNoDebt",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MoneyAndBedIT",
+   "method": "terminationCancelledAfterTheWindowOpened",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MoneyAndBedIT",
+   "method": "checkOutWithAWaitingUtilityClaim",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MoneyAndBedIT",
+   "method": "balanceConfirmedAfterTheBedWasReleased",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MoneyAndBedIT",
+   "method": "residentAfterTheWindowOpened",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MoneyAndBedIT",
+   "method": "undecidedApplicationEndsWhenCheckInStarts",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MoneyAndBedIT",
+   "method": "overdueTerminationOfAContinuedResident",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "MoneyAndBedIT",
+   "method": "transfersOfAnotherAmount",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
    "class": "NextTermRequestIT",
    "method": "extensionsAndEndOfStay",
    "result": "Passed",
@@ -4680,6 +7425,12 @@
   {
    "class": "NextTermRequestIT",
    "method": "windowListAndBulk",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "NextTermRequestIT",
+   "method": "endOfStayIsNotDecided",
    "result": "Passed",
    "level": "integration"
   },
@@ -4715,12 +7466,6 @@
   },
   {
    "class": "OperationsIT",
-   "method": "search",
-   "result": "Passed",
-   "level": "integration"
-  },
-  {
-   "class": "OperationsIT",
    "method": "routingShowsWorkload",
    "result": "Passed",
    "level": "integration"
@@ -4744,8 +7489,68 @@
    "level": "integration"
   },
   {
+   "class": "OperationsRulesIT",
+   "method": "inspectionFollowUp",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "OperationsRulesIT",
+   "method": "guestInsideStays",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "OperationsRulesIT",
+   "method": "reopenAndWithdraw",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "OperationsRulesIT",
+   "method": "disposedWithAReason",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "OperationsRulesIT",
+   "method": "familyDayHoursAndNames",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "OperationsRulesIT",
+   "method": "moveIntoARetiredRoom",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "OperationsRulesIT",
+   "method": "foundGoodAgain",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "OperationsRulesIT",
+   "method": "passOfAStudentWhoLeft",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "OperationsRulesIT",
+   "method": "overdueGuestsAreRemindedAutomatically",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
    "class": "PasswordFlowIT",
    "method": "resetChangesPasswordAndRevokesSessions",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "PasswordFlowIT",
+   "method": "checkLinkBeforeTheForm",
    "result": "Passed",
    "level": "integration"
   },
@@ -4810,6 +7615,24 @@
    "level": "integration"
   },
   {
+   "class": "PaymentClaimIT",
+   "method": "skippedReasonsAreTranslated",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "PaymentClaimIT",
+   "method": "nextTermFeesCanBeFiltered",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "PaymentClaimIT",
+   "method": "claimViewCarriesTheRejectionLimit",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
    "class": "PaymentDeskIT",
    "method": "manualConfirmationRules",
    "result": "Passed",
@@ -4836,6 +7659,48 @@
   {
    "class": "PaymentsIT",
    "method": "invoicesArePrivate",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "PrivacyIT",
+   "method": "approvedErasureAnonymisesTheAccount",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "PrivacyIT",
+   "method": "scheduledRetentionRunsInATransaction",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "PrivacyIT",
+   "method": "exportHoldsOnlyTheStudentsOwnData",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "PrivacyIT",
+   "method": "erasureIsBlockedWhileTheStudentHoldsABed",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "PrivacyIT",
+   "method": "refundAccountsAreClearedAfterTheRetention",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "PrivacyIT",
+   "method": "erasureQueueIsForManagers",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "PrivacyIT",
+   "method": "consentToTheCurrentNoticeOnly",
    "result": "Passed",
    "level": "integration"
   },
@@ -5020,6 +7885,30 @@
    "level": "integration"
   },
   {
+   "class": "DecisionRulesIT",
+   "method": "refundDecisions",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DecisionRulesIT",
+   "method": "assignmentConflicts",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DecisionRulesIT",
+   "method": "refundPayments",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DecisionRulesIT",
+   "method": "inspectedRoom",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
    "class": "DeskRegressionIT",
    "method": "be2nd02_doubleSubmittedCheckOutSettlesOnce",
    "result": "Passed",
@@ -5051,13 +7940,37 @@
   },
   {
    "class": "DeskRegressionIT",
+   "method": "aReadingWithADigitTooManyIsRefused",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DeskRegressionIT",
    "method": "beOps01_furnitureReportAttachesToCurrentStay",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DeskRegressionIT",
+   "method": "furnitureDeclarationPhotosReachTheCheckOutDesk",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "FileLinksRegressionIT",
+   "method": "inlineFilesAreSandboxed",
    "result": "Passed",
    "level": "integration"
   },
   {
    "class": "FileLinksRegressionIT",
    "method": "signedLinksAreCheckedStrictly",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "FileLinksRegressionIT",
+   "method": "missingBytesAnswerNotFound",
    "result": "Passed",
    "level": "integration"
   },
@@ -5224,6 +8137,216 @@
    "level": "integration"
   },
   {
+   "class": "Wave3AssignmentRegressionIT",
+   "method": "sharedDamageIsChargedOnce",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3AssignmentRegressionIT",
+   "method": "lateCheckInAndCheckOutDraftFollowAMove",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3AssignmentRegressionIT",
+   "method": "deskLateCheckInIsLimited",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3AssignmentRegressionIT",
+   "method": "blocklessItemIsWaitlisted",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3AssignmentRegressionIT",
+   "method": "duplicateOnlineLateCheckInStoresNoFile",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3BillingRegressionIT",
+   "method": "refundPaymentQr",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3BillingRegressionIT",
+   "method": "collectedTodayCountsConfirmations",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3BillingRegressionIT",
+   "method": "backOfficeVisitDoesNotStartQrWindow",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3BillingRegressionIT",
+   "method": "refundPaymentWithoutAccount",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3BillingRegressionIT",
+   "method": "customRefundRuleApplies",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3BillingRegressionIT",
+   "method": "rejectedClaimExplainsTheState",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3BillingRegressionIT",
+   "method": "inactiveRuleIsNotAnnounced",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3BillingRegressionIT",
+   "method": "customRuleRefusedForSettlementOrInactive",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3BillingRegressionIT",
+   "method": "waitlistRefundIsLinkedToTheDeposit",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3OperationsRegressionIT",
+   "method": "oneOffScheduleCompletes",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3OperationsRegressionIT",
+   "method": "resolvedRequestClosesAutomatically",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3OperationsRegressionIT",
+   "method": "registrationWaitsForTheCancellation",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3OperationsRegressionIT",
+   "method": "runsDoNotOverlap",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3OperationsRegressionIT",
+   "method": "reactivatedScheduleRunsAgain",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3OperationsRegressionIT",
+   "method": "closedRequestTakesOnlyInternalNotes",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3OpsIT",
+   "method": "differentJobsRunOneAtATime",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3OpsIT",
+   "method": "assistantLimitIsKeptInDatabase",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3OpsIT",
+   "method": "concurrentRunsOfOneJobActOnce",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3OpsIT",
+   "method": "lastRunsStayQuick",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3OpsIT",
+   "method": "jobsWaitWhilePaused",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3OpsIT",
+   "method": "rateLimitSurvivesRestart",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3OpsIT",
+   "method": "healthIsAdminOnly",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3OpsIT",
+   "method": "failedRunIsRecordedWithoutMessage",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3SecurityRegressionIT",
+   "method": "forfeitWaitsForLockedAllocation",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3SecurityRegressionIT",
+   "method": "deviceTokenIsReboundOnlyAfterOwnerLetsGo",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3SecurityRegressionIT",
+   "method": "adminCannotReadRoomChangeAndSwapQueues",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3SecurityRegressionIT",
+   "method": "duplicateTerminationDoesNotRollBackBilling",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3SecurityRegressionIT",
+   "method": "notificationFailureKeepsPaymentConfirmation",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3SecurityRegressionIT",
+   "method": "lockedAccountRevealsNothingToWrongPassword",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3SecurityRegressionIT",
+   "method": "adminCannotReadMaintenanceQueue",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
    "class": "RenewalIT",
    "method": "unpaidFeesReleaseTheBed",
    "result": "Passed",
@@ -5320,6 +8443,126 @@
    "level": "integration"
   },
   {
+   "class": "Repro2IT",
+   "method": "f11_familyDayPassAfterCheckOut",
+   "result": "Failed",
+   "level": "integration"
+  },
+  {
+   "class": "Repro2IT",
+   "method": "f4b_balanceClaimAfterNotEnrolled",
+   "result": "Failed",
+   "level": "integration"
+  },
+  {
+   "class": "Repro2IT",
+   "method": "f3b_unlimitedFalseClaims",
+   "result": "Failed",
+   "level": "integration"
+  },
+  {
+   "class": "Repro2IT",
+   "method": "f13_reopenKeepsThePastSla",
+   "result": "Failed",
+   "level": "integration"
+  },
+  {
+   "class": "Repro2IT",
+   "method": "f8_timelineOrder",
+   "result": "Failed",
+   "level": "integration"
+  },
+  {
+   "class": "Repro2IT",
+   "method": "f6b_terminationCancelledAfterTheWindowOpened",
+   "result": "Failed",
+   "level": "integration"
+  },
+  {
+   "class": "Repro2IT",
+   "method": "f10_checkInWhileThePreviousOccupantIsStillThere",
+   "result": "Failed",
+   "level": "integration"
+  },
+  {
+   "class": "ReproIT",
+   "method": "f3_falseClaimLiftsTheDebtBlock",
+   "result": "Failed",
+   "level": "integration"
+  },
+  {
+   "class": "ReproIT",
+   "method": "f7_realRunWhileRegistrationIsOpen",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "ReproIT",
+   "method": "f5_unreviewedApplicationAfterCheckInStarts",
+   "result": "Failed",
+   "level": "integration"
+  },
+  {
+   "class": "ReproIT",
+   "method": "f4_claimConfirmedAfterTheBedWasReleased",
+   "result": "Failed",
+   "level": "integration"
+  },
+  {
+   "class": "ReproIT",
+   "method": "f2_overdueTerminationOfAContinuedResident",
+   "result": "Failed",
+   "level": "integration"
+  },
+  {
+   "class": "ReproIT",
+   "method": "f6_residentAfterTheWindowOpened",
+   "result": "Failed",
+   "level": "integration"
+  },
+  {
+   "class": "ReproIT",
+   "method": "f1_feesIssuedAfterTheDeadline",
+   "result": "Failed",
+   "level": "integration"
+  },
+  {
+   "class": "ReproIT",
+   "method": "f9_checkOutWithAWaitingUtilityClaim",
+   "result": "Failed",
+   "level": "integration"
+  },
+  {
+   "class": "RequestRulesIT",
+   "method": "ruleFieldsAreChecked",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "RequestRulesIT",
+   "method": "roomChangeEscalationChoices",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "RequestRulesIT",
+   "method": "gapsAndWhoGetsTheRequest",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "RequestRulesIT",
+   "method": "reopenedRequestsEscalate",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "RequestRulesIT",
+   "method": "swapAnswers",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
    "class": "ResidenceIT",
    "method": "unpaidBalanceIsForfeited",
    "result": "Passed",
@@ -5393,6 +8636,12 @@
   },
   {
    "class": "Round2IT",
+   "method": "offersFollowTheMaxOptionsParameter",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Round2IT",
    "method": "waitlistEndsWhenCheckInStarts",
    "result": "Passed",
    "level": "integration"
@@ -5400,6 +8649,12 @@
   {
    "class": "Round2IT",
    "method": "managerRunsRound2",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "RoutingIT",
+   "method": "typeChangeDropsTheCategory",
    "result": "Passed",
    "level": "integration"
   },
@@ -5418,6 +8673,12 @@
   {
    "class": "RoutingIT",
    "method": "rulesAndTimers",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "EndpointRoleSweepIT",
+   "method": "studentIsDeniedEveryBackOfficeEndpoint",
    "result": "Passed",
    "level": "integration"
   },
@@ -5441,6 +8702,12 @@
   },
   {
    "class": "GoogleSignUpIT",
+   "method": "demoResetGoesBackToTheFirstSignIn",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "GoogleSignUpIT",
    "method": "signUpFormWaitsForAManager",
    "result": "Passed",
    "level": "integration"
@@ -5454,6 +8721,12 @@
   {
    "class": "MeterRemindersIT",
    "method": "lateMonthIsFlaggedAndRemindedOnce",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "DemoMailIT",
+   "method": "onlyScenarioAccountsGetEmails",
    "result": "Passed",
    "level": "integration"
   },
@@ -5472,6 +8745,12 @@
   {
    "class": "ShiftGateIT",
    "method": "otherWorkInsideTheShiftNeedsConfirmation",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "ShiftGateIT",
+   "method": "overlappingShiftsAreRefused",
    "result": "Passed",
    "level": "integration"
   },
@@ -5770,6 +9049,108 @@
    "level": "integration"
   },
   {
+   "class": "Wave3QaLoadIT",
+   "method": "assignmentRunOverACampusSizedIntake",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3QaLoadIT",
+   "method": "thirtySevenPaymentConfirmationsAtOnce",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3QaLoadIT",
+   "method": "twoManagersConfirmTheSameClaimsAtOnce",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3QaRegressionIT",
+   "method": "noClaimOnARejectedApplication",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3QaRegressionIT",
+   "method": "forgedAssistantTurnWithARealSignatureIsDropped",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3QaRegressionIT",
+   "method": "noClaimOnACancelledApplication",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3QaRegressionIT",
+   "method": "demoResetIsRefusedWhenTheToolsAreOff",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3QaRegressionIT",
+   "method": "periodEndingTodayCannotBeClosed",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3QaRegressionIT",
+   "method": "promptHoldsOnlyTheStudentsOwnData",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3QaRegressionIT",
+   "method": "checkOutRefundIsDecidedByManagersOnly",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3QaRegressionIT",
+   "method": "renewedAllocationChecksOutOnce",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3QaRegressionIT",
+   "method": "endedPeriodPassesTheDateCheck",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3QaRegressionIT",
+   "method": "parallelCheckOutRefundsOnce",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3QaRegressionIT",
+   "method": "assignmentRunKeepsGendersInTheirBlocks",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3RequestsIT",
+   "method": "temporaryBedReallyMovesTheStudent",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3RequestsIT",
+   "method": "roomChangeRefusesABedInTheSameRoom",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "Wave3RequestsIT",
+   "method": "extensionApprovalRechecksTheMaximum",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
    "class": "WeekScheduleIT",
    "method": "handlesFollowTheStaffPortal",
    "result": "Passed",
@@ -5778,6 +9159,18 @@
   {
    "class": "WeekScheduleIT",
    "method": "adminChoosesTheReminderDay",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "WeekScheduleIT",
+   "method": "pastDaysOfThisWeekKeepTheirShifts",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "WeekScheduleIT",
+   "method": "overlappingShiftsAreRefused",
    "result": "Passed",
    "level": "integration"
   },
@@ -5810,9 +9203,138 @@
    "method": "staffSeeNextWeekOnceSent",
    "result": "Passed",
    "level": "integration"
+  },
+  {
+   "class": "WorkSummaryIT",
+   "method": "studentsAreRefusedAndAdminSeesOnlyTheirs",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "WorkSummaryIT",
+   "method": "managersCountEscalations",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "WorkSummaryIT",
+   "method": "staffCountTheirOwnWork",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "WorkSummaryIT",
+   "method": "unassignedRequestsCountForTheBlocksStaff",
+   "result": "Passed",
+   "level": "integration"
   }
  ],
  "web": [
+  {
+   "class": "test",
+   "method": "turnsToSend leaves out errors and turns the API would refuse",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "turnsToSend leaves out a question whose answer was stopped or failed, and the stopped answer",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "turnsToSend keeps only the last turns",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "scenarioInSeveralSteps",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "ongoingCollectsTheRest",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "accountsKeepTheirOrder",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "empty inputs",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "patchesNoArgDate: now and new Date() run ahead by the offset",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "keepsExplicitDates: dates built from values do not move",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "instanceofStillWorks",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "dropsPatchWhenOffsetZero",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "subscribers hear changes only",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "ignores values that are not a number of seconds",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "a date made before the clock moved is still a Date",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "demoServerFollowsTheHeader",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "placeMilestones spreads by time",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "placeMilestones keeps a minimum gap",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "placeMilestones alternates label rows",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "placeMilestones handles one milestone and none",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "nowPct places now between the milestones and clamps",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "nowPct follows the gap-adjusted positions",
+   "result": "Passed"
+  },
   {
    "class": "test",
    "method": "a photo can be added to a Damaged or Missing furniture item only",
@@ -5835,6 +9357,16 @@
   },
   {
    "class": "test",
+   "method": "parseReading: one reader for every meter input (WEB-OPS-17)",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "byteSize picks the unit",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
    "method": "&quot;Remember me&quot; keeps the session in localStorage",
    "result": "Passed"
   },
@@ -5846,6 +9378,21 @@
   {
    "class": "test",
    "method": "a refresh without remember stays where the session is; sign-out clears both",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "complete events are parsed, the unfinished tail is kept",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "CRLF lines, multi-line data and comments",
+   "result": "Passed"
+  },
+  {
+   "class": "test",
+   "method": "photoProblem accepts JPEG and PNG up to the limit",
    "result": "Passed"
   }
  ],
@@ -5861,6 +9408,26 @@
    "result": "Passed"
   },
   {
+   "name": "a decimal comma or point reads as the same number",
+   "file": "meter_test.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "an ambiguous or non-number reading is refused, not sent as null",
+   "file": "meter_test.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "a network failure shows the last copy, marked offline; a server error does not",
+   "file": "offline_room_test.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "without a copy the network error still shows",
+   "file": "offline_room_test.dart",
+   "result": "Passed"
+  },
+  {
    "name": "the notification that started the app and later taps open their links",
    "file": "push_taps_test.dart",
    "result": "Passed"
@@ -5868,6 +9435,11 @@
   {
    "name": "nothing opens when no notification was tapped",
    "file": "push_taps_test.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "signing out forgets the assistant conversation",
+   "file": "widget_tester.dart",
    "result": "Passed"
   },
   {
@@ -5881,17 +9453,52 @@
    "result": "Passed"
   },
   {
+   "name": "serverNowFollowsOffset",
+   "file": "server_now_test.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "zeroOffsetIsDeviceTime",
+   "file": "server_now_test.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "the streamed answer is kept with its signature, a reset clears the text so far",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "the token lives in secure storage and survives a restart; prefs hold no token",
+   "file": "session_test.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "a token an older version left in plain prefs moves to secure storage once",
+   "file": "session_test.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "a server without the stream answers through /chat",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
    "name": "money, days and instants read like the web",
    "file": "widget_test.dart",
    "result": "Passed"
   },
   {
-   "name": "JSON reading treats blanks and nulls alike",
-   "file": "widget_test.dart",
+   "name": "chipShowsOnADemoServerOnly",
+   "file": "widget_tester.dart",
    "result": "Passed"
   },
   {
-   "name": "signing out forgets the assistant conversation",
+   "name": "countdowns use the server time",
+   "file": "server_now_test.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "an error event shows as an error turn",
    "file": "widget_tester.dart",
    "result": "Passed"
   },
@@ -5901,12 +9508,52 @@
    "result": "Passed"
   },
   {
+   "name": "a field with a new error scrolls into view",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Home: a student with a Room has a Check-in tile that opens the inventory",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "API texts read in Vietnamese on a Vietnamese phone, joined parts too",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "JSON reading treats blanks and nulls alike",
+   "file": "widget_test.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Payments: outstanding, the invoices and an Invoice opening its detail",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
    "name": "sign-in needs an email and a password",
    "file": "widget_tester.dart",
    "result": "Passed"
   },
   {
-   "name": "Payments: outstanding, the invoices and an Invoice opening its detail",
+   "name": "a 401 signs out: the sign-in screen shows and the store is empty",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "sign-in offers Google without build settings",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "My data: accept the notice and ask to erase (D3)",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Invoice payment: a rejected transfer shows the reason, the new deadline and what is left (D4)",
    "file": "widget_tester.dart",
    "result": "Passed"
   },
@@ -5921,12 +9568,22 @@
    "result": "Passed"
   },
   {
+   "name": "signing out unregisters the device, ends the session and clears the store",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
    "name": "My Room: the Room, the door code, the next Term and its requests",
    "file": "widget_tester.dart",
    "result": "Passed"
   },
   {
    "name": "Activity: applications, requests with their actions, and notifications",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "a Staff sign-in on the app ends the session it opened (MOB-12)",
    "file": "widget_tester.dart",
    "result": "Passed"
   },
@@ -5992,6 +9649,81 @@
   },
   {
    "name": "Assistant: the question field stays above the keyboard",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Check-in inventory: conditions as chips, the guide, the count and photos",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Check-in inventory: the final record with its steps and what Staff checked",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Check-in inventory: My Room keeps the way back to a final inventory",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "My Room: declaring an item opens the Check-out page, where photos are taken",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "My Room: the check-out card leads to the furniture charges to answer",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Home: Check-in and Check-out are two tiles; Check-out asks for an answer once Staff record the charges",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Check-out: the period, the furniture report Good by default, and a photo before saving",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Check-out: a declared item shows its photos and a camera button",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Check-out: the student enters the meter readings",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Check-out: the declaration is submitted once every item and the meters have a photo",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Check-out: the student disagrees with the charges and waits for Staff",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Check-out: an open disagreement hides Agree until Staff answer",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Check-out: once Staff record the charges the report is read-only and the charges show",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Home: a student not continuing next Term sees the Check-out tile",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
+   "name": "Home: the Check-out tile stays after the check-out and says it is done",
    "file": "widget_tester.dart",
    "result": "Passed"
   },

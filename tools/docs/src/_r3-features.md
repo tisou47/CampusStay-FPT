@@ -1,6 +1,6 @@
 ### 3.2 Accounts, staff and audit (AUTH)
 
-60 endpoints in 10 controllers.
+67 endpoints in 11 controllers.
 
 #### 3.2.1 Admin User
 
@@ -41,6 +41,7 @@ Table: Endpoints of Auth
 | GET | `/auth/me` | signed in | Me |
 | PUT | `/auth/me/locale` | signed in | Locale |
 | POST | `/auth/password/forgot` | public | Forgot |
+| POST | `/auth/password/check-link` | public | Check Link |
 | POST | `/auth/password/reset` | public | Reset |
 | POST | `/auth/password/set` | signed in | Set First |
 | POST | `/auth/password/change` | signed in | Change |
@@ -92,7 +93,31 @@ Table: Endpoints of Block Staff
 | ITEM_CLOSED | Some of this work was closed or moved meanwhile. Reload the list and try again. |
 |  | This staff member does not exist. |
 
-#### 3.2.4 Reconciliation
+#### 3.2.4 Privacy
+
+My data under Decree 13/2023 (W3-D3, contract "My data"): the student's own side and the Managers' queue.
+
+Table: Endpoints of Privacy
+| Method | Path | Access | Function |
+|---|---|---|---|
+| GET | `/students/me/privacy` | STUDENT | Status |
+| POST | `/students/me/privacy/consent` | STUDENT | Consent |
+| GET | `/students/me/privacy/export` | STUDENT | Export |
+| POST | `/students/me/privacy/erasure` | STUDENT | Erasure |
+| GET | `/privacy/erasure-requests` | signed in | Requests |
+| POST | `/privacy/erasure-requests/{id}/decision` | signed in | Decide |
+
+*Validation messages:* Use at most 500 characters.
+
+*Rules and error conditions (code, message), 3 in total:*
+
+| Code | Message |
+|---|---|
+| ALREADY_DECIDED | This erasure request has already been decided. |
+| ERASURE_PENDING | Your erasure request is already waiting for a Manager. |
+|  | This erasure request does not exist. |
+
+#### 3.2.5 Reconciliation
 
 Manager › Reconciliation: the enrolled list (or a leavers list) of a Term against its residents (D-28, spec §6.12).
 
@@ -114,7 +139,7 @@ Table: Endpoints of Reconciliation
 | ALREADY_RESOLVED | This item is already resolved. |
 |  | This reconciliation does not exist. |
 
-#### 3.2.5 Refund Account
+#### 3.2.6 Refund Account
 
 The student's own refund bank account (A-62) and the banks it can be at (R-22).
 
@@ -127,7 +152,7 @@ Table: Endpoints of Refund Account
 
 *Validation messages:* Use at most 100 characters. · Enter the account number: 6 to 20 digits. · Choose the bank from the list.
 
-#### 3.2.6 Staff Account
+#### 3.2.7 Staff Account
 
 Manager › Staff accounts: create, edit, disable Staff and choose their Blocks (spec §3; contract change A-21).
 
@@ -148,7 +173,7 @@ Table: Endpoints of Staff Account
 | BAD_PARAMETER | Choose a status from the list. |
 |  | NOT_INVITED |
 
-#### 3.2.7 Student Account
+#### 3.2.8 Student Account
 
 Manager › Students: the student list, the student hub, directory fields, verification and locking (spec §6.2, §11.3; contract change A-19).
 
@@ -177,7 +202,7 @@ Table: Endpoints of Student Account
 | NOT_PENDING | This account is not waiting for verification. |
 |  | This student does not exist. |
 
-#### 3.2.8 Student Contact
+#### 3.2.9 Student Contact
 
 The student's own contact details and emergency contacts on My profile (/students/** is Student only).
 
@@ -200,7 +225,7 @@ Table: Endpoints of Student Contact
 | EMERGENCY_CONTACTS_FULL | You already have the most emergency contacts allowed. Edit or remove one first. |
 |  | This emergency contact does not exist. |
 
-#### 3.2.9 Student Import
+#### 3.2.10 Student Import
 
 Manager › Import student list: template, upload and preview, confirm, history (D-07, spec §6.2; contract change A-20).
 
@@ -221,7 +246,7 @@ Table: Endpoints of Student Import
 | IMPORT_APPLIED | This file was already imported. |
 |  | This import does not exist. |
 
-#### 3.2.10 Student Verification
+#### 3.2.11 Student Verification
 
 The student's own sign-up form and verification status (ADR-26, contract change A-18; /students/** is Student only).
 
@@ -241,7 +266,7 @@ Table: Endpoints of Student Verification
 
 ### 3.3 Terms and settings (CFG)
 
-40 endpoints in 9 controllers.
+44 endpoints in 10 controllers.
 
 #### 3.3.1 Admin Catalog
 
@@ -346,15 +371,20 @@ Admin › System › Reset demo data (demo servers only, DEMO_TOOLS=true).
 Table: Endpoints of Demo
 | Method | Path | Access | Function |
 |---|---|---|---|
+| GET | `/admin/demo/accounts` | ADMIN | Accounts |
 | GET | `/admin/demo` | ADMIN | Status |
 | GET | `/admin/demo/files/{kind}` | ADMIN | File |
+| GET | `/admin/demo/clock` | ADMIN | Clock |
+| POST | `/admin/demo/clock` | ADMIN | Jump |
 | POST | `/admin/demo/reset` | ADMIN | Reset |
 
-*Rules and error conditions (code, message), 4 in total:*
+*Rules and error conditions (code, message), 6 in total:*
 
 | Code | Message |
 |---|---|
 | DEMO_BASE_DATA_MISSING | The demo accounts of the base data are missing. Load the base data (db/seed) first. |
+| DEMO_JUMP_RUNNING | A jump is running. Wait for it to end, then try again. |
+| DEMO_RESET_RUNNING | A stage is being loaded. Wait for it to end, then try again. |
 | DEMO_STAGE_NEEDED | Load stage A, B or C first: no door code of Block A must change. |
 | DEMO_TOOLS_OFF | The demo tools are off on this server. |
 |  | This demo file does not exist. |
@@ -369,7 +399,16 @@ Table: Endpoints of Registration Period
 | GET | `/registration-periods/current` | signed in | Current |
 | GET | `/registration-periods/{termId}` | signed in | Details |
 
-#### 3.3.8 Term
+#### 3.3.8 System Health
+
+Admin › System health (D2).
+
+Table: Endpoints of System Health
+| Method | Path | Access | Function |
+|---|---|---|---|
+| GET | `/admin/system/health` | ADMIN | Health |
+
+#### 3.3.9 Term
 
 GET /terms — every signed-in role; for a student current is their own Term (C-19).
 
@@ -378,7 +417,7 @@ Table: Endpoints of Term
 |---|---|---|---|
 | GET | `/terms` | signed in | List |
 
-#### 3.3.9 Term Request
+#### 3.3.10 Term Request
 
 /term-requests — registration-period requests (A-28, spec §6.3): Managers send and change their requests; Managers and the Admin read them and comment; the Admin answers (/decision) and builds the Term from one in the wizard.
 
@@ -408,7 +447,7 @@ Table: Endpoints of Term Request
 
 ### 3.4 Inventory (INV)
 
-40 endpoints in 7 controllers.
+43 endpoints in 7 controllers.
 
 #### 3.4.1 Admin Building
 
@@ -471,13 +510,12 @@ Table: Endpoints of Door Code
 | POST | `/door-codes/{room}/cancel` | signed in | Cancel |
 | POST | `/door-codes/{room}/reveal` | signed in | Reveal |
 
-*Rules and error conditions (code, message), 3 in total:*
+*Rules and error conditions (code, message), 2 in total:*
 
 | Code | Message |
 |---|---|
 | DOOR_CODE_NOT_READY | Your door code is not ready yet. |
 | NO_PROPOSED_CODE | Room  |
-|  | You do not hold a Bed this Term. |
 
 #### 3.4.4 Furniture
 
@@ -496,7 +534,7 @@ Table: Endpoints of Furniture
 | POST | `/furniture/moves/{id}/done` | signed in | Done |
 | POST | `/furniture/moves/{id}/cancel` | signed in | Cancel |
 
-*Rules and error conditions (code, message), 7 in total:*
+*Rules and error conditions (code, message), 8 in total:*
 
 | Code | Message |
 |---|---|
@@ -504,8 +542,9 @@ Table: Endpoints of Furniture
 | ITEM_DISPOSED | Item  |
 | MOVE_CLOSED | This move is already  |
 | MOVE_PLANNED | Item  |
-|  | This furniture item does not exist. |
 |  | This move does not exist. |
+|  | ROOM_RETIRED |
+|  | This furniture item does not exist. |
 | SAME_LOCATION | Item  |
 
 #### 3.4.5 Inventory
@@ -517,6 +556,7 @@ Table: Endpoints of Inventory
 |---|---|---|---|
 | GET | `/inventory/structure` | signed in | Structure |
 | GET | `/inventory/rooms` | signed in | Rooms |
+| GET | `/inventory/floors` | signed in | Floors |
 | POST | `/inventory/room-codes` | signed in | Room Codes |
 | GET | `/inventory/rooms/{code}` | signed in | Room |
 | GET | `/inventory/rooms/{code}/details` | signed in | Details |
@@ -564,25 +604,20 @@ Table: Endpoints of Student Room
 | POST | `/students/me/door-code/reveal` | STUDENT | Reveal |
 | GET | `/students/me/furniture` | STUDENT | Furniture |
 | PUT | `/students/me/furniture/report` | STUDENT | Report |
+| POST | `/students/me/furniture/report/photos` | STUDENT | Add Report Photo |
+| DELETE | `/students/me/furniture/report/photos/{id}` | STUDENT | Remove Report Photo |
 
-*Rules and error conditions (code, message), 10 in total:*
+*Rules and error conditions (code, message), 3 in total:*
 
 | Code | Message |
 |---|---|
-| CROSS_BLOCK | Only a Manager moves furniture to another Block. |
 | DOOR_CODE_NOT_READY | Your door code is not ready yet. |
-| ITEM_DISPOSED | Item  |
-| MOVE_CLOSED | This move is already  |
-| MOVE_PLANNED | Item  |
 | NO_PROPOSED_CODE | Room  |
-|  | You do not hold a Bed this Term. |
 |  | This furniture item does not exist. |
-|  | This move does not exist. |
-| SAME_LOCATION | Item  |
 
 ### 3.5 Applications (APP)
 
-17 endpoints in 3 controllers.
+18 endpoints in 3 controllers.
 
 #### 3.5.1 Application
 
@@ -596,6 +631,7 @@ Table: Endpoints of Application
 | POST | `/applications` | signed in | Create |
 | GET | `/applications/{id}` | signed in | Detail |
 | GET | `/applications` | signed in | Queue |
+| POST | `/applications/{id}/start-review` | signed in | Start Review |
 | POST | `/applications/{id}/review` | signed in | Review |
 | POST | `/applications/bulk-review` | signed in | Bulk Review |
 | POST | `/applications/{id}/cancel` | signed in | Cancel |
@@ -603,7 +639,7 @@ Table: Endpoints of Application
 
 *Validation messages:* Enter the student code. · Enter a valid student code. · Enter a phone number of 8 to 15 digits. · Enter a valid email. · Use at most 150 characters. · Keep the reason under 500 characters. · Accept or decline the invitation. · Choose Approved or Rejected. · Keep the note under 500 characters. · Select at least one Application. · Choose a decision.
 
-*Rules and error conditions (code, message), 15 in total:*
+*Rules and error conditions (code, message), 16 in total:*
 
 | Code | Message |
 |---|---|
@@ -615,10 +651,10 @@ Table: Endpoints of Application
 | INVITATION_CLOSED | This invitation is no longer open. |
 | NO_STUDENT_RECORD | Your student record was not found. Contact the dormitory office. |
 | NOT_ELIGIBLE | You cannot apply for  |
+| NOT_SUBMITTED | Only a submitted application can be taken into review. |
 |  | This Application does not exist. |
-|  | This Term does not exist. |
 
-*+5 more in section 5.3.*
+*+6 more in section 5.3.*
 
 #### 3.5.2 Round2
 
@@ -660,7 +696,7 @@ Table: Endpoints of Student
 
 ### 3.6 Assignment and residence (ASG)
 
-63 endpoints in 9 controllers.
+70 endpoints in 9 controllers.
 
 #### 3.6.1 Assignment
 
@@ -682,9 +718,9 @@ Table: Endpoints of Assignment
 | POST | `/assignment-runs/{runId}/return` | signed in | Return To Staff |
 | GET | `/approvals/assignment` | signed in | Approval |
 
-*Validation messages:* Choose a Block. · Tell Staff what to change. · Keep the comment under 500 characters.
+*Validation messages:* Choose a Block. · Keep the reason under 500 characters. · Tell Staff what to change. · Keep the comment under 500 characters.
 
-*Rules and error conditions (code, message), 12 in total:*
+*Rules and error conditions (code, message), 14 in total:*
 
 | Code | Message |
 |---|---|
@@ -694,12 +730,12 @@ Table: Endpoints of Assignment
 | DRY_RUN | A dry run is a preview: it cannot be changed or submitted. |
 | NO_BED_LEFT | No free Bed of that kind is left. Choose another option or the waitlist. |
 | NOT_SUBMITTED | Block  |
+| NOTHING_TO_ASSIGN | No approved application of  |
 |  | This run does not exist. |
 |  | This Application is not in the run. |
 |  | RENEWAL_REQUESTS_OPEN |
-| RENEWAL_FILING | Continuing residents can still file next-Term requests |
 
-*+2 more in section 5.3.*
+*+4 more in section 5.3.*
 
 #### 3.6.2 Check Out Furniture
 
@@ -713,23 +749,35 @@ Table: Endpoints of Check Out Furniture
 | POST | `/check-outs/{allocationId}/damage-claims` | signed in | Claim |
 | GET | `/check-out-reviews` | signed in | Reviews |
 | POST | `/check-out-reviews/{allocationId}/{itemId}` | signed in | Decide |
+| POST | `/check-out-reviews/claims/{claimId}` | signed in | Decide Claim |
 | GET | `/students/me/check-out` | STUDENT | Mine |
+| PUT | `/students/me/check-out/meters` | STUDENT | Save Meters |
+| POST | `/students/me/check-out/meters/photos` | STUDENT | Add Meter Photo |
+| DELETE | `/students/me/check-out/meters/photos/{id}` | STUDENT | Remove Meter Photo |
+| POST | `/students/me/check-out/submit` | STUDENT | Submit Declaration |
+| POST | `/students/me/check-out/dispute` | STUDENT | Dispute |
+| POST | `/check-outs/{allocationId}/dispute/answer` | signed in | Answer Dispute |
 | POST | `/students/me/check-out/agree` | STUDENT | Agree |
 | POST | `/students/me/damage-claims/{id}` | STUDENT | Answer |
 
-*Validation messages:* Enter a reading of 0 or more. · Enter a valid reading. · Keep the note under 300 characters. · Keep the reason under 300 characters.
+*Validation messages:* Enter a reading of 0 or more. · Enter a valid reading. · Keep the reason under 500 characters. · Keep the answer under 500 characters. · Keep the note under 300 characters. · Keep the reason under 300 characters.
 
-*Rules and error conditions (code, message), 7 in total:*
+*Rules and error conditions (code, message), 13 in total:*
 
 | Code | Message |
 |---|---|
+| ALREADY_AGREED | You have already agreed with these charges. |
 | ALREADY_CHECKED_OUT | This student has already checked out. |
+| DECLARATION_SUBMITTED | You have submitted your check-out declaration; it can no longer be changed. |
+| DISPUTE_OPEN | Staff are checking your disagreement; agree once they answer. |
+| NO_OPEN_DISPUTE | The student has no disagreement to answer. |
 | NOTHING_TO_AGREE | Staff have not recorded your check-out yet. |
+| NOTHING_TO_DISPUTE | Staff have not recorded your check-out yet. |
 | NOTHING_TO_REVIEW | This item is not waiting for a Manager. |
 |  | No check-out to review. |
 |  | This damage record does not exist. |
-|  | This damage record does not exist or can no longer be answered. |
-|  | This Allocation does not exist. |
+
+*+3 more in section 5.3.*
 
 #### 3.6.3 Desk
 
@@ -786,9 +834,9 @@ Table: Endpoints of Handover
 | POST | `/handovers/{id}/cancel` | signed in | Cancel |
 | POST | `/handovers/{id}/late` | signed in | Accept Late |
 
-*Validation messages:* Keep your comment under 500 characters. · Describe what you found in at most 500 characters. · Keep the reason under 500 characters.
+*Validation messages:* Keep your comment under 500 characters. · Describe what you found in at most 500 characters. · Keep the reason under 500 characters. · Enter a valid reading.
 
-*Rules and error conditions (code, message), 16 in total:*
+*Rules and error conditions (code, message), 15 in total:*
 
 | Code | Message |
 |---|---|
@@ -803,7 +851,7 @@ Table: Endpoints of Handover
 | NO_INVENTORY_NEEDED | You have no Room to receive with a check-in inventory. |
 | NO_LATE_REPORT | The student sent no late report. |
 
-*+6 more in section 5.3.*
+*+5 more in section 5.3.*
 
 #### 3.6.5 Late Check In
 
@@ -827,7 +875,7 @@ Table: Endpoints of Late Check In
 | ALREADY_CHECKED_IN | You have already checked in. |
 | ALREADY_DECIDED | This late check-in was already decided. |
 | LATE_REQUEST_CLOSED | The check-in period has ended. Ask the dormitory desk about a late check-in. |
-| LATE_REQUEST_EXISTS | You already asked for a late check-in this Term: one request per Term. |
+| LATE_REQUEST_EXISTS | You already asked for a late check-in this Term. |
 |  | This student has no Bed waiting for check-in. |
 |  | You do not hold a Bed waiting for check-in. |
 |  | This late check-in does not exist. |
@@ -917,7 +965,7 @@ Table: Endpoints of Termination
 
 ### 3.7 Billing (BIL)
 
-30 endpoints in 5 controllers.
+32 endpoints in 5 controllers.
 
 #### 3.7.1 Finance
 
@@ -934,21 +982,25 @@ Table: Endpoints of Finance
 | POST | `/refunds/{id}/account-reminder` | signed in | Remind Account |
 | GET | `/students/me/refunds` | STUDENT | My Refunds |
 | POST | `/refunds/{id}/decision` | signed in | Decide Refund |
+| GET | `/refunds/{id}/payment` | signed in | Refund Payment |
 | POST | `/refunds/{id}/paid` | signed in | Mark Refund Paid |
 
 *Validation messages:* Send at most 200 reminders at a time. · Keep the note under 500 characters. · Keep the reference under 100 characters.
 
-*Rules and error conditions (code, message), 7 in total:*
+*Rules and error conditions (code, message), 10 in total:*
 
 | Code | Message |
 |---|---|
 | ACCOUNT_ENTERED | The student already entered their bank account. |
 | ALREADY_DECIDED | This refund was already decided. |
 | ALREADY_REMINDED | The student was reminded less than a day ago. |
+| NO_REFUND_ACCOUNT | The student has not entered a bank account from the list yet. Remind them to enter it. |
 | NOT_REFUND_APPROVER | This refund is decided by  |
 |  | This refund does not exist. |
 | REFUND_CLOSED | This refund no longer waits for a transfer. |
 | REFUND_NOT_APPROVED | Only an approved refund can be marked paid. |
+| REFUND_ON_HOLD | A payment claim of this student waits for a decision.  |
+| REFUND_SAME_PERSON | The Manager who decided a refund may not pay it. Ask  |
 
 #### 3.7.2 Meter
 
@@ -995,17 +1047,22 @@ Table: Endpoints of Payment Claim
 
 *Validation messages:* Keep the reference under 60 characters. · Select at most 200 Invoices at a time. · Keep the reason under 500 characters.
 
-*Rules and error conditions (code, message), 7 in total:*
+*Rules and error conditions (code, message), 11 in total:*
 
 | Code | Message |
 |---|---|
 | ALREADY_PAID | This Invoice is already paid. |
+| AMOUNT_SHORT | The transfer is less than the Invoice. Return it, or wait for the rest. |
 | CLAIM_WAITING | You already said you transferred this Invoice. A Manager is checking it. |
+| CLAIMS_EXHAUSTED | Your transfer was not found too many times. Show the  |
 | DEADLINE_PASSED | The deadline of this Invoice has passed. |
 | INVOICE_NOT_PAYABLE | This Invoice cannot be paid: it is  |
+| INVOICE_PAYABLE | This transfer pays the Invoice: confirm it instead. |
 | NO_CLAIM_WAITING | No payment claim is waiting for this Invoice. |
 |  | This Invoice does not exist. |
-| UTILITY_OVERDUE | Pay your overdue Utility Invoice first, then the next-Term fee. |
+| TRANSFER_RECORDED | This transfer is already recorded. |
+
+*+1 more in section 5.3.*
 
 #### 3.7.4 Payment Desk
 
@@ -1016,6 +1073,7 @@ Table: Endpoints of Payment Desk
 |---|---|---|---|
 | GET | `/payments` | signed in | List |
 | POST | `/payments/{invoiceId}/confirm` | signed in | Confirm |
+| POST | `/payments/{invoiceId}/return` | signed in | Return Transfer |
 | GET | `/payments/{invoiceId}/receipt-file` | signed in | Receipt File |
 
 *Rules and error conditions (code, message), 1 in total:*
@@ -1060,11 +1118,14 @@ Table: Endpoints of Escalation
 
 *Validation messages:* Keep the note under 1,000 characters.
 
-*Rules and error conditions (code, message), 2 in total:*
+*Rules and error conditions (code, message), 5 in total:*
 
 | Code | Message |
 |---|---|
+| BED_NOT_AVAILABLE | This Bed is not free for this request any more. Choose another one. |
 | ESCALATION_HANDLED | This escalation was already handled. |
+| NO_FREE_BED | No Bed is free in another Room for this student. |
+| NOT_RESIDENT | The student does not live in a Room now: there is nothing to move. |
 |  | This escalation does not exist. |
 
 #### 3.8.2 Next Term Request
@@ -1083,11 +1144,12 @@ Table: Endpoints of Next Term Request
 
 *Validation messages:* Keep the note under 1,000 characters. · Keep the reason under 500 characters. · Decide at most 200 requests at once. · Keep the reason under 1,000 characters.
 
-*Rules and error conditions (code, message), 4 in total:*
+*Rules and error conditions (code, message), 5 in total:*
 
 | Code | Message |
 |---|---|
 | BED_NOT_AVAILABLE | No matching Bed is free for this request. |
+| NOT_AN_EXTENSION | Only an extension is decided here. |
 |  | No requests window is open. |
 |  | This request does not exist. |
 | OPEN_REQUEST | You already have an extension waiting for Staff. |
@@ -1112,13 +1174,13 @@ Table: Endpoints of Room Change
 | Code | Message |
 |---|---|
 | ALREADY_DECIDED | This request was already decided. |
-| BED_NOT_AVAILABLE | This Bed is not free for this request any more. Choose another one. |
 | EXTEND_FIRST | This is the last Term of your stay: ask for an extension first. |
 |  | This Room-Change Request does not exist. |
 |  | ALLOCATION_ENDED |
 | OPEN_REQUEST | You already have an open Room-Change Request for this Term. |
 | OVERDUE_INVOICE | Pay your overdue Invoice before you ask for a room change. |
 | RESERVED_FOR_NEW_STUDENTS | The free Beds of this kind are kept for new students. |
+| SAME_ROOM | This Bed is in the student's own Room. Choose a Bed in another Room. |
 
 #### 3.8.4 Routing
 
@@ -1182,7 +1244,7 @@ Table: Endpoints of Swap
 
 ### 3.9 Maintenance and inspections (MNT)
 
-27 endpoints in 2 controllers.
+29 endpoints in 2 controllers.
 
 #### 3.9.1 Inspection
 
@@ -1210,24 +1272,24 @@ Table: Endpoints of Inspection
 | GET | `/inspection-runs/{id}/rooms` | signed in | Rooms |
 | PUT | `/inspection-runs/{id}/rooms/{room}` | signed in | Save Room |
 | POST | `/inspection-runs/{id}/rooms/{room}/unreachable` | signed in | Unreachable |
+| POST | `/inspection-runs/{id}/rooms/{room}/reopen` | signed in | Reopen Room |
 | POST | `/inspection-runs/{id}/submit` | signed in | Submit |
 
 *Validation messages:* Enter a name of at most 150 characters. · Use at most 100 items.
 
-*Rules and error conditions (code, message), 10 in total:*
+*Rules and error conditions (code, message), 9 in total:*
 
 | Code | Message |
 |---|---|
 | CHECKLIST_ARCHIVED | This checklist is already archived. |
 | CHECKLIST_IN_USE | This checklist has already been used in inspection schedules or runs and cannot be deleted. Archive it instead to preserve history. |
 | CHECKLIST_NOT_PUBLISHED | The checklist of this schedule is not published. |
-| INSPECTION_NOT_ASSIGNED | This inspection run is assigned to another staff member. |
 | NOT_ARCHIVED | Only an archived checklist can be restored. |
 |  | This checklist does not exist. |
-|  | This inspection run does not exist. |
 |  | This inspection schedule does not exist. |
 | ROOM_DONE | This Room is already inspected. |
-| RUN_SUBMITTED | This inspection run is already submitted. |
+| ROOM_OPEN | This Room is still open. |
+| SUBMIT_NOT_CONFIRMED | Some Rooms are not finished. Confirm to send the results anyway. |
 
 #### 3.9.2 Maintenance
 
@@ -1243,18 +1305,23 @@ Table: Endpoints of Maintenance
 | PATCH | `/maintenance-requests/{id}` | signed in | Update |
 | POST | `/maintenance-requests/{id}/updates` | signed in | Add Update |
 | POST | `/maintenance-requests/{id}/confirm` | signed in | Confirm |
+| POST | `/maintenance-requests/{id}/withdraw` | signed in | Withdraw |
 
 *Validation messages:* Keep the comment under 500 characters. · Keep the update under 2,000 characters.
 
-*Rules and error conditions (code, message), 5 in total:*
+*Rules and error conditions (code, message), 9 in total:*
 
 | Code | Message |
 |---|---|
 | ASSIGNED_TO_SOMEONE_ELSE | This request is assigned to  |
+| FURNITURE_ITEM_FIXED | This request was created for this furniture item, which cannot change. |
 | NOT_CHECKED_IN | You can report a problem once you have checked in to your Room. |
 | NOT_RESOLVED | You can confirm the fix once the request is resolved. |
 | NOT_STARTED | Assign the request before you mark it resolved. |
-| REQUEST_CLOSED | This request is closed and cannot change. |
+| NOT_YOUR_REQUEST | Only the student who reported it can withdraw a request. |
+| REQUEST_CLOSED | This request is closed: only internal notes can be added. |
+| REQUEST_STARTED | Work on this request has started, so it can no longer be withdrawn. |
+| STAFF_ASSIGN_SELF_ONLY | Staff take a request for themselves only. A Manager assigns it to someone else. |
 
 ### 3.10 Notifications (NTF)
 
@@ -1312,6 +1379,12 @@ Table: Endpoints of Device
 
 *Validation messages:* The device token is too long.
 
+*Rules and error conditions (code, message), 1 in total:*
+
+| Code | Message |
+|---|---|
+| DEVICE_IN_USE | This device still receives another account's notifications. Sign out of that account first. |
+
 #### 3.10.4 Notification
 
 /notifications: the bell of every layout (all roles); a student's also lists the board's announcements (C-41).
@@ -1356,14 +1429,14 @@ Table: Endpoints of Report
 |---|---|
 |  | There is no export called  |
 
-#### 3.11.2 Search
+#### 3.11.2 Work Summary
 
-The back-office search in the top bar (Staff, Managers, Admin).
+The work waiting for the Staff member, Manager or Admin who asks: menu badges and the Today list.
 
-Table: Endpoints of Search
+Table: Endpoints of Work Summary
 | Method | Path | Access | Function |
 |---|---|---|---|
-| GET | `/search` | signed in | Search |
+| GET | `/work/summary` | signed in | Summary |
 
 ### 3.12 Family Day (VIS)
 
@@ -1468,24 +1541,26 @@ Table: Endpoints of Visitor Desk
 
 ### 3.13 AI assistant (AST)
 
-2 endpoints in 1 controllers.
+3 endpoints in 1 controllers.
 
 #### 3.13.1 Assistant
 
-The students' AI assistant (ADR-28, A-68): whether it is on, and one answer to the conversation sent.
+The students' AI assistant (ADR-28, A-68): whether it is on, and one answer to the conversation sent, whole or streamed as Server-Sent Events (BE-PLT-26).
 
 Table: Endpoints of Assistant
 | Method | Path | Access | Function |
 |---|---|---|---|
 | GET | `/students/me/assistant` | STUDENT | Status |
 | POST | `/students/me/assistant/chat` | STUDENT | Chat |
+| POST | `/students/me/assistant/chat/stream` | STUDENT | Stream |
 
 *Validation messages:* Choose who wrote this message. · Write your question. · Use at most 2000 characters. · This conversation is not valid. Start a new one. · The conversation is too long. Start a new one.
 
-*Rules and error conditions (code, message), 3 in total:*
+*Rules and error conditions (code, message), 4 in total:*
 
 | Code | Message |
 |---|---|
+| ASSISTANT_BUSY | The assistant is answering many students. Try again in a minute. |
 | ASSISTANT_LIMIT | You have asked many questions in the last hour. Try again later. |
 | ASSISTANT_NO_ANSWER | The assistant could not answer. Ask in other words. |
 | ASSISTANT_NO_QUESTION | End the conversation with your question. |

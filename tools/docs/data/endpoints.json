@@ -46,6 +46,15 @@
  },
  {
   "method": "POST",
+  "path": "/applications/{id}/start-review",
+  "handler": "startReview",
+  "controller": "ApplicationController",
+  "requires": [],
+  "feature": "application",
+  "access": "signed in"
+ },
+ {
+  "method": "POST",
   "path": "/applications/{id}/review",
   "handler": "review",
   "controller": "ApplicationController",
@@ -306,6 +315,15 @@
   "access": "signed in"
  },
  {
+  "method": "POST",
+  "path": "/check-out-reviews/claims/{claimId}",
+  "handler": "decideClaim",
+  "controller": "CheckOutFurnitureController",
+  "requires": [],
+  "feature": "assignment",
+  "access": "signed in"
+ },
+ {
   "method": "GET",
   "path": "/students/me/check-out",
   "handler": "mine",
@@ -313,6 +331,60 @@
   "requires": [],
   "feature": "assignment",
   "access": "STUDENT"
+ },
+ {
+  "method": "PUT",
+  "path": "/students/me/check-out/meters",
+  "handler": "saveMeters",
+  "controller": "CheckOutFurnitureController",
+  "requires": [],
+  "feature": "assignment",
+  "access": "STUDENT"
+ },
+ {
+  "method": "POST",
+  "path": "/students/me/check-out/meters/photos",
+  "handler": "addMeterPhoto",
+  "controller": "CheckOutFurnitureController",
+  "requires": [],
+  "feature": "assignment",
+  "access": "STUDENT"
+ },
+ {
+  "method": "DELETE",
+  "path": "/students/me/check-out/meters/photos/{id}",
+  "handler": "removeMeterPhoto",
+  "controller": "CheckOutFurnitureController",
+  "requires": [],
+  "feature": "assignment",
+  "access": "STUDENT"
+ },
+ {
+  "method": "POST",
+  "path": "/students/me/check-out/submit",
+  "handler": "submitDeclaration",
+  "controller": "CheckOutFurnitureController",
+  "requires": [],
+  "feature": "assignment",
+  "access": "STUDENT"
+ },
+ {
+  "method": "POST",
+  "path": "/students/me/check-out/dispute",
+  "handler": "dispute",
+  "controller": "CheckOutFurnitureController",
+  "requires": [],
+  "feature": "assignment",
+  "access": "STUDENT"
+ },
+ {
+  "method": "POST",
+  "path": "/check-outs/{allocationId}/dispute/answer",
+  "handler": "answerDispute",
+  "controller": "CheckOutFurnitureController",
+  "requires": [],
+  "feature": "assignment",
+  "access": "signed in"
  },
  {
   "method": "POST",
@@ -738,6 +810,15 @@
   "access": "STUDENT"
  },
  {
+  "method": "POST",
+  "path": "/students/me/assistant/chat/stream",
+  "handler": "stream",
+  "controller": "AssistantController",
+  "requires": [],
+  "feature": "assistant",
+  "access": "STUDENT"
+ },
+ {
   "method": "GET",
   "path": "/admin/users",
   "handler": "list",
@@ -831,6 +912,15 @@
   "method": "POST",
   "path": "/auth/password/forgot",
   "handler": "forgot",
+  "controller": "AuthController",
+  "requires": [],
+  "feature": "auth",
+  "access": "public"
+ },
+ {
+  "method": "POST",
+  "path": "/auth/password/check-link",
+  "handler": "checkLink",
   "controller": "AuthController",
   "requires": [],
   "feature": "auth",
@@ -985,6 +1075,60 @@
   "path": "/staff-account-requests",
   "handler": "requestAccount",
   "controller": "BlockStaffController",
+  "requires": [],
+  "feature": "auth",
+  "access": "signed in"
+ },
+ {
+  "method": "GET",
+  "path": "/students/me/privacy",
+  "handler": "status",
+  "controller": "PrivacyController",
+  "requires": [],
+  "feature": "auth",
+  "access": "STUDENT"
+ },
+ {
+  "method": "POST",
+  "path": "/students/me/privacy/consent",
+  "handler": "consent",
+  "controller": "PrivacyController",
+  "requires": [],
+  "feature": "auth",
+  "access": "STUDENT"
+ },
+ {
+  "method": "GET",
+  "path": "/students/me/privacy/export",
+  "handler": "export",
+  "controller": "PrivacyController",
+  "requires": [],
+  "feature": "auth",
+  "access": "STUDENT"
+ },
+ {
+  "method": "POST",
+  "path": "/students/me/privacy/erasure",
+  "handler": "erasure",
+  "controller": "PrivacyController",
+  "requires": [],
+  "feature": "auth",
+  "access": "STUDENT"
+ },
+ {
+  "method": "GET",
+  "path": "/privacy/erasure-requests",
+  "handler": "requests",
+  "controller": "PrivacyController",
+  "requires": [],
+  "feature": "auth",
+  "access": "signed in"
+ },
+ {
+  "method": "POST",
+  "path": "/privacy/erasure-requests/{id}/decision",
+  "handler": "decide",
+  "controller": "PrivacyController",
   "requires": [],
   "feature": "auth",
   "access": "signed in"
@@ -1350,6 +1494,15 @@
   "access": "signed in"
  },
  {
+  "method": "GET",
+  "path": "/refunds/{id}/payment",
+  "handler": "refundPayment",
+  "controller": "FinanceController",
+  "requires": [],
+  "feature": "billing",
+  "access": "signed in"
+ },
+ {
   "method": "POST",
   "path": "/refunds/{id}/paid",
   "handler": "markRefundPaid",
@@ -1488,6 +1641,15 @@
   "method": "POST",
   "path": "/payments/{invoiceId}/confirm",
   "handler": "confirm",
+  "controller": "PaymentDeskController",
+  "requires": [],
+  "feature": "billing",
+  "access": "signed in"
+ },
+ {
+  "method": "POST",
+  "path": "/payments/{invoiceId}/return",
+  "handler": "returnTransfer",
   "controller": "PaymentDeskController",
   "requires": [],
   "feature": "billing",
@@ -1809,6 +1971,15 @@
   "access": "signed in"
  },
  {
+  "method": "GET",
+  "path": "/inventory/floors",
+  "handler": "floors",
+  "controller": "InventoryController",
+  "requires": [],
+  "feature": "inventory",
+  "access": "signed in"
+ },
+ {
   "method": "POST",
   "path": "/inventory/room-codes",
   "handler": "roomCodes",
@@ -1911,6 +2082,24 @@
   "method": "PUT",
   "path": "/students/me/furniture/report",
   "handler": "report",
+  "controller": "StudentRoomController",
+  "requires": [],
+  "feature": "inventory",
+  "access": "STUDENT"
+ },
+ {
+  "method": "POST",
+  "path": "/students/me/furniture/report/photos",
+  "handler": "addReportPhoto",
+  "controller": "StudentRoomController",
+  "requires": [],
+  "feature": "inventory",
+  "access": "STUDENT"
+ },
+ {
+  "method": "DELETE",
+  "path": "/students/me/furniture/report/photos/{id}",
+  "handler": "removeReportPhoto",
   "controller": "StudentRoomController",
   "requires": [],
   "feature": "inventory",
@@ -2089,6 +2278,15 @@
  },
  {
   "method": "POST",
+  "path": "/inspection-runs/{id}/rooms/{room}/reopen",
+  "handler": "reopenRoom",
+  "controller": "InspectionController",
+  "requires": [],
+  "feature": "maintenance",
+  "access": "signed in"
+ },
+ {
+  "method": "POST",
   "path": "/inspection-runs/{id}/submit",
   "handler": "submit",
   "controller": "InspectionController",
@@ -2154,6 +2352,15 @@
   "method": "POST",
   "path": "/maintenance-requests/{id}/confirm",
   "handler": "confirm",
+  "controller": "MaintenanceController",
+  "requires": [],
+  "feature": "maintenance",
+  "access": "signed in"
+ },
+ {
+  "method": "POST",
+  "path": "/maintenance-requests/{id}/withdraw",
+  "handler": "withdraw",
   "controller": "MaintenanceController",
   "requires": [],
   "feature": "maintenance",
@@ -2386,9 +2593,9 @@
  },
  {
   "method": "GET",
-  "path": "/search",
-  "handler": "search",
-  "controller": "SearchController",
+  "path": "/work/summary",
+  "handler": "summary",
+  "controller": "WorkSummaryController",
   "requires": [],
   "feature": "report",
   "access": "signed in"
@@ -2872,6 +3079,15 @@
  },
  {
   "method": "GET",
+  "path": "/admin/demo/accounts",
+  "handler": "accounts",
+  "controller": "DemoController",
+  "requires": [],
+  "feature": "setting",
+  "access": "ADMIN"
+ },
+ {
+  "method": "GET",
   "path": "/admin/demo",
   "handler": "status",
   "controller": "DemoController",
@@ -2883,6 +3099,24 @@
   "method": "GET",
   "path": "/admin/demo/files/{kind}",
   "handler": "file",
+  "controller": "DemoController",
+  "requires": [],
+  "feature": "setting",
+  "access": "ADMIN"
+ },
+ {
+  "method": "GET",
+  "path": "/admin/demo/clock",
+  "handler": "clock",
+  "controller": "DemoController",
+  "requires": [],
+  "feature": "setting",
+  "access": "ADMIN"
+ },
+ {
+  "method": "POST",
+  "path": "/admin/demo/clock",
+  "handler": "jump",
   "controller": "DemoController",
   "requires": [],
   "feature": "setting",
@@ -2914,6 +3148,15 @@
   "requires": [],
   "feature": "setting",
   "access": "signed in"
+ },
+ {
+  "method": "GET",
+  "path": "/admin/system/health",
+  "handler": "health",
+  "controller": "SystemHealthController",
+  "requires": [],
+  "feature": "setting",
+  "access": "ADMIN"
  },
  {
   "method": "GET",

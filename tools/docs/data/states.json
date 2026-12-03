@@ -41,11 +41,17 @@
   "transitions": [
    {
     "table": "app_application",
+    "from": [],
+    "to": "REJECTED",
+    "by": "ApplicationStore.reject"
+   },
+   {
+    "table": "app_application",
     "from": [
      "SUBMITTED"
     ],
     "to": "UNDER_REVIEW",
-    "by": "ApplicationReviewService.detail"
+    "by": "ApplicationReviewService.startReview"
    },
    {
     "table": "app_application",
@@ -109,22 +115,6 @@
     ],
     "to": "WAITLISTED",
     "by": "JdbcApplications.waitlisted"
-   },
-   {
-    "table": "app_application",
-    "from": [
-     "ALLOCATED"
-    ],
-    "to": "REJECTED",
-    "by": "JdbcApplications.notEnrolled"
-   },
-   {
-    "table": "app_application",
-    "from": [
-     "WAITLISTED"
-    ],
-    "to": "CANCELLED",
-    "by": "Round2Service.cancelWaitlisted"
    }
   ]
  },
@@ -323,7 +313,7 @@
      "(created)"
     ],
     "to": "DRAFT",
-    "by": "DeskService.saveRoomReadings"
+    "by": "RoomReadingService.saveRoomReadings"
    },
    {
     "table": "asg_check_out",
@@ -951,6 +941,18 @@
    },
    {
     "table": "auth_user",
+    "from": [],
+    "to": "INVITED",
+    "by": "AuthDemoData.firstSignInAgain"
+   },
+   {
+    "table": "auth_user",
+    "from": [],
+    "to": "DISABLED",
+    "by": "PrivacyService.decide"
+   },
+   {
+    "table": "auth_user",
     "from": [
      "(created)"
     ],
@@ -1074,7 +1076,7 @@
      "OVERDUE"
     ],
     "to": "VOID",
-    "by": "JdbcBilling.settleCheckOut"
+    "by": "JdbcBilling.settleFromDeposit"
    },
    {
     "table": "bil_invoice",
@@ -1162,7 +1164,16 @@
    "CONFIRMED",
    "REVERSED"
   ],
-  "transitions": []
+  "transitions": [
+   {
+    "table": "bil_payment",
+    "from": [
+     "(created)"
+    ],
+    "to": "REVERSED",
+    "by": "PaymentClaimService.returnTransfer"
+   }
+  ]
  },
  {
   "table": "bil_payment",
@@ -1225,6 +1236,12 @@
     "from": [],
     "to": "PAID",
     "by": "FinanceService.markRefundPaid"
+   },
+   {
+    "table": "bil_refund",
+    "from": [],
+    "to": "REJECTED",
+    "by": "JdbcBilling.on(PaymentClaimRejected)"
    }
   ]
  },
@@ -1766,6 +1783,12 @@
     "from": [],
     "to": "UNREACHABLE",
     "by": "InspectionRunService.unreachable"
+   },
+   {
+    "table": "mnt_inspection_room",
+    "from": [],
+    "to": "PENDING",
+    "by": "InspectionRunService.reopenRoom"
    }
   ]
  },
@@ -1909,9 +1932,23 @@
    },
    {
     "table": "mnt_request",
+    "from": [
+     "RESOLVED"
+    ],
+    "to": "CLOSED",
+    "by": "MaintenanceService.closeResolved"
+   },
+   {
+    "table": "mnt_request",
     "from": [],
     "to": "CLOSED",
     "by": "MaintenanceService.confirm"
+   },
+   {
+    "table": "mnt_request",
+    "from": [],
+    "to": "CLOSED",
+    "by": "MaintenanceService.withdraw"
    }
   ]
  },

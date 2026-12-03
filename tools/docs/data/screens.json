@@ -2,6 +2,36 @@
  "web": [
   {
    "portal": "public",
+   "path": "/check-in/inventories",
+   "component": "CheckinOverview"
+  },
+  {
+   "portal": "public",
+   "path": "/check-in/inventories/bulk",
+   "component": "CheckinOverview"
+  },
+  {
+   "portal": "public",
+   "path": "/check-in/inventories/:id",
+   "component": "CheckinStudentReports"
+  },
+  {
+   "portal": "public",
+   "path": "/check-in/inventories/:id/report/:n",
+   "component": "CheckinReportDetail"
+  },
+  {
+   "portal": "public",
+   "path": "/check-in/inventories/:id/compare",
+   "component": "CheckinCompare"
+  },
+  {
+   "portal": "public",
+   "path": "/check-in/inventories/:id/evidence",
+   "component": "CheckinEvidence"
+  },
+  {
+   "portal": "public",
    "path": "/signin",
    "component": "SignIn"
   },
@@ -107,6 +137,11 @@
   },
   {
    "portal": "student",
+   "path": "/student/room/check-out",
+   "component": "CheckOut"
+  },
+  {
+   "portal": "student",
    "path": "/student/requests",
    "component": "MyRequests"
   },
@@ -144,6 +179,11 @@
    "portal": "student",
    "path": "/student/verification",
    "component": "Verification"
+  },
+  {
+   "portal": "student",
+   "path": "/student/my-data",
+   "component": "MyData"
   },
   {
    "portal": "student",
@@ -212,6 +252,11 @@
   },
   {
    "portal": "staff",
+   "path": "/staff/inspections/:runId/rooms/:roomCode",
+   "component": "InspectionRoomPage"
+  },
+  {
+   "portal": "staff",
    "path": "/staff/room-changes",
    "component": "RoomChangeQueue"
   },
@@ -242,13 +287,33 @@
   },
   {
    "portal": "staff",
-   "path": "/staff/check-in/inventories",
-   "component": "HandoverReview"
+   "path": "/staff/final-reports",
+   "component": "FinalReports"
   },
   {
    "portal": "staff",
    "path": "/staff/check-out",
-   "component": "CheckOutDesk"
+   "component": "CheckOutOverview"
+  },
+  {
+   "portal": "staff",
+   "path": "/staff/check-out/:id",
+   "component": "CheckOutStudent"
+  },
+  {
+   "portal": "staff",
+   "path": "/staff/check-out/:id/meters",
+   "component": "CheckOutMeters"
+  },
+  {
+   "portal": "staff",
+   "path": "/staff/check-out/:id/furniture",
+   "component": "CheckOutFurniture"
+  },
+  {
+   "portal": "staff",
+   "path": "/staff/check-out/:id/settlement",
+   "component": "CheckOutSettlement"
   },
   {
    "portal": "staff",
@@ -432,11 +497,6 @@
   },
   {
    "portal": "manager",
-   "path": "/manager/check-in/inventories",
-   "component": "HandoverReview"
-  },
-  {
-   "portal": "manager",
    "path": "/manager/finance",
    "component": "BlockFinance"
   },
@@ -489,6 +549,11 @@
    "portal": "manager",
    "path": "/manager/student-import",
    "component": "StudentImport"
+  },
+  {
+   "portal": "manager",
+   "path": "/manager/erasure-requests",
+   "component": "ErasureRequests"
   },
   {
    "portal": "manager",
@@ -552,18 +617,8 @@
   },
   {
    "portal": "admin",
-   "path": "/admin/deadlines",
-   "component": "Deadlines"
-  },
-  {
-   "portal": "admin",
    "path": "/admin/refunds",
    "component": "RefundsTerminations"
-  },
-  {
-   "portal": "admin",
-   "path": "/admin/stay",
-   "component": "StayRenewal"
   },
   {
    "portal": "admin",
@@ -579,16 +634,6 @@
    "portal": "admin",
    "path": "/admin/room-classes",
    "component": "RoomClasses"
-  },
-  {
-   "portal": "admin",
-   "path": "/admin/fees",
-   "component": "FeesRules"
-  },
-  {
-   "portal": "admin",
-   "path": "/admin/utility",
-   "component": "UtilitySettings"
   },
   {
    "portal": "admin",
@@ -644,6 +689,11 @@
    "portal": "admin",
    "path": "/admin/audit-log",
    "component": "AuditLog"
+  },
+  {
+   "portal": "admin",
+   "path": "/admin/system-health",
+   "component": "SystemHealth"
   },
   {
    "portal": "admin",
@@ -712,6 +762,10 @@
    "file": "screens/assistant.dart"
   },
   {
+   "screen": "CheckOutScreen",
+   "file": "screens/checkout.dart"
+  },
+  {
    "screen": "FamilyDaysScreen",
    "file": "screens/family_day.dart"
   },
@@ -740,16 +794,16 @@
    "file": "screens/payments.dart"
   },
   {
-   "screen": "RefundsScreen",
-   "file": "screens/payments.dart"
-  },
-  {
    "screen": "InvoiceDetailScreen",
    "file": "screens/payments.dart"
   },
   {
    "screen": "InvoiceScreen",
    "file": "screens/payments.dart"
+  },
+  {
+   "screen": "MyDataScreen",
+   "file": "screens/privacy.dart"
   },
   {
    "screen": "RegistrationPeriodScreen",
