@@ -203,6 +203,12 @@ class _ShellState extends State<Shell> {
   }
 
   Future<void> _loadUnread() async {
+    // The assistant check may have failed at start (no network): ask again until it answers.
+    if (!_assistant) {
+      assistantEnabled().then((on) {
+        if (mounted && on) setState(() => _assistant = true);
+      });
+    }
     try {
       final n = (await Api.get('/notifications?limit=1')).number('unread')?.toInt() ?? 0;
       if (mounted) setState(() => _unread = n);
@@ -248,29 +254,26 @@ class _ShellState extends State<Shell> {
         centerTitle: _tab != 0,
         titleSpacing: _tab == 0 ? 16 : null,
         toolbarHeight: _tab == 0 ? 68 : null,
-        // Home's bar: the student's initial, name and code; the other tabs: their name.
+        // Home's bar: the given name and the code (no initial tile: it left the name no room); other tabs: their name.
         title: _tab == 0
             ? Row(
                 spacing: 12,
                 children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(color: Tokens.surface, borderRadius: BorderRadius.circular(10)),
-                    alignment: Alignment.center,
-                    child: Text(
-                      first.characters.firstOrNull ?? '?',
-                      style: const TextStyle(color: Tokens.fgBrand, fontSize: 20, fontWeight: FontWeight.w800),
-                    ),
-                  ),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        // The given name only: beside the demo clock and the icons a full name is cut on a 360 dp
+                        // phone (Galaxy A12); the full name is on Account.
                         Text(
-                          joinDot([widget.session.studentCode?.toUpperCase(), 'CampusStay FPT']),
+                          first,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                        ),
+                        Text(
+                          widget.session.studentCode?.toUpperCase() ?? '',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w400,
