@@ -7,5 +7,8 @@
 	# API sees the real client address (the sign-in limiter keys on it; review finding of Wave 1).
 	reverse_proxy api:8080 {
 		header_up -Forwarded
+		# A deploy restarts the API: requests that find nobody listening wait for the new one instead of failing.
+		lb_try_duration 90s
+		lb_try_interval 500ms
 	}
 }
