@@ -101,10 +101,10 @@ export default function Terminations() {
       <Table fill>
         <THead>
           <tr>
-            <Th className="w-52">Student</Th>
-            <Th className="w-28">Room</Th>
-            <Th className="w-44">Reason</Th>
-            <Th className="w-32">Move out by</Th>
+            <Th className="w-44">Student</Th>
+            <Th className="w-20">Room</Th>
+            <Th className="w-32">Reason</Th>
+            <Th className="w-28">Move out by</Th>
             <Th className="w-36">Status</Th>
             <Th>Details</Th>
             <Th className="w-24">

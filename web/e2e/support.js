@@ -10,11 +10,12 @@ export async function english(page) {
 }
 
 /** Signs in through the sign-in form and waits for the portal. */
-export async function signIn(page, email) {
+export async function signIn(page, email, { remember = true } = {}) {
   await english(page)
   await page.goto('/signin')
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
+  if (!remember) await page.getByRole('checkbox').first().uncheck()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page).not.toHaveURL(/\/signin/)
 }

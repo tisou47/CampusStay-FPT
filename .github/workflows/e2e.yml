@@ -1,0 +1,66 @@
+# End-to-end tests (web/e2e) against the whole stack of the change: Postgres, the API with the dev base data, the web.
+# Nothing here reaches production. They run on pull requests and by hand; the deploy does not wait for them.
+name: e2e
+
+on:
+  pull_request:
+    paths: ['web/**', 'backend/src/main/**', 'backend/pom.xml', '.github/workflows/e2e.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: campusstay
+          POSTGRES_USER: campusstay
+          POSTGRES_PASSWORD: campusstay
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U campusstay" --health-interval 5s --health-retries 20
+      mail:
+        image: axllent/mailpit:latest
+        ports: ['1025:1025']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build and start the API
+        working-directory: backend
+        run: |
+          mvn -B -q package -DskipTests
+          nohup java -Dspring.profiles.active=dev -jar target/campusstay-backend-*.jar > api.log 2>&1 &
+          curl -fsS --retry 90 --retry-delay 2 --retry-all-errors http://localhost:8080/api/actuator/health/readiness
+      - name: Start the web
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          VITE_API_PROXY_TARGET=http://localhost:8080 nohup npx vite --port 5173 --strictPort > web.log 2>&1 &
+          curl -fsS -o /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://localhost:5173
+      - working-directory: web
+        run: npm run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e
+          path: |
+            web/test-results
+            backend/api.log
