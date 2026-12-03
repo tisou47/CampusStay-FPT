@@ -1216,7 +1216,6 @@ Check the student who lives in this Bed out first. ⟶ Hãy làm trả phòng ch
 Your transfer was not found too many times. Show the receipt at the dormitory office: a Manager records the payment. ⟶ Khoản chuyển của bạn đã nhiều lần không được tìm thấy. Hãy mang biên lai đến văn phòng ký túc xá để Quản lý ghi nhận thanh toán.
 A payment claim of this student waits for a decision. Confirm or reject it first: it changes this refund. ⟶ Sinh viên này còn một xác nhận chuyển khoản đang chờ. Hãy xác nhận hoặc từ chối trước vì kết quả làm thay đổi khoản hoàn này.
 The Manager who decided a refund may not pay it. Ask another Manager. ⟶ Quản lý đã duyệt khoản hoàn không được tự chi. Hãy nhờ Quản lý khác.
-Check-in of {0} has started: next-Term fees can no longer be issued. ⟶ {0} đã bắt đầu nhận phòng: không thể phát hành tiền phòng kỳ sau nữa.
 This transfer pays the Invoice: confirm it instead. ⟶ Khoản chuyển này đủ thanh toán hóa đơn: hãy xác nhận thay vì hoàn lại.
 This transfer is already recorded. ⟶ Khoản chuyển này đã được ghi nhận.
 The transfer is less than the Invoice. Return it, or wait for the rest. ⟶ Số tiền chuyển ít hơn hóa đơn. Hãy hoàn lại hoặc chờ sinh viên chuyển bù.

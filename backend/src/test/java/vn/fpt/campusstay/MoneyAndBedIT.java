@@ -169,26 +169,38 @@ class MoneyAndBedIT {
                 .param("c", a.applicationId()).query(String.class).single()).isEqualTo("REJECTED: Not enrolled: Withdrew in October.");
     }
 
-    /** TC-REG-701 (R1): fees issued late get a full payment window; after check-in opened they are refused. */
+    /** TC-REG-701 (R1): fees issued late get a full payment window, also after check-in opened: paid, the door code
+     * follows; unpaid, the Bed is free. */
     @Test
     void feesIssuedAfterTheirDeadline() throws Exception {
         renewal.resident(21, "A-105", "A", 2);
+        renewal.resident(34, "A-105", "B", 2);
         renewals.openDue();
         String manager = bearer(mvc, MANAGER_A);
-        closeAndReconcile(manager, "SE190021");
+        String staff = bearer(mvc, STAFF_A);
+        closeAndReconcile(manager, "SE190021", "SE190034");
         renewal.milestone("decisions_due_at", "-50 seconds");
         renewal.milestone("reconciliation_due_at", "-40 seconds");
         renewal.milestone("fees_issue_at", "-30 seconds");
         renewal.milestone("fees_due_at", "-1 second");
         jdbc.sql("UPDATE cfg_term SET check_in_start = CURRENT_DATE WHERE id = :t").param("t", next).update();
-        issueFees(manager).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("FEES_BLOCKED"));
-        getAs("/next-term-fees?termId=" + next, manager).andExpect(jsonPath("$.blockers[*].code", hasItem("TOO_LATE")));
-        jdbc.sql("UPDATE cfg_term SET check_in_start = DATE '2031-05-07' WHERE id = :t").param("t", next).update();
         issueFees(manager).andExpect(status().isOk());
         renewals.cancelUnpaidFees();
         assertThat(active(21, next)).isEqualTo(1);
         assertThat(jdbc.sql("SELECT due_at > now() + interval '71 hours' FROM bil_invoice WHERE code = :c")
                 .param("c", renewal.feeOf(21)).query(Boolean.class).single()).isTrue();
+
+        String fee = renewal.feeOf(34);
+        jdbc.sql("UPDATE bil_invoice SET due_at = now() - interval '1 minute' WHERE code = :c").param("c", fee).update();
+        renewals.cancelUnpaidFees();
+        assertThat(active(34, next)).isZero();
+
+        flow.pay(bearer(mvc, StayFlow.student(21)), renewal.feeOf(21));
+        postJson("/door-codes/A-105", staff, "{\"code\":\"135790\"}");
+        mvc.perform(post("/door-codes/A-105/confirm").header(HttpHeaders.AUTHORIZATION, staff));
+        release.releaseDue();
+        assertThat(jdbc.sql("SELECT resident_at IS NOT NULL FROM asg_allocation WHERE id = CAST(:a AS BIGINT)")
+                .param("a", renewal.allocationOf(21, next)).query(Boolean.class).single()).isTrue();
     }
 
     /** TC-REG-702 (R2): a continued resident, terminated and overdue, keeps the current Bed until the desk. */

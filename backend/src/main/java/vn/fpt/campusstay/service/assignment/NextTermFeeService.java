@@ -199,24 +199,15 @@ public class NextTermFeeService {
         return result;
     }
 
-    /** The fee deadline: M7, or the full payment window when issued late, never past the check-in start (R1). */
+    /** The fee deadline: M7, or the full payment window when issued late, also after check-in opened (R1). */
     private Instant dueAt(Stays.Window w) {
         Instant window = Instant.now(clock).plus(Duration.ofHours(Math.max(1, parameters.intValue("renewal.fee_min_hours"))));
-        Instant due = w.feesDueAt().isAfter(window) ? w.feesDueAt() : window;
-        return due.isBefore(checkInOpens(w)) ? due : checkInOpens(w);
-    }
-
-    private static Instant checkInOpens(Stays.Window w) {
-        return (w.checkInStart() == null ? w.stayStart() : w.checkInStart()).atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant();
+        return w.feesDueAt().isAfter(window) ? w.feesDueAt() : window;
     }
 
     private List<Blocker> blockers(Stays.Window w, List<Candidate> candidates) {
         List<Blocker> result = new ArrayList<>();
         Instant now = Instant.now(clock);
-        if (!now.isBefore(checkInOpens(w))) {
-            result.add(new Blocker("TOO_LATE", "Check-in of " + w.termName() + " has started: next-Term fees can no "
-                    + "longer be issued."));
-        }
         if (w.filing(now) || w.closedAt() == null) {
             result.add(new Blocker("FILING_OPEN", "Students can still file next-Term requests until "
                     + WHEN
