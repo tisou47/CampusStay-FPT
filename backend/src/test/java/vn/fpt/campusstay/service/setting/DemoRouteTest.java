@@ -11,9 +11,11 @@ import org.junit.jupiter.api.Test;
 class DemoRouteTest {
 
     @Test
-    void readsFifteenSteps() {
+    void readsFourteenSteps() {
         List<DemoRoute.Row> rows = DemoRoute.read();
-        assertThat(rows).hasSize(15);
+        assertThat(rows).hasSize(14);
+        // The demo follows the timeline from stage A: no stage reloads the check-in week (user decision 03/12/2026).
+        assertThat(rows).noneMatch(r -> "D".equals(r.stage()) || "B".equals(r.stage()));
         DemoRoute.Row m7 = rows.get(8);
         assertThat(m7.step()).isEqualTo(9);
         assertThat(m7.kind()).isEqualTo("milestone");
