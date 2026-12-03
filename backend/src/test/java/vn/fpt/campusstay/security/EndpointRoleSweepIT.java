@@ -41,7 +41,7 @@ class EndpointRoleSweepIT {
 
     /** Student endpoints on resources shared with the back office, exactly as mapped ("METHOD pattern"). */
     private static final Set<String> STUDENT_ENDPOINTS = Set.of(
-            "GET /terms", "GET /banks", "GET /catalog", "POST /devices", "POST /devices/unregister",
+            "GET /terms", "GET /banks", "GET /catalog", "GET /campus/blocks", "POST /devices", "POST /devices/unregister",
             "GET /applications/eligibility", "POST /applications/roommate-check", "POST /applications",
             "GET /applications/{id}", "POST /applications/{id}/cancel", "POST /applications/{id}/withdraw",
             "POST /roommate-invitations/{id}/respond", "POST /round2-offers/{id}/respond",

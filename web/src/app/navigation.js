@@ -63,7 +63,7 @@ export function tabGroupFor(role, pathname) {
   return items.find((item) => item.tabs && item.tabs.some((tab) => pathname === tab.to || pathname.startsWith(`${tab.to}/`))) ?? null
 }
 
-// Student top bar: Home, Registration, My Room, Payments, Requests, Family Day.
+// Student top bar: Home, Registration, My Room, Payments, Requests, Family Day, Campus map.
 export const studentNav = [
   { label: 'Home', to: '/student', end: true },
   { label: 'Registration', to: '/student/applications', match: ['/student/apply', '/student/roommate-invitation', '/student/round-2-offer'] },
@@ -71,6 +71,7 @@ export const studentNav = [
   { label: 'Payments', to: '/student/invoices' },
   { label: 'Requests', to: '/student/requests' },
   { label: 'Family Day', to: '/student/family-days' },
+  { label: 'Campus map', to: '/student/campus-map' },
 ]
 
 // Phone width: Home, My Room, Payments, Activity (Registration and Requests), as on Android.

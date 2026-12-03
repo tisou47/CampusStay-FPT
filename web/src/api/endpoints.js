@@ -119,6 +119,10 @@ export const api = {
     /** Room Types, Room Classes, Term prices, deposit rate, Utility Deposit and form options for a Term. */
     get: g('/catalog'),
   },
+  campus: {
+    /** Every Block for the campus map: { items: [{ code, name, gender, status, floors, rooms, beds, classes: [{ roomClassId, roomClass, floors, rooms }], roomTypes: [{ roomTypeId, roomType, beds, rooms }] }] }. */
+    blocks: g('/campus/blocks'),
+  },
   applications: {
     eligibility: g('/applications/eligibility'),
     checkRoommate: (body) => http.post('/applications/roommate-check', body),

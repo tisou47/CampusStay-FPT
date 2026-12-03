@@ -40,6 +40,7 @@ const MyInvoices = () => import('@/pages/student/MyInvoices')
 const InvoicePayment = () => import('@/pages/student/InvoicePayment')
 const InvoiceDetail = () => import('@/pages/student/InvoiceDetail')
 const MyRoom = () => import('@/pages/student/MyRoom')
+const CampusMap = () => import('@/pages/student/campus-map/CampusMap')
 const CheckInInventory = () => import('@/pages/student/CheckInInventory')
 const CheckOut = () => import('@/pages/student/CheckOut')
 const MyRequests = () => import('@/pages/student/MyRequests')
@@ -235,6 +236,7 @@ export const router = createBrowserRouter([
         { path: 'invoices/:id', ...page(InvoiceDetail) },
         { path: 'invoices/:id/pay', ...page(InvoicePayment) },
         { path: 'room', ...page(MyRoom) },
+        { path: 'campus-map', ...page(CampusMap) },
         { path: 'room/inventory', ...page(CheckInInventory) },
         { path: 'room/check-out', ...page(CheckOut) },
         { path: 'requests', ...page(MyRequests) },
