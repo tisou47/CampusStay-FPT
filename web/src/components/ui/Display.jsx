@@ -108,8 +108,10 @@ export function StepIndicator({ state, number }) {
 }
 
 // Connectors leading to a done or current step use action/primary; the rest border/default.
-export function Steps({ steps, current, compact = false, className }) {
+/** collapse: in a narrow container only the current step keeps its label (the others show their number). */
+export function Steps({ steps, current, compact = false, collapse = false, className }) {
   return (
+    <div className={collapse ? '@container w-full' : 'w-full'}>
     <ol className={cx('flex w-full items-center', compact ? 'gap-3' : 'gap-4', className)}>
       {steps.map((title, i) => {
         const state = i < current ? 'done' : i === current ? 'current' : 'upcoming'
@@ -121,6 +123,7 @@ export function Steps({ steps, current, compact = false, className }) {
               <span
                 className={cx(
                   'text-base whitespace-nowrap',
+                  collapse && state !== 'current' && '@max-[1000px]:sr-only',
                   state === 'current' ? 'font-medium text-fg' : state === 'done' ? 'text-fg' : 'text-fg-tertiary',
                 )}
               >
@@ -131,6 +134,7 @@ export function Steps({ steps, current, compact = false, className }) {
         )
       })}
     </ol>
+    </div>
   )
 }
 

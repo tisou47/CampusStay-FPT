@@ -3131,4 +3131,11 @@ export default {
   // Send email: recipient groups sent by the API, 03/12/2026
   "Residents who checked in": "Cư dân đã nhận phòng",
   "Waitlisted students": "Sinh viên trong danh sách chờ",
+  // Assignment: legend of the proposal issues, 03/12/2026
+  "What the issues mean": "Ý nghĩa các vấn đề",
+  "No free Bed of the type and class applied for: choose another class or type, or waitlist.": "Không còn giường trống đúng loại và hạng đã đăng ký: chọn hạng hoặc loại khác, hoặc chuyển vào danh sách chờ.",
+  "The invited roommate has no Bed yet: keep the Bed, take a solo Bed, or waitlist.": "Bạn cùng phòng được mời chưa có giường: giữ giường, nhận giường riêng, hoặc chuyển vào danh sách chờ.",
+  "The student no longer meets a rule: waitlist or fix the cause first.": "Sinh viên không còn đáp ứng một quy tắc: chuyển vào danh sách chờ hoặc xử lý nguyên nhân trước.",
+  "Information only: it never blocks the commit.": "Chỉ để tham khảo: không bao giờ chặn việc chốt.",
+  "Waitlisted students are listed under Waitlisted. When the Block is committed they get no Bed now and move to Round 2, where free Beds are offered to them.": "Sinh viên trong danh sách chờ nằm ở mục Danh sách chờ. Khi chốt tòa, các em chưa có giường và chuyển sang Vòng 2, nơi giường trống được đề nghị cho các em.",
 }

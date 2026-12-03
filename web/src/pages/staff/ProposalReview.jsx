@@ -170,6 +170,24 @@ function ConflictPanel({ runId, applicationId, block, submitted, onResolved, onC
             {t('Commit Block {code}', { code: block })}
           </Button>
         )}
+        {!submitted && (
+          <div className="flex flex-col gap-2 border-t border-line pt-3 text-sm text-fg-secondary">
+            <p className="font-medium text-fg">{t('What the issues mean')}</p>
+            <p>
+              <span className="font-medium text-fg">{t('No Bed')}</span> · {t('No free Bed of the type and class applied for: choose another class or type, or waitlist.')}
+            </p>
+            <p>
+              <span className="font-medium text-fg">{t('Partner not ready')}</span> · {t('The invited roommate has no Bed yet: keep the Bed, take a solo Bed, or waitlist.')}
+            </p>
+            <p>
+              <span className="font-medium text-fg">{t('Not eligible')}</span> · {t('The student no longer meets a rule: waitlist or fix the cause first.')}
+            </p>
+            <p>
+              <span className="font-medium text-fg">{t('Low fit')}</span> · {t('Information only: it never blocks the commit.')}
+            </p>
+            <p>{t('Waitlisted students are listed under Waitlisted. When the Block is committed they get no Bed now and move to Round 2, where free Beds are offered to them.')}</p>
+          </div>
+        )}
       </div>
     )
   }
