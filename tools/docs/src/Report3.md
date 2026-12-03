@@ -194,6 +194,8 @@ The rules are enforced by the services (the error codes in section 5.3 name each
 
 @include _r3-brmatrix.md
 
+@include _r3-rules-r18.md
+
 @include _r3-rules.md
 
 **Calculation formulas.** Every amount the system shows is computed by one of the formulas below, from the settings above (the values in the examples are the defaults of a new installation; a Term keeps the values it was published with).
