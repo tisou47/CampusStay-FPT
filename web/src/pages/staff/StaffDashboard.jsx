@@ -22,7 +22,7 @@ import { Block, FilterChip, FloorBars, Queue, Section, ShiftPill, Skeleton, Term
 // by when they are due, today's timeline, the Block's floors and the person's last seven days.
 // Reads GET /dashboards/staff, /block-staff/me (shifts, workload), /maintenance-requests (mine, unassigned),
 // /check-in/today, /check-out (deadline), /door-codes (counts), /meter-periods + readings summary,
-// /inspection-runs/current, /inventory/structure + /inventory/rooms per floor (the Block's beds).
+// /inspection-runs/current, /inventory/floors (the Block's beds).
 // Not in the API yet, so shown as "No data yet" rather than invented: check-in appointments by the hour, resolved
 // requests per day, on-time rate, average handling time and the mix of request categories over seven days.
 
@@ -128,16 +128,7 @@ export default function StaffDashboard() {
   const work = useWork()
   const inspection = useQuery(['dashboard', 'inspection', scope], ({ signal }) => api.inspections.current(scope, { signal }))
   // The Block's floors: the same floor views Rooms and beds reads (and the same cache key, so it opens at once).
-  const structure = useQuery(['inventory', 'structure', oneBlock], ({ signal }) => api.inventory.structure({ block: oneBlock }, { signal }), { enabled: Boolean(oneBlock) })
-  const floorList = structure.data?.blocks?.find((b) => b.block === oneBlock)?.floors ?? []
-  const floorData = useQuery(
-    ['inventory', 'block-floors', term?.id, oneBlock, floorList.join()],
-    async ({ signal }) => {
-      const list = await Promise.all(floorList.map((f) => api.inventory.floor({ termId: term?.id, block: oneBlock, floor: f }, { signal })))
-      return floorList.map((f, i) => ({ floor: f, data: list[i] }))
-    },
-    { enabled: Boolean(oneBlock && floorList.length) },
-  )
+  const floorData = useQuery(['inventory', 'block-floors', term?.id, oneBlock], ({ signal }) => api.inventory.floors({ termId: term?.id, block: oneBlock }, { signal }), { enabled: Boolean(oneBlock) })
 
   // Requests taken on this screen move to "My work" at once (and slide in) while the lists reload.
   const [taken, setTaken] = useState(() => new Map())
@@ -444,7 +435,7 @@ export default function StaffDashboard() {
   const timelineEntries = [...timeline, { id: 'now', at: nowMin, time: formatTime(now), title: t('Now'), now: true }].sort((a, b) => a.at - b.at || (a.now ? 1 : -1))
 
   // ---------------------------------------------------------------- floors
-  const floors = (floorData.data ?? [])
+  const floors = (floorData.data?.items ?? [])
     .map((f) => {
       const used = f.data?.summary?.allocated ?? 0
       const total = f.data?.summary?.beds ?? 0
@@ -453,7 +444,7 @@ export default function StaffDashboard() {
     .sort((a, b) => b.floor - a.floor)
   const bedsUsed = floors.reduce((s, f) => s + f.used, 0)
   const bedsTotal = floors.reduce((s, f) => s + f.total, 0)
-  const floorQuery = !oneBlock ? dash : structure.data === undefined ? structure : floorList.length ? floorData : structure
+  const floorQuery = oneBlock ? floorData : dash
 
   return (
     <>

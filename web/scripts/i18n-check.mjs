@@ -3,11 +3,11 @@
  * Checks the web's translations (ADR-25): npm run i18n:check  (--all lists every entry)
  *
  *  - missing   an English text the code shows (t('…'), tx, a label/title/… prop) with no Vietnamese in
- *              src/i18n/vi.js, vi-pages.js, vi-student.js or vi-office.js: it would show in English on a Vietnamese screen.
+ *              src/i18n/vi.js, vi-pages.js or a portal's file: it would show in English on a Vietnamese screen.
  *  - unused    a Vietnamese entry whose key the code no longer has and the API does not send (backend sources).
  *  - conflicts a key in two locale files with two different translations.
- *  - wrong file a text a portal's screen shows that sits only in the other portal's file (vi-student.js / vi-office.js
- *              load with their portal, WEB-ADM-32): the screen would show it in English. See scripts/i18n-portals.mjs.
+ *  - wrong file a text a portal's screen shows that sits only in another portal's file (vi-student.js, vi-office.js, vi-staff.js,
+ *              vi-manager.js and vi-admin.js load with their portal, WEB-ADM-32): the screen would show it in English. See scripts/i18n-portals.mjs.
  *  - plurals   a key of src/i18n/en-plurals.js that the code no longer has.
  *  - hard-coded Vietnamese written in a component instead of in the locale files.
  *  - raw dates and numbers: toLocale*, Intl.DateTimeFormat or Intl.NumberFormat outside src/lib/format.js.
@@ -36,7 +36,9 @@ const shell = (await import(pathToFileURL(path.join(src, 'i18n/vi.js')))).defaul
 const common = (await import(pathToFileURL(path.join(src, 'i18n/vi-pages.js')))).default
 const student = (await import(pathToFileURL(path.join(src, 'i18n/vi-student.js')))).default
 const office = (await import(pathToFileURL(path.join(src, 'i18n/vi-office.js')))).default
-const pages = { ...common, ...student, ...office }
+const role = {}
+for (const name of ['staff', 'manager', 'admin']) role[name] = (await import(pathToFileURL(path.join(src, `i18n/vi-${name}.js`)))).default
+const pages = { ...common, ...student, ...office, ...role.staff, ...role.manager, ...role.admin }
 const plurals = (await import(pathToFileURL(path.join(src, 'i18n/en-plurals.js')))).default
 const vi = { ...shell, ...pages }
 
@@ -74,13 +76,13 @@ const fragmentUsed = (key) =>
   key.split(/\{\w+\}/).map((x) => x.trim()).filter((x) => x.length >= 14).some((x) => allCode.includes(x) || api.includes(x))
 const used = (key) => allCode.includes(key) || api.includes(key) || fragmentUsed(key)
 const unused = Object.keys(vi).filter((k) => !used(k))
-const locales = [shell, common, student, office]
+const locales = [shell, common, student, office, ...Object.values(role)]
 const conflicts = Object.keys(vi).filter((k) => new Set(locales.filter((l) => k in l).map((l) => l[k])).size > 1)
 
 // A text shown by a portal's file must be in vi.js, vi-pages.js or that portal's own file.
 const { filePortals } = await import(pathToFileURL(path.join(web, 'scripts/i18n-portals.mjs')))
 const { portals } = filePortals(src, codeFiles)
-const ownFile = { student, office }
+const ownFile = { student, staff: { ...office, ...role.staff }, manager: { ...office, ...role.manager }, admin: { ...office, ...role.admin } }
 const wrongFile = new Map()
 for (const file of codeFiles) {
   const s = fs.readFileSync(file, 'utf8')

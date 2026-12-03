@@ -255,6 +255,8 @@ export const api = {
     structure: g('/inventory/structure'),
     /** Rooms and Beds on one floor. */
     floor: g('/inventory/rooms'),
+    /** Every floor of a Block at once: { items: [{ floor, data }] }. */
+    floors: g('/inventory/floors'),
     room: (code, opts) => http.get(`/inventory/rooms/${code}`, undefined, opts),
     setOutOfService: (code, body) => http.post(`/inventory/rooms/${code}/out-of-service`, body),
     backInService: (code) => http.post(`/inventory/rooms/${code}/back-in-service`),
