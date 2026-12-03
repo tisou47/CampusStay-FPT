@@ -17,7 +17,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import vn.fpt.campusstay.service.auth.SessionService;
 
 /**
- * Reads {@code Authorization: Bearer <token>} and, when the session is valid,
+ * Reads {@code Authorization: Bearer <token>}, or the web's session cookie ({@link SessionCookies}), and, when the session is valid,
  * puts the {@link vn.fpt.campusstay.security.AuthenticatedUser} in the security
  * context. An invalid token simply leaves the request anonymous; protected
  * endpoints then answer 401, which makes the web app sign out (contract).
@@ -36,8 +36,10 @@ class BearerTokenFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String header = request.getHeader("Authorization");
-        if (header != null && header.regionMatches(true, 0, "Bearer ", 0, 7)) {
-            sessions.authenticate(header.substring(7).trim()).ifPresent(user -> {
+        String token = header != null && header.regionMatches(true, 0, "Bearer ", 0, 7) ? header.substring(7).trim()
+                : SessionCookies.token(request);
+        if (token != null) {
+            sessions.authenticate(token).ifPresent(user -> {
                 var authentication = UsernamePasswordAuthenticationToken.authenticated(user, null,
                         List.of(new SimpleGrantedAuthority(user.role().authority())));
                 SecurityContext context = SecurityContextHolder.createEmptyContext();
