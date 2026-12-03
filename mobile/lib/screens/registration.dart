@@ -245,7 +245,7 @@ class _RegistrationPeriodScreenState extends State<RegistrationPeriodScreen> {
               style: const TextStyle(fontSize: 13, color: Tokens.fgSecondary),
             ),
           ),
-          Flexible(
+          EndFit(
             child: Text(
               value,
               textAlign: TextAlign.end,
@@ -353,7 +353,7 @@ class _RegistrationPeriodScreenState extends State<RegistrationPeriodScreen> {
                     ),
                   ),
                   // Wraps under its width on a narrow phone instead of squeezing the class and price to nothing.
-                  Flexible(
+                  EndFit(
                     child: Text(
                       open ? t('Hide details', 'Thu gọn') : t('View details', 'Xem chi tiết'),
                       textAlign: TextAlign.end,

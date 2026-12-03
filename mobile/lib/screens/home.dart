@@ -160,7 +160,9 @@ class HomeScreen extends StatelessWidget {
                 FeatureTile(
                   icon: Icons.campaign_rounded,
                   label: t('Dormitory board', 'Bảng tin KTX'),
-                  badge: boardUnread,
+                  // Announcements are also in Notifications, whose count already holds them: a second red count
+                  // here read as more news. The board says how many of them are unread, as a note.
+                  note: boardUnread > 0 ? t('$boardUnread unread', '$boardUnread tin chưa đọc') : null,
                   onTap: () => open(const BoardScreen()),
                 ),
               ],

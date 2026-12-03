@@ -322,7 +322,7 @@ class _Detail extends StatelessWidget {
             Expanded(
               child: Text(app.text('termName'), style: const TextStyle(color: Tokens.fgSecondary)),
             ),
-            Flexible(child: StatusChip(app.str('status'))),
+            EndFit(child: StatusChip(app.str('status'))),
           ],
         ),
         Alert(

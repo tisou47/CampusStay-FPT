@@ -354,7 +354,7 @@ class _Row extends StatelessWidget {
                 ],
               ),
             ),
-            Flexible(
+            EndFit(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 spacing: 4,
