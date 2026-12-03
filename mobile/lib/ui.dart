@@ -502,7 +502,7 @@ class Section extends StatelessWidget {
                   ],
                 ),
               ),
-              if (trailing != null) ...[const SizedBox(width: 8), Flexible(child: trailing!)],
+              if (trailing != null) ...[const SizedBox(width: 8), EndFit(child: trailing!)],
             ],
           ),
           for (final child in children) Padding(padding: const EdgeInsets.only(top: 10), child: child),
@@ -872,7 +872,7 @@ class StatusRow extends StatelessWidget {
               ),
             ),
             if (trailing != null)
-              Flexible(child: trailing!)
+              EndFit(child: trailing!)
             else if (onTap != null)
               const Icon(Icons.chevron_right, color: Tokens.fgSecondary),
           ],
@@ -992,7 +992,7 @@ class OptionTile extends StatelessWidget {
                 ),
               ),
               if (trailing != null)
-                Flexible(
+                EndFit(
                   child: Text(
                     trailing!,
                     textAlign: TextAlign.end,
@@ -1941,4 +1941,17 @@ class _DemoClockChipState extends State<DemoClockChip> {
       },
     );
   }
+}
+
+/// The end item of a row whose start is Expanded (a count, a tag, an amount, an action): it may shrink and wrap on a
+/// narrow phone instead of overflowing, and it stays against the end. A bare Flexible split the row in two halves and
+/// left the item in the middle ("0/1" beside "Roommates", "Mark all read").
+class EndFit extends StatelessWidget {
+  const EndFit({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Flexible(child: Align(alignment: AlignmentDirectional.centerEnd, child: child));
 }

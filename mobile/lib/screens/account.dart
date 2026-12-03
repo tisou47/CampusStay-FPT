@@ -504,12 +504,7 @@ class AccountScreen extends StatelessWidget {
                 session.studentCode!.toUpperCase(),
               ),
             info(Icons.mail_outline, Tokens.accent, 'Email', session.email),
-            info(
-              Icons.verified_user_outlined,
-              Tone.success.mark,
-              t('Account', 'Tài khoản'),
-              label(session.verification).isEmpty ? '—' : label(session.verification),
-            ),
+            // The verification status is the tag under the name: not repeated here.
           ],
         ),
         StatusList(
