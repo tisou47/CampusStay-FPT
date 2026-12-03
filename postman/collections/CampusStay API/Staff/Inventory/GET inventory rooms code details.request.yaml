@@ -2,7 +2,7 @@ $kind: http-request
 name: '/inventory/rooms/{code}/details'
 method: GET
 url: '{{baseUrl}}/inventory/rooms/:code/details?termId={{termId}}'
-order: 7000
+order: 8000
 description: |-
   `GET /inventory/rooms/{code}/details?termId` → `{ room, block, floor, roomType, term, roomClass, next: { termId, term, roomClass } | null, conformance: { status, missing, extra }, furniture: [furniture item], doorCode: door-code item | null }` (A-23)
 

@@ -271,6 +271,8 @@ Staff see their Blocks, Managers every Block (C-43).
 
 ### Meter readings
 
+Every final reading (check-out, operational move, inspection run, desk) is refused when lower than the last one of the Room or more than `utility.max_kwh_per_day` / `utility.max_m3_per_day` per day above it, over at least 7 days (V173, ADR-33).
+
 - `GET /meter-periods?block` → `{ items: [{ id, label, closed }] }`
 - `GET /meter-periods/{id}/readings?block&status&page&pageSize` → `{ period: { id, label, closed, dueAt }, summary: { roomsDue, entered, missing, segments }, items: [{ room, roomTypeName, roomClassName, residents, electricity: { previous, current, cut: { date, value } | null }, water: { … }, status: 'Entered'|'Confirmed'|'Missing'|'Check value' }], total }`
 - `GET /meter-periods/{id}/readings/{room}` → `{ …item, priceKwh, priceM3, freeKwhPerPerson, freeM3PerPerson, roundingNote, segments: [{ from, to, residents, kwh, m3, electricityCost, waterCost }], shares: [{ label, amount }] }`
