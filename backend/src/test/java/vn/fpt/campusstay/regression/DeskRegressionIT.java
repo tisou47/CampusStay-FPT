@@ -109,6 +109,24 @@ class DeskRegressionIT {
         }
     }
 
+    /** TC-BIL-620: a reading no Room can have reached since the last one is refused as a typo, never billed. */
+    @Test
+    void aReadingWithADigitTooManyIsRefused() throws Exception {
+        long id = r.livesIn(13, "A-104", "A", true);
+        jdbc.sql("""
+                INSERT INTO bil_meter_cut (room_id, cut_date, electricity, water, reason)
+                SELECT id, current_date - 1, 100, 10, 'TURNOVER' FROM inv_room WHERE code = 'A-104'
+                """).update();
+        String staff = r.bearer(TestAuth.STAFF_A);
+        for (String meters : List.of("\"electricity\":99999,\"water\":11", "\"electricity\":130,\"water\":1100")) {
+            var res = r.postJson("/check-out/" + id, staff, "{" + meters + ",\"conditionGood\":true}").andReturn().getResponse();
+            assertThat(res.getStatus()).as(meters).isEqualTo(400);
+            assertThat(res.getContentAsString()).as(meters).contains("far above the last one");
+        }
+        assertThat(r.postJson("/check-out/" + id, staff, "{\"electricity\":130,\"water\":11,\"conditionGood\":true}").andReturn()
+                .getResponse().getStatus()).isEqualTo(200);
+    }
+
     /** TC-ASG-070 (Wave 1 regression):
      * BE-ASG-03: a shared item's damage split among 3 residents at check-out is charged to the roommates who lived
      * with it, not to whoever lives in the Room when a Manager keeps the line a week later.
