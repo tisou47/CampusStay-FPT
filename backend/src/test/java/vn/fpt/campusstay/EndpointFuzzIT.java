@@ -12,6 +12,8 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -31,10 +33,12 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.DefaultParameterNameDiscoverer;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
@@ -72,11 +76,23 @@ import tools.jackson.databind.json.JsonMapper;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class EndpointFuzzIT {
 
-    private static final int BODIES = 14;
+    private static final int BODIES = 6;
+    private static final int STORIES = 2;
+    private static final int STORY_CALLS = 14;
     private static final Set<String> SKIP = Set.of("/auth/sign-in", "/auth/sign-out", "/auth/google", "/error");
     /** Each item of these is decided in its own transaction, so one refusal does not undo the others. */
     private static final Set<String> DECIDES_EACH_ALONE = Set.of("/next-term-requests/decision");
-    private static final byte[] PNG = { (byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 'I', 'H', 'D', 'R' };
+    /** Words the services understand as a decision, an answer, a status or a condition. */
+    private static final List<String> WORDS = List.of("Approved", "Rejected", "approve", "reject", "accept", "decline", "Good", "Worn",
+            "Damaged", "Missing", "PASS", "FAIL", "Pass", "Fail", "NA", "Resolved", "In progress", "Assigned", "Cancelled", "keep",
+            "waive", "Urgent", "Normal", "resolve", "reassign", "extend", "note", "confirm", "all", "BANK_TRANSFER");
+    private static final List<String> PATCHED = List.of("status", "assigneeId", "note", "category", "priority", "reason", "active",
+            "target", "keywords", "scheduledAt", "cost", "resolution", "room", "furnitureItemId");
+    private static final Map<String, List<String>> FIELD_WORDS = Map.of("result", List.of("Pass", "Pass", "Fail"),
+            "condition", List.of("Good", "Good", "Worn", "Damaged", "Missing"),
+            "decision", List.of("Approved", "Rejected", "approve", "reject", "keep", "waive"));
+    private static final Set<String> KEYS = Set.of("id", "key", "room", "code", "kind");
+    private static final byte[] PNG = Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
 
     @Autowired
     MockMvc mvc;
@@ -91,12 +107,18 @@ class EndpointFuzzIT {
     @Autowired
     JsonMapper json;
 
+    @Autowired
+    JdbcClient jdbc;
+
     private record Endpoint(String method, String pattern, HandlerMethod handler) {
     }
 
     private final Random random = new Random(20261204);
     /** Values seen in answers, by field name; ids also by the list's path ("/invoices#id"). */
     private final Map<String, Set<Object>> seen = new HashMap<>();
+    /** Values of the record being called, seen in its own answers: preferred over {@link #seen}. */
+    private final Map<String, Set<Object>> near = new HashMap<>();
+    private boolean harvestNear;
     private final Map<String, String> tokens = new LinkedHashMap<>();
     private final Map<String, String> problems = new TreeMap<>();
     private final Set<String> answered = new TreeSet<>();
@@ -129,7 +151,7 @@ class EndpointFuzzIT {
         });
         all.sort(java.util.Comparator.comparing((Endpoint e) -> e.pattern()).thenComparing(Endpoint::method));
         List<Endpoint> gets = all.stream().filter(e -> e.method().equals("GET")).toList();
-        for (int round = 0; round < 3; round++) {
+        for (int round = 0; round < 2; round++) {
             for (Endpoint e : gets) {
                 for (String account : tokens.keySet()) {
                     call(e, account, round);
@@ -147,6 +169,7 @@ class EndpointFuzzIT {
                 }
             }
         }
+        stories(all);
         System.out.println("FUZZ " + stage + " endpoints " + all.size() + " answered 2xx " + answered.size());
         problems.forEach((k, v) -> System.out.println("FUZZ PROBLEM " + stage + " " + k + " -> " + v));
         assertThat(problems).isEmpty();
@@ -173,21 +196,104 @@ class EndpointFuzzIT {
         assertThat(ok).as("demo stage " + stage).isEqualTo(true);
     }
 
+    /** Several actions in a row on one record (start, answer, send, cancel …), in one transaction rolled back at the end. */
+    private void stories(List<Endpoint> all) {
+        Map<String, List<Endpoint>> areas = new TreeMap<>();
+        for (Endpoint e : all) {
+            String[] p = e.pattern().split("/");
+            int depth = e.pattern().startsWith("/students/me/") ? 4 : 2;
+            areas.computeIfAbsent(String.join("/", List.of(p).subList(0, Math.min(depth, p.length))), k -> new ArrayList<>()).add(e);
+        }
+        areas.forEach((area, endpoints) -> {
+            List<Endpoint> changes = endpoints.stream().filter(e -> !e.method().equals("GET")).toList();
+            if (changes.isEmpty()) {
+                return;
+            }
+            for (String account : tokens.keySet()) {
+                for (int story = 0; story < STORIES; story++) {
+                    int[] allowed = { 0 };
+                    new TransactionTemplate(txManager).executeWithoutResult(status -> {
+                        status.setRollbackOnly();
+                        try {
+                            Map<String, Object> records = new HashMap<>();
+                            near.clear();
+                            for (Endpoint g : endpoints) { // what the screen shows
+                                if (g.method().equals("GET") && !g.pattern().contains("{")) {
+                                    harvestNear = true;
+                                    perform(g, g.pattern(), account, 0, true);
+                                    harvestNear = false;
+                                }
+                            }
+                            for (int i = 0; i < STORY_CALLS && (allowed[0] > 0 || i < 5); i++) {
+                                int code = step(changes.get(random.nextInt(changes.size())), endpoints, account, records);
+                                allowed[0] += code != 0 && code != 403 ? 1 : 0;
+                                jdbc.sql("SELECT 1").query(Integer.class).single();
+                            }
+                        } catch (DataAccessException ex) {
+                            // a refused statement ended the transaction, and with it the story
+                        }
+                    });
+                    near.clear();
+                    if (allowed[0] == 0) {
+                        break; // not this role's
+                    }
+                }
+            }
+        });
+    }
+
+    /** One call of a story: the same record as the story's other calls, with what reading that record shows. */
+    private int step(Endpoint e, List<Endpoint> area, String account, Map<String, Object> records) {
+        String[] parts = e.pattern().split("/");
+        String read = null;
+        String at = "";
+        for (int i = 1; i < parts.length; i++) {
+            if (parts[i].startsWith("{")) {
+                String name = parts[i].substring(1, parts[i].length() - 1).split(":")[0];
+                Set<Object> listed = seen.getOrDefault(at + "#id", seen.getOrDefault(name, seen.getOrDefault("id", Set.of())));
+                String list = at;
+                Object value = read == null ? records.computeIfAbsent(list, k -> String.valueOf(pick(listed)))
+                        : pick(near.getOrDefault(name, near.getOrDefault("id", listed)));
+                parts[i] = String.valueOf(value).replaceAll("[^A-Za-z0-9._-]", "");
+                if (read == null) {
+                    read = at + "/{";
+                    read(area, read, at + "/" + parts[i], account);
+                }
+            }
+            at += "/" + parts[i];
+        }
+        return perform(e, at, account, 3 + random.nextInt(5), true);
+    }
+
+    /** Reads the record a story acts on (and its lists), so its next calls send values that belong to it. */
+    private void read(List<Endpoint> area, String prefix, String url, String account) {
+        for (Endpoint g : area) {
+            if (g.method().equals("GET") && g.pattern().startsWith(prefix) && g.pattern().indexOf('{', prefix.length()) < 0) {
+                harvestNear = true;
+                perform(g, url + g.pattern().substring(g.pattern().indexOf('}') + 1), account, 0, true);
+                harvestNear = false;
+            }
+        }
+    }
+
     private int call(Endpoint e, String account, int variant) throws Exception {
         String url = path(e, variant);
-        if (url == null) {
-            return 0;
-        }
+        return url == null ? 0 : perform(e, url, account, variant, false);
+    }
+
+    private int perform(Endpoint e, String url, String account, int variant, boolean story) {
         TransactionTemplate tx = new TransactionTemplate(txManager);
         MvcResult[] out = new MvcResult[1];
-        boolean[] broken = new boolean[1];
+        boolean[] broken = { false };
         String[] sent = { "" };
         tx.executeWithoutResult(status -> {
-            status.setRollbackOnly();
+            if (!story) {
+                status.setRollbackOnly();
+            }
             try {
                 out[0] = mvc.perform(request(e, url, variant, sent).header(HttpHeaders.AUTHORIZATION, tokens.get(account)))
                         .andReturn();
-                broken[0] = ((DefaultTransactionStatus) status).isGlobalRollbackOnly();
+                broken[0] = !story && ((DefaultTransactionStatus) status).isGlobalRollbackOnly();
             } catch (Exception ex) {
                 problems.putIfAbsent(e.method() + " " + e.pattern(), account + " " + url + " " + sent[0] + " " + ex);
             }
@@ -196,7 +302,7 @@ class EndpointFuzzIT {
             return 0;
         }
         int code = out[0].getResponse().getStatus();
-        String body = out[0].getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        String body = new String(out[0].getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8);
         if (code >= 500 && code != 503 && !(out[0].getResolvedException() instanceof PessimisticLockingFailureException)) {
             problems.putIfAbsent(e.method() + " " + e.pattern(),
                     account + " " + url + " " + sent[0] + " " + code + " " + out[0].getResolvedException());
@@ -227,7 +333,7 @@ class EndpointFuzzIT {
         String url = e.pattern();
         while (url.contains("{")) {
             int from = url.indexOf('{');
-            String name = url.substring(from + 1, url.indexOf('}'));
+            String name = url.substring(from + 1, url.indexOf('}')).split(":")[0];
             String list = e.pattern().substring(0, Math.max(1, e.pattern().indexOf('{') - 1));
             Set<Object> values = seen.containsKey(list + "#id") && e.pattern().indexOf('{') == from ? seen.get(list + "#id")
                     : seen.getOrDefault(name, seen.getOrDefault("id", Set.of()));
@@ -314,13 +420,29 @@ class EndpointFuzzIT {
         if (random.nextInt(12) == 0) {
             return null;
         }
-        Set<Object> known = seen.getOrDefault(name, Set.of());
+        Set<Object> known = near.containsKey(name) && random.nextInt(8) > 0 ? near.get(name) : seen.getOrDefault(name, Set.of());
         if (type instanceof ParameterizedType pt) {
             List<Object> list = new ArrayList<>();
             if (Map.class.isAssignableFrom((Class<?>) pt.getRawType())) {
-                return Map.of();
+                return fields();
             }
             String one = name.endsWith("ies") ? name.substring(0, name.length() - 3) + "y" : name.endsWith("s") ? name.substring(0, name.length() - 1) : name;
+            if (pt.getActualTypeArguments()[0] instanceof Class<?> item && item.isRecord() && depth < 4 && random.nextInt(3) > 0) {
+                for (RecordComponent key : item.getRecordComponents()) { // an answer to every item the record shows
+                    if (near.containsKey(listOf(key.getName())) && (key.getName().endsWith("Id") || KEYS.contains(key.getName()))) {
+                        List<Object> keys = new ArrayList<>(near.get(listOf(key.getName())));
+                        Collections.shuffle(keys, random);
+                        for (Object k : random.nextBoolean() ? keys : keys.subList(0, Math.min(keys.size(), 1 + random.nextInt(2)))) {
+                            Map<String, Object> object = new LinkedHashMap<>();
+                            for (RecordComponent rc : item.getRecordComponents()) {
+                                object.put(rc.getName(), rc == key ? k : value(rc.getName(), rc.getGenericType(), depth + 2));
+                            }
+                            list.add(object);
+                        }
+                        return list;
+                    }
+                }
+            }
             for (int i = random.nextInt(4); i > 0 && depth < 4; i--) {
                 list.add(value(name.endsWith("Ids") || name.equals("ids") ? List.of(one, "id", "itemId").get(random.nextInt(3)) : one,
                         pt.getActualTypeArguments()[0], depth + 1));
@@ -353,11 +475,17 @@ class EndpointFuzzIT {
         if (c == LocalTime.class) {
             return LocalTime.of(random.nextInt(24), 0).toString();
         }
+        if (c == String.class && FIELD_WORDS.containsKey(name) && random.nextInt(12) > 0) {
+            return pick(FIELD_WORDS.get(name));
+        }
         if (c == String.class) {
             int r = random.nextInt(10);
             if (!known.isEmpty() && r < 7) {
                 Object k = pick(known);
                 return k instanceof String || k instanceof Number ? String.valueOf(k) : "A reason that is long enough";
+            }
+            if (r < 5) {
+                return WORDS.get(random.nextInt(WORDS.size()));
             }
             return r == 7 ? "x".repeat(700) : r == 8 ? "Không có 'gì' %_\\" : name.toLowerCase().endsWith("id") ? String.valueOf(pick(seen.getOrDefault("id", Set.of())))
                     : name.toLowerCase().contains("at") || name.toLowerCase().contains("date") ? LocalDate.now().plusDays(random.nextInt(-5, 30)).toString()
@@ -377,6 +505,22 @@ class EndpointFuzzIT {
             return r == 6 ? -1 : r == 7 ? 0 : r == 8 ? 2_000_000_000 : 1 + random.nextInt(30);
         }
         return null;
+    }
+
+    /** Where a record's own answer shows the values of an id field: under its name, else as "id" of its items. */
+    private String listOf(String field) {
+        return near.containsKey(field) || !field.endsWith("Id") ? field : "id";
+    }
+
+    /** A partial update: some fields of the record, as its answer shows them or changed. */
+    private Map<String, Object> fields() {
+        Map<String, Object> object = new LinkedHashMap<>();
+        Map<String, Set<Object>> from = near.isEmpty() ? seen : near;
+        for (int i = 1 + random.nextInt(3); i > 0 && !from.isEmpty(); i--) {
+            String name = random.nextBoolean() ? PATCHED.get(random.nextInt(PATCHED.size())) : String.valueOf(pick(from.keySet()));
+            object.put(name, random.nextInt(8) == 0 ? null : value(name, String.class, 5));
+        }
+        return object;
     }
 
     private Object pick(java.util.Collection<?> values) {
@@ -427,6 +571,9 @@ class EndpointFuzzIT {
         Set<Object> set = seen.computeIfAbsent(key, k -> new LinkedHashSet<>());
         if (set.size() < 40) {
             set.add(value);
+        }
+        if (harvestNear) {
+            near.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(value);
         }
     }
 }
