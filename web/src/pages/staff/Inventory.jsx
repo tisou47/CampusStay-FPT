@@ -689,19 +689,16 @@ export default function Inventory() {
       return nextSet
     })
 
-  // Search looks through every floor of the Block (the same floor view, once per floor): room code, student name or code.
+  // Search looks through every floor of the Block: room code, student name or code.
   const q = search.trim().toLowerCase()
   const blockFloors = useQuery(
-    ['inventory', 'block-floors', term?.id, block, floors.join()],
-    async ({ signal }) => {
-      const list = await Promise.all(floors.map((f) => api.inventory.floor({ termId: term?.id, block, floor: f }, { signal })))
-      return floors.map((f, i) => ({ floor: f, data: list[i] }))
-    },
-    { enabled: Boolean(q && block && floors.length) },
+    ['inventory', 'block-floors', term?.id, block],
+    ({ signal }) => api.inventory.floors({ termId: term?.id, block }, { signal }),
+    { enabled: Boolean(q && block) },
   )
   const matches = (r) =>
     r.code.toLowerCase().includes(q) || r.beds.some((b) => b.occupant && (b.occupant.name.toLowerCase().includes(q) || String(b.occupant.studentCode).toLowerCase().includes(q)))
-  const found = q ? (blockFloors.data ?? []).map((f) => ({ floor: f.floor, rooms: (f.data.rooms ?? []).filter((r) => matches(r) && passes(r)) })).filter((f) => f.rooms.length) : []
+  const found = q ? (blockFloors.data?.items ?? []).map((f) => ({ floor: f.floor, rooms: (f.data.rooms ?? []).filter((r) => matches(r) && passes(r)) })).filter((f) => f.rooms.length) : []
   const visible = q ? found.flatMap((f) => f.rooms) : rooms.filter(passes)
   const room = visible.find((r) => r.code === selected) ?? visible.find((r) => r.outOfService) ?? visible[0]
   const at = room ? visible.indexOf(room) : -1
@@ -754,11 +751,11 @@ export default function Inventory() {
   // The export is an XLSX workbook built here (one sheet per floor); the server still checks and records it.
   const exporting = useMutation(
     async () => {
-      const [list] = await Promise.all([
-        Promise.all(floors.map((f) => api.inventory.floor({ termId: term?.id, block, floor: f }))),
+      const [all] = await Promise.all([
+        api.inventory.floors({ termId: term?.id, block }),
         api.exports.record('inventory', { termId: term?.id, block }),
       ])
-      const bytes = inventoryWorkbook({ block, termName: term?.name, floors: floors.map((f, i) => ({ floor: f, data: list[i] })) })
+      const bytes = inventoryWorkbook({ block, termName: term?.name, floors: all.items })
       saveXlsx(bytes, `inventory-block-${block}.xlsx`)
     },
     { onError: (e) => notifyError(e, 'Export failed') },

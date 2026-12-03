@@ -18,7 +18,7 @@ import englishOne from './en-plurals'
  * The screens' Vietnamese texts are chunks of their own, never downloaded in English (WEB-ADM-32):
  *  - ./vi-pages.js, what every portal may show (sign-in, shared components, API texts), loaded by loadLanguage('vi')
  *    before the app renders in Vietnamese or switches to it;
- *  - ./vi-student.js and ./vi-office.js, loaded by loadPortalTexts(portal) when a portal opens (the router waits
+ *  - ./vi-student.js, or ./vi-office.js with the role's own file, loaded by loadPortalTexts(portal) when a portal opens (the router waits
  *    for them), and again on a switch to Vietnamese for the portals already opened.
  */
 
@@ -49,6 +49,9 @@ const CHUNKS = {
   pages: () => import('./vi-pages'),
   student: () => import('./vi-student'),
   office: () => import('./vi-office'),
+  staff: () => import('./vi-staff'),
+  manager: () => import('./vi-manager'),
+  admin: () => import('./vi-admin'),
 }
 const loaded = {}
 const portals = new Set()
@@ -73,8 +76,9 @@ export function loadLanguage(lang) {
   return Promise.all(['pages', ...portals].map(loadChunk))
 }
 
-/** The texts of a portal ('student' or 'office'), before its first page shows; nothing to load in English. */
+/** The texts of a portal ('student', 'staff', 'manager' or 'admin'), before its first page shows; nothing to load in English. */
 export function loadPortalTexts(portal) {
+  if (portal !== 'student') portals.add('office')
   portals.add(portal)
   return current === 'vi' || requested === 'vi' ? loadLanguage('vi') : Promise.resolve()
 }
@@ -82,7 +86,7 @@ export function loadPortalTexts(portal) {
 if (current === 'vi') loadLanguage('vi')
 
 if (import.meta.hot) {
-  import.meta.hot.accept(['./vi-pages', './vi-student', './vi-office'], (mods) => {
+  import.meta.hot.accept(['./vi-pages', './vi-student', './vi-office', './vi-staff', './vi-manager', './vi-admin'], (mods) => {
     for (const mod of mods) if (mod?.default) Object.assign(vi, mod.default)
     patterns = null
   })
