@@ -148,11 +148,16 @@ public class ScheduledJobs {
     /** The last run of every job that ran, by name. */
     public List<LastRun> lastRuns() {
         Timestamp day = Timestamp.from(Instant.now(clock).minus(Duration.ofDays(1)));
+        // The failures are counted once per job: counted in the select list, they were counted again for every row of
+        // the week (28 000 rows: seconds each; Admin's work summary asks every minute, and on 03/12 nine such queries
+        // held the whole pool).
         return jdbc.sql("""
-                SELECT DISTINCT ON (r.job) r.job, r.started_at, r.finished_at, r.ok, r.error_class, r.error_code,
-                       (SELECT count(*) FROM sys_job_run f WHERE f.job = r.job AND f.ok = FALSE AND f.started_at > :day)
-                           AS failed
-                FROM sys_job_run r ORDER BY r.job, r.started_at DESC
+                SELECT r.job, r.started_at, r.finished_at, r.ok, r.error_class, r.error_code, coalesce(f.failed, 0) AS failed
+                FROM (SELECT DISTINCT ON (job) job, started_at, finished_at, ok, error_class, error_code
+                      FROM sys_job_run ORDER BY job, started_at DESC) r
+                LEFT JOIN (SELECT job, count(*) AS failed FROM sys_job_run WHERE ok = FALSE AND started_at > :day
+                           GROUP BY job) f ON f.job = r.job
+                ORDER BY r.job
                 """).param("day", day)
                 .query((rs, i) -> new LastRun(rs.getString("job"), instant(rs, "started_at"), instant(rs, "finished_at"),
                         (Boolean) rs.getObject("ok"), rs.getString("error_class"), rs.getString("error_code"),
