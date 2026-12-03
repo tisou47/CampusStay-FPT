@@ -21,18 +21,14 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import tools.jackson.databind.json.JsonMapper;
+
 import vn.fpt.campusstay.common.audit.AuditLog;
-import vn.fpt.campusstay.common.i18n.Locales;
-import vn.fpt.campusstay.common.i18n.Messages;
-import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.event.PolicyChanged;
 import vn.fpt.campusstay.event.TermPublished;
 import vn.fpt.campusstay.event.ValueChange;
@@ -155,17 +151,7 @@ public class TermWizardService {
             String changeReason) {
     }
 
-    static final List<String> STEPS = List.of("general", "timeline", "rooms", "prices", "rules", "information");
-    private static final Set<String> GENERAL_FIELDS = Set.of("name", "stayStart", "stayEnd");
-    private static final Set<String> TIMELINE_FIELDS = Set.of("publishAt", "requestsOpenAt", "requestsCloseAt",
-            "decisionsDueAt", "reconciliationDueAt", "feesIssueAt", "feesDueAt", "registrationOpensAt",
-            "registrationClosesAt", "resultsPublishedAt", "roommateHours", "depositHours", "balanceDueAt",
-            "checkInStart", "checkInEnd", "checkOutBy");
-    private static final Set<String> ROOM_FIELDS = Set.of("blocks", "excludedRooms", "roomTypes", "roomClasses",
-            "reservedNewPercent");
-    private static final Set<String> INFORMATION_FIELDS = Set.of("houseRules", "faq");
     private static final long MAX_PRICE = 1_000_000_000L;
-    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final JdbcClient jdbc;
     private final JsonMapper json;
@@ -173,44 +159,37 @@ public class TermWizardService {
     private final TermDifferences differences;
     private final TermRequestService requests;
     private final TermSupply supply;
-    private final Messages messages;
-    private final Catalog catalog;
     private final FeePolicy fees;
     private final EligibilityRules eligibility;
     private final MatchingCriteria matching;
     private final Parameters parameters;
-    private final ObjectProvider<StudentTerms> studentTerms;
-    private final ObjectProvider<TermInvoices> invoices;
     private final UserDirectory users;
     private final CurrentUser currentUser;
     private final AuditLog audit;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final TermWizardStore store;
 
     public TermWizardService(JdbcClient jdbc, JsonMapper json, TermDrafts drafts, TermDifferences differences,
-            TermRequestService requests, TermSupply supply, Messages messages, Catalog catalog, FeePolicy fees,
-            EligibilityRules eligibility, MatchingCriteria matching, Parameters parameters,
-            ObjectProvider<StudentTerms> studentTerms, ObjectProvider<TermInvoices> invoices, UserDirectory users,
-            CurrentUser currentUser, AuditLog audit, ApplicationEventPublisher events, Clock clock) {
+            TermRequestService requests, TermSupply supply, FeePolicy fees, EligibilityRules eligibility,
+            MatchingCriteria matching, Parameters parameters, UserDirectory users, CurrentUser currentUser,
+            AuditLog audit, ApplicationEventPublisher events, Clock clock, TermWizardStore store) {
         this.jdbc = jdbc;
         this.json = json;
         this.drafts = drafts;
         this.differences = differences;
         this.requests = requests;
         this.supply = supply;
-        this.messages = messages;
-        this.catalog = catalog;
         this.fees = fees;
         this.eligibility = eligibility;
         this.matching = matching;
         this.parameters = parameters;
-        this.studentTerms = studentTerms;
-        this.invoices = invoices;
         this.users = users;
         this.currentUser = currentUser;
         this.audit = audit;
         this.events = events;
         this.clock = clock;
+        this.store = store;
     }
 
     // ---------------------------------------------------------------- a new Draft
@@ -232,10 +211,10 @@ public class TermWizardService {
             stayEnd = stayEnd == null ? request.stayEnd() : stayEnd;
         }
         FieldErrors errors = new FieldErrors();
-        checkGeneral(name, stayStart, stayEnd, errors);
+        TermWizardStore.checkGeneral(name, stayStart, stayEnd, errors);
         errors.throwIfAny();
 
-        Optional<TermDrafts.Term> previous = previousTerm(stayStart, null);
+        Optional<TermDrafts.Term> previous = store.previousTerm(stayStart, null);
         TermPlan.Proposal proposal = request == null ? null : request.proposal();
         TermPlan.Timeline timeline = proposal != null && proposal.timeline() != null ? proposal.timeline()
                 : TermPlan.Timeline.empty();
@@ -264,8 +243,8 @@ public class TermWizardService {
                 .param("reserved", reservedNew)
                 .query(Long.class).single();
         drafts.writeTimeline(id, timeline);
-        Set<Long> offeredTypes = proposal == null ? Set.of() : ids(proposal.roomTypes(), typeNames().keySet());
-        Set<Long> offeredClasses = proposal == null ? Set.of() : ids(proposal.roomClasses(), classNames().keySet());
+        Set<Long> offeredTypes = proposal == null ? Set.of() : ids(proposal.roomTypes(), store.typeNames().keySet());
+        Set<Long> offeredClasses = proposal == null ? Set.of() : ids(proposal.roomClasses(), store.classNames().keySet());
         drafts.writeOffer(id, offeredTypes, offeredClasses);
 
         Map<String, Long> requested = new HashMap<>();
@@ -273,8 +252,8 @@ public class TermWizardService {
             proposal.prices().forEach(p -> requested.put(p.roomTypeId() + ":" + p.roomClassId(), p.price()));
         }
         Map<String, Long> prices = new LinkedHashMap<>();
-        for (Catalog.RoomTypeInfo t : offered(activeTypes(), offeredTypes, Catalog.RoomTypeInfo::id)) {
-            for (Catalog.RoomClassInfo c : offered(activeClasses(), offeredClasses, Catalog.RoomClassInfo::id)) {
+        for (Catalog.RoomTypeInfo t : TermWizardStore.offered(store.activeTypes(), offeredTypes, Catalog.RoomTypeInfo::id)) {
+            for (Catalog.RoomClassInfo c : TermWizardStore.offered(store.activeClasses(), offeredClasses, Catalog.RoomClassInfo::id)) {
                 String key = t.id() + ":" + c.id();
                 Long price = requested.get(key);
                 if (price == null && previous.isPresent()) {
@@ -319,58 +298,12 @@ public class TermWizardService {
         return id;
     }
 
-    // ---------------------------------------------------------------- reading
-
-    @Transactional(readOnly = true)
-    public Wizard wizard(long id) {
-        currentUser.require(Permission.CONFIGURE);
-        TermDrafts.Term t = drafts.get(id);
-        Instant now = Instant.now(clock);
-        boolean published = !t.draft();
-        boolean ended = published && today(now).isAfter(t.stayEnd());
-        Optional<TermRequestService.Built> request = requests.ofTerm(id);
-        Optional<TermTimelines.Previous> previous = drafts.previous(t.stayStart(), id);
-        Optional<TermDrafts.Term> previousTerm = previousTerm(t.stayStart(), id);
-
-        RequestRef ref = request.map(r -> new RequestRef(String.valueOf(r.id()), r.code(),
-                users.displayNames(List.of(r.requesterId())).get(r.requesterId()),
-                TermRequestService.STATUS.get(r.status()), r.termName(), r.stayStart(), r.stayEnd(), r.proposal()))
-                .orElse(null);
-        List<TermPlan.Difference> changed = request
-                .map(r -> differences.of(t, r.termName(), r.stayStart(), r.stayEnd(), r.proposal()))
-                .orElse(List.of());
-
-        List<String> fixed = new ArrayList<>();
-        List<String> extendOnly = new ArrayList<>();
-        if (published) {
-            limits(t, now, fixed, extendOnly);
-        }
-        Milestones milestones = new Milestones(t.timeline(), previous.map(TermTimelines.Previous::name).orElse(null),
-                previous.map(TermTimelines.Previous::stayEnd).orElse(null),
-                previous.map(TermTimelines.Previous::checkOutBy).orElse(null), fixed, extendOnly);
-
-        boolean locked = published && invoicesExist(id);
-        Rooms rooms = rooms(t, request.map(TermRequestService.Built::proposal).orElse(null));
-        Prices prices = prices(t, previousTerm.orElse(null), request.map(TermRequestService.Built::proposal).orElse(null),
-                locked);
-        Rules rules = rules(t);
-        Information information = new Information(t.houseRules(), t.faq(), t.documents());
-        List<Check> checks = published ? List.of() : checks(t, previous.orElse(null), changed, now).stream()
-                .map(c -> new Check(c.step(), c.field(), messages.translate(c.message(), Locales.ofRequest())))
-                .toList();
-        Editable editable = new Editable(!ended, !ended, !ended, !ended && !locked, !published, !ended);
-        return new Wizard(String.valueOf(t.id()), t.code(), t.name(), published ? statusLabel(t, now) : "Draft",
-                published, t.wizardStep(), t.publishedAt(), ref,
-                new General(t.code(), t.name(), t.stayStart(), t.stayEnd()), milestones, rooms, prices, rules,
-                information, changed, checks, editable);
-    }
-
     // ---------------------------------------------------------------- saving a step
 
     @Transactional
     public long save(long id, String step, StepBody body) {
         currentUser.require(Permission.CONFIGURE);
-        int stepNo = STEPS.indexOf(step == null ? "" : step.trim().toLowerCase(Locale.ROOT)) + 1;
+        int stepNo = TermWizardStore.STEPS.indexOf(step == null ? "" : step.trim().toLowerCase(Locale.ROOT)) + 1;
         if (stepNo == 0) {
             throw ApiException.notFound("This wizard step does not exist.");
         }
@@ -379,7 +312,7 @@ public class TermWizardService {
         TermDrafts.Term before = drafts.lock(id);
         Instant now = Instant.now(clock);
         boolean published = !before.draft();
-        if (published && today(now).isAfter(before.stayEnd())) {
+        if (published && TermWizardStore.today(now).isAfter(before.stayEnd())) {
             throw ApiException.conflict("TERM_CLOSED", "This Term has ended and can no longer be changed.");
         }
         FieldErrors errors = new FieldErrors();
@@ -387,9 +320,9 @@ public class TermWizardService {
         Set<String> stepFields = Set.of();
         switch (stepNo) {
             case 1 -> {
-                stepFields = GENERAL_FIELDS;
+                stepFields = TermWizardStore.GENERAL_FIELDS;
                 String name = text(b.name());
-                checkGeneral(name, b.stayStart(), b.stayEnd(), errors);
+                TermWizardStore.checkGeneral(name, b.stayStart(), b.stayEnd(), errors);
                 // New stay dates against the timeline already saved (the DB checks ck_term_checkin/checkout, BE-PLT-09).
                 TermPlan.Timeline saved = before.timeline();
                 if (saved != null && b.stayEnd() != null && saved.checkInEnd() != null) {
@@ -402,7 +335,7 @@ public class TermWizardService {
                             + ").");
                 }
                 if (published) {
-                    boolean started = !today(now).isBefore(before.stayStart());
+                    boolean started = !TermWizardStore.today(now).isBefore(before.stayStart());
                     errors.check(!started || Objects.equals(b.stayStart(), before.stayStart())
                             && Objects.equals(b.stayEnd(), before.stayEnd()), "stayStart",
                             "The stay has started, so its dates cannot change.");
@@ -419,7 +352,7 @@ public class TermWizardService {
                         .update();
             }
             case 2 -> {
-                stepFields = TIMELINE_FIELDS;
+                stepFields = TermWizardStore.TIMELINE_FIELDS;
                 TermPlan.Timeline timeline = b.timeline() == null ? TermPlan.Timeline.empty() : b.timeline();
                 TermTimelines.Previous previous = drafts.previous(before.stayStart(), id).orElse(null);
                 FieldErrors order = new FieldErrors();
@@ -437,7 +370,7 @@ public class TermWizardService {
                 drafts.writeTimeline(id, timeline);
             }
             case 3 -> {
-                stepFields = ROOM_FIELDS;
+                stepFields = TermWizardStore.ROOM_FIELDS;
                 Map<Long, TermSupply.Block> blocks = supply.blocks().stream()
                         .collect(Collectors.toMap(TermSupply.Block::id, Function.identity()));
                 Set<Long> used = new LinkedHashSet<>();
@@ -460,11 +393,11 @@ public class TermWizardService {
                 Map<String, TermSupply.Room> known = supply.roomsByCode(codes);
                 codes.forEach(c -> errors.check(known.containsKey(c), "excludedRooms", "Room " + c + " does not exist."));
                 BigDecimal reserved = b.reservedNewPercent() == null ? BigDecimal.ZERO : b.reservedNewPercent();
-                errors.check(reserved.signum() >= 0 && reserved.compareTo(HUNDRED) <= 0, "reservedNewPercent",
+                errors.check(reserved.signum() >= 0 && reserved.compareTo(TermWizardStore.HUNDRED) <= 0, "reservedNewPercent",
                         "Enter a share from 0 to 100%.");
-                Set<Long> activeTypeIds = activeTypes().stream().map(Catalog.RoomTypeInfo::id)
+                Set<Long> activeTypeIds = store.activeTypes().stream().map(Catalog.RoomTypeInfo::id)
                         .collect(Collectors.toSet());
-                Set<Long> activeClassIds = activeClasses().stream().map(Catalog.RoomClassInfo::id)
+                Set<Long> activeClassIds = store.activeClasses().stream().map(Catalog.RoomClassInfo::id)
                         .collect(Collectors.toSet());
                 Set<Long> offeredTypes = offerIds(b.roomTypeIds(), activeTypeIds, "roomTypeIds",
                         "Choose at least one active Room Type.", errors);
@@ -481,14 +414,14 @@ public class TermWizardService {
             }
             case 4 -> {
                 category = "FINANCE";
-                if (published && invoicesExist(id)) {
+                if (published && store.invoicesExist(id)) {
                     throw ApiException.conflict("PRICES_LOCKED",
                             "Invoices of this Term exist, so its prices, Deposit and Utility Deposit can no longer change.");
                 }
                 Map<String, Long> prices = new LinkedHashMap<>();
                 Set<String> wanted = new LinkedHashSet<>();
-                offered(activeTypes(), before.roomTypes(), Catalog.RoomTypeInfo::id)
-                        .forEach(t -> offered(activeClasses(), before.roomClasses(), Catalog.RoomClassInfo::id)
+                TermWizardStore.offered(store.activeTypes(), before.roomTypes(), Catalog.RoomTypeInfo::id)
+                        .forEach(t -> TermWizardStore.offered(store.activeClasses(), before.roomClasses(), Catalog.RoomClassInfo::id)
                                 .forEach(c -> wanted.add(t.id() + ":" + c.id())));
                 for (TermPlan.Price p : b.prices() == null ? List.<TermPlan.Price>of() : b.prices()) {
                     String key = id(p.roomTypeId()) + ":" + id(p.roomClassId());
@@ -503,7 +436,7 @@ public class TermWizardService {
                 errors.check(prices.keySet().containsAll(wanted), "prices",
                         "Enter a price for every Room Type and Room Class the Term offers.");
                 BigDecimal percent = b.depositPercent();
-                errors.check(percent != null && percent.signum() > 0 && percent.compareTo(HUNDRED) <= 0,
+                errors.check(percent != null && percent.signum() > 0 && percent.compareTo(TermWizardStore.HUNDRED) <= 0,
                         "depositPercent", "Enter a deposit rate above 0 and up to 100.");
                 errors.check(b.utilityDeposit() != null && b.utilityDeposit() >= 0 && b.utilityDeposit() <= MAX_PRICE,
                         "utilityDeposit", "Enter the Utility Deposit as a whole amount of 0 VND or more.");
@@ -520,7 +453,7 @@ public class TermWizardService {
             }
             default -> {
                 category = "RULES";
-                stepFields = INFORMATION_FIELDS;
+                stepFields = TermWizardStore.INFORMATION_FIELDS;
                 String rules = b.houseRules() == null || b.houseRules().isBlank() ? null : b.houseRules().trim();
                 errors.check(rules == null || rules.length() <= 10_000, "houseRules",
                         "Keep the house rules under 10,000 characters.");
@@ -605,15 +538,15 @@ public class TermWizardService {
         List<TermPlan.Difference> changed = requests.ofTerm(id)
                 .map(r -> differences.of(t, r.termName(), r.stayStart(), r.stayEnd(), r.proposal()))
                 .orElse(List.of());
-        List<Check> checks = checks(t, drafts.previous(t.stayStart(), id).orElse(null), changed, now);
+        List<Check> checks = store.checks(t, drafts.previous(t.stayStart(), id).orElse(null), changed, now);
         if (!checks.isEmpty()) {
             throw new ApiException(HttpStatus.CONFLICT, "TERM_NOT_READY",
                     "This Term is not ready to publish. The Review step lists what to fix.", Map.of("checks", checks));
         }
         // The money the Term opens with: lines added since the prices step take the default price.
         Map<String, Long> prices = new LinkedHashMap<>();
-        for (Catalog.RoomTypeInfo type : offered(activeTypes(), t.roomTypes(), Catalog.RoomTypeInfo::id)) {
-            for (Catalog.RoomClassInfo c : offered(activeClasses(), t.roomClasses(), Catalog.RoomClassInfo::id)) {
+        for (Catalog.RoomTypeInfo type : TermWizardStore.offered(store.activeTypes(), t.roomTypes(), Catalog.RoomTypeInfo::id)) {
+            for (Catalog.RoomClassInfo c : TermWizardStore.offered(store.activeClasses(), t.roomClasses(), Catalog.RoomClassInfo::id)) {
                 String key = type.id() + ":" + c.id();
                 if (t.prices().containsKey(key)) {
                     prices.put(key, t.prices().get(key));
@@ -645,145 +578,6 @@ public class TermWizardService {
                 t.timeline().registrationOpensAt(), t.timeline().registrationClosesAt(), fromPrice,
                 users.activeUserIds(Role.MANAGER.name())));
         return id;
-    }
-
-    // ---------------------------------------------------------------- parts of the wizard
-
-    private Rooms rooms(TermDrafts.Term t, TermPlan.Proposal proposal) {
-        List<TermSupply.Block> blocks = supply.blocks();
-        boolean all = t.blocks().isEmpty();
-        List<BlockOption> options = blocks.stream()
-                .map(b -> new BlockOption(String.valueOf(b.id()), b.code(), b.name(), b.gender(), b.rooms(), b.beds(),
-                        all || t.blocks().contains(b.id())))
-                .toList();
-        List<String> excluded = supply.roomCodes(t.excludedRooms()).values().stream().sorted().toList();
-        Map<Long, String> types = typeNames();
-        Map<Long, String> classes = classNames();
-        Map<String, Integer> requested = new HashMap<>();
-        if (proposal != null && proposal.places() != null) {
-            proposal.places().forEach(p -> requested.put(p.roomTypeId() + ":" + p.roomClassId() + ":" + p.gender(),
-                    p.places()));
-        }
-        StudentTerms demand = studentTerms.getIfAvailable();
-        Map<String, Long> applications = demand == null ? Map.of() : demand.liveApplicationsByChoice(t.id());
-        Map<String, int[]> totals = new LinkedHashMap<>();
-        for (TermSupply.Row r : supply.supply(t.id(), new TermCatalog.TermRooms(t.blocks(), t.excludedRooms(),
-                t.roomTypes(), t.roomClasses()))) {
-            int[] sum = totals.computeIfAbsent(r.roomTypeId() + ":" + r.roomClassId() + ":" + r.gender(),
-                    k -> new int[3]);
-            sum[0] += r.rooms();
-            sum[1] += r.beds();
-            sum[2] += r.roomsNotMatching();
-        }
-        Set<String> keys = new LinkedHashSet<>(totals.keySet());
-        keys.addAll(requested.keySet());
-        keys.addAll(applications.keySet());
-        List<SupplyRow> rows = keys.stream()
-                .map(k -> {
-                    String[] p = k.split(":");
-                    int[] sum = totals.getOrDefault(k, new int[3]);
-                    return new SupplyRow(p[0], types.get(Long.valueOf(p[0])), p[1], classes.get(Long.valueOf(p[1])),
-                            p[2], sum[0], sum[1], sum[2], requested.get(k), applications.getOrDefault(k, 0L));
-                })
-                .sorted((a, b) -> {
-                    int byType = order(types, a.roomTypeId()) - order(types, b.roomTypeId());
-                    if (byType != 0) {
-                        return byType;
-                    }
-                    int byClass = order(classes, a.roomClassId()) - order(classes, b.roomClassId());
-                    return byClass != 0 ? byClass : b.gender().compareTo(a.gender());
-                })
-                .toList();
-        int beds = rows.stream().mapToInt(SupplyRow::beds).sum();
-        int reserved = BigDecimal.valueOf(beds).multiply(t.reservedNewPercent()).divide(HUNDRED, 0, RoundingMode.HALF_UP)
-                .intValue();
-        List<OfferOption> typeOptions = activeTypes().stream()
-                .map(x -> new OfferOption(String.valueOf(x.id()), x.name(),
-                        t.roomTypes().isEmpty() || t.roomTypes().contains(x.id())))
-                .toList();
-        List<OfferOption> classOptions = activeClasses().stream()
-                .map(x -> new OfferOption(String.valueOf(x.id()), x.name(),
-                        t.roomClasses().isEmpty() || t.roomClasses().contains(x.id())))
-                .toList();
-        return new Rooms(options, all, excluded, Decimals.plain(t.reservedNewPercent()), rows, beds, reserved,
-                typeOptions, classOptions, !t.draft());
-    }
-
-    private Prices prices(TermDrafts.Term t, TermDrafts.Term previous, TermPlan.Proposal proposal, boolean locked) {
-        Map<String, Long> requested = new HashMap<>();
-        if (proposal != null && proposal.prices() != null) {
-            proposal.prices().forEach(p -> requested.put(p.roomTypeId() + ":" + p.roomClassId(), p.price()));
-        }
-        List<PriceRow> rows = new ArrayList<>();
-        for (Catalog.RoomTypeInfo type : offered(activeTypes(), t.roomTypes(), Catalog.RoomTypeInfo::id)) {
-            for (Catalog.RoomClassInfo c : offered(activeClasses(), t.roomClasses(), Catalog.RoomClassInfo::id)) {
-                String key = type.id() + ":" + c.id();
-                OptionalLong standard = fees.defaultTermPrice(type.id(), c.id());
-                Long price = t.prices().get(key);
-                if (price == null && standard.isEmpty()) {
-                    continue;
-                }
-                rows.add(new PriceRow(String.valueOf(type.id()), type.name(), String.valueOf(c.id()), c.name(),
-                        price != null ? price : standard.getAsLong(),
-                        standard.isPresent() ? standard.getAsLong() : null,
-                        previous == null ? null : previous.prices().get(key), requested.get(key)));
-            }
-        }
-        BigDecimal defaultPercent = Decimals.plain(fees.depositRate().movePointRight(2));
-        return new Prices(rows, t.depositPercent() == null ? defaultPercent : Decimals.plain(t.depositPercent()),
-                t.utilityDeposit() == null ? fees.utilityDeposit() : t.utilityDeposit(), defaultPercent,
-                fees.utilityDeposit(), previous == null ? null : previous.name(), locked);
-    }
-
-    private Rules rules(TermDrafts.Term t) {
-        boolean fixed = !t.draft();
-        List<String> criteria = (fixed ? eligibility.enabled(t.id()) : eligibility.enabled()).stream()
-                .map(EligibilityRules.Criterion::title).toList();
-        List<String> groupKeys = fixed ? eligibility.priorityGroupKeys(t.id()) : eligibility.priorityGroupKeys();
-        Map<String, String> groupTitles = new HashMap<>();
-        jdbc.sql("SELECT key, title FROM cfg_priority_group")
-                .query((rs, i) -> Map.entry(rs.getString("key"), rs.getString("title"))).list()
-                .forEach(e -> groupTitles.put(e.getKey(), e.getValue()));
-        MatchingCriteria.Snapshot snapshot = fixed ? matching.forTerm(t.id()) : matching.active();
-        List<Integer> inUse = snapshot.weights().stream().map(w -> percent(w.value())).toList();
-        List<Weight> weights = snapshot.weights().stream()
-                .map(w -> new Weight(w.label(), MatchingLevels.level(true, percent(w.value()), inUse)))
-                .toList();
-        List<RefundRuleView> refunds = jdbc.sql("""
-                SELECT description, refund_percent, approver_role FROM cfg_refund_rule WHERE active ORDER BY sort_order, id
-                """)
-                .query((rs, i) -> new RefundRuleView(rs.getString("description"),
-                        Decimals.plain(rs.getBigDecimal("refund_percent")), approver(rs.getString("approver_role"))))
-                .list();
-        return new Rules(fixed, criteria, groupKeys.stream().map(k -> groupTitles.getOrDefault(k, k)).toList(),
-                snapshot.label(), weights, Decimals.plain(snapshot.boost()), refunds);
-    }
-
-    /** What stops a Draft from being published. */
-    private List<Check> checks(TermDrafts.Term t, TermTimelines.Previous previous, List<TermPlan.Difference> changed,
-            Instant now) {
-        List<Check> checks = new ArrayList<>();
-        FieldErrors general = new FieldErrors();
-        checkGeneral(t.name(), t.stayStart(), t.stayEnd(), general);
-        drafts.overlapping(t.stayStart(), t.stayEnd(), t.id()).ifPresent(other -> general.add("stayStart",
-                "The stay dates overlap " + other + ". Published Terms cannot overlap."));
-        general.messages().forEach((field, message) -> checks.add(new Check("general", field, message)));
-        FieldErrors timeline = new FieldErrors();
-        TermTimelines.check(t.timeline(), t.stayStart(), t.stayEnd(), previous, true, timeline);
-        if (t.timeline().requestsOpenAt() != null && t.timeline().requestsOpenAt().isBefore(now)) {
-            timeline.add("requestsOpenAt", "The requests window would open before students see the Term: move it after today.");
-        }
-        timeline.messages().forEach((field, message) -> checks.add(new Check("timeline", field, message)));
-        for (TermPlan.Difference d : changed) {
-            if (d.reason() == null || d.reason().isBlank()) {
-                checks.add(new Check(stepOf(d.field()), d.field(), "Give a reason for changing the Manager's value."));
-            }
-        }
-        if (t.wizardStep() < STEPS.size()) {
-            checks.add(new Check(STEPS.get(Math.max(0, t.wizardStep())), null,
-                    "Save every step of the wizard before publishing."));
-        }
-        return checks;
     }
 
     /** Merges the reasons sent with the stored ones; every value of the step that differs from the request needs one. */
@@ -827,9 +621,9 @@ public class TermWizardService {
     private void checkPublishedTimeline(TermDrafts.Term t, TermPlan.Timeline next, Instant now, FieldErrors errors) {
         List<String> fixed = new ArrayList<>();
         List<String> extendOnly = new ArrayList<>();
-        limits(t, now, fixed, extendOnly);
-        Map<String, Object> old = timelineValues(t.timeline());
-        Map<String, Object> neu = timelineValues(next);
+        store.limits(t, now, fixed, extendOnly);
+        Map<String, Object> old = TermWizardStore.timelineValues(t.timeline());
+        Map<String, Object> neu = TermWizardStore.timelineValues(next);
         for (String field : fixed) {
             if (!Objects.equals(old.get(field), neu.get(field))) {
                 errors.add(field, "This date has passed, so it cannot change.");
@@ -844,31 +638,6 @@ public class TermWizardService {
         }
     }
 
-    private void limits(TermDrafts.Term t, Instant now, List<String> fixed, List<String> extendOnly) {
-        TermPlan.Timeline v = t.timeline();
-        Map<String, Object> values = timelineValues(v);
-        for (String start : List.of("publishAt", "requestsOpenAt", "feesIssueAt", "registrationOpensAt",
-                "resultsPublishedAt", "checkInStart")) {
-            if (passed(values.get(start), now)) {
-                fixed.add(start);
-            }
-        }
-        Map<String, String> deadlines = new LinkedHashMap<>();
-        deadlines.put("requestsCloseAt", "requestsOpenAt");
-        deadlines.put("decisionsDueAt", "requestsOpenAt");
-        deadlines.put("reconciliationDueAt", "requestsOpenAt");
-        deadlines.put("feesDueAt", "feesIssueAt");
-        deadlines.put("registrationClosesAt", "registrationOpensAt");
-        deadlines.put("balanceDueAt", "resultsPublishedAt");
-        deadlines.put("checkInEnd", "checkInStart");
-        deadlines.put("checkOutBy", "checkInStart");
-        deadlines.forEach((deadline, start) -> {
-            if (passed(values.get(start), now)) {
-                extendOnly.add(deadline);
-            }
-        });
-    }
-
     private List<ValueChange> changes(TermDrafts.Term before, TermDrafts.Term after, int step) {
         List<ValueChange> out = new ArrayList<>();
         switch (step) {
@@ -878,8 +647,8 @@ public class TermWizardService {
                 change(out, "stayEnd", before.stayEnd(), after.stayEnd());
             }
             case 2 -> {
-                Map<String, Object> old = timelineValues(before.timeline());
-                Map<String, Object> neu = timelineValues(after.timeline());
+                Map<String, Object> old = TermWizardStore.timelineValues(before.timeline());
+                Map<String, Object> neu = TermWizardStore.timelineValues(after.timeline());
                 old.keySet().forEach(field -> change(out, field, old.get(field), neu.get(field)));
             }
             case 3 -> {
@@ -890,14 +659,14 @@ public class TermWizardService {
                         TermDifferences.codes(supply.roomCodes(after.excludedRooms()).values()));
                 change(out, "reservedNewPercent", Decimals.plain(before.reservedNewPercent()),
                         Decimals.plain(after.reservedNewPercent()));
-                change(out, "roomTypes", offerText(before.roomTypes(), typeNames(), "All Room Types"),
-                        offerText(after.roomTypes(), typeNames(), "All Room Types"));
-                change(out, "roomClasses", offerText(before.roomClasses(), classNames(), "All Room Classes"),
-                        offerText(after.roomClasses(), classNames(), "All Room Classes"));
+                change(out, "roomTypes", offerText(before.roomTypes(), store.typeNames(), "All Room Types"),
+                        offerText(after.roomTypes(), store.typeNames(), "All Room Types"));
+                change(out, "roomClasses", offerText(before.roomClasses(), store.classNames(), "All Room Classes"),
+                        offerText(after.roomClasses(), store.classNames(), "All Room Classes"));
             }
             case 4 -> {
-                Map<Long, String> types = typeNames();
-                Map<Long, String> classes = classNames();
+                Map<Long, String> types = store.typeNames();
+                Map<Long, String> classes = store.classNames();
                 Set<String> keys = new LinkedHashSet<>(before.prices().keySet());
                 keys.addAll(after.prices().keySet());
                 for (String key : keys) {
@@ -949,84 +718,9 @@ public class TermWizardService {
                 : TermDifferences.codes(blocks.stream().map(codes::get).filter(Objects::nonNull).toList());
     }
 
-    private static Map<String, Object> timelineValues(TermPlan.Timeline t) {
-        Map<String, Object> v = new LinkedHashMap<>();
-        v.put("publishAt", t.publishAt());
-        v.put("requestsOpenAt", t.requestsOpenAt());
-        v.put("requestsCloseAt", t.requestsCloseAt());
-        v.put("decisionsDueAt", t.decisionsDueAt());
-        v.put("reconciliationDueAt", t.reconciliationDueAt());
-        v.put("feesIssueAt", t.feesIssueAt());
-        v.put("feesDueAt", t.feesDueAt());
-        v.put("registrationOpensAt", t.registrationOpensAt());
-        v.put("registrationClosesAt", t.registrationClosesAt());
-        v.put("resultsPublishedAt", t.resultsPublishedAt());
-        v.put("roommateHours", t.roommateHours());
-        v.put("depositHours", t.depositHours());
-        v.put("balanceDueAt", t.balanceDueAt());
-        v.put("checkInStart", t.checkInStart());
-        v.put("checkInEnd", t.checkInEnd());
-        v.put("checkOutBy", t.checkOutBy());
-        return v;
-    }
-
-    private static boolean passed(Object value, Instant now) {
-        if (value instanceof Instant i) {
-            return !i.isAfter(now);
-        }
-        if (value instanceof LocalDate d) {
-            return !d.isAfter(today(now));
-        }
-        return false;
-    }
-
     @SuppressWarnings("unchecked")
     private static int compare(Object a, Object b) {
         return ((Comparable<Object>) a).compareTo(b);
-    }
-
-    private static void checkGeneral(String name, LocalDate stayStart, LocalDate stayEnd, FieldErrors errors) {
-        errors.check(name != null && name.length() <= 100, "name", "Enter the Term name in at most 100 characters.");
-        errors.check(stayStart != null, "stayStart", "Enter the first day of the stay.");
-        errors.check(stayEnd != null, "stayEnd", "Enter the last day of the stay.");
-        if (stayStart != null && stayEnd != null) {
-            errors.check(stayStart.isBefore(stayEnd), "stayEnd", "The stay must end after it starts.");
-        }
-    }
-
-    private static String stepOf(String field) {
-        if (GENERAL_FIELDS.contains(field)) {
-            return "general";
-        }
-        if (TIMELINE_FIELDS.contains(field)) {
-            return "timeline";
-        }
-        if (INFORMATION_FIELDS.contains(field)) {
-            return "information";
-        }
-        return ROOM_FIELDS.contains(field) ? "rooms" : "prices";
-    }
-
-    private Optional<TermDrafts.Term> previousTerm(LocalDate stayStart, Long exceptId) {
-        if (stayStart == null) {
-            return Optional.empty();
-        }
-        return jdbc.sql("""
-                SELECT id FROM cfg_term WHERE status <> 'DRAFT' AND stay_start < :start AND id <> :except
-                ORDER BY stay_start DESC LIMIT 1
-                """)
-                .param("start", stayStart).param("except", exceptId == null ? -1L : exceptId)
-                .query(Long.class).optional().flatMap(drafts::find);
-    }
-
-    private boolean invoicesExist(long termId) {
-        TermInvoices port = invoices.getIfAvailable();
-        return port != null && port.anyIssued(termId);
-    }
-
-    /** The items the Term offers: every one when {@code offer} is empty. */
-    private static <T> List<T> offered(List<T> items, Set<Long> offer, Function<T, Long> id) {
-        return offer.isEmpty() ? items : items.stream().filter(x -> offer.contains(id.apply(x))).toList();
     }
 
     /** Ids of a proposal that still exist, empty when none. */
@@ -1061,67 +755,6 @@ public class TermWizardService {
     private static String offerText(Set<Long> ids, Map<Long, String> names, String all) {
         return ids.isEmpty() ? all : names.entrySet().stream().filter(e -> ids.contains(e.getKey()))
                 .map(Map.Entry::getValue).collect(Collectors.joining(", "));
-    }
-
-    private List<Catalog.RoomTypeInfo> activeTypes() {
-        return catalog.roomTypes().stream().filter(Catalog.RoomTypeInfo::active).toList();
-    }
-
-    private List<Catalog.RoomClassInfo> activeClasses() {
-        return catalog.roomClasses().stream().filter(Catalog.RoomClassInfo::active).toList();
-    }
-
-    private Map<Long, String> typeNames() {
-        Map<Long, String> names = new LinkedHashMap<>();
-        catalog.roomTypes().forEach(t -> names.put(t.id(), t.name()));
-        return names;
-    }
-
-    private Map<Long, String> classNames() {
-        Map<Long, String> names = new LinkedHashMap<>();
-        catalog.roomClasses().forEach(c -> names.put(c.id(), c.name()));
-        return names;
-    }
-
-    private static int order(Map<Long, String> names, String id) {
-        int i = 0;
-        for (Long key : names.keySet()) {
-            if (String.valueOf(key).equals(id)) {
-                return i;
-            }
-            i++;
-        }
-        return i;
-    }
-
-    private String statusLabel(TermDrafts.Term t, Instant now) {
-        LocalDate today = today(now);
-        TermPlan.Timeline v = t.timeline();
-        if (v.registrationOpensAt() != null && v.registrationClosesAt() != null && !now.isBefore(v.registrationOpensAt())
-                && now.isBefore(v.registrationClosesAt())) {
-            return "Registration open";
-        }
-        if (today.isAfter(t.stayEnd())) {
-            return "Closed";
-        }
-        return today.isBefore(t.stayStart()) ? "Published" : "In stay";
-    }
-
-    private static String approver(String code) {
-        return switch (code) {
-            case "SYSTEM" -> "System";
-            case "STAFF" -> "Staff";
-            case "MANAGER" -> "Manager";
-            default -> "Admin";
-        };
-    }
-
-    private static int percent(BigDecimal fraction) {
-        return fraction.movePointRight(2).setScale(0, RoundingMode.HALF_UP).intValue();
-    }
-
-    private static LocalDate today(Instant now) {
-        return LocalDate.ofInstant(now, TimeConfig.CAMPUS_ZONE);
     }
 
     private static String text(String value) {
