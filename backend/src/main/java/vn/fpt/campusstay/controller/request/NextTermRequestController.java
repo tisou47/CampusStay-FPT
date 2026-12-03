@@ -39,7 +39,7 @@ class NextTermRequestController {
 
     record BulkRequest(@Size(max = 200, message = "Decide at most 200 requests at once.")
             List<NextTermRequestsService.Target> items, @Size(max = 20) String decision,
-            @Size(max = 1000, message = "Keep the reason under 1,000 characters.") String reason) {
+            @Size(max = 500, message = "Keep the reason under 500 characters.") String reason) {
     }
 
     private final StayRequestService stayRequests;

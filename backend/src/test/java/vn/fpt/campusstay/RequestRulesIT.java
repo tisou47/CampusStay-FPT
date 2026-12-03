@@ -32,7 +32,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import vn.fpt.campusstay.service.assignment.RenewalService;
 import vn.fpt.campusstay.service.request.EscalationService;
 
-/** The less travelled rules of routing, escalations and swaps (TC-REQ-510…514). */
+/** The less travelled rules of routing, escalations and swaps (TC-REQ-510…515). */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -280,6 +280,15 @@ class RequestRulesIT {
         stay.postJson("/swaps/" + byManager + "/decision", manager, "{\"decision\":\"Rejected\"}")
                 .andExpect(status().isNoContent());
         assertThat(reason()).isEqualTo("Rejected by a Manager");
+    }
+
+    /** TC-REQ-515: the reason of a bulk decision has the limit of the narrowest request it is kept with. */
+    @Test
+    void bulkDecisionReasonLimit() throws Exception {
+        stay.postJson("/next-term-requests/decision", manager,
+                "{\"items\":[{\"kind\":\"swap\",\"id\":\"SW-1\"}],\"decision\":\"Rejected\",\"reason\":\"%s\"}"
+                        .formatted("x".repeat(501)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.details.fields.reason").exists());
     }
 
     private String invite(String from) throws Exception {
