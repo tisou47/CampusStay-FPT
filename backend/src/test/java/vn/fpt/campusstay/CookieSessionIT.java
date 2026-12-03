@@ -91,6 +91,19 @@ class CookieSessionIT {
                 .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
     }
 
+    /** TC-AUT-244: a browser keeps ten sign-ins; the next one removes the oldest. */
+    @Test
+    void keepsTenSignIns() throws Exception {
+        Cookie[] ten = java.util.stream.IntStream.range(0, 10)
+                .mapToObj(i -> new Cookie(SessionCookies.PREFIX + "00000000000" + i, "x")).toArray(Cookie[]::new);
+        var headers = mvc.perform(post("/auth/sign-in").cookie(ten).header(SessionCookies.HEADER, "new")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(STAFF_A, TestAuth.PASSWORD)))
+                .andExpect(status().isOk()).andReturn().getResponse().getHeaders(HttpHeaders.SET_COOKIE);
+        assertThat(headers).hasSize(2);
+        assertThat(headers.getFirst()).contains(SessionCookies.PREFIX + "000000000000=;", "Max-Age=0");
+    }
+
     /** TC-AUT-243: signing out ends the session and removes its cookie. */
     @Test
     void signOutRemovesTheCookie() throws Exception {

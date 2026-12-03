@@ -121,6 +121,7 @@ class AuthController {
     private SignInResponse signedIn(SignInService.SignInResult result, boolean remember, HttpServletRequest request,
             HttpServletResponse response) {
         if (request.getHeader(SessionCookies.HEADER) != null) {
+            SessionCookies.surplus(request).forEach(c -> response.addHeader(HttpHeaders.SET_COOKIE, c.toString()));
             response.addHeader(HttpHeaders.SET_COOKIE,
                     SessionCookies.of(result.token(), remember ? auth.rememberTtl() : null).toString());
         }

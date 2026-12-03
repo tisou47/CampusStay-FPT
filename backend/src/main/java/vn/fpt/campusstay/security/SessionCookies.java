@@ -1,6 +1,8 @@
 package vn.fpt.campusstay.security;
 
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,6 +19,8 @@ public final class SessionCookies {
     /** At sign-in {@code new} asks for a cookie; afterwards the session's id. */
     public static final String HEADER = "X-Session-Cookie";
     public static final String PREFIX = "cs_session_";
+
+    private static final int KEPT = 10;
 
     private SessionCookies() {
     }
@@ -35,6 +39,15 @@ public final class SessionCookies {
     public static ResponseCookie cleared(HttpServletRequest request) {
         String token = token(request);
         return token == null ? null : base(id(token), "").maxAge(0).build();
+    }
+
+    /** Removes the oldest sign-ins of a browser that keeps many, or the request headers would grow without end. */
+    public static List<ResponseCookie> surplus(HttpServletRequest request) {
+        List<Cookie> all = request.getCookies() == null ? List.of()
+                : Arrays.stream(request.getCookies()).filter(c -> c.getName().startsWith(PREFIX)).toList();
+        // A browser sends its oldest cookies first.
+        return all.stream().limit(Math.max(0, all.size() - KEPT + 1))
+                .map(c -> base(c.getName().substring(PREFIX.length()), "").maxAge(0).build()).toList();
     }
 
     /** The session token of this request's cookie, or null. */
