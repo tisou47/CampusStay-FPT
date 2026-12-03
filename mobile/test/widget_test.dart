@@ -23,6 +23,9 @@ void main() {
     expect(label('Block D'), 'Tòa D');
     expect(label('Reception, Block D'), 'Lễ tân, Tòa D');
     expect(label('Spring 2027'), 'Spring 2027');
+    // The web's wording for the other texts the API sends (tools/mobile-labels.mjs), with values too.
+    expect(label('Electrical'), 'Điện');
+    expect(label('Opens 3 Dec · 5 expected'), isNot(contains('Opens')));
   });
 
   test('JSON reading treats blanks and nulls alike', () {

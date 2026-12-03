@@ -84,7 +84,10 @@ class Api {
         throw ApiException(
           0,
           'FILE_GONE',
-          t('The chosen file is no longer on the phone. Choose it again.', 'Tệp đã chọn không còn trên máy. Hãy chọn lại.'),
+          t(
+            'The chosen file is no longer on the phone. Choose it again.',
+            'Tệp đã chọn không còn trên máy. Hãy chọn lại.',
+          ),
         );
       }
     }
@@ -176,7 +179,8 @@ class Api {
     var event = 'message';
     final data = StringBuffer();
     try {
-      await for (final line in response.stream.timeout(timeout).transform(utf8.decoder).transform(const LineSplitter())) {
+      await for (final line
+          in response.stream.timeout(timeout).transform(utf8.decoder).transform(const LineSplitter())) {
         if (line.isEmpty) {
           if (data.isNotEmpty) {
             final decoded = jsonDecode(data.toString());
