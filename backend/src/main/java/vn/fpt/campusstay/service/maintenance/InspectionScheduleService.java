@@ -307,7 +307,7 @@ public class InspectionScheduleService {
             Long assignee = body.containsKey("assignee") ? assignee(errors, s.buildingId(), body.get("assignee"))
                     : s.assigneeId();
             Integer due = body.containsKey("dueWithinDays") ? dueDays(errors, body.get("dueWithinDays"))
-                    : s.dueWithinDays();
+                    : Integer.valueOf(s.dueWithinDays()); // boxed: an int here would unbox a refused (null) value
             String status = s.status();
             if (body.containsKey("status")) {
                 String value = text(body.get("status"));
