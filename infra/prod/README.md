@@ -234,6 +234,8 @@ Nothing is deployed by hand: merging into `main` is the deploy.
 | A setting (`.env` on the server) | Not in Git: edit `/opt/campusstay/.env`, then `docker compose up -d` | `docker compose ps` |
 | A Vercel variable (`VITE_*`) | Baked in at build time: redeploy the production deployment | Vercel → Deployments |
 
+A deploy does not refuse requests: the old API finishes those in progress (up to 40 s), and Caddy holds new ones for up to 90 s until the new API answers. Users notice a slower answer, not an error. The deploy reloads Caddy first, so a change of the `Caddyfile` also takes effect.
+
 A failing `mvn verify` stops the run before the image, so the running version stays. Roll back with §4 (`API_TAG=<older sha>`) or Vercel → Deployments → an older one → Promote.
 
 ### 6.2 What to check, and how often
