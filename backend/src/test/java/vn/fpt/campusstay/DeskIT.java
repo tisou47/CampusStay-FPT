@@ -60,6 +60,9 @@ class DeskIT {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    vn.fpt.campusstay.service.assignment.DoorCodeRelease release;
+
     ApplyFlow flow;
     long termId;
 
@@ -449,6 +452,76 @@ class DeskIT {
                 .andExpect(jsonPath("$.item.status").value("Broken"))
                 .andExpect(jsonPath("$.history[0].to").value("Broken"))
                 .andExpect(jsonPath("$.history[0].reason", startsWith("Damaged at the check-out of Room " + p.room())));
+    }
+
+    /**
+     * TC-ASG-078: the desk reminds students to file the check-in inventory (user decision 26/11/2026): only students whose check-in
+     * inventory is open and not submitted are reminded (paid, door code released; not a resident staying on the same
+     * Bed), with the standard text (the check-in period) or the Staff's own; other
+     * Blocks' Staff find nobody, students have no desk, and nothing is sent once the period is over.
+     */
+    @Test
+    void desksRemindStudentsToFileTheInventory() throws Exception {
+        Placed p = allocate(21).getFirst();
+        String staff = bearer(mvc, STAFF_A);
+        String one = "{\"termId\":\"%d\",\"studentCodes\":[\"%s\"]}".formatted(termId, p.studentCode());
+        // Unpaid student: the desk reminds them to pay their Balance / Utility Deposit to proceed with check-in.
+        postJson("/check-in/reminders", staff, one)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sent").value(1));
+
+        flow.pay(p.auth(), p.balanceInvoiceId());
+        // Paid and waiting to receive the door code / start the check-in inventory: reminded as well.
+        postJson("/check-in/reminders", staff, one)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sent").value(1));
+        jdbc.sql("""
+                INSERT INTO inv_door_code (room_id, code_cipher, status, source, proposed_by, proposed_at, confirmed_by,
+                                           confirmed_at)
+                SELECT r.id, 'test', 'ACTIVE', 'RANDOM', u.id, now(), u.id, now()
+                FROM inv_room r, auth_user u WHERE r.code = :room AND u.email = :staff
+                ON CONFLICT DO NOTHING
+                """).param("room", p.room()).param("staff", STAFF_A).update();
+        jdbc.sql("UPDATE cfg_parameter SET value = 'true' WHERE key = 'handover.required'").update();
+        try {
+            release.releaseDue();
+        } finally {
+            jdbc.sql("UPDATE cfg_parameter SET value = 'false' WHERE key = 'handover.required'").update();
+        }
+        assertThat(jdbc.sql("SELECT count(*) FROM asg_handover h JOIN asg_allocation a ON a.id = h.allocation_id "
+                + "JOIN auth_user u ON u.id = a.student_id WHERE u.email = :e AND h.status = 'DRAFT'")
+                .param("e", student(21)).query(Long.class).single()).isEqualTo(1L);
+        postJson("/check-in/reminders", staff, one)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sent").value(1))
+                .andExpect(jsonPath("$.skipped").value(0));
+        String end = LocalDate.now(TimeConfig.CAMPUS_ZONE).plusDays(5).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String body = jdbc.sql("""
+                SELECT n.body FROM ntf_notification n JOIN auth_user u ON u.id = n.user_id
+                WHERE u.email = :e AND n.event_key IN ('CHECK_IN_REPORT_REMINDER', 'CHECK_IN_REPORT_MESSAGE')
+                ORDER BY n.id DESC LIMIT 1
+                """).param("e", student(21)).query(String.class).single();
+        assertThat(body).contains(end).contains(p.room());
+
+        postJson("/check-in/reminders", staff, "{\"termId\":\"%d\",\"block\":\"A\",\"message\":\"Please file it today.\"}"
+                .formatted(termId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sent").isNumber());
+        assertThat(jdbc.sql("""
+                SELECT n.body FROM ntf_notification n JOIN auth_user u ON u.id = n.user_id
+                WHERE u.email = :e AND n.event_key = 'CHECK_IN_REPORT_MESSAGE' ORDER BY n.id DESC LIMIT 1
+                """).param("e", student(21)).query(String.class).single()).isEqualTo("Please file it today.");
+
+        postJson("/check-in/reminders", bearer(mvc, TestAuth.STAFF_B2), one)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CHECK_IN_NOTHING_TO_REMIND"));
+        postJson("/check-in/reminders", p.auth(), one).andExpect(status().isForbidden());
+
+        jdbc.sql("UPDATE cfg_term SET check_in_end = :end WHERE id = :t")
+                .param("end", LocalDate.now(TimeConfig.CAMPUS_ZONE).minusDays(1)).param("t", termId).update();
+        postJson("/check-in/reminders", staff, one)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CHECK_IN_PERIOD_OVER"));
     }
 
     /** TC-BIL-616: the check-out share is charged only above the free allowance of the days since the last reading. */

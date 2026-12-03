@@ -123,6 +123,8 @@ const FurnitureTypes = () => import('@/pages/admin/FurnitureTypes')
 const EligibilityRules = () => import('@/pages/admin/EligibilityRules')
 const MatchingCriteria = () => import('@/pages/admin/MatchingCriteria')
 const InspectionChecklists = () => import('@/pages/admin/InspectionChecklists')
+const MaintenanceLevels = () => import('@/pages/admin/MaintenanceLevels')
+const MaintenanceGuide = () => import('@/pages/staff/MaintenanceGuide')
 const NotificationTemplates = () => import('@/pages/admin/NotificationTemplates')
 const SendEmail = () => import('@/pages/admin/SendEmail')
 const SystemParameters = () => import('@/pages/admin/SystemParameters')
@@ -263,6 +265,7 @@ export const router = createBrowserRouter([
         { path: 'meter-readings', ...page(MeterReadings) },
         { path: 'maintenance', ...page(MaintenanceQueue) },
         { path: 'maintenance/:id', ...page(MaintenanceDetail) },
+        { path: 'maintenance-levels', ...page(MaintenanceGuide) },
         { path: 'inspections', ...page(InspectionChecklist) },
         { path: 'inspections/:runId/rooms/:roomCode', ...page(InspectionRoomPage) },
         { path: 'room-changes', ...page(RoomChangeQueue) },
@@ -321,7 +324,11 @@ export const router = createBrowserRouter([
         { path: 'furniture', ...page(Furniture) },
         { path: 'maintenance', ...page(MaintenanceQueue) },
         { path: 'maintenance/:id', ...page(MaintenanceDetail) },
+        { path: 'maintenance-levels', ...page(MaintenanceGuide) },
         { path: 'inspections', ...page(InspectionSchedule) },
+        // The runs Staff sent: each Room's report, read-only (user decision 25/11/2026).
+        { path: 'inspections/:runId/rooms/:roomCode', ...page(InspectionRoomPage) },
+        { path: 'final-reports', ...page(FinalReports) },
         ...checkinReportRoutes,
         { path: 'finance', ...page(BlockFinance) },
         { path: 'staff', ...page(BlockStaff) },
@@ -367,6 +374,8 @@ export const router = createBrowserRouter([
         { path: 'eligibility', ...page(EligibilityRules) },
         { path: 'matching', ...page(MatchingCriteria) },
         { path: 'inspection-checklists', ...page(InspectionChecklists) },
+        { path: 'maintenance-levels', ...page(MaintenanceLevels) },
+        { path: 'maintenance-guide', ...page(MaintenanceGuide) },
         { path: 'notifications', ...page(NotificationTemplates) },
         { path: 'notifications/send', ...page(SendEmail) },
         { path: 'system-parameters', ...page(SystemParameters) },

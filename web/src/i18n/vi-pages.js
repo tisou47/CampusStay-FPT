@@ -265,6 +265,7 @@ export default {
   "Cleaning": "Vệ sinh",
   "Internet": "Internet",
   "Bathroom": "Phòng tắm",
+  "Sleeping and study area": "Khu giường ngủ, bàn học",
   "Corridor": "Hành lang",
   "Swap board": "Bảng hoán đổi",
   "Describe the problem.": "Hãy mô tả sự cố.",
@@ -1600,4 +1601,5 @@ export default {
   "Shared furniture": "Nội thất dùng chung",
   "Photo {n} of {total}": "Ảnh {n} / {total}",
   "Furniture · Room {room}": "Nội thất · Phòng {room}",
+  "Maintenance levels": "Mức độ bảo trì",
 }

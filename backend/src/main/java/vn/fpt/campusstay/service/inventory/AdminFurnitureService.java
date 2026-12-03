@@ -37,7 +37,8 @@ public class AdminFurnitureService {
      * @param items items of the type that are not disposed
      */
     public record TypeItem(String id, String code, String name, String nameVi, String category, boolean definesClass,
-            String status, String use, Long price, long items) {
+            String status, String use, Long price, long items, List<String> maintenanceCategories,
+            String maintenanceLocation) {
     }
 
     /**
@@ -45,7 +46,7 @@ public class AdminFurnitureService {
      * worth; the Admin sets the shares ({@link #setConditions}).
      */
     public record TypePage(List<TypeItem> items, List<String> categories, List<String> uses,
-            List<Condition> conditions) {
+            List<Condition> conditions, List<String> maintenanceCategories, List<String> maintenanceLocations) {
     }
 
     public record Condition(String code, String name, String nameVi, int percent) {
@@ -56,7 +57,12 @@ public class AdminFurnitureService {
     }
 
     public record TypeValues(String code, String name, String nameVi, String category, Boolean definesClass,
-            String status, String use, Long price) {
+            String status, String use, Long price, List<String> maintenanceCategories, String maintenanceLocation) {
+
+        public TypeValues(String code, String name, String nameVi, String category, Boolean definesClass,
+                String status, String use, Long price) {
+            this(code, name, nameVi, category, definesClass, status, use, price, null, null);
+        }
     }
 
 
@@ -109,12 +115,35 @@ public class AdminFurnitureService {
         jdbc.sql("SELECT furniture_type_id, count(*) AS n FROM inv_furniture_item WHERE status <> 'DISPOSED' GROUP BY 1")
                 .query((rs, i) -> Map.entry(rs.getLong(1), rs.getLong(2))).list()
                 .forEach(e -> counts.put(e.getKey(), e.getValue()));
+        Map<String, String> mntCats = lookupCodeToLabel("MAINTENANCE_CATEGORY", Set.of("INTERNET", "CLEANING"), true);
+        Map<String, String> mntLocs = lookupCodeToLabel("MAINTENANCE_LOCATION", Set.of("ROOM", "BATHROOM", "BALCONY"), false);
+        Map<Long, List<String>> byTypeCats = new HashMap<>();
+        Map<Long, String> byTypeLoc = new HashMap<>();
+        jdbc.sql("SELECT furniture_type_id, category, location FROM mnt_category_furniture")
+                .query((rs, i) -> new Object[] { rs.getLong(1), rs.getString(2), rs.getString(3) }).list()
+                .forEach(r -> {
+                    long tid = (Long) r[0];
+                    String catLabel = mntCats.get((String) r[1]);
+                    if (catLabel != null) {
+                        byTypeCats.computeIfAbsent(tid, k -> new ArrayList<>()).add(catLabel);
+                    }
+                    byTypeLoc.putIfAbsent(tid, mntLocs.getOrDefault((String) r[2], mntLocs.get("ROOM")));
+                });
+        String defaultLoc = mntLocs.getOrDefault("ROOM", "Sleeping and study area");
+        String otherLabel = mntCats.getOrDefault("OTHER", "Other");
         List<TypeItem> items = allTypes().stream()
-                .map(t -> new TypeItem(String.valueOf(t.id()), t.code(), t.name(), t.nameVi(), CATEGORIES.get(t.category()),
-                        t.definesClass(), statusLabel(t.status()), USES.get(t.use()), t.price(),
-                        counts.getOrDefault(t.id(), 0L)))
+                .map(t -> {
+                    List<String> tc = byTypeCats.get(t.id());
+                    List<String> orderedCats = tc == null || tc.isEmpty() ? List.of(otherLabel)
+                            : mntCats.values().stream().filter(tc::contains).toList();
+                    return new TypeItem(String.valueOf(t.id()), t.code(), t.name(), t.nameVi(), CATEGORIES.get(t.category()),
+                            t.definesClass(), statusLabel(t.status()), USES.get(t.use()), t.price(),
+                            counts.getOrDefault(t.id(), 0L), orderedCats,
+                            byTypeLoc.getOrDefault(t.id(), defaultLoc));
+                })
                 .toList();
-        return new TypePage(items, List.copyOf(CATEGORIES.values()), List.of("Personal", "Shared"), conditions());
+        return new TypePage(items, List.copyOf(CATEGORIES.values()), List.of("Personal", "Shared"), conditions(),
+                List.copyOf(mntCats.values()), List.copyOf(mntLocs.values()));
     }
 
     @Transactional
@@ -132,6 +161,7 @@ public class AdminFurnitureService {
                 .param("category", v.category()).param("defines", v.definesClass()).param("status", v.status())
                 .param("use", v.use()).param("price", v.price())
                 .query(Long.class).single();
+        saveMaintenanceBinding(id, values.maintenanceCategories(), values.maintenanceLocation(), true);
         Map<String, Object> created = new LinkedHashMap<>();
         created.put("code", v.code());
         created.put("definesClass", v.definesClass());
@@ -178,7 +208,52 @@ public class AdminFurnitureService {
                 beds.relink(null);
             }
         }
+        saveMaintenanceBinding(id, values.maintenanceCategories(), values.maintenanceLocation(), false);
         return id;
+    }
+
+    private Map<String, String> lookupCodeToLabel(String listKey, Set<String> filterCodes, boolean exclude) {
+        Map<String, String> out = new LinkedHashMap<>();
+        jdbc.sql("SELECT code, label FROM cfg_lookup WHERE list_key = :k AND active = TRUE ORDER BY sort_order, code")
+                .param("k", listKey)
+                .query((rs, i) -> Map.entry(rs.getString(1), rs.getString(2))).list()
+                .forEach(e -> {
+                    if (exclude ? !filterCodes.contains(e.getKey()) : filterCodes.contains(e.getKey())) {
+                        out.put(e.getKey(), e.getValue());
+                    }
+                });
+        return out;
+    }
+
+    private void saveMaintenanceBinding(long typeId, List<String> categories, String location, boolean isCreate) {
+        if (categories == null && location == null && !isCreate) {
+            return;
+        }
+        Map<String, String> mntCats = lookupCodeToLabel("MAINTENANCE_CATEGORY", Set.of("INTERNET", "CLEANING"), true);
+        Map<String, String> mntLocs = lookupCodeToLabel("MAINTENANCE_LOCATION", Set.of("ROOM", "BATHROOM", "BALCONY"), false);
+        String locCode = mntLocs.entrySet().stream()
+                .filter(e -> e.getValue().equalsIgnoreCase(location == null ? "" : location.trim())
+                        || e.getKey().equalsIgnoreCase(location == null ? "" : location.trim()))
+                .map(Map.Entry::getKey).findFirst().orElse("ROOM");
+        Set<String> catCodes = new java.util.LinkedHashSet<>();
+        if (categories != null) {
+            for (String raw : categories) {
+                if (raw == null || raw.isBlank()) continue;
+                mntCats.entrySet().stream()
+                        .filter(e -> e.getValue().equalsIgnoreCase(raw.trim()) || e.getKey().equalsIgnoreCase(raw.trim()))
+                        .map(Map.Entry::getKey).findFirst().ifPresent(catCodes::add);
+            }
+        }
+        if (catCodes.isEmpty()) {
+            catCodes.add("OTHER");
+        }
+        jdbc.sql("DELETE FROM mnt_category_furniture WHERE furniture_type_id = :t").param("t", typeId).update();
+        for (String code : catCodes) {
+            jdbc.sql("""
+                    INSERT INTO mnt_category_furniture (category, furniture_type_id, location)
+                    VALUES (:c, :t, :l) ON CONFLICT DO NOTHING
+                    """).param("c", code).param("t", typeId).param("l", locCode).update();
+        }
     }
 
     @Transactional(readOnly = true)

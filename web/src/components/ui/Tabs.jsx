@@ -92,9 +92,16 @@ export function Tabs({ items, value, onChange, label, className, panelId }) {
 
 
 /** Segmented control (pill group) for compact filters. */
-export function Segmented({ options, value, onChange, className }) {
+export function Segmented({ options, value, onChange, fullWidth = false, className }) {
   return (
-    <div role="radiogroup" className={cx('scrollbar-none inline-flex max-w-full overflow-x-auto rounded-md border border-line-strong bg-surface p-0.5', className)}>
+    <div
+      role="radiogroup"
+      className={cx(
+        'scrollbar-none max-w-full shrink-0 overflow-x-auto rounded-lg border border-line-strong bg-subtle/50 p-1',
+        fullWidth ? 'flex w-full items-center gap-1' : 'inline-flex items-center gap-1 self-start',
+        className,
+      )}
+    >
       {options.map((opt) => {
         const o = typeof opt === 'string' ? { value: opt, label: opt } : opt
         const active = o.value === value
@@ -105,7 +112,11 @@ export function Segmented({ options, value, onChange, className }) {
             role="radio"
             aria-checked={active}
             onClick={() => onChange(o.value)}
-            className={cx('h-7 rounded px-3 text-base whitespace-nowrap transition-colors', active ? 'bg-primary-subtle font-medium text-fg-brand' : 'text-fg-secondary hover:text-fg')}
+            className={cx(
+              'h-8 cursor-pointer rounded-md px-3.5 text-sm font-medium whitespace-nowrap transition-colors',
+              fullWidth && 'flex-1 text-center',
+              active ? 'bg-surface text-fg-brand shadow-xs ring-1 ring-line' : 'text-fg-secondary hover:text-fg',
+            )}
           >
             {tx(o.label)}
           </button>

@@ -36,6 +36,7 @@ public class SecurityConfig {
     /** Student actions on resources shared with the back office (the services still check owner and role). */
     private static final String[] STUDENT_GETS = { "/applications/eligibility", "/applications/{id}",
             "/invoices/{id}", "/invoices/{id}/payment", "/invoices/{id}/receipt", "/maintenance-requests/options",
+            "/maintenance-requests/levels",
             "/maintenance-requests/{id}", "/room-changes/options", "/swap-board", "/swap-invitations/{id}" };
     private static final String[] STUDENT_POSTS = { "/applications", "/applications/roommate-check",
             "/applications/{id}/cancel", "/applications/{id}/withdraw", "/roommate-invitations/{id}/respond",

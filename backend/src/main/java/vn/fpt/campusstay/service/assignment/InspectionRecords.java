@@ -42,6 +42,14 @@ public interface InspectionRecords {
      */
     Map<Long, String> worstSince(long roomId, Instant since);
 
+    /**
+     * Who inspected the Room in its latest finished inspection up to {@code at} (null = by now): the Staff member who
+     * made the record a check-in inventory starts from.
+     */
+    default Optional<Long> inspectorAt(long roomId, Instant at) {
+        return Optional.empty();
+    }
+
     /** The Room's latest meters read in an inspection. */
     Optional<Meters> latestMeters(long roomId);
 }

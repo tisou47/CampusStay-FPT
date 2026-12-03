@@ -2,9 +2,9 @@
 // toast, the bar of the focus screens, and every action on an inventory with its dialogs.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowLeft, CalendarClock, CircleCheck, Columns3, FileText, RotateCcw } from 'lucide-react'
+import { ArrowLeft, CalendarClock, CircleCheck, Columns3, FileText, RotateCcw, Wrench } from 'lucide-react'
 import { api } from '@/api/endpoints'
-import { useMutation } from '@/api/hooks'
+import { useMutation, useQuery } from '@/api/hooks'
 import { useToast } from '@/app/toast'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Choice'
@@ -18,6 +18,7 @@ import { t, tx } from '@/i18n'
 import { cx } from '@/lib/cx'
 import { conditionOptions, typeName } from '@/lib/furniture'
 import { parseReading } from '@/lib/numbers'
+import { MaintenanceCode } from './MaintenanceCode'
 import { campusToday, formatDate, formatDateTime, formatNumber, formatTime } from '@/lib/format'
 import { StatusBadge } from './Badges'
 
@@ -231,9 +232,9 @@ export function FocusTopBar({ back, detail, current, reportTo, compareTo, childr
   const row = detail.row
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2">
-      <Link to={back} aria-label={t('Back to the student')} className="inline-flex size-8 items-center justify-center rounded-md text-fg-secondary hover:bg-subtle hover:text-fg focus-visible:outline-2 focus-visible:outline-focus">
-        <ArrowLeft size={18} aria-hidden="true" />
-      </Link>
+      <Button variant="secondary" size="sm" icon={ArrowLeft} to={back} aria-label={t('Back to the student')}>
+        {t('Back')}
+      </Button>
       <div className="flex min-w-0 flex-col">
         <span className="truncate text-base font-semibold text-fg">{row.studentName}</span>
         <span className="text-xs text-fg-secondary tabular-nums">{`${row.studentCode} · ${row.room} · ${t('Bed {bed}', { bed: row.bed })}`}</span>
@@ -284,31 +285,48 @@ export function VerificationModal({ detail, prefill = {}, onClose }) {
   // prefill: the comparison's conclusions ({ itemId | 'electricity' | 'water': 'base' | 'student' }) start the form.
   const pick = (key, record, student, current) => (current != null ? current : prefill[key] === 'base' ? record : student)
   const [items, setItems] = useState(
-    Object.fromEntries(detail.items.map((i) => [i.itemId, { condition: pick(String(i.itemId), i.baseline, i.condition, i.verified) ?? i.condition ?? 'Good', note: i.verifiedNote ?? '' }])),
+    Object.fromEntries(detail.items.map((i) => [i.itemId, { condition: pick(String(i.itemId), i.recordNow ?? i.baseline, i.condition, i.verified) ?? i.condition ?? 'Good', note: i.verifiedNote ?? '' }])),
   )
   const [electricity, setElectricity] = useState(pick('electricity', detail.electricity?.baseline, detail.electricity?.student, detail.electricity?.verified) ?? '')
   const [water, setWater] = useState(pick('water', detail.water?.baseline, detail.water?.student, detail.water?.verified) ?? '')
   const [present, setPresent] = useState(false)
   const eBad = Number.isNaN(parseReading(electricity))
   const wBad = Number.isNaN(parseReading(water))
+  const damagedCount = Object.values(items).filter((v) => v.condition && v.condition !== 'Good').length
+  // Report 3 keeps the request report 1 opened on an item not repaired yet: only the other found items get a new code.
+  const keptCodes = detail.items.filter((i) => items[i.itemId]?.condition && items[i.itemId].condition !== 'Good' && i.recordRequestCode && i.recordRequestStatus !== 'Closed')
+  const newCount = damagedCount - keptCodes.length
   const save = useMutation(
     (mode) =>
       api.handover.verification(detail.row.id, {
         items: Object.entries(items).map(([itemId, v]) => ({ itemId, condition: v.condition, note: v.note || undefined })),
-        electricity: parseReading(electricity) ?? undefined,
-        water: parseReading(water) ?? undefined,
+        electricity: detail.metersFromReportOne ? undefined : parseReading(electricity) ?? undefined,
+        water: detail.metersFromReportOne ? undefined : parseReading(water) ?? undefined,
         send: mode === 'send',
         finalizeOnSite: mode === 'final',
       }),
     {
-      invalidates: ['handovers', 'check-in'],
-      onSuccess: (_, mode) => {
+      invalidates: ['handovers', 'check-in', 'maintenance', 'furniture'],
+      onSuccess: (res, mode) => {
+        const codes = res?.createdRequests ?? []
+        const mntMsg = codes.length ? ` ${t('{ids} created in maintenance.', { ids: codes.join(', ') })}` : ''
         if (mode === 'final') {
-          notify({ title: 'Final report signed in the Room', message: 'The student is checked in. The Final report is kept until check-out.' })
+          notify({
+            title: 'Final report signed in the Room',
+            message: `${t('The student is checked in. The Final report is kept until check-out.')}${mntMsg}`,
+          })
           onClose()
           return
         }
-        notify({ title: mode === 'send' ? 'Sent to the student' : 'Saved', message: mode === 'send' ? 'The student agrees on the app; the inventory is then final.' : undefined })
+        notify({
+          title: mode === 'send' ? 'Sent to the student' : 'Saved',
+          message:
+            mode === 'send'
+              ? `${t('The student agrees on the app; the inventory is then final.')}${mntMsg}`
+              : codes.length
+                ? t('{ids} created in maintenance.', { ids: codes.join(', ') })
+                : undefined,
+        })
         if (mode === 'send') onClose()
       },
       onError: (e) => notifyError(e, 'Could not save what you found'),
@@ -366,7 +384,8 @@ export function VerificationModal({ detail, prefill = {}, onClose }) {
                   <TwoLine primary={`${typeName(i)} · ${i.assetCode ?? ''}`} secondary={i.bed ? t('Bed {bed}', { bed: i.bed }) : t('Shared')} />
                 </Td>
                 <Td>
-                  <StatusBadge value={i.baseline} />
+                  {/* The record as it is now: a repair resolved since report 1 makes the item Good again. */}
+                  <StatusBadge value={i.recordNow ?? i.baseline} />
                 </Td>
                 <Td>
                   <StatusBadge value={i.condition} />
@@ -392,14 +411,23 @@ export function VerificationModal({ detail, prefill = {}, onClose }) {
             ))}
           </TBody>
         </Table>
+        {detail.metersFromReportOne && <LateMetersNote detail={detail} />}
+        {/* A late check-in's meters are report 1's: Staff and Managers still see them in the Final, read-only (only the
+            student has no meter step; user decision 03/12/2026). */}
         <div className="flex flex-wrap gap-3">
-          <Field label="Electricity (kWh)" className="w-64" helper={helper(detail.electricity, 'kWh')}>
-            <Input inputMode="decimal" invalid={eBad} value={electricity} onChange={(e) => setElectricity(e.target.value)} />
+          <Field label="Electricity (kWh)" className="w-64" helper={detail.metersFromReportOne ? t('From report 1 (before arrival)') : helper(detail.electricity, 'kWh')}>
+            <Input inputMode="decimal" invalid={!detail.metersFromReportOne && eBad} disabled={detail.metersFromReportOne} value={detail.metersFromReportOne ? String(detail.electricity?.baseline ?? '') : electricity} onChange={(e) => setElectricity(e.target.value)} />
           </Field>
-          <Field label="Water (m³)" className="w-64" helper={helper(detail.water, 'm³')}>
-            <Input inputMode="decimal" invalid={wBad} value={water} onChange={(e) => setWater(e.target.value)} />
+          <Field label="Water (m³)" className="w-64" helper={detail.metersFromReportOne ? t('From report 1 (before arrival)') : helper(detail.water, 'm³')}>
+            <Input inputMode="decimal" invalid={!detail.metersFromReportOne && wBad} disabled={detail.metersFromReportOne} value={detail.metersFromReportOne ? String(detail.water?.baseline ?? '') : water} onChange={(e) => setWater(e.target.value)} />
           </Field>
         </div>
+        {newCount > 0 && (
+          <div className="flex items-center gap-2 rounded-lg border border-orange-200 bg-brand-subtle px-3.5 py-2.5 text-sm font-medium text-fg-brand">
+            <Wrench size={16} aria-hidden="true" className="shrink-0" />
+            <span>{t('{n} failed items will create maintenance requests when the Final report is confirmed', { n: newCount })}</span>
+          </div>
+        )}
       </div>
     </Modal>
   )
@@ -509,6 +537,73 @@ function LateModal({ detail, onClose, onSave, pending }) {
   )
 }
 
+/**
+ * Staff bring a spare of the item's type from the Block store into the Room in place of an item the inventory found
+ * Missing (or Damaged): the spare moves in at once, the item goes to the store and gets a Maintenance Request.
+ */
+export function ReplaceFromStoreModal({ detail, item, onClose }) {
+  const { notify, notifyError } = useToast()
+  const id = detail.row.id
+  const spares = useQuery(['handovers', 'spares', id, item.itemId], ({ signal }) => api.handover.spares(id, item.itemId, { signal }))
+  const list = spares.data?.items ?? []
+  const [chosen, setChosen] = useState('')
+  const spareId = chosen || list[0]?.id || ''
+  const replace = useMutation(() => api.handover.replace(id, item.itemId, { spareId }), {
+    invalidates: ['handovers', 'check-in', 'maintenance', 'furniture'],
+    onSuccess: (res) => {
+      const code = (res?.items ?? []).find((i) => i.itemId === item.itemId)?.maintenanceCode
+      const spare = list.find((s) => s.id === spareId)
+      notify({
+        title: 'Replaced from the store',
+        message: `${t('{spare} is now in the Room in place of {item}.', { spare: spare?.assetCode ?? '', item: item.assetCode ?? '' })}${code ? ` ${t('{ids} created in maintenance.', { ids: code })}` : ''}`,
+      })
+      onClose()
+    },
+    onError: (e) => notifyError(e, 'Could not replace the item'),
+  })
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      width={560}
+      title="Replace from the Block store"
+      description="Bring a spare of the same type into the Room now. The item goes to the store and gets a maintenance request."
+      footer={
+        <>
+          <Button onClick={onClose}>Back</Button>
+          <Button variant="primary" icon={Wrench} disabled={!spareId || replace.pending} onClick={() => replace.run()}>
+            Bring it into the Room
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <TwoLine primary={`${typeName(item)} · ${item.assetCode ?? ''}`} secondary={item.bed ? t('Bed {bed}', { bed: item.bed }) : t('Shared')} />
+        {spares.loading ? (
+          <div aria-busy="true" className="h-10 animate-pulse rounded-md bg-subtle" />
+        ) : list.length === 0 ? (
+          <Alert type="warning" title="No spare in the store">
+            {t('The Block store has no free item of this type. Ask the Admin to add one in Furniture.')}
+          </Alert>
+        ) : (
+          <Field label="Spare from the store">
+            <Select
+              value={spareId}
+              onChange={(e) => setChosen(e.target.value)}
+              options={list.map((s) => ({
+                value: s.id,
+                label: [s.assetCode, s.condition ? t(s.condition) : null, s.planned ? t('Set aside for this item') : s.block ? t('Block {block} store', { block: s.block }) : null]
+                  .filter(Boolean)
+                  .join(' · '),
+              }))}
+            />
+          </Field>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
 /** Cancelling an inventory: by mistake, or to ask the student to file it again (they can start a new one). */
 function CancelModal({ refile, onClose, onSave, pending }) {
   const [reason, setReason] = useState(refile ? t('Please file the check-in inventory again: some answers do not match the Room.') : '')
@@ -547,11 +642,13 @@ export function useReportActions(detail, { onDone, prefill } = {}) {
   const major = detail?.row?.comparison === 'Major difference'
   const close = () => setDialog(null)
   const confirm = useMutation((reason) => api.handover.confirm(id, { reason: reason || undefined }), {
-    invalidates: ['handovers', 'check-in'],
-    onSuccess: () => {
+    invalidates: ['handovers', 'check-in', 'maintenance', 'furniture'],
+    onSuccess: (res) => {
+      const codes = res?.createdRequests ?? []
+      const mntMsg = codes.length ? ` ${t('{ids} created in maintenance.', { ids: codes.join(', ') })}` : ''
       notify({
         title: 'Inventory confirmed',
-        message: 'The student was present and confirmed. This Final report will be used as the final reference when checking out.',
+        message: `${t('The student was present and confirmed. This Final report will be used as the final reference when checking out.')}${mntMsg}`,
       })
       onDone?.('confirmed')
     },
@@ -575,9 +672,14 @@ export function useReportActions(detail, { onDone, prefill } = {}) {
     onError: (e) => notifyError(e, 'Could not cancel the inventory'),
   })
   const late = useMutation((items) => api.handover.acceptLate(id, { items }), {
-    invalidates: ['handovers'],
-    onSuccess: () => {
-      notify({ title: 'Late report reviewed', message: 'The accepted items are recorded as there before the student.' })
+    invalidates: ['handovers', 'maintenance', 'furniture'],
+    onSuccess: (res) => {
+      const codes = res?.createdRequests ?? []
+      const mntMsg = codes.length ? ` ${t('{ids} created in maintenance.', { ids: codes.join(', ') })}` : ''
+      notify({
+        title: 'Late report reviewed',
+        message: `${t('The accepted items are recorded as there before the student.')}${mntMsg}`,
+      })
       close()
     },
     onError: (e) => notifyError(e, 'Could not review the late report'),
@@ -605,7 +707,7 @@ export function useReportActions(detail, { onDone, prefill } = {}) {
  * The action block of a screen (the student's reports, one report): what can be done now, the primary first.
  * layout 'stack' for the side column, 'row' for a header.
  */
-export function ReportActionPanel({ detail, actions, layout = 'stack' }) {
+export function ReportActionPanel({ detail, actions, layout = 'stack', showRequests = true }) {
   const { can, major, open, run, pending } = actions
   const status = detail.row.status
   const stack = layout === 'stack'
@@ -686,7 +788,45 @@ export function ReportActionPanel({ detail, actions, layout = 'stack' }) {
           {t('Final ({source}) on {at}; Utility counts from {from}.', { source: t(detail.source), at: formatDateTime(detail.finalizedAt), from: formatDateTime(detail.utilityFrom) })}
         </p>
       )}
+      {showRequests && detail.createdRequests?.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-orange-200 bg-brand-subtle px-3 py-2 text-xs font-medium text-fg-brand">
+          <Wrench size={14} aria-hidden="true" className="shrink-0" />
+          <span>{t('Maintenance requests: {ids}', { ids: '' })}</span>
+          {detail.createdRequests.map((code) => (
+            <RequestCode key={code} code={code} items={detail.items} />
+          ))}
+        </div>
+      )}
       {buttons.length > 0 && <div className={stack ? 'flex flex-col gap-2' : 'flex flex-wrap justify-end gap-2'}>{buttons}</div>}
     </div>
+  )
+}
+
+/** Past the late check-in timeline the student files the furniture only: the meters are report 1's. */
+export function LateMetersNote({ detail }) {
+  return (
+    <div role="note" className="shrink-0 rounded-lg border border-line bg-warning-bg px-3.5 py-2.5 text-sm">
+      <p className="font-semibold text-warning-fg">{t('Late check-in: the meters are taken from report 1')}</p>
+      <p className="text-fg">
+        {t('The student checked in late and recorded the furniture only. Electricity {electricity} kWh, water {water} m³ (report 1, recorded before arrival).', {
+          electricity: detail.electricity?.baseline ?? '—',
+          water: detail.water?.baseline ?? '—',
+        })}
+      </p>
+    </div>
+  )
+}
+
+/** A request code of the side panel, with who handles it when an item of the inventory names it. */
+function RequestCode({ code, items }) {
+  const item = (items ?? []).find((i) => i.maintenanceCode === code || i.recordRequestCode === code)
+  const isMaint = item?.maintenanceCode === code
+  return (
+    <MaintenanceCode
+      code={code}
+      icon={false}
+      assigneeId={isMaint ? item?.maintenanceAssigneeId : item?.recordAssigneeId}
+      assignee={isMaint ? item?.maintenanceAssignee : item?.recordAssignee}
+    />
   )
 }

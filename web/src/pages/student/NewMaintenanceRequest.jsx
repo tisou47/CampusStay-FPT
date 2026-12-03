@@ -7,7 +7,7 @@ import { useMutation, useQuery } from '@/api/hooks'
 import { useToast } from '@/app/toast'
 import { allowLeave, useUnsavedChanges } from '@/app/unsaved'
 import { Button } from '@/components/ui/Button'
-import { Checkbox, Radio } from '@/components/ui/Choice'
+import { Radio } from '@/components/ui/Choice'
 import { Alert, Card, StepIndicator } from '@/components/ui/Display'
 import { EmptyBlock } from '@/components/ui/States'
 import { Field, Input, Select, StaticField, Textarea } from '@/components/ui/Field'
@@ -18,12 +18,43 @@ import { formatNumber } from '@/lib/format'
 import { typeName } from '@/lib/furniture'
 
 // SCR-MNT-02 New Maintenance Request (Figma 41:1719)
-// GET /maintenance-requests/options → { categories, locations, furniture: [{ id, assetCode, type, typeVi }] }
+// GET /maintenance-requests/options → { categories, locations, locationGroups: [{ name, inRoom, locations }],
+//   furniture: [{ id, assetCode, type, typeVi, categories, location }] }: an item is listed only under its categories
+//   (V167: Electrical → fan, fridge, water heater …) and choosing it fills in where it stands.
 // POST /maintenance-requests (multipart) title, description, category, location, urgency, staffMayEnter, furnitureItemId,
 //   photos[] → { id }
 const MAX_DESCRIPTION = 1000
 const MAX_PHOTOS = 3
 const nextSteps = ['Submitted', 'Assigned to staff', 'In progress', 'Resolved', 'You confirm the fix']
+
+// Fallback mapping before a running dev server restarts after V167, matching mnt_category_furniture seed rows.
+const FALLBACK_CATEGORIES_BY_PREFIX = {
+  FAN: ['Electrical', 'Other'],
+  FRG: ['Electrical', 'Other'],
+  WH: ['Electrical', 'Plumbing', 'Other'],
+  AC: ['Air conditioning', 'Other'],
+  BED: ['Furniture', 'Other'],
+  WRD: ['Furniture', 'Other'],
+  DESK: ['Furniture', 'Other'],
+}
+const FALLBACK_LOCATION_BY_PREFIX = { WH: 'Bathroom' }
+const NO_FURNITURE_CATEGORIES = new Set(['Internet', 'Cleaning'])
+
+function itemCategories(f) {
+  if (Array.isArray(f.categories)) return f.categories
+  const prefix = String(f.assetCode ?? '').split('-')[0]
+  return FALLBACK_CATEGORIES_BY_PREFIX[prefix] ?? ['Other']
+}
+
+function itemLocation(f, availableLocations) {
+  if (f.location) return f.location
+  const prefix = String(f.assetCode ?? '').split('-')[0]
+  const loc = FALLBACK_LOCATION_BY_PREFIX[prefix]
+  if (loc && (!availableLocations?.length || availableLocations.includes(loc))) return loc
+  if (availableLocations?.includes('Sleeping and study area')) return 'Sleeping and study area'
+  if (availableLocations?.includes('Room')) return 'Room'
+  return availableLocations?.[0] ?? ''
+}
 
 export default function NewMaintenanceRequest() {
   const navigate = useNavigate()
@@ -38,10 +69,32 @@ export default function NewMaintenanceRequest() {
   // Anything typed or a photo added asks before leaving the page or switching the language.
   useUnsavedChanges(Boolean(form.category || form.location || form.furniture || form.title.trim() || form.description.trim() || photos.length))
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
+  const allFurniture = options.data?.furniture ?? []
+  const availableLocations = options.data?.locations ?? []
+  // The Room's items the chosen category is about (none before a category is chosen, none for Internet or Cleaning).
+  const furniture = form.category ? allFurniture.filter((f) => itemCategories(f).includes(form.category)) : []
+  const item = allFurniture.find((f) => f.id === form.furniture)
+  const itemLoc = item ? itemLocation(item, availableLocations) : null
+  // Older servers send no groups: one plain list then.
+  const locationGroups = options.data?.locationGroups?.length ? options.data.locationGroups : [{ name: null, locations: availableLocations }]
+  const chooseCategory = (e) => {
+    const category = e.target.value
+    // An item of another category no longer fits: drop it (and the location it filled in).
+    setForm((f) => {
+      const kept = allFurniture.find((x) => x.id === f.furniture && itemCategories(x).includes(category))
+      return { ...f, category, furniture: kept ? f.furniture : '', location: kept || !f.furniture ? f.location : '' }
+    })
+  }
+  const chooseItem = (e) => {
+    const id = e.target.value
+    const picked = allFurniture.find((x) => x.id === id)
+    setForm((f) => ({ ...f, furniture: id, location: picked ? itemLocation(picked, availableLocations) : f.location }))
+  }
   const titleError = touched && !form.title.trim() ? t('Enter a short title.') : undefined
   const descriptionError = touched && !form.description.trim() ? t('Describe the problem.') : undefined
   // The lists could not load: say so on the field instead of leaving an empty dropdown.
   const categoryError = options.error ? t('Could not load this data') : touched && !form.category ? t('Choose a category.') : undefined
+  const locationError = touched && !form.location ? t('Choose where the problem is.') : undefined
 
   useEffect(() => () => photos.forEach((p) => URL.revokeObjectURL(p.url)), [photos])
 
@@ -80,7 +133,7 @@ export default function NewMaintenanceRequest() {
 
   const onSubmit = () => {
     setTouched(true)
-    if (!form.title.trim() || !form.description.trim() || !form.category) return
+    if (!form.title.trim() || !form.description.trim() || !form.category || !form.location) return
     submit.run()
   }
 
@@ -124,29 +177,90 @@ export default function NewMaintenanceRequest() {
                     id={id}
                     size="lg"
                     value={form.category}
-                    onChange={set('category')}
+                    onChange={chooseCategory}
                     invalid={Boolean(categoryError)}
                     options={[{ value: '', label: 'Choose…', disabled: true }, ...(options.data?.categories ?? [])]}
                   />
                 )}
               </Field>
-              <Field label="Where in the room" className="flex-1">
-                {(id) => <Select id={id} size="lg" value={form.location} onChange={set('location')} options={[{ value: '', label: 'Choose…', disabled: true }, ...(options.data?.locations ?? [])]} />}
+              <Field
+                label="Where is the problem?"
+                required
+                className="flex-1"
+                error={locationError}
+                helper={item ? t('Filled in from the item: {place}.', { place: tr(itemLoc) }) : t('In your Room or outside it (corridor, common area).')}
+              >
+                {(id) => (
+                  <Select id={id} size="lg" value={form.location} onChange={set('location')} invalid={Boolean(locationError)} disabled={Boolean(item)}>
+                    <option value="" disabled>
+                      {t('Choose…')}
+                    </option>
+                    {locationGroups.map((g) =>
+                      g.name ? (
+                        <optgroup key={g.name} label={t(g.name)}>
+                          {g.locations.map((l) => (
+                            <option key={l} value={l}>
+                              {tr(l)}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ) : (
+                        g.locations.map((l) => (
+                          <option key={l} value={l}>
+                            {tr(l)}
+                          </option>
+                        ))
+                      ),
+                    )}
+                  </Select>
+                )}
               </Field>
             </div>
-            {options.data?.furniture?.length > 0 && (
-              <Field label="Furniture item" helper="Optional: the bed, desk or appliance that needs the repair.">
-                {(id) => (
+            <Field
+              label="Furniture item"
+              helper={
+                !a
+                  ? t('You need an active room allocation in this term to choose room furniture.')
+                  : !form.category
+                    ? t('Choose a category first to filter the matching items in your Room (e.g. Electrical → fan, fridge, water heater; Furniture → bed, wardrobe, desk).')
+                    : NO_FURNITURE_CATEGORIES.has(form.category)
+                      ? t('This category is not tied to a specific furniture item.')
+                      : furniture.length === 0
+                        ? t('Your Room has no registered item under {category}; submit as a general {category} issue.', { category: tr(form.category).toLowerCase() })
+                        : t('Optional: the item of your Room this {category} problem is about.', { category: tr(form.category).toLowerCase() })
+              }
+            >
+              {(id) =>
+                furniture.length > 0 ? (
                   <Select
                     id={id}
                     size="lg"
                     value={form.furniture}
-                    onChange={set('furniture')}
-                    options={[{ value: '', label: 'Not about a furniture item' }, ...options.data.furniture.map((f) => ({ value: f.id, label: `${typeName(f)} · ${f.assetCode}` }))]}
+                    onChange={chooseItem}
+                    options={[{ value: '', label: 'Not about a furniture item' }, ...furniture.map((f) => ({ value: f.id, label: `${typeName(f)} · ${f.assetCode}` }))]}
                   />
-                )}
-              </Field>
-            )}
+                ) : (
+                  <Select
+                    id={id}
+                    size="lg"
+                    value=""
+                    disabled
+                    options={[
+                      {
+                        value: '',
+                        label: !a
+                          ? t('No room in this term')
+                          : !form.category
+                            ? t('Choose a category first…')
+                            : NO_FURNITURE_CATEGORIES.has(form.category)
+                              ? t('Not applicable for this category')
+                              : t('No item of this category in your Room'),
+                      },
+                    ]}
+                  />
+                )
+              }
+            </Field>
             <Field label="Title" required error={titleError}>
               {(id) => <Input id={id} size="lg" value={form.title} onChange={set('title')} invalid={Boolean(titleError)} maxLength={120} placeholder="e.g. Shower drain is blocked" />}
             </Field>
@@ -160,7 +274,7 @@ export default function NewMaintenanceRequest() {
                 <Radio name="urgency" label="Normal" checked={form.urgency === 'Normal'} onChange={() => setForm((f) => ({ ...f, urgency: 'Normal' }))} />
                 <Radio name="urgency" label="Urgent: water leak, no power, safety risk" checked={form.urgency === 'Urgent'} onChange={() => setForm((f) => ({ ...f, urgency: 'Urgent' }))} />
               </div>
-              <p className="text-sm text-fg-tertiary">{t('Staff set the final priority.')}</p>
+              <p className="text-sm text-fg-tertiary">{t('The priority follows the maintenance levels of the dormitory.')}</p>
             </fieldset>
 
             <div className="flex flex-col gap-2">
@@ -195,8 +309,6 @@ export default function NewMaintenanceRequest() {
                 <input ref={fileInput} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={addPhotos} />
               </div>
             </div>
-
-            <Checkbox label="Staff may enter the room to fix this when I am not there" checked={form.entry} onChange={(e) => setForm((f) => ({ ...f, entry: e.target.checked }))} />
           </div>
 
           <div className="flex shrink-0 justify-end gap-3">

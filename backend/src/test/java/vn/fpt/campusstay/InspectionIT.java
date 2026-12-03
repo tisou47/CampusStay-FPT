@@ -181,9 +181,9 @@ class InspectionIT {
         getAs("/inspection-runs?block=A", otherStaff)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[?(@.id == '" + run + "')]", hasSize(0)));
+        // Another Staff of the Block reads it (a Room's reports link to it), read only; changes stay the inspector's.
         getAs("/inspection-runs/" + run + "/rooms?pageSize=100", otherStaff)
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("INSPECTION_NOT_ASSIGNED"));
+                .andExpect(status().isOk());
         putAs("/inspection-runs/" + run + "/rooms/A-401", otherStaff, "{\"results\":[]}")
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("INSPECTION_NOT_ASSIGNED"));
@@ -255,7 +255,12 @@ class InspectionIT {
         getAs("/inspection-runs/current?block=A", staff).andExpect(jsonPath("$.run.id").value(startsWith("INS-")))
                 .andExpect(jsonPath("$.run.inspected").value(0));
 
-        // Manager marks the schedule Completed once finished.
+        // Not ended while Staff are still working that run (user decision 02/12/2026)…
+        putAs("/inspection-schedules/" + id, manager, "{\"status\":\"Completed\"}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RUN_IN_PROGRESS"));
+        // …the Manager marks the schedule Completed once its run is submitted.
+        jdbc.sql("UPDATE mnt_inspection_run SET status = 'SUBMITTED' WHERE schedule_id = :id")
+                .param("id", Long.parseLong(id)).update();
         putAs("/inspection-schedules/" + id, manager, "{\"status\":\"Completed\"}")
                 .andExpect(status().isNoContent());
         getAs("/inspection-schedules?block=A", manager)
@@ -373,8 +378,20 @@ class InspectionIT {
         for (int i = 0; i < itemIds.size(); i++) {
             items.append(i == 0 ? "" : ",").append("{\"itemId\":\"").append(itemIds.get(i)).append("\",\"result\":\"Pass\"}");
         }
-        putAs("/inspection-runs/" + run + "/rooms/A-404", staff, "{\"results\":[" + items + "]}")
-                .andExpect(status().isOk()).andExpect(jsonPath("$.createdRequests", hasSize(0)));
+        // A Worn ("partly damaged") item opens a repair too (user decision 27/11/2026); the item still passes.
+        List<String> checks404 = JsonPath.read(rooms, "$.items[?(@.room == 'A-404')].checks[*].id");
+        String worn = checks404.stream().filter(c -> c.startsWith("furniture-")).findFirst().orElseThrow();
+        StringBuilder all404 = new StringBuilder(items);
+        for (String check : checks404) {
+            all404.append(",{\"itemId\":\"").append(check).append(check.equals(worn)
+                    ? "\",\"condition\":\"Worn\",\"note\":\"Scratched\"}" : "\",\"result\":\"Pass\"}");
+        }
+        String wornSaved = putAs("/inspection-runs/" + run + "/rooms/A-404", staff, "{\"results\":[" + all404 + "]}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.createdRequests", hasSize(1)))
+                .andReturn().getResponse().getContentAsString();
+        String wornRequest = JsonPath.read(wornSaved, "$.createdRequests[0]");
+        assertThat(jdbc.sql("SELECT furniture_item_id::text FROM mnt_request WHERE code = :c").param("c", wornRequest)
+                .query(String.class).single()).isEqualTo(worn.substring("furniture-".length()));
         getAs("/inspection-runs/" + run + "/rooms?pageSize=100", staff)
                 .andExpect(jsonPath("$.items[?(@.room == 'A-404')].status").value(hasItem("Done")));
 
@@ -417,5 +434,225 @@ class InspectionIT {
                 .andExpect(jsonPath("$.items[?(@.id == '" + request + "')].room").value(hasItem("A-405")));
         getAs("/inspection-runs/" + run + "/rooms?pageSize=100", staff)
                 .andExpect(jsonPath("$.items[?(@.room == 'A-405')].createdRequests[*]").value(hasItem(request)));
+    }
+
+    /**
+     * TC-MNT-018: every finished Room of an inspection is a report kept with its Room (user decision 25/11/2026): the
+     * report summary lists it as soon as Staff save it, with the inspection and the inspector, filtered by kind
+     * (report 1 pre-arrival or other inspections) or by Room; pending Rooms are not reports, and
+     * another Block's Staff cannot read them.
+     */
+    @Test
+    void inspectionReportsAreKeptWithTheRoom() throws Exception {
+        long run = jdbc.sql("""
+                INSERT INTO mnt_inspection_run (building_id, checklist_id, run_date, due_at, inspector_id, status,
+                                                submitted_at)
+                SELECT b.id, (SELECT id FROM mnt_checklist WHERE status = 'PUBLISHED' ORDER BY id LIMIT 1), current_date,
+                       now() + interval '1 day', u.id, 'SUBMITTED', now()
+                FROM inv_building b, auth_user u WHERE b.code = 'A' AND u.email = :staff
+                RETURNING id
+                """).param("staff", STAFF_A).query(Long.class).single();
+        jdbc.sql("""
+                INSERT INTO mnt_inspection_room (run_id, room_id, status, inspected_at)
+                SELECT :run, id, CASE code WHEN 'A-509' THEN 'INSPECTED' ELSE 'PENDING' END,
+                       CASE code WHEN 'A-509' THEN now() END
+                FROM inv_room WHERE code IN ('A-509', 'A-510')
+                """).param("run", run).update();
+        String staff = bearer(mvc, STAFF_A);
+        String code = "INS-" + run;
+
+        getAs("/inspection-reports?block=A&pageSize=100", staff).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.runId == '" + code + "')].room").value(contains("A-509")))
+                .andExpect(jsonPath("$.items[?(@.runId == '" + code + "')].submitted").value(hasItem(true)))
+                .andExpect(jsonPath("$.items[?(@.runId == '" + code + "')].status").value(hasItem("Inspected")))
+                .andExpect(jsonPath("$.items[?(@.runId == '" + code + "')].inspector").value(hasItem("Nguyen Van Binh")));
+        getAs("/inspection-reports?room=A-509", staff)
+                .andExpect(jsonPath("$.items[*].room").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("A-509"))))
+                .andExpect(jsonPath("$.items[*].runId").value(hasItem(code)));
+        getAs("/inspection-reports?room=A-510", staff).andExpect(jsonPath("$.items[*].runId").value(not(hasItem(code))));
+        getAs("/inspection-reports?q=" + code, bearer(mvc, MANAGER_A)).andExpect(jsonPath("$.total").value(1));
+        getAs("/inspection-reports?kind=Periodic&q=" + code, staff).andExpect(jsonPath("$.total").value(1));
+        String family = jdbc.sql("SELECT c.family_key FROM mnt_checklist c JOIN mnt_inspection_run r ON r.checklist_id = c.id WHERE r.id = :id")
+                .param("id", run).query(String.class).single();
+        getAs("/inspection-reports?checklist=" + family + "&q=" + code, staff).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.checklists[?(@.key == '" + family + "')].reports").value(hasItem(1)));
+        getAs("/inspection-reports?checklist=NO_SUCH&q=" + code, staff).andExpect(jsonPath("$.total").value(0));
+        getAs("/inspection-reports?kind=Pre-arrival&q=" + code, staff).andExpect(jsonPath("$.total").value(0));
+        // A Room is a report as soon as Staff save it, before the run is sent to the Managers.
+        jdbc.sql("UPDATE mnt_inspection_run SET status = 'IN_PROGRESS', submitted_at = NULL WHERE id = :id").param("id", run)
+                .update();
+        getAs("/inspection-reports?room=A-509", staff)
+                .andExpect(jsonPath("$.items[?(@.runId == '" + code + "')].submitted").value(hasItem(false)));
+        getAs("/inspection-reports?block=A", bearer(mvc, TestAuth.STAFF_B2)).andExpect(status().isForbidden());
+        getAs("/inspection-reports?room=A-509", bearer(mvc, TestAuth.STAFF_B2)).andExpect(status().isNotFound());
+    }
+
+    /**
+     * TC-MNT-019: pausing a schedule holds its open run (user decision 26/11/2026): Staff read it as Paused but cannot
+     * save a Room, and the inspector hears of the pause and of the resume; turning on "notify residents" while the
+     * run is open tells the residents of its Rooms not inspected yet.
+     */
+    @Test
+    void pausingHoldsTheOpenRun() throws Exception {
+        stay.livesIn(3, "A-301", "A", true);
+        String manager = bearer(mvc, MANAGER_A);
+        long a2 = stay.userId(STAFF_A2);
+        String id = read(stay.postJson("/inspection-schedules", manager, """
+                {"block":"A","name":"Floor 3 hold","checklistId":"CL-ROOM","scope":"FLOOR_3","repeat":"WEEKLY",
+                 "assignee":"%d","dueWithinDays":3,"createRequests":true,"notifyResidents":false}""".formatted(a2))
+                .andExpect(status().isOk()), "$.id");
+        String staff = bearer(mvc, STAFF_A2);
+        String list = getAs("/inspection-runs?block=A", staff).andReturn().getResponse().getContentAsString();
+        String run = ((List<String>) JsonPath.read(list, "$.items[?(@.scheduleName == 'Floor 3 hold')].id")).getFirst();
+        String countSql = """
+                SELECT count(*) FROM ntf_notification n JOIN auth_user u ON u.id = n.user_id
+                WHERE u.email = :e AND n.event_key = :k""";
+        java.util.function.BiFunction<String, String, Long> sent = (email, key) -> jdbc.sql(countSql)
+                .param("e", email).param("k", key).query(Long.class).single();
+        assertThat(sent.apply(StayFlow.student(3), "INSPECTION_SCHEDULED")).isZero();
+
+        putAs("/inspection-schedules/" + id, manager, "{\"notifyResidents\":true}").andExpect(status().isNoContent());
+        assertThat(sent.apply(StayFlow.student(3), "INSPECTION_SCHEDULED")).isEqualTo(1);
+
+        putAs("/inspection-schedules/" + id, manager, "{\"status\":\"Paused\"}").andExpect(status().isNoContent());
+        assertThat(sent.apply(STAFF_A2, "INSPECTION_PAUSED")).isEqualTo(1);
+        getAs("/inspection-runs/" + run, staff).andExpect(jsonPath("$.run.status").value("Paused"));
+        putAs("/inspection-runs/" + run + "/rooms/A-301", staff, "{\"results\":[]}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INSPECTION_PAUSED"));
+        stay.postJson("/inspection-runs/" + run + "/submit", staff, "{}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INSPECTION_PAUSED"));
+
+        putAs("/inspection-schedules/" + id, manager, "{\"status\":\"Active\"}").andExpect(status().isNoContent());
+        assertThat(sent.apply(STAFF_A2, "INSPECTION_RESUMED")).isEqualTo(1);
+        getAs("/inspection-runs/" + run, staff).andExpect(jsonPath("$.run.status").value("Open"));
+
+        // The other tests of this class read the first open run of staff.a2: this run goes.
+        long scheduleId = Long.parseLong(id.replaceAll("[^0-9]", ""));
+        jdbc.sql("DELETE FROM mnt_inspection_run WHERE schedule_id = :id").param("id", scheduleId).update();
+        jdbc.sql("DELETE FROM mnt_inspection_schedule WHERE id = :id").param("id", scheduleId).update();
+    }
+
+    /**
+     * TC-MNT-021: a Missing item is replaced at once by the spare Staff choose from the Block store (user decision
+     * 01/12/2026): the spare moves into the Room In use, the item goes to the store Broken, the Maintenance Request
+     * says the item is missing and names the spare, and the Room's checks show both; a spare of another type is
+     * refused.
+     */
+    @Test
+    void aSpareFromTheStoreReplacesAMissingItem() throws Exception {
+        String roomCode = jdbc.sql("""
+                SELECT r.code FROM inv_room r JOIN inv_building b ON b.id = r.building_id
+                JOIN inv_furniture_item i ON i.room_id = r.id JOIN inv_furniture_type t ON t.id = i.furniture_type_id
+                WHERE b.code = 'A' AND t.code = 'FRG' ORDER BY r.code DESC LIMIT 1
+                """).query(String.class).single();
+        long run = jdbc.sql("""
+                INSERT INTO mnt_inspection_run (building_id, checklist_id, run_date, due_at, inspector_id, status)
+                SELECT b.id, (SELECT id FROM mnt_checklist WHERE status = 'PUBLISHED' ORDER BY id LIMIT 1), current_date,
+                       now() + interval '1 day', u.id, 'IN_PROGRESS'
+                FROM inv_building b, auth_user u WHERE b.code = 'A' AND u.email = :staff
+                RETURNING id
+                """).param("staff", STAFF_A).query(Long.class).single();
+        jdbc.sql("""
+                INSERT INTO mnt_inspection_room (run_id, room_id, status)
+                SELECT :run, id, 'PENDING' FROM inv_room WHERE code = :room
+                """).param("run", run).param("room", roomCode).update();
+        String staff = bearer(mvc, STAFF_A);
+        String base = "/inspection-runs/INS-" + run + "/rooms/" + roomCode;
+        java.util.function.Function<String, String> itemOf = code -> jdbc.sql("""
+                SELECT 'furniture-' || i.id FROM inv_furniture_item i JOIN inv_room r ON r.id = i.room_id
+                JOIN inv_furniture_type t ON t.id = i.furniture_type_id WHERE r.code = :room AND t.code = :type
+                """).param("room", roomCode).param("type", code).query(String.class).single();
+        String fridge = itemOf.apply("FRG");
+        String ac = itemOf.apply("AC");
+        java.util.function.Function<String, String> spareId = code -> jdbc.sql(
+                "SELECT id::text FROM inv_furniture_item WHERE asset_code = :c").param("c", code)
+                .query(String.class).single();
+
+        getAs(base + "/spares?itemId=" + fridge, staff).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].assetCode").value(hasItem("FRG-ASTORE-2")))
+                .andExpect(jsonPath("$.items[*].assetCode").value(not(hasItem("AC-ASTORE-1"))));
+        putAs(base, staff, """
+                {"results":[{"itemId":"%s","condition":"Missing","restock":true,"spareId":"%s"}]}"""
+                .formatted(ac, spareId.apply("FRG-ASTORE-1")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SPARE_NOT_AVAILABLE"));
+
+        String saved = putAs(base, staff, """
+                {"results":[{"itemId":"%s","condition":"Missing","restock":true,"spareId":"%s"}]}"""
+                .formatted(fridge, spareId.apply("FRG-ASTORE-2")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.createdRequests", hasSize(1)))
+                .andReturn().getResponse().getContentAsString();
+        String request = JsonPath.read(saved, "$.createdRequests[0]");
+        long oldId = Long.parseLong(fridge.substring("furniture-".length()));
+        String oldCode = jdbc.sql("SELECT asset_code FROM inv_furniture_item WHERE id = :id").param("id", oldId)
+                .query(String.class).single();
+        Map<String, Object> mr = jdbc.sql("SELECT title, description, furniture_item_id FROM mnt_request WHERE code = :c")
+                .param("c", request).query().singleRow();
+        assertThat(mr.get("title")).isEqualTo("Fridge " + oldCode + " is missing");
+        assertThat((String) mr.get("description")).contains("Replaced by FRG-ASTORE-2 from the Block A store");
+        assertThat(((Number) mr.get("furniture_item_id")).longValue()).isEqualTo(oldId);
+        Map<String, Object> spare = jdbc.sql("""
+                SELECT i.status, r.code AS room FROM inv_furniture_item i LEFT JOIN inv_room r ON r.id = i.room_id
+                WHERE i.asset_code = 'FRG-ASTORE-2'""").query().singleRow();
+        assertThat(spare).containsEntry("status", "IN_USE").containsEntry("room", roomCode);
+        Map<String, Object> old = jdbc.sql("""
+                SELECT i.status, i.room_id, b.code AS store FROM inv_furniture_item i
+                LEFT JOIN inv_building b ON b.id = i.store_building_id WHERE i.id = :id""").param("id", oldId)
+                .query().singleRow();
+        assertThat(old).containsEntry("status", "BROKEN").containsEntry("store", "A");
+        assertThat(old.get("room_id")).isNull();
+        assertThat(jdbc.sql("SELECT count(*) FROM inv_furniture_move WHERE status = 'DONE' AND item_id IN (:ids)")
+                .param("ids", List.of(oldId, Long.parseLong(spareId.apply("FRG-ASTORE-2")))).query(Long.class).single())
+                .isEqualTo(2);
+
+        String newCheck = "furniture-" + spareId.apply("FRG-ASTORE-2");
+        getAs("/inspection-runs/INS-" + run + "/rooms?pageSize=100", staff)
+                .andExpect(jsonPath("$.items[0].checks[?(@.id == '" + fridge + "')].replacedBy").value(hasItem("FRG-ASTORE-2")))
+                .andExpect(jsonPath("$.items[0].checks[?(@.id == '" + newCheck + "')].replaces").value(hasItem(oldCode)))
+                .andExpect(jsonPath("$.items[0].results[?(@.itemId == '" + newCheck + "')].condition").value(hasItem("Good")))
+                .andExpect(jsonPath("$.items[0].results[?(@.itemId == '" + fridge + "')].condition").value(hasItem("Missing")));
+        // Saving the Room again keeps the replacement as it is: no second request, no second move.
+        putAs(base, staff, """
+                {"results":[{"itemId":"%s","condition":"Missing","restock":true},{"itemId":"%s","condition":"Good"}]}"""
+                .formatted(fridge, newCheck))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.createdRequests", hasSize(0)));
+    }
+
+    /**
+     * TC-MNT-020: a Manager starts a run of an active schedule now (user decision 26/11/2026): refused while one is
+     * open or the schedule is paused, and for Staff; the schedule keeps its next run time.
+     */
+    @Test
+    void managersStartARunNow() throws Exception {
+        String manager = bearer(mvc, MANAGER_A);
+        String id = read(stay.postJson("/inspection-schedules", manager, """
+                {"block":"A","name":"Floor 3 now","checklistId":"CL-ROOM","scope":"FLOOR_3","repeat":"MONTHLY",
+                 "assignee":"%d","dueWithinDays":3,"createRequests":true,"notifyResidents":false}"""
+                .formatted(stay.userId(STAFF_A2))).andExpect(status().isOk()), "$.id");
+        long scheduleId = Long.parseLong(id.replaceAll("[^0-9]", ""));
+        String nextSql = "SELECT next_run_at::text FROM mnt_inspection_schedule WHERE id = :id";
+        String next = jdbc.sql(nextSql).param("id", scheduleId).query(String.class).single();
+
+        stay.postJson("/inspection-schedules/" + id + "/run", manager, "{}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RUN_IN_PROGRESS"));
+        jdbc.sql("UPDATE mnt_inspection_run SET status = 'SUBMITTED' WHERE schedule_id = :id").param("id", scheduleId).update();
+        stay.postJson("/inspection-schedules/" + id + "/run", bearer(mvc, STAFF_A), "{}").andExpect(status().isForbidden());
+        String started = stay.postJson("/inspection-schedules/" + id + "/run", manager, "{}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runId", startsWith("INS-")))
+                .andReturn().getResponse().getContentAsString();
+        assertThat((Integer) JsonPath.read(started, "$.rooms")).isPositive();
+        assertThat(jdbc.sql(nextSql).param("id", scheduleId).query(String.class).single()).isEqualTo(next);
+        assertThat(jdbc.sql("SELECT count(*) FROM mnt_inspection_run WHERE schedule_id = :id").param("id", scheduleId)
+                .query(Long.class).single()).isEqualTo(2);
+
+        jdbc.sql("UPDATE mnt_inspection_run SET status = 'SUBMITTED' WHERE schedule_id = :id").param("id", scheduleId).update();
+        putAs("/inspection-schedules/" + id, manager, "{\"status\":\"Paused\"}").andExpect(status().isNoContent());
+        stay.postJson("/inspection-schedules/" + id + "/run", manager, "{}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SCHEDULE_NOT_ACTIVE"));
+
+        jdbc.sql("DELETE FROM mnt_inspection_run WHERE schedule_id = :id").param("id", scheduleId).update();
+        jdbc.sql("DELETE FROM mnt_inspection_schedule WHERE id = :id").param("id", scheduleId).update();
     }
 }

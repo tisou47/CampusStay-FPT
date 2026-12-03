@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Plus, Repeat, Users, Wrench } from 'lucide-react'
 import { api } from '@/api/endpoints'
@@ -15,6 +15,7 @@ import { Table, TBody, THead, Td, Th, Tr, stop } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
 import { StatusTag, Tag } from '@/components/ui/Tag'
 import { formatDateTime } from '@/lib/format'
+import { LateCheckInPanel } from './room/RoomAccessAndFinance'
 import { ActivitySwitch, StatusList, StatusRow, StudentPage } from './shared'
 import { t, tr } from '@/i18n'
 
@@ -161,13 +162,36 @@ function RequestDrawer({ id, onClose, onConfirm, confirming }) {
 
 export default function MyRequests() {
   const [params, setParams] = useSearchParams()
-  const tab = ['room-changes', 'swaps'].includes(params.get('tab')) ? 'room-changes' : 'maintenance'
+  const rawTab = params.get('tab')
+  const tab = ['room-changes', 'swaps'].includes(rawTab)
+    ? 'room-changes'
+    : ['other', 'late-check-in'].includes(rawTab)
+      ? 'other'
+      : 'maintenance'
   const { term } = useSession()
   const { notify, notifyError } = useToast()
-  const [openId, setOpenId] = useState(null)
+  // A maintenance notification links here with ?request=MR-… : that request opens at once.
+  const [openId, setOpenId] = useState(() => params.get('request'))
+  const linked = params.get('request')
+  useEffect(() => {
+    if (linked) setOpenId(linked)
+  }, [linked])
+  const closeRequest = () => {
+    setOpenId(null)
+    if (params.has('request')) {
+      const next = new URLSearchParams(params)
+      next.delete('request')
+      setParams(next, { replace: true })
+    }
+  }
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
-  const query = useQuery(['requests', tab, term?.id, page, pageSize], ({ signal }) => api.me.requests({ kind: tab, termId: term?.id, page, pageSize }, { signal }))
+  const query = useQuery(
+    ['requests', tab === 'other' ? 'maintenance' : tab, term?.id, page, pageSize],
+    ({ signal }) => api.me.requests({ kind: tab === 'other' ? 'maintenance' : tab, termId: term?.id, page, pageSize }, { signal }),
+    { enabled: tab !== 'other' },
+  )
+  const lateCheckIn = useQuery(['late-check-in'], ({ signal }) => api.me.lateCheckIn(undefined, { signal }))
   const items = query.data?.items ?? []
   const counts = query.data?.counts
 
@@ -198,7 +222,7 @@ export default function MyRequests() {
           <Button variant="primary" size="lg" icon={Plus} to="/student/requests/maintenance/new">
             New maintenance request
           </Button>
-        ) : (
+        ) : tab === 'room-changes' ? (
           <>
             <Button size="lg" icon={Users} to="/student/requests/swap/new">
               Swap with a student
@@ -207,7 +231,7 @@ export default function MyRequests() {
               New room-change request
             </Button>
           </>
-        )
+        ) : null
       }
     >
       <Tabs
@@ -217,12 +241,17 @@ export default function MyRequests() {
         items={[
           { key: 'maintenance', label: 'Maintenance', count: counts?.maintenance },
           { key: 'room-changes', label: 'Room changes', count: counts?.roomChanges },
+          { key: 'other', label: 'Other requests', count: lateCheckIn.data?.request ? 1 : undefined },
         ]}
       />
 
-      {/* Phone: MOB-APP-01 Activity › Requests (Figma 56:441) — rows with the tag under the text,
-          and a "Confirm fix" card for the first Resolved request. */}
-      <QueryState
+      {tab === 'other' ? (
+        <LateCheckInPanel initialCompose={params.get('compose') === '1'} />
+      ) : (
+        <>
+          {/* Phone: MOB-APP-01 Activity › Requests (Figma 56:441) — rows with the tag under the text,
+              and a "Confirm fix" card for the first Resolved request. */}
+          <QueryState
         query={query}
         compact
         className="lg:hidden"
@@ -404,8 +433,10 @@ export default function MyRequests() {
           }}
         />
       </div>
+        </>
+      )}
 
-      <RequestDrawer id={openId} onClose={() => setOpenId(null)} onConfirm={(r, fixed) => (fixed ? confirm.run(r, true) : setReopening(r))} confirming={confirm.pending} />
+      <RequestDrawer id={openId} onClose={closeRequest} onConfirm={(r, fixed) => (fixed ? confirm.run(r, true) : setReopening(r))} confirming={confirm.pending} />
       {reopening && <ReopenModal request={reopening} pending={confirm.pending} onClose={() => setReopening(null)} onReopen={(r, comment) => confirm.run(r, false, comment)} />}
     </StudentPage>
   )

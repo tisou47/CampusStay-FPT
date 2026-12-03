@@ -1,5 +1,7 @@
+import { useId } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useNavigate } from 'react-router'
+import { SearchInput } from '@/components/ui/Field'
 import { Pagination } from '@/components/ui/Pagination'
 import { TableStatus } from '@/components/ui/States'
 import { Table, TBody, THead, Td, Th, Tr } from '@/components/ui/Table'
@@ -15,22 +17,28 @@ export function RoomListPane({
   run,
   roomsQuery,
   allItems,
+  filteredTotal,
   items,
   roomFilter,
   onFilterChange,
+  roomQuery = '',
+  onRoomQueryChange,
   page,
   onPageChange,
 }) {
   const navigate = useNavigate()
+  const roomSearchId = useId()
 
   const todoList = allItems.filter((r) => r.status === 'To do' || r.status === 'In progress')
   const doneList = allItems.filter((r) => r.status === 'Done' || r.status === 'Not reachable')
   const failedList = allItems.filter((r) =>
-    (r.results ?? []).some((x) => x.result === 'Fail' || x.condition === 'Damaged' || x.condition === 'Missing'),
+    (r.results ?? []).some(
+      (x) => x.result === 'Fail' || x.condition === 'Worn' || x.condition === 'Damaged' || x.condition === 'Missing',
+    ),
   )
 
   const kpiItems = [
-    { key: 'all', label: 'All', count: allItems.length, hint: 'All rooms in this page of the run' },
+    { key: 'all', label: 'All', count: allItems.length, hint: 'All rooms in this run' },
     { key: 'todo', label: 'To do', count: todoList.length, hint: 'Rooms waiting for inspection or in progress' },
     { key: 'failed', label: 'Items failed', count: failedList.length, hint: 'Rooms with damaged, missing or failed items' },
     { key: 'done', label: 'Done', count: doneList.length, hint: 'Rooms already inspected or marked not reachable' },
@@ -41,8 +49,23 @@ export function RoomListPane({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <Tabs label={t('Room queues')} value={roomFilter} onChange={onFilterChange} items={kpiItems} />
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+        <Tabs label={t('Room queues')} value={roomFilter} onChange={onFilterChange} items={kpiItems} />
+        {onRoomQueryChange && (
+          <div className="w-full sm:w-64">
+            <label htmlFor={roomSearchId} className="sr-only">
+              {t('Search room code or room type')}
+            </label>
+            <SearchInput
+              id={roomSearchId}
+              value={roomQuery}
+              onChange={(e) => onRoomQueryChange(e.target.value)}
+              placeholder={t('Search room (e.g. A-503)…')}
+            />
+          </div>
+        )}
+      </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         <Table fill tableClassName="table-fixed">
@@ -57,7 +80,12 @@ export function RoomListPane({
             </tr>
           </THead>
           <TBody>
-            <TableStatus query={roomsQuery} colSpan={4} rows={items} emptyTitle="No rooms in this run" />
+            <TableStatus
+              query={roomsQuery}
+              colSpan={4}
+              rows={items}
+              emptyTitle={roomQuery.trim() ? 'No rooms match your search' : 'No rooms in this run'}
+            />
             {items.map((r) => (
               <Tr key={r.room} onClick={() => openRoom(r.room)} className="cursor-pointer [&>td]:py-3">
                 <Td>
@@ -85,7 +113,12 @@ export function RoomListPane({
           </TBody>
         </Table>
         <div className="flex shrink-0 justify-end">
-          <Pagination total={roomsQuery.data?.total ?? 0} page={page} onChange={onPageChange} showSizeChanger={false} />
+          <Pagination
+            total={filteredTotal ?? roomsQuery.data?.total ?? 0}
+            page={page}
+            onChange={onPageChange}
+            showSizeChanger={false}
+          />
         </div>
       </div>
     </div>

@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import vn.fpt.campusstay.service.maintenance.ChecklistService;
+import vn.fpt.campusstay.service.maintenance.InspectionReportService;
 import vn.fpt.campusstay.service.maintenance.InspectionRunService;
 import vn.fpt.campusstay.service.maintenance.InspectionScheduleService;
 import vn.fpt.campusstay.dto.PageQuery;
@@ -47,8 +48,11 @@ class InspectionController {
     private final ChecklistService checklists;
     private final InspectionScheduleService schedules;
     private final InspectionRunService runs;
+    private final InspectionReportService reports;
 
-    InspectionController(ChecklistService checklists, InspectionScheduleService schedules, InspectionRunService runs) {
+    InspectionController(ChecklistService checklists, InspectionScheduleService schedules, InspectionRunService runs,
+            InspectionReportService reports) {
+        this.reports = reports;
         this.checklists = checklists;
         this.schedules = schedules;
         this.runs = runs;
@@ -113,6 +117,12 @@ class InspectionController {
         schedules.update(id, body);
     }
 
+    /** Starts a run of an active schedule now; its next run time stays. */
+    @PostMapping("/inspection-schedules/{id}/run")
+    InspectionScheduleService.RunStarted runNow(@PathVariable String id) {
+        return schedules.runNow(id);
+    }
+
     // ---------------------------------------------------------------- runs
 
     /** {@code termId} is accepted for the screen's filters; runs belong to a Block, not a Term. */
@@ -120,6 +130,18 @@ class InspectionController {
     InspectionRunService.Current current(@RequestParam(required = false) Long termId,
             @RequestParam(required = false) String block) {
         return runs.current(block);
+    }
+
+    /**
+     * Every finished Room report of the inspections in the user's Blocks (any schedule: pre-arrival, Wi-Fi, fire
+     * safety …), newest first; {@code room} keeps one Room's reports (Rooms and beds).
+     */
+    @GetMapping("/inspection-reports")
+    InspectionReportService.ReportPage reports(@RequestParam(required = false) String block,
+            @RequestParam(required = false) String room, @RequestParam(required = false) String q,
+            @RequestParam(required = false) String kind, @RequestParam(required = false) String checklist,
+            @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer pageSize) {
+        return reports.list(block, room, q, kind, checklist, PageQuery.of(page, pageSize));
     }
 
     /** Every run of the user's Blocks they can open: open ones (their own first) and the ones sent lately. */
@@ -167,6 +189,13 @@ class InspectionController {
     InspectionRunService.RoomsPage rooms(@PathVariable String id, @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer pageSize) {
         return runs.rooms(id, PageQuery.of(page, pageSize));
+    }
+
+    /** Free items of the Block store that can replace a furniture item of the Room (itemId "furniture-<id>"). */
+    @GetMapping("/inspection-runs/{id}/rooms/{room}/spares")
+    InspectionRunService.SparesPage spares(@PathVariable String id, @PathVariable String room,
+            @RequestParam String itemId) {
+        return runs.spares(id, room, itemId);
     }
 
     @PutMapping("/inspection-runs/{id}/rooms/{room}")

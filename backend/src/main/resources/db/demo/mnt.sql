@@ -4,11 +4,12 @@
 -- overdue and unassigned; residents of every Block reported and closed
 -- requests during Term N, and a few are open now.
 -- =====================================================================
+-- In stage D (Term N+1 is in stay) a request reported since Term N+1 started belongs to Term N+1.
 
 INSERT INTO mnt_request (code, term_id, room_id, bed_id, building_id, room_code, reporter_id, source, title, description,
                          category, location, urgency, priority, staff_may_enter, status, assignee_id, sla_due_at,
                          reported_at, furniture_item_id)
-SELECT 'MR-DEMO-S' || v.n, t.n_id, d.room_id, d.bed_id, d.building_id, d.room_code, d.student_id, 'STUDENT', v.title,
+SELECT 'MR-DEMO-S' || v.n, CASE WHEN t.stage = 'D' AND t.now - v.ago >= t.x_start THEN t.x_id ELSE t.n_id END, d.room_id, d.bed_id, d.building_id, d.room_code, d.student_id, 'STUDENT', v.title,
        v.description, v.category, v.location, v.urgency, CASE v.urgency WHEN 'URGENT' THEN 'HIGH' ELSE 'MEDIUM' END,
        TRUE, v.status, (SELECT id FROM demo_staff WHERE account = v.assignee), t.now + v.due, t.now - v.ago,
        CASE WHEN v.furniture THEN (SELECT i.id FROM inv_furniture_item i JOIN inv_furniture_type ft
@@ -27,7 +28,7 @@ JOIN demo_res d ON d.scenario = v.scenario CROSS JOIN demo_t t;
 INSERT INTO mnt_request (code, term_id, room_id, bed_id, building_id, room_code, reporter_id, source, title, description,
                          category, location, urgency, priority, staff_may_enter, status, assignee_id, sla_due_at,
                          reported_at, resolved_at, closed_at, confirmed_fixed)
-SELECT 'MR-DEMO-H' || x.n, t.n_id, x.room_id, x.bed_id, x.building_id, x.room_code, x.student_id, 'STUDENT', p.title,
+SELECT 'MR-DEMO-H' || x.n, CASE WHEN t.stage = 'D' AND x.reported >= t.x_start THEN t.x_id ELSE t.n_id END, x.room_id, x.bed_id, x.building_id, x.room_code, x.student_id, 'STUDENT', p.title,
        p.description, p.category, p.location, 'NORMAL', 'MEDIUM', TRUE,
        CASE WHEN x.n <= 6 THEN CASE WHEN x.n % 2 = 0 THEN 'IN_PROGRESS' ELSE 'ASSIGNED' END ELSE 'CLOSED' END,
        (SELECT id FROM demo_staff WHERE account = 'staff' || lower(x.block) || '02'),
@@ -201,57 +202,28 @@ SELECT b.id, 'Kiểm tra định kỳ điện nước & PCCC · Tòa ' || b.code
 FROM inv_building b CROSS JOIN demo_t t
 WHERE b.code BETWEEN 'A' AND 'H';
 
+-- Report 1 of the turnover: done before check-in opened and sent to the Managers the day before (user decision
+-- 25/11/2026: every Room new residents receive is inspected before they get the code on the check-in day).
 INSERT INTO mnt_inspection_run (schedule_id, building_id, checklist_id, run_date, due_at, inspector_id, status,
                                 submitted_at, created_at)
-SELECT s.id, s.building_id, c.id, t.n_end + 1, ((t.today + 2) + TIME '17:00') AT TIME ZONE 'Asia/Ho_Chi_Minh',
-       s.assignee_id, 'IN_PROGRESS', NULL,
+SELECT s.id, s.building_id, c.id, t.n_end + 1, ((t.x_ci_start - 1) + TIME '23:59') AT TIME ZONE 'Asia/Ho_Chi_Minh',
+       coalesce(s.assignee_id, (SELECT id FROM demo_staff WHERE account = 'staff' || lower(b.code) || '02')),
+       'SUBMITTED', ((t.x_ci_start - 1) + TIME '18:00') AT TIME ZONE 'Asia/Ho_Chi_Minh',
        ((t.n_end + 1) + TIME '06:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
 FROM mnt_inspection_schedule s CROSS JOIN demo_t t
+JOIN inv_building b ON b.id = s.building_id
 JOIN mnt_checklist c ON c.family_key = 'DEMO_TURNOVER' AND c.status = 'PUBLISHED'
 WHERE t.stage = 'D' AND s.name LIKE 'Kiểm tra phòng trước nhận phòng · Tòa %';
 
+-- Every Room was inspected on n_end + 1 or n_end + 2 (furniture and meters): Staff hold every door code, so no Room is
+-- left "not reachable".
 INSERT INTO mnt_inspection_room (run_id, room_id, status, inspected_at, electricity, water, inspected_by)
 SELECT ru.id, r.room_id,
-       CASE WHEN r.room_id IN (
-                SELECT room_id FROM demo_checkin WHERE named = 1 OR scenario = 'S12'
-                UNION
-                (SELECT room_id FROM demo_checkin
-                 WHERE block = 'A' AND state = 'READY' AND named IS DISTINCT FROM 1 AND scenario IS DISTINCT FROM 'S12'
-                 ORDER BY room_code LIMIT 1)
-            ) THEN 'PENDING'
-            ELSE 'INSPECTED' END,
-       CASE WHEN r.room_id NOT IN (
-                SELECT room_id FROM demo_checkin WHERE named = 1 OR scenario = 'S12'
-                UNION
-                (SELECT room_id FROM demo_checkin
-                 WHERE block = 'A' AND state = 'READY' AND named IS DISTINCT FROM 1 AND scenario IS DISTINCT FROM 'S12'
-                 ORDER BY room_code LIMIT 1)
-            )
-            THEN ((t.n_end + 1 + abs(hashtext('day' || r.room_id)) % 2) + TIME '09:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
-                 + interval '4 minutes' * (abs(hashtext('min' || r.room_id)) % 120) END,
-       CASE WHEN r.room_id NOT IN (
-                SELECT room_id FROM demo_checkin WHERE named = 1 OR scenario = 'S12'
-                UNION
-                (SELECT room_id FROM demo_checkin
-                 WHERE block = 'A' AND state = 'READY' AND named IS DISTINCT FROM 1 AND scenario IS DISTINCT FROM 'S12'
-                 ORDER BY room_code LIMIT 1)
-            ) THEN m.e END,
-       CASE WHEN r.room_id NOT IN (
-                SELECT room_id FROM demo_checkin WHERE named = 1 OR scenario = 'S12'
-                UNION
-                (SELECT room_id FROM demo_checkin
-                 WHERE block = 'A' AND state = 'READY' AND named IS DISTINCT FROM 1 AND scenario IS DISTINCT FROM 'S12'
-                 ORDER BY room_code LIMIT 1)
-            ) THEN m.w END,
-       CASE WHEN r.room_id NOT IN (
-                SELECT room_id FROM demo_checkin WHERE named = 1 OR scenario = 'S12'
-                UNION
-                (SELECT room_id FROM demo_checkin
-                 WHERE block = 'A' AND state = 'READY' AND named IS DISTINCT FROM 1 AND scenario IS DISTINCT FROM 'S12'
-                 ORDER BY room_code LIMIT 1)
-            )
-            THEN coalesce(ru.inspector_id,
-                 (SELECT id FROM demo_staff WHERE account = 'staff' || lower((SELECT code FROM inv_building WHERE id = ru.building_id)) || '02')) END
+       'INSPECTED',
+       ((t.n_end + 1 + abs(hashtext('day' || r.room_id)) % 2) + TIME '09:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+           + interval '4 minutes' * (abs(hashtext('min' || r.room_id)) % 120),
+       m.e, m.w,
+       ru.inspector_id
 FROM (SELECT DISTINCT room_id, building_id FROM demo_checkin) r CROSS JOIN demo_t t
 JOIN mnt_inspection_run ru ON ru.building_id = r.building_id AND ru.run_date = t.n_end + 1
 JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id AND s.name LIKE 'Kiểm tra phòng trước nhận phòng · Tòa %'
@@ -275,21 +247,265 @@ JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id AND s.name LIKE 'Kiểm 
 JOIN demo_checkin_item i ON i.room_id = ir.room_id
 WHERE ir.status = 'INSPECTED';
 
--- ---------- open runs of the Block's first Staff (every stage) ----------
--- Two weekly checks started by the Managers and assigned to staff<block>01, still in progress, so the Staff page lists
+-- Each item report 1 found Damaged opened its repair, as an inspection does: still open when check-in started (the
+-- repair was not done in time), assigned to the Staff member who inspected the Room (the one who finds it handles it,
+-- user decision 03/12/2026); the desk of D8's Room is staffa01's
+-- (D22): its Room has no student who started an inventory yet, so resolving it makes the desk Good in report 1.
+INSERT INTO mnt_request (code, term_id, room_id, building_id, room_code, reporter_id, source, title, description,
+                         category, location, urgency, priority, staff_may_enter, status, assignee_id, sla_due_at,
+                         reported_at, furniture_item_id)
+SELECT 'MR-DEMO-I' || row_number() OVER (ORDER BY ir.room_id, i.item_id), t.x_id, ir.room_id, ro.building_id, ro.code,
+       ir.inspected_by, 'INSPECTION', ft.name || ' ' || f.asset_code || ' needs a repair',
+       'Failed in inspection INS-' || ir.run_id || '.', 'FURNITURE', 'ROOM', 'NORMAL', 'MEDIUM', TRUE, 'ASSIGNED',
+       CASE WHEN ir.room_id = (SELECT room_id FROM demo_checkin WHERE named = 8 LIMIT 1)
+            THEN (SELECT id FROM demo_staff WHERE account = 'staffa01')
+            ELSE ir.inspected_by END,
+       t.now + interval '2 days', ir.inspected_at, i.item_id
+FROM mnt_inspection_room ir JOIN mnt_inspection_run ru ON ru.id = ir.run_id
+JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id AND s.name LIKE 'Kiểm tra phòng trước nhận phòng · Tòa %'
+JOIN demo_checkin_item i ON i.room_id = ir.room_id AND i.condition IN ('DAMAGED', 'WORN') -- Worn opens a repair too (user decision 27/11/2026)
+JOIN inv_furniture_item f ON f.id = i.item_id JOIN inv_furniture_type ft ON ft.id = f.furniture_type_id
+JOIN inv_room ro ON ro.id = ir.room_id JOIN inv_building bl ON bl.id = ro.building_id
+CROSS JOIN demo_t t
+WHERE ir.status = 'INSPECTED' AND t.stage = 'D';
+
+UPDATE mnt_inspection_room_check c SET created_request_id = r.id
+FROM mnt_request r JOIN mnt_inspection_room ir ON ir.room_id = r.room_id
+WHERE r.code LIKE 'MR-DEMO-I%' AND c.inspection_room_id = ir.id
+  AND c.check_key = 'FURNITURE:' || r.furniture_item_id
+  AND ir.run_id IN (SELECT ru.id FROM mnt_inspection_run ru JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id
+                    WHERE s.name LIKE 'Kiểm tra phòng trước nhận phòng · Tòa %');
+
+INSERT INTO mnt_request_event (request_id, actor_id, actor_role, text, internal, at)
+SELECT r.id, r.reporter_id, 'STAFF', 'Created from inspection INS-' || ir.run_id, FALSE, r.reported_at
+FROM mnt_request r JOIN mnt_inspection_room_check c ON c.created_request_id = r.id
+JOIN mnt_inspection_room ir ON ir.id = c.inspection_room_id
+WHERE r.code LIKE 'MR-DEMO-I%';
+
+INSERT INTO mnt_request_event (request_id, actor_id, actor_role, text, internal, at)
+SELECT r.id, NULL, NULL, 'Assigned to ' || u.display_name || ' (inspection)', FALSE, r.reported_at + interval '5 minutes'
+FROM mnt_request r JOIN auth_user u ON u.id = r.assignee_id
+WHERE r.code LIKE 'MR-DEMO-I%';
+
+UPDATE mnt_request SET code = 'MR-' || lpad(id::text, greatest(6, length(id::text)), '0') WHERE code LIKE 'MR-DEMO-I%';
+
+-- What report 1 recorded on each item reaches the furniture records, as the live events do (FurnitureDamaged, then
+-- FurnitureRepairLogged "Reported"): Worn keeps the item In use as Worn; Damaged makes it Broken, with its history
+-- (status changed by the inspection, repair reported). Resolving the repair turns it In use and Good again.
+UPDATE inv_furniture_item f
+SET condition = c.condition, status = CASE WHEN c.condition IN ('DAMAGED', 'MISSING') THEN 'BROKEN' ELSE f.status END,
+    updated_at = ir.inspected_at, version = f.version + 1
+FROM mnt_inspection_room_check c JOIN mnt_inspection_room ir ON ir.id = c.inspection_room_id
+JOIN mnt_inspection_run ru ON ru.id = ir.run_id
+JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id AND s.name LIKE 'Kiểm tra phòng trước nhận phòng · Tòa %'
+CROSS JOIN demo_t t
+WHERE t.stage = 'D' AND f.id = substring(c.check_key FROM 11)::bigint AND c.check_key LIKE 'FURNITURE:%'
+  AND c.condition IN ('WORN', 'DAMAGED', 'MISSING');
+
+INSERT INTO inv_furniture_event (item_id, kind, from_value, to_value, reason, by_user, at)
+SELECT substring(c.check_key FROM 11)::bigint, 'STATUS', 'In use', 'Broken',
+       left('Inspection INS-' || ir.run_id || coalesce(': ' || c.note, ''), 500), ir.inspected_by, ir.inspected_at
+FROM mnt_inspection_room_check c JOIN mnt_inspection_room ir ON ir.id = c.inspection_room_id
+JOIN mnt_inspection_run ru ON ru.id = ir.run_id
+JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id AND s.name LIKE 'Kiểm tra phòng trước nhận phòng · Tòa %'
+CROSS JOIN demo_t t
+WHERE t.stage = 'D' AND c.check_key LIKE 'FURNITURE:%' AND c.condition IN ('DAMAGED', 'MISSING');
+
+INSERT INTO inv_furniture_event (item_id, kind, from_value, to_value, reason, by_user, at)
+SELECT r.furniture_item_id, 'REPAIR', r.code, 'Reported', left(r.title, 500), r.reporter_id,
+       r.reported_at + interval '1 second'
+FROM mnt_request r JOIN mnt_inspection_room_check c ON c.created_request_id = r.id
+WHERE r.source = 'INSPECTION' AND r.furniture_item_id IS NOT NULL;
+
+-- Complete one maintenance repair on a Block A FINAL check-in handover so Staff/Students can immediately view a
+-- repaired item ("Nguyên vẹn · Đã bảo trì" + timestamp) in the 5th column of Report 3 (Final) right after Reset Stage D,
+-- while other FINAL/SUBMITTED handovers keep open MR-xxxxxx repairs for live testing.
+WITH sample_final_repair AS (
+    SELECT r.id AS req_id, r.code AS req_code, r.furniture_item_id, r.assignee_id, ho. allocation_id,
+           al.student_id, coalesce(ho.finalized_at, t.now - interval '4 hours') AS base_at
+    FROM mnt_request r
+    JOIN inv_building b ON b.id = r.building_id AND b.code = 'A'
+    JOIN asg_handover_item hi ON hi.furniture_item_id = r.furniture_item_id
+    JOIN asg_handover ho ON ho.id = hi.handover_id AND ho.status = 'FINAL'
+    JOIN asg_allocation al ON al.id = ho.allocation_id
+    CROSS JOIN demo_t t
+    WHERE t.stage = 'D' AND r.status = 'ASSIGNED' AND r.furniture_item_id IS NOT NULL
+    ORDER BY ho.id LIMIT 1
+)
+UPDATE mnt_request r
+SET status = 'CLOSED',
+    resolved_at = s.base_at + interval '1 hour',
+    closed_at = s.base_at + interval '2 hours',
+    confirmed_fixed = TRUE
+FROM sample_final_repair s
+WHERE r.id = s.req_id;
+
+UPDATE inv_furniture_item f
+SET condition = 'GOOD', status = 'IN_USE', updated_at = coalesce(r.closed_at, {{now}}), version = f.version + 1
+FROM mnt_request r
+WHERE r.furniture_item_id = f.id AND r.status = 'CLOSED' AND f.condition <> 'GOOD';
+
+-- ---------- check-in week (D): report 1 still being made (for the demo) ----------
+-- A second pre-arrival run of Block A, given to staffa02 today: five empty Rooms are prepared for the students placed
+-- next (Round 2, late arrivals). Two are inspected (every item Good, meters read); three are left for Staff to inspect
+-- during the demo (each item and the meters), then the run is sent; each saved Room shows in Final reports › Report 1
+-- and in Rooms and beds, and the Manager follows the run's progress (Inspection schedule).
+INSERT INTO mnt_inspection_schedule (building_id, name, checklist_family, scope, repeat, assignee_id, due_within_days,
+                                     create_requests, notify_residents, next_run_at, status, created_at, kind)
+SELECT b.id, 'Kiểm tra phòng trống trước khi xếp thêm · Tòa A', 'DEMO_TURNOVER', 'INCOMING', 'ONCE',
+       (SELECT id FROM demo_staff WHERE account = 'staffa02'), 2, TRUE, FALSE, NULL, 'ACTIVE',
+       t.now - interval '3 hours', 'PRE_ARRIVAL'
+FROM inv_building b CROSS JOIN demo_t t WHERE b.code = 'A' AND t.stage = 'D';
+
+INSERT INTO mnt_inspection_run (schedule_id, building_id, checklist_id, run_date, due_at, inspector_id, status,
+                                created_at)
+SELECT s.id, s.building_id, c.id, t.today, ((t.today + 2) + TIME '17:00') AT TIME ZONE 'Asia/Ho_Chi_Minh',
+       s.assignee_id, 'IN_PROGRESS', t.now - interval '3 hours'
+FROM mnt_inspection_schedule s CROSS JOIN demo_t t
+JOIN mnt_checklist c ON c.family_key = 'DEMO_TURNOVER' AND c.status = 'PUBLISHED'
+WHERE t.stage = 'D' AND s.name = 'Kiểm tra phòng trống trước khi xếp thêm · Tòa A';
+
+INSERT INTO mnt_inspection_room (run_id, room_id, status, inspected_at, electricity, water, inspected_by)
+SELECT ru.id, x.room_id, CASE WHEN x.n <= 2 THEN 'INSPECTED' ELSE 'PENDING' END,
+       CASE WHEN x.n <= 2 THEN t.now - interval '2 hours' + interval '25 minutes' * x.n END,
+       CASE WHEN x.n <= 2 THEN m.e END, CASE WHEN x.n <= 2 THEN m.w END,
+       CASE WHEN x.n <= 2 THEN ru.inspector_id END
+FROM mnt_inspection_run ru JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id
+CROSS JOIN demo_t t
+CROSS JOIN LATERAL (
+    SELECT r.id AS room_id, row_number() OVER (ORDER BY r.code) AS n
+    FROM inv_room r JOIN inv_building b ON b.id = r.building_id
+    WHERE b.code = 'A' AND r.status = 'IN_SERVICE' AND r.code NOT IN ('A-509', 'A-803')
+      AND NOT EXISTS (SELECT 1 FROM inv_bed bd JOIN asg_allocation a ON a.bed_id = bd.id
+                      WHERE bd.room_id = r.id AND a.status = 'ACTIVE')
+      AND NOT EXISTS (SELECT 1 FROM demo_checkin c WHERE c.room_id = r.id)
+      AND EXISTS (SELECT 1 FROM inv_furniture_item f WHERE f.room_id = r.id AND f.status <> 'DISPOSED')
+    ORDER BY r.code LIMIT 5) x
+JOIN demo_room_meter m ON m.room_id = x.room_id
+WHERE s.name = 'Kiểm tra phòng trống trước khi xếp thêm · Tòa A';
+
+INSERT INTO mnt_inspection_room_check (inspection_room_id, check_key, result, condition)
+SELECT ir.id, 'FURNITURE:' || f.id, 'PASS', 'GOOD'
+FROM mnt_inspection_room ir JOIN mnt_inspection_run ru ON ru.id = ir.run_id
+JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id AND s.name = 'Kiểm tra phòng trống trước khi xếp thêm · Tòa A'
+JOIN inv_furniture_item f ON f.room_id = ir.room_id AND f.status <> 'DISPOSED'
+WHERE ir.status = 'INSPECTED';
+
+-- Seed 2 empty-room maintenance cases on "Kiểm tra phòng trống trước khi xếp thêm · Tòa A" for the Stage D defense demo:
+--   1) 1st inspected empty room: 1 item already repaired (RESOLVED in empty room -> shows "Nguyên vẹn + Đã bảo trì" on the inspection report).
+--   2) 2nd inspected empty room: 1 item Damaged with an open ASSIGNED request to staffa02 -> ready to click "Đánh dấu đã xử lý" live!
+WITH empty_inspected AS (
+    SELECT ir.id AS ir_id, ir.room_id, ir.run_id, ir.inspected_at, ir.inspected_by, ro.building_id, ro.code AS room_code,
+           row_number() OVER (ORDER BY ro.code) AS rn
+    FROM mnt_inspection_room ir
+    JOIN mnt_inspection_run ru ON ru.id = ir.run_id
+    JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id AND s.name = 'Kiểm tra phòng trống trước khi xếp thêm · Tòa A'
+    JOIN inv_room ro ON ro.id = ir.room_id
+    WHERE ir.status = 'INSPECTED'
+),
+picked_items AS (
+    SELECT ei.*, f.id AS item_id, f.asset_code, ft.name AS type_name
+    FROM empty_inspected ei
+    JOIN LATERAL (
+        SELECT f2.id, f2.asset_code, f2.furniture_type_id
+        FROM inv_furniture_item f2
+        WHERE f2.room_id = ei.room_id AND f2.status <> 'DISPOSED'
+        ORDER BY f2.id LIMIT 1
+    ) f ON TRUE
+    JOIN inv_furniture_type ft ON ft.id = f.furniture_type_id
+    WHERE ei.rn IN (1, 2)
+),
+ins_reqs AS (
+    INSERT INTO mnt_request (code, term_id, room_id, building_id, room_code, reporter_id, source, title, description,
+                             category, location, urgency, priority, staff_may_enter, status, assignee_id, sla_due_at,
+                             reported_at, resolved_at, furniture_item_id)
+    SELECT 'MR-DEMO-EMP' || p.rn, t.x_id, p.room_id, p.building_id, p.room_code, p.inspected_by, 'INSPECTION',
+           p.type_name || ' ' || p.asset_code || ' needs a repair',
+           'Failed in empty-room inspection INS-' || p.run_id || '.', 'FURNITURE', 'ROOM', 'NORMAL', 'MEDIUM', TRUE,
+           CASE WHEN p.rn = 1 THEN 'RESOLVED' ELSE 'ASSIGNED' END,
+           p.inspected_by, t.now + interval '2 days', p.inspected_at,
+           CASE WHEN p.rn = 1 THEN t.now - interval '35 minutes' END,
+           p.item_id
+    FROM picked_items p CROSS JOIN demo_t t
+    WHERE t.stage = 'D'
+    RETURNING id, room_id, furniture_item_id, status
+)
+UPDATE mnt_inspection_room_check c
+SET created_request_id = r.id,
+    condition = CASE WHEN r.status = 'RESOLVED' THEN 'GOOD' ELSE 'DAMAGED' END,
+    result = CASE WHEN r.status = 'RESOLVED' THEN 'PASS' ELSE 'FAIL' END,
+    note = CASE WHEN r.status = 'RESOLVED'
+                THEN 'Repaired: MR-' || lpad(r.id::text, greatest(6, length(r.id::text)), '0')
+                ELSE 'Cần sửa chữa trước khi xếp sinh viên mới.' END
+FROM ins_reqs r
+JOIN mnt_inspection_room ir ON ir.room_id = r.room_id
+JOIN mnt_inspection_run ru ON ru.id = ir.run_id
+JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id AND s.name = 'Kiểm tra phòng trống trước khi xếp thêm · Tòa A'
+WHERE c.inspection_room_id = ir.id AND c.check_key = 'FURNITURE:' || r.furniture_item_id;
+
+UPDATE mnt_request
+SET code = 'MR-' || lpad(id::text, greatest(6, length(id::text)), '0')
+WHERE code LIKE 'MR-DEMO-EMP%';
+
+-- A third pre-arrival (Report 1) schedule & run of Block A assigned to staffa02 (Võ Thanh Tùng) for the defense demo:
+-- 8 Rooms in total (3 already inspected so they appear in Final reports › Report 1, and 5 PENDING / Cần làm so Staff
+-- can live-demo inspecting a Room, recording furniture conditions + meters, and generating maintenance requests).
+INSERT INTO mnt_inspection_schedule (building_id, name, checklist_family, scope, repeat, assignee_id, due_within_days,
+                                     create_requests, notify_residents, next_run_at, status, created_at, kind)
+SELECT b.id, 'Kiểm tra phòng trước nhận phòng (Đợt bổ sung) · Tòa A', 'DEMO_TURNOVER', 'INCOMING', 'ONCE',
+       (SELECT id FROM demo_staff WHERE account = 'staffa02'), 3, TRUE, FALSE, NULL, 'ACTIVE',
+       t.now - interval '2 hours', 'PRE_ARRIVAL'
+FROM inv_building b CROSS JOIN demo_t t WHERE b.code = 'A' AND t.stage = 'D';
+
+INSERT INTO mnt_inspection_run (schedule_id, building_id, checklist_id, run_date, due_at, inspector_id, status,
+                                created_at)
+SELECT s.id, s.building_id, c.id, t.today, ((t.today + 3) + TIME '17:00') AT TIME ZONE 'Asia/Ho_Chi_Minh',
+       s.assignee_id, 'IN_PROGRESS', t.now - interval '2 hours'
+FROM mnt_inspection_schedule s CROSS JOIN demo_t t
+JOIN mnt_checklist c ON c.family_key = 'DEMO_TURNOVER' AND c.status = 'PUBLISHED'
+WHERE t.stage = 'D' AND s.name = 'Kiểm tra phòng trước nhận phòng (Đợt bổ sung) · Tòa A';
+
+INSERT INTO mnt_inspection_room (run_id, room_id, status, inspected_at, electricity, water, inspected_by)
+SELECT ru.id, x.room_id, CASE WHEN x.n <= 3 THEN 'INSPECTED' ELSE 'PENDING' END,
+       CASE WHEN x.n <= 3 THEN t.now - interval '90 minutes' + interval '20 minutes' * x.n END,
+       CASE WHEN x.n <= 3 THEN m.e END, CASE WHEN x.n <= 3 THEN m.w END,
+       CASE WHEN x.n <= 3 THEN ru.inspector_id END
+FROM mnt_inspection_run ru JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id
+CROSS JOIN demo_t t
+CROSS JOIN LATERAL (
+    SELECT r.id AS room_id, row_number() OVER (ORDER BY r.code) AS n
+    FROM inv_room r JOIN inv_building b ON b.id = r.building_id
+    WHERE b.code = 'A' AND r.status = 'IN_SERVICE' AND r.code NOT IN ('A-509', 'A-803')
+      AND NOT EXISTS (SELECT 1 FROM inv_bed bd JOIN asg_allocation a ON a.bed_id = bd.id
+                      WHERE bd.room_id = r.id AND a.status = 'ACTIVE')
+      AND NOT EXISTS (SELECT 1 FROM demo_checkin c WHERE c.room_id = r.id)
+      AND EXISTS (SELECT 1 FROM inv_furniture_item f WHERE f.room_id = r.id AND f.status <> 'DISPOSED')
+    ORDER BY r.code OFFSET 5 LIMIT 8) x
+JOIN demo_room_meter m ON m.room_id = x.room_id
+WHERE s.name = 'Kiểm tra phòng trước nhận phòng (Đợt bổ sung) · Tòa A';
+
+INSERT INTO mnt_inspection_room_check (inspection_room_id, check_key, result, condition)
+SELECT ir.id, 'FURNITURE:' || f.id, 'PASS', 'GOOD'
+FROM mnt_inspection_room ir JOIN mnt_inspection_run ru ON ru.id = ir.run_id
+JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id AND s.name = 'Kiểm tra phòng trước nhận phòng (Đợt bổ sung) · Tòa A'
+JOIN inv_furniture_item f ON f.room_id = ir.room_id AND f.status <> 'DISPOSED'
+WHERE ir.status = 'INSPECTED';
+
+-- ---------- open runs of the Block's inspection Staff (every stage) ----------
+-- Two weekly checks started by the Managers and assigned to staff<block>02, still in progress, so the Staff page lists
 -- several runs to switch between: security and door codes (started today) and bathrooms (started yesterday). Six
 -- occupied Rooms each, the first two already inspected (every item passed, furniture Good).
 INSERT INTO mnt_inspection_schedule (building_id, name, checklist_family, scope, repeat, assignee_id, due_within_days,
                                      create_requests, notify_residents, next_run_at, status, created_at, kind)
 SELECT b.id, v.name || ' · Tòa ' || b.code, v.family, 'OCCUPIED', 'WEEKLY',
-       (SELECT id FROM demo_staff WHERE account = 'staff' || lower(b.code) || '01'), v.due, TRUE, FALSE,
+       (SELECT id FROM demo_staff WHERE account = 'staff' || lower(b.code) || '02'), v.due, TRUE, FALSE,
        ((t.today + 7 - v.started) + TIME '07:00') AT TIME ZONE 'Asia/Ho_Chi_Minh', 'ACTIVE',
        t.now - interval '10 days', 'PERIODIC'
 FROM inv_building b CROSS JOIN demo_t t
 CROSS JOIN (VALUES ('Kiểm tra an ninh & khóa mã cửa', 'CL_SECURITY', 3, 0),
                    ('Kiểm tra nhà vệ sinh & nhà tắm', 'CL_BATHROOM', 4, 1)) v (name, family, due, started)
 WHERE b.code BETWEEN 'A' AND 'H'
-  AND EXISTS (SELECT 1 FROM demo_staff WHERE account = 'staff' || lower(b.code) || '01');
+  AND EXISTS (SELECT 1 FROM demo_staff WHERE account = 'staff' || lower(b.code) || '02');
 
 INSERT INTO mnt_inspection_run (schedule_id, building_id, checklist_id, run_date, due_at, inspector_id, status,
                                 created_at)
@@ -335,3 +551,53 @@ JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id
 JOIN inv_furniture_item i ON i.room_id = ir.room_id AND i.status <> 'DISPOSED'
 WHERE ir.status = 'INSPECTED'
   AND (s.name LIKE 'Kiểm tra an ninh & khóa mã cửa · Tòa %' OR s.name LIKE 'Kiểm tra nhà vệ sinh & nhà tắm · Tòa %');
+
+-- Previous week's submitted run for Block A's weekly security & bathroom schedules so each category has 2 runs (1 Sent + 1 In progress).
+INSERT INTO mnt_inspection_run (schedule_id, building_id, checklist_id, run_date, due_at, inspector_id, status,
+                                submitted_at, created_at)
+SELECT s.id, s.building_id, c.id, t.today - 7 - v.started,
+       ((t.today - 7 - v.started + s.due_within_days) + TIME '23:59') AT TIME ZONE 'Asia/Ho_Chi_Minh',
+       s.assignee_id, 'SUBMITTED', t.now - interval '6 days', t.now - interval '7 days'
+FROM mnt_inspection_schedule s CROSS JOIN demo_t t
+JOIN inv_building b ON b.id = s.building_id AND b.code = 'A'
+JOIN (VALUES ('Kiểm tra an ninh & khóa mã cửa', 'CL_SECURITY', 0),
+             ('Kiểm tra nhà vệ sinh & nhà tắm', 'CL_BATHROOM', 1)) v (name, family, started)
+  ON s.name = v.name || ' · Tòa A'
+JOIN mnt_checklist c ON c.family_key = v.family AND c.status = 'PUBLISHED';
+
+INSERT INTO mnt_inspection_room (run_id, room_id, status, inspected_at, inspected_by)
+SELECT x.run_id, x.room_id, 'INSPECTED', t.now - interval '6 days' - interval '15 minutes' * x.n, x.inspector_id
+FROM demo_t t CROSS JOIN LATERAL (
+    SELECT ru.id AS run_id, ru.inspector_id, r.id AS room_id,
+           row_number() OVER (PARTITION BY ru.id ORDER BY r.code) AS n
+    FROM mnt_inspection_run ru JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id
+    JOIN inv_room r ON r.building_id = ru.building_id AND r.status = 'IN_SERVICE'
+    WHERE ru.status = 'SUBMITTED'
+      AND (s.name = 'Kiểm tra an ninh & khóa mã cửa · Tòa A' OR s.name = 'Kiểm tra nhà vệ sinh & nhà tắm · Tòa A')) x
+WHERE x.n BETWEEN 3 AND 6;
+
+INSERT INTO mnt_inspection_result (inspection_room_id, item_id, result)
+SELECT ir.id, ci.id, 'PASS'
+FROM mnt_inspection_room ir JOIN mnt_inspection_run ru ON ru.id = ir.run_id
+JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id
+JOIN mnt_checklist_item ci ON ci.checklist_id = ru.checklist_id
+WHERE ru.status = 'SUBMITTED'
+  AND (s.name = 'Kiểm tra an ninh & khóa mã cửa · Tòa A' OR s.name = 'Kiểm tra nhà vệ sinh & nhà tắm · Tòa A');
+
+INSERT INTO mnt_inspection_room_check (inspection_room_id, check_key, result, condition)
+SELECT ir.id, 'PEOPLE', 'PASS', NULL
+FROM mnt_inspection_room ir JOIN mnt_inspection_run ru ON ru.id = ir.run_id
+JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id
+WHERE ru.status = 'SUBMITTED'
+  AND (s.name = 'Kiểm tra an ninh & khóa mã cửa · Tòa A' OR s.name = 'Kiểm tra nhà vệ sinh & nhà tắm · Tòa A')
+UNION ALL
+SELECT ir.id, 'FURNITURE:' || i.id, 'PASS', 'GOOD'
+FROM mnt_inspection_room ir JOIN mnt_inspection_run ru ON ru.id = ir.run_id
+JOIN mnt_inspection_schedule s ON s.id = ru.schedule_id
+JOIN inv_furniture_item i ON i.room_id = ir.room_id AND i.status <> 'DISPOSED'
+WHERE ru.status = 'SUBMITTED'
+  AND (s.name = 'Kiểm tra an ninh & khóa mã cửa · Tòa A' OR s.name = 'Kiểm tra nhà vệ sinh & nhà tắm · Tòa A');
+
+-- Every request above takes its priority from Admin › Maintenance levels, as a real one does (V166, user decision
+-- 03/12/2026): its basis (category and urgency, severity, or the furniture item's condition) gives the level.
+SELECT mnt_apply_priority_rules();

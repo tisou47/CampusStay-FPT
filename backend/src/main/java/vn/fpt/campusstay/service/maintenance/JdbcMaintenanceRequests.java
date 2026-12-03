@@ -116,15 +116,19 @@ class JdbcMaintenanceRequests implements MaintenanceRequests {
         String room = "";
         if (home != null) {
             room = " OR (source <> 'STUDENT' AND room_id = :room"
-                    + " AND (status IN ('SUBMITTED', 'ASSIGNED', 'IN_PROGRESS') OR term_id = :homeTerm))";
+                    + " AND (status IN ('SUBMITTED', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED') OR term_id = :homeTerm OR term_id IS NULL))";
             params.put("room", home.roomId());
             params.put("homeTerm", home.termId());
         }
         if (termId != null) {
             params.put("term", termId);
         }
+        // A Term's list also keeps the requests still open from an earlier Term, and those resolved and waiting for
+        // the student's confirmation: they do not vanish when the next Term starts (user decision 03/12/2026).
         List<RequestStore.Request> rows = jdbc.sql("SELECT * FROM mnt_request WHERE (reporter_id = :student" + room
-                + ")" + (termId != null ? " AND term_id = :term" : "") + " ORDER BY reported_at DESC, id DESC")
+                + ")" + (termId != null ? " AND (term_id = :term OR term_id IS NULL"
+                        + " OR status IN ('SUBMITTED', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED'))" : "")
+                + " ORDER BY reported_at DESC, id DESC")
                 .params(params).query(RequestStore::request).list();
         Map<Long, String> names = users.displayNames(rows.stream().map(RequestStore.Request::assigneeId)
                 .filter(Objects::nonNull).collect(Collectors.toSet()));

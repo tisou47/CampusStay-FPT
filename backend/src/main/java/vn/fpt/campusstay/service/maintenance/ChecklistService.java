@@ -65,16 +65,6 @@ public class ChecklistService {
     record VersionItem(long id, long checklistId, String label, String category, String severity) {
     }
 
-    /** Severity codes and labels, the most serious first. */
-    static final Map<String, String> SEVERITIES = new LinkedHashMap<>();
-
-    static {
-        SEVERITIES.put("CRITICAL", "Critical");
-        SEVERITIES.put("MAJOR", "Major");
-        SEVERITIES.put("MINOR", "Minor");
-        SEVERITIES.put("TRIVIAL", "Trivial");
-    }
-
     private static final Map<String, String> STATUSES = Map.of("PUBLISHED", "Active", "DRAFT", "Draft",
             "ARCHIVED", "Archived", "REPLACED", "Replaced");
     private static final int MAX_ITEMS = 100;
@@ -84,8 +74,11 @@ public class ChecklistService {
     private final Lookups lookups;
     private final AuditLog audit;
     private final Clock clock;
+    private final MaintenanceLevels levels;
 
-    public ChecklistService(JdbcClient jdbc, CurrentUser currentUser, Lookups lookups, AuditLog audit, Clock clock) {
+    public ChecklistService(JdbcClient jdbc, CurrentUser currentUser, Lookups lookups, AuditLog audit, Clock clock,
+            MaintenanceLevels levels) {
+        this.levels = levels;
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.lookups = lookups;
@@ -115,7 +108,7 @@ public class ChecklistService {
                 .thenComparingInt(c -> priority(c.id(), c.name()))
                 .thenComparing(Checklist::name));
         return new Page(result, lookups.list("MAINTENANCE_CATEGORY").stream().map(Lookups.Lookup::label).toList(),
-                List.copyOf(SEVERITIES.values()));
+                levels.activeSeverityLabels());
     }
 
     private static int priority(String family, String name) {
@@ -315,9 +308,9 @@ public class ChecklistService {
             return Map.of();
         }
         return jdbc.sql("""
-                SELECT * FROM mnt_checklist_item WHERE checklist_id IN (:ids)
-                ORDER BY CASE severity WHEN 'CRITICAL' THEN 0 WHEN 'MAJOR' THEN 1 WHEN 'MINOR' THEN 2 ELSE 3 END,
-                         sort_order, id
+                SELECT i.* FROM mnt_checklist_item i LEFT JOIN mnt_severity_level s ON s.code = i.severity
+                WHERE i.checklist_id IN (:ids)
+                ORDER BY s.rank, i.sort_order, i.id
                 """)
                 .param("ids", checklistIds)
                 .query((rs, i) -> new VersionItem(rs.getLong("id"), rs.getLong("checklist_id"), rs.getString("label"),
@@ -329,7 +322,7 @@ public class ChecklistService {
     Item item(VersionItem i) {
         return new Item(String.valueOf(i.id()), i.label(),
                 lookups.find("MAINTENANCE_CATEGORY", i.category()).map(Lookups.Lookup::label).orElse(i.category()),
-                SEVERITIES.get(i.severity()));
+                levels.severityLabel(i.severity()));
     }
 
     // ---------------------------------------------------------------- helpers
@@ -356,10 +349,8 @@ public class ChecklistService {
             String label = i == null || i.label() == null ? "" : i.label().trim();
             String category = i == null || i.category() == null ? null
                     : lookups.find("MAINTENANCE_CATEGORY", i.category().trim()).map(Lookups.Lookup::code).orElse(null);
-            String severity = i == null || i.severity() == null ? null : SEVERITIES.entrySet().stream()
-                    .filter(e -> e.getKey().equalsIgnoreCase(i.severity().trim())
-                            || e.getValue().equalsIgnoreCase(i.severity().trim()))
-                    .map(Map.Entry::getKey).findFirst().orElse(null);
+            String severity = i == null || i.severity() == null ? null
+                    : levels.activeSeverityCode(i.severity()).orElse(null);
             if (label.isEmpty() || label.length() > 200) {
                 throw FieldErrors.single("items", "Item " + (n + 1) + ": enter a label of at most 200 characters.");
             }

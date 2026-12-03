@@ -20,6 +20,7 @@ import vn.fpt.campusstay.event.InvoiceIssued;
 import vn.fpt.campusstay.event.PaymentConfirmed;
 import vn.fpt.campusstay.event.InspectionScheduled;
 import vn.fpt.campusstay.event.MaintenanceUpdated;
+import vn.fpt.campusstay.event.MaintenanceVisitPlanned;
 import vn.fpt.campusstay.event.RoomChangeDecided;
 import vn.fpt.campusstay.event.SwapDecided;
 import vn.fpt.campusstay.event.SwapInvited;
@@ -99,7 +100,18 @@ class StudentNotificationListener {
     @AfterCommit
     void on(MaintenanceUpdated e) {
         notifier.notify(e.reporterId(), "MAINTENANCE_UPDATED", Map.of("title", e.title(), "status", e.status()),
-                "/student/requests");
+                maintenanceLink(e.code()));
+    }
+
+    @AfterCommit
+    void on(MaintenanceVisitPlanned e) {
+        notifier.notify(e.studentId(), "MAINTENANCE_VISIT_PLANNED",
+                Map.of("title", e.title(), "room", e.room(), "window", e.window()), maintenanceLink(e.code()));
+    }
+
+    /** My requests with the request open (web drawer, mobile detail screen). */
+    private static String maintenanceLink(String code) {
+        return code == null ? "/student/requests" : "/student/requests?request=" + code;
     }
 
     @AfterCommit

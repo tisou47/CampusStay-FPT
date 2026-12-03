@@ -18,7 +18,7 @@ import vn.fpt.campusstay.service.inventory.AdminFurnitureService;
 class AdminFurnitureController {
 
     record TypeRequest(String code, String name, String nameVi, String category, Boolean definesClass, String status,
-            String use, Long price) {
+            String use, Long price, List<String> maintenanceCategories, String maintenanceLocation) {
     }
 
     record ConditionsRequest(List<AdminFurnitureService.ConditionValue> items) {
@@ -70,6 +70,6 @@ class AdminFurnitureController {
 
     private static AdminFurnitureService.TypeValues values(TypeRequest b) {
         return new AdminFurnitureService.TypeValues(b.code(), b.name(), b.nameVi(), b.category(), b.definesClass(),
-                b.status(), b.use(), b.price());
+                b.status(), b.use(), b.price(), b.maintenanceCategories(), b.maintenanceLocation());
     }
 }

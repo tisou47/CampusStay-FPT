@@ -333,10 +333,10 @@ public class ReportService {
         TermSummary term = scope.term(termId);
         Map<String, Object> p = ReportScope.params(term, scope.blocks(block));
         List<List<Object>> rows = jdbc.sql("""
-                SELECT code, room_code, category, priority, source, status, reported_at, resolved_at FROM rpt_v_maintenance
+                SELECT code, room_code, category, priority_label, source, status, reported_at, resolved_at FROM rpt_v_maintenance
                 WHERE building_id IN (:b) AND (term_id = :term OR term_id IS NULL) ORDER BY reported_at, id
                 """).params(p).query((rs, i) -> Arrays.<Object>asList(rs.getString("code"), rs.getString("room_code"),
-                        title(rs.getString("category")), title(rs.getString("priority")), title(rs.getString("source")),
+                        title(rs.getString("category")), rs.getString("priority_label"), title(rs.getString("source")),
                         title(rs.getString("status")), rs.getTimestamp("reported_at").toInstant(),
                         rs.getTimestamp("resolved_at") == null ? null : rs.getTimestamp("resolved_at").toInstant()))
                 .list();

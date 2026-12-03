@@ -7,6 +7,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import vn.fpt.campusstay.event.MaintenanceUpdated;
+import vn.fpt.campusstay.event.MaintenanceVisitPlanned;
 import vn.fpt.campusstay.repository.maintenance.RequestStore;
 import vn.fpt.campusstay.service.assignment.Residences;
 import vn.fpt.campusstay.service.inventory.Inventory;
@@ -42,6 +43,16 @@ class RequestAudience {
     /** Tells each student of the request about a change ({@code message}: the public text, or null). */
     void notify(RequestStore.Request r, String status, String message) {
         notify(r.id(), r.code(), r.title(), of(r), status, message);
+    }
+
+    /** Tells the reporter and every student living in the Room when Staff come ({@code window}: the visit). */
+    void visitPlanned(RequestStore.Request r, String window) {
+        Set<Long> students = new LinkedHashSet<>(of(r));
+        students.addAll(residentsOf(r.roomId()));
+        for (long student : students) {
+            events.publishEvent(new MaintenanceVisitPlanned(r.id(), r.code(), student, r.title(), r.roomCode(),
+                    window));
+        }
     }
 
     void notify(long requestId, String code, String title, Set<Long> students, String status, String message) {

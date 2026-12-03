@@ -1,12 +1,16 @@
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ErrorState } from '@/components/ui/States'
+import { PackagePlus } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { t } from '@/i18n'
+import { Tag } from '@/components/ui/Tag'
+import { ErrorState } from '@/components/ui/States'
+import { t, tr } from '@/i18n'
 import { cx } from '@/lib/cx'
 import { formatDateTime, formatNumber } from '@/lib/format'
 import { conditionName, typeName } from '@/lib/furniture'
 import { StatusBadge } from './components/Badges'
-import { FocusTopBar, ReportActionPanel, useReportActions } from './components/ReportUI'
+import { MaintenanceCode, RecordRepair } from './components/MaintenanceCode'
+import { FocusTopBar, LateMetersNote, ReplaceFromStoreModal, ReportActionPanel, useReportActions } from './components/ReportUI'
 import { photoCount, signedDelta, usePhotoCaptureConfig, useQueuePosition, useReport, useReportsBase, useShortcuts } from './checkinReports'
 import { LockedFinalCard } from './StudentReportsPage'
 
@@ -73,6 +77,7 @@ export default function ReportDetailPage() {
   const here = `${base}/${id}`
   const from = `?from=${position.from}`
   const actions = useReportActions(detail, { onDone: () => navigate(`${here}${from}`) })
+  const [replacing, setReplacing] = useState(null)
 
   useShortcuts({
     1: () => navigate(`${here}/report/1${from}`),
@@ -92,7 +97,10 @@ export default function ReportDetailPage() {
   const value = (i) => (n === '1' ? i.base : n === '2' ? i.student : i.final)
   const note = (raw) => (n === '1' ? raw.baselineNote : n === '2' ? raw.note : raw.verifiedNote)
   const shownPhotos = n === '2' && photos.enabled
-  const differing = n === '1' ? 0 : diff.diffCount
+  // Reports 2 and 3 are each compared with report 1 (the Room's record).
+  const differing = n === '1' ? 0 : n === '3' ? diff.finalDiffCount : diff.diffCount
+  const differs = (i) => (n === '1' ? false : n === '3' ? i.finalDiff : i.isDiff)
+  const meterDelta = (m) => (n === '2' ? m.delta : n === '3' ? m.finalDelta : null)
   const meterValue = (m) => (n === '1' ? m.base : n === '2' ? m.student : m.final)
 
   return (
@@ -105,7 +113,15 @@ export default function ReportDetailPage() {
               <div className="flex flex-col gap-1">
                 <span className="text-xs font-semibold text-fg-brand">{t(meta.kicker)}</span>
                 <h1 className="text-h1 font-bold tracking-tight text-fg">{t(meta.title)}</h1>
-                <p className="text-sm text-fg-secondary">{[t(meta.by), at ? formatDateTime(at) : null].filter(Boolean).join(' · ')}</p>
+                <p className="text-sm text-fg-secondary">
+                  {[
+                    // Report 1 names the Staff member who inspected the Room for the record.
+                    n === '1' && detail.baselineBy ? t('{name} (Staff), before the student moved in', { name: detail.baselineBy }) : t(meta.by),
+                    at ? formatDateTime(at) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
               </div>
               {!missing && (
                 <div className="flex gap-8">
@@ -121,15 +137,17 @@ export default function ReportDetailPage() {
                 <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
                   {diff.meters.map((m) => {
                     const v = meterValue(m)
+                    const delta = meterDelta(m)
+                    const warn = n === '2' && m.isDiff
                     return (
-                      <div key={m.key} className={cx('flex items-center justify-between gap-3 rounded-md px-3 py-2', n !== '1' && m.isDiff ? 'bg-warning-bg' : 'bg-subtle/60')}>
+                      <div key={m.key} className={cx('flex items-center justify-between gap-3 rounded-md px-3 py-2', warn ? 'bg-warning-bg' : 'bg-subtle/60')}>
                         <div className="flex flex-col">
                           <span className="text-xs text-fg-secondary">{t(m.label)}</span>
                           <span className="text-base font-semibold text-fg tabular-nums">{v == null ? '—' : `${formatNumber(v, { decimals: Number.isInteger(v) ? 0 : 2 })} ${m.unit}`}</span>
                         </div>
-                        {n === '2' && m.delta != null && (
-                          <span className={cx('text-xs tabular-nums', m.isDiff ? 'font-medium text-warning-fg' : 'text-fg-secondary')}>
-                            {t('{delta} vs. the record', { delta: signedDelta(m.delta, m.unit) })}
+                        {delta != null && (
+                          <span className={cx('text-xs tabular-nums', warn ? 'font-medium text-warning-fg' : 'text-fg-secondary')}>
+                            {t('{delta} vs. the record', { delta: signedDelta(delta, m.unit) })}
                           </span>
                         )}
                       </div>
@@ -145,6 +163,8 @@ export default function ReportDetailPage() {
             )}
           </section>
 
+          {detail.metersFromReportOne && <LateMetersNote detail={detail} />}
+
           {missing ? (
             <LockedFinalCard
               large
@@ -158,20 +178,35 @@ export default function ReportDetailPage() {
                   <tr>
                     <th scope="col" className="px-4 py-2.5 text-left font-semibold">{t('Item')}</th>
                     <th scope="col" className="px-4 py-2.5 text-left font-semibold">{t('Note')}</th>
-                    <th scope="col" className="w-32 px-4 py-2.5 text-left font-semibold">{t('Item condition')}</th>
+                    <th scope="col" className="w-40 px-4 py-2.5 text-left font-semibold">
+                      {n === '3' ? 'Tình trạng lúc lập Final' : t('Item condition')}
+                    </th>
+                    {(n === '1' || n === '3') && (
+                      <th scope="col" className="w-48 px-4 py-2.5 text-left font-semibold">
+                        {t('Maintenance')}
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {diff.items.map((i) => {
-                    const warn = n !== '1' && i.isDiff
+                    const warn = differs(i)
                     const text = note(i.raw)
+                    const mCode = i.raw.maintenanceCode
+                    const mStatus = i.raw.maintenanceStatus
+                    const mCond = i.raw.maintenanceCondition
+                    const mRepairedAt = i.raw.maintenanceRepairedAt
+                    const mFixed = Boolean(mRepairedAt) || mStatus === 'Closed'
                     return (
                       <tr key={i.key} className={cx('border-t border-line', warn && 'bg-warning-bg/50 [&>th]:border-l-2 [&>th]:border-l-amber-500')}>
                         <th scope="row" className="px-4 py-3 text-left font-normal">
                           <span className="block font-medium text-fg">{`${typeName(i.raw)}${i.raw.bed ? ` · ${t('Bed {bed}', { bed: i.raw.bed })}` : ''}`}</span>
                           <span className="text-xs text-fg-secondary">
                             {i.raw.assetCode}
-                            {n !== '1' && i.base ? ` · ${t('Record: {value}', { value: conditionName(i.base) })}` : ''}
+                            {/* Report 2 against the record when the student filed, report 3 at the Final. */}
+                            {n !== '1' && (n === '3' ? i.baseAtFinal : i.baseAtFiling)
+                              ? ` · ${t('Record: {value}', { value: conditionName(n === '3' ? i.baseAtFinal : i.baseAtFiling) })}`
+                              : ''}
                           </span>
                         </th>
                         <td className="px-4 py-3">
@@ -187,8 +222,66 @@ export default function ReportDetailPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3">
-                          <StatusBadge value={value(i)} />
+                          <div className="flex flex-col items-start gap-1">
+                            <StatusBadge value={value(i)} />
+                            {/* Only the Final report (3) shows or offers taking a spare from the Block store; Report 2 stays purely what the student declared. */}
+                            {n === '3' && i.raw.replacedBy && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-success-bg px-2 py-0.5 text-[11px] leading-4 font-medium text-success-fg">
+                                <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-success" />
+                                {t('Replaced by {code} from the store', { code: i.raw.replacedBy })}
+                              </span>
+                            )}
+                            {n === '3' &&
+                              !i.raw.replacedBy &&
+                              ['Missing', 'Damaged'].includes(i.raw.finalCondition) &&
+                              ['Missing', 'Damaged'].includes(value(i)) &&
+                              !['Draft', 'Cancelled'].includes(detail.row.status) && (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  icon={PackagePlus}
+                                  iconSize={13}
+                                  className="h-6 gap-1 px-2 text-xs lg:h-6"
+                                  onClick={() => setReplacing(i.raw)}
+                                >
+                                  {t('Take a spare from the store')}
+                                </Button>
+                              )}
+                          </div>
                         </td>
+                        {n === '1' && (
+                          <td className="px-4 py-3">
+                            {i.raw.recordRequestCode ? (
+                              <RecordRepair item={i} formatDateTime={formatDateTime} conditionName={conditionName} tr={tr} />
+                            ) : (
+                              <span className="text-xs text-fg-tertiary">{t('No maintenance')}</span>
+                            )}
+                          </td>
+                        )}
+                        {n === '3' && (
+                          <td className="px-4 py-3">
+                            {mCode ? (
+                              // One line: the request and where it stands. The condition is in the column before;
+                              // only a repaired item shows its condition now.
+                              <div className="flex flex-col items-start gap-0.5 text-xs">
+                                <MaintenanceCode code={mCode} assigneeId={i.raw.maintenanceAssigneeId} assignee={i.raw.maintenanceAssignee} />
+                                {mFixed ? (
+                                  <span className="inline-flex flex-wrap items-center gap-1 text-success-fg">
+                                    {t('Repaired')}
+                                    {mCond && <span>· {conditionName(mCond)}</span>}
+                                    {mRepairedAt && <span className="text-fg-secondary tabular-nums">· {formatDateTime(mRepairedAt)}</span>}
+                                  </span>
+                                ) : (
+                                  <span className="text-warning-fg">
+                                    {mStatus === 'Resolved' ? t('Resolved · waiting for the residents to confirm') : tr(mStatus ?? 'In progress')}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-fg-tertiary">{t('No maintenance')}</span>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     )
                   })}
@@ -200,7 +293,8 @@ export default function ReportDetailPage() {
 
         <aside className="flex flex-col gap-4 xl:sticky xl:top-0">
           <SideCard title="What to do">
-            <ReportActionPanel detail={detail} actions={actions} />
+            {/* Report 3 shows each request beside its item: not repeated here. */}
+            <ReportActionPanel detail={detail} actions={actions} showRequests={n !== '3' || missing} />
           </SideCard>
           <SideCard title="Timeline">
             <Timeline detail={detail} />
@@ -208,6 +302,7 @@ export default function ReportDetailPage() {
         </aside>
       </div>
       {actions.dialogs}
+      {replacing && <ReplaceFromStoreModal detail={detail} item={replacing} onClose={() => setReplacing(null)} />}
     </>
   )
 }
