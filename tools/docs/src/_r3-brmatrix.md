@@ -1,4 +1,4 @@
-The 212 business rules below are every refusal a service makes with its own error code (the user sees the message in English or Vietnamese, section 5.3). For each rule: the feature, the class that checks it, and the test cases of Report 5 whose test asserts that code. 137 of the 212 rules (65 %) are asserted by name; the others are covered by the tests of their endpoint without naming the code.
+The 212 business rules below are every refusal a service makes with its own error code (the user sees the message in English or Vietnamese, section 5.3). For each rule: the feature, the class that checks it, and the test cases of Report 5 whose test asserts that code. 138 of the 212 rules (65 %) are asserted by name; the others are covered by the tests of their endpoint without naming the code.
 
 Table: Business Rule Matrix
 | BR | Feature | Rule | Error code | Checked in | Test cases |
@@ -117,7 +117,7 @@ Table: Business Rule Matrix
 | BR-112 | ASG | Staff have not recorded your check-out yet. | `NOTHING_TO_AGREE` | MyCheckOut |  |
 | BR-113 | ASG | No approved application of… | `NOTHING_TO_ASSIGN` | AssignmentService |  |
 | BR-114 | ASG | Staff have not recorded your check-out yet. | `NOTHING_TO_DISPUTE` | MyCheckOut |  |
-| BR-115 | ASG | This item is not waiting for a Manager. | `NOTHING_TO_REVIEW` | CheckOutChargeReviews |  |
+| BR-115 | ASG | This item is not waiting for a Manager. | `NOTHING_TO_REVIEW` | CheckOutChargeReviews | TC-ASG-714 |
 | BR-116 | ASG | The next-Term fee is paid: move this student only to a… | `PRICE_DIFFERS` | OperationalMoveService | TC-ASG-044 |
 | BR-117 | ASG | Continuing residents can still file next-Term requests… | `RENEWAL_FILING` | AssignmentService | TC-ASG-038 |
 | BR-118 | ASG | This run is… | `RUN_CLOSED` | AssignmentService |  |

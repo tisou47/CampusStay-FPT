@@ -369,6 +369,12 @@
 | TC-ASG-704 | once the milestone has passed (Round 2, a late Block), or with none, the policy's days count. | Automated: BalanceDeadlineTest.thePolicysDaysAfterTheMilestone | The test's checks hold: 2 checks | Passed |
 | TC-ASG-705 | a roommate's cut taken meanwhile, higher than the student's reading by the misreading accepted. | Automated: HandoverIT.aReadingWithinTheAcceptedMisreadingIsFiled<br>1. POST /students/me/handover/start<br>2. GET /students/me/handover<br>3. POST /students/me/handover/submit | The test's checks hold: HTTP 200 OK; 2 checks | Passed |
 | TC-ASG-706 | the ways out each kind of assignment conflict offers, and what resolving one refuses. | Automated: DecisionRulesIT.assignmentConflicts<br>1. GET /assignment-runs/{…}<br>2. GET /assignment-runs/RUN-0/conflicts/{…} | The test's checks hold: HTTP 200 OK, 4xx, 404 Not Found; 16 checks | Passed |
+| TC-ASG-710 | an operational move checks the Bed, the reason, the note and what happens to the next-Term Bed. | Automated: AssignmentRulesIT.operationalMoveFields<br>1. GET /operational-moves/options?q=SE190003<br>2. GET /operational-moves/options<br>3. GET /operational-moves/options?q=SE199999<br>4. GET /students/me/allocation<br>5. GET /operational-moves?termId={…} | The test's checks hold: HTTP 4xx, 404 Not Found, 200 OK; 10 checks | Passed |
+| TC-ASG-711 | a termination checks its reason and note, and can only be cancelled by its own id. | Automated: AssignmentRulesIT.terminationFields<br>1. GET /students/me/allocation<br>2. GET /terminations?status=<br>3. GET /terminations?status=Cancelled | The test's checks hold: HTTP 4xx, 404 Not Found, 200 OK, 400 Bad Request, 204 No Content; 10 checks | Passed |
+| TC-ASG-712 | a late check-in request and its decision are checked field by field. | Automated: AssignmentRulesIT.lateCheckInFields<br>1. POST /students/me/late-check-in<br>2. POST /late-check-ins<br>3. POST /students/me/late-check-in<br>4. POST /late-check-ins | The test's checks hold: HTTP 4xx, 200 OK, 404 Not Found, 400 Bad Request, 409 Conflict; 6 checks | Passed |
+| TC-ASG-713 | the file of final meter readings reports each line it cannot use and saves the rest. | Automated: AssignmentRulesIT.readingsFile<br>1. GET /check-out/readings?termId={…} | The test's checks hold: HTTP 200 OK; 7 checks | Passed |
+| TC-ASG-714 | charges the student did not accept: kept before the check-out is completed, the charge counts in the settlement; kept afterwards, it becomes a DAMAGE Invoice; dropped, nobody pays. Each is decided once. | Automated: AssignmentRulesIT.managerDecidesCheckOutCharges<br>1. GET /check-out-reviews?block=A<br>2. GET /check-out?termId={…} | The test's checks hold: HTTP 200 OK, 400 Bad Request, 403 Forbidden, 409 Conflict; 18 checks | Passed |
+| TC-ASG-715 | what the desk records on an item at check-out is checked. | Automated: AssignmentRulesIT.checkOutFurnitureFields | The test's checks hold: HTTP 200 OK; 4 checks | Passed |
 
 #### 4.6 Billing (BIL)
 
@@ -484,6 +490,7 @@
 | TC-REQ-512 | a reopened request escalates, more strongly from the third time; a note has a limit. | Automated: RequestRulesIT.reopenedRequestsEscalate<br>1. GET /escalations?block=A | The test's checks hold: HTTP 400 Bad Request, 204 No Content; 8 checks | Passed |
 | TC-REQ-513 | an escalated Room-Change Request: the Manager names the temporary Bed; a closed one is not reassigned. | Automated: RequestRulesIT.roomChangeEscalationChoices | The test's checks hold: HTTP 409 Conflict, 204 No Content; 6 checks | Passed |
 | TC-REQ-514 | a swap invitation is answered once, in time, with an answer; a rejection without a reason says who. | Automated: RequestRulesIT.swapAnswers | The test's checks hold: HTTP 400 Bad Request, 204 No Content, 409 Conflict; 13 checks | Passed |
+| TC-REQ-515 | the reason of a bulk decision has the limit of the narrowest request it is kept with. | Automated: RequestRulesIT.bulkDecisionReasonLimit | The test's checks hold: HTTP 400 Bad Request; 2 checks | Passed |
 
 #### 4.8 Maintenance and inspections (MNT)
 
@@ -494,7 +501,7 @@
 | TC-MNT-003 | the queue is scoped: another Block's Staff neither see nor count the request; Managers do. | Automated: MaintenanceIT.queueIsScoped<br>1. GET /maintenance-requests?status=open<br>2. GET /maintenance-requests?block=A<br>3. GET /maintenance-requests?q={…}<br>4. GET /maintenance-requests?status=Waiting | The test's checks hold: HTTP 200 OK, 403 Forbidden, 400 Bad Request; 13 checks | Passed |
 | TC-MNT-004 | the seeded checklist; a Draft is published as v1; editing publishes v2 and keeps v1 as Replaced. | Automated: InspectionIT.checklistsAreVersioned<br>1. GET /inspection-checklists | The test's checks hold: HTTP 200 OK, 400 Bad Request, 403 Forbidden, 404 Not Found; 25 checks | Passed |
 | TC-MNT-005 | a schedule starts its first run at once and notifies residents; Staff record the Rooms with their own checks (people, furniture), a failed item creates a Maintenance Request with the severity's priority (a failed furniture item one that names it, which cannot change); each request goes to the Staff member who inspected the Room, not to the routing rule; the run is submitted; the job starts the next. | Automated: InspectionIT.scheduleAndRun<br>1. GET /inspection-schedules?block=A<br>2. GET /notifications<br>3. GET /inspection-runs/upcoming?block=A<br>4. GET /inspection-runs/current?block=A<br>5. GET /notifications<br>6. GET /inspection-runs?block=A<br>7. GET /inspection-runs/{…}<br>8. PUT /inspection-runs/{…}<br>… 9 more calls | The test's checks hold: HTTP 200 OK, 400 Bad Request, 403 Forbidden, 409 Conflict, 204 No Content; 68 checks | Passed |
-| TC-MNT-006 | archiving a checklist pauses its schedules, which cannot resume until another is published. | Automated: InspectionIT.archivingPausesSchedules<br>1. GET /inspection-schedules?block=B<br>2. PUT /inspection-schedules/{…} | The test's checks hold: HTTP 200 OK, 204 No Content, 409 Conflict; 8 checks | Passed |
+| TC-MNT-006 | archiving a checklist pauses its schedules, which cannot resume until another is published. | Automated: InspectionIT.archivingPausesSchedules<br>1. GET /inspection-schedules?block=B<br>2. PUT /inspection-schedules/{…} | The test's checks hold: HTTP 200 OK, 204 No Content, 400 Bad Request, 409 Conflict; 9 checks | Passed |
 | TC-MNT-007 | (permission): schedules are the Managers', for every Block; runs need Staff. | Automated: InspectionIT.permissions<br>1. GET /inspection-schedules?block=A<br>2. PUT /inspection-schedules/999999<br>3. GET /inspection-runs/current | The test's checks hold: HTTP 403 Forbidden, 200 OK, 404 Not Found; 4 checks | Passed |
 | TC-MNT-008 | a new Maintenance Request gets its SLA deadline from the Block's timer (urgent sooner than normal) and may name a furniture item of the Room, which the queue and the detail show; the item's history keeps the repair, reported and resolved; an item of another Room is refused. | Automated: OperationsIT.slaDeadlineAndFurnitureItem<br>1. GET /maintenance-requests/options?for=student<br>2. POST /maintenance-requests<br>3. GET /maintenance-requests/{…}<br>4. GET /maintenance-requests?block=A&q={…}<br>5. PATCH /maintenance-requests/{…}<br>6. GET /furniture/{…}<br>7. PATCH /maintenance-requests/{…} | The test's checks hold: HTTP 400 Bad Request, 200 OK, 204 No Content; 16 checks | Passed |
 | TC-MNT-009 | Staff see and work only the Maintenance Requests assigned to them: another person's or an unassigned one is not found in the queue, the detail or a change, and they cannot assign it to someone else; the person in charge changes its status and may give it back; a Manager assigns, moves and acts on any request. | Automated: MaintenanceIT.personInChargeChangesTheStatus<br>1. GET /maintenance-requests?q={…} | The test's checks hold: HTTP 404 Not Found, 204 No Content, 403 Forbidden; 16 checks | Passed |
@@ -678,31 +685,31 @@
 | TC-MOB-011 | helpers time left, due dates and furniture lines read like the web | Automated: flutter test test/screens_test.dart | The test's expectations hold | Passed |
 | TC-MOB-012 | serverNowFollowsOffset | Automated: flutter test test/server_now_test.dart | The test's expectations hold | Passed |
 | TC-MOB-013 | zeroOffsetIsDeviceTime | Automated: flutter test test/server_now_test.dart | The test's expectations hold | Passed |
-| TC-MOB-014 | the streamed answer is kept with its signature, a reset clears the text so far | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
-| TC-MOB-015 | the token lives in secure storage and survives a restart; prefs hold no token | Automated: flutter test test/session_test.dart | The test's expectations hold | Passed |
-| TC-MOB-016 | a token an older version left in plain prefs moves to secure storage once | Automated: flutter test test/session_test.dart | The test's expectations hold | Passed |
-| TC-MOB-017 | a server without the stream answers through /chat | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
-| TC-MOB-018 | money, days and instants read like the web | Automated: flutter test test/widget_test.dart | The test's expectations hold | Passed |
-| TC-MOB-019 | chipShowsOnADemoServerOnly | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
-| TC-MOB-020 | countdowns use the server time | Automated: flutter test test/server_now_test.dart | The test's expectations hold | Passed |
-| TC-MOB-021 | an error event shows as an error turn | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
-| TC-MOB-022 | Home: a new student sees the next action, the board and the status rows | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
+| TC-MOB-014 | the token lives in secure storage and survives a restart; prefs hold no token | Automated: flutter test test/session_test.dart | The test's expectations hold | Passed |
+| TC-MOB-015 | a token an older version left in plain prefs moves to secure storage once | Automated: flutter test test/session_test.dart | The test's expectations hold | Passed |
+| TC-MOB-016 | money, days and instants read like the web | Automated: flutter test test/widget_test.dart | The test's expectations hold | Passed |
+| TC-MOB-017 | the streamed answer is kept with its signature, a reset clears the text so far | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
+| TC-MOB-018 | chipShowsOnADemoServerOnly | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
+| TC-MOB-019 | countdowns use the server time | Automated: flutter test test/server_now_test.dart | The test's expectations hold | Passed |
+| TC-MOB-020 | a server without the stream answers through /chat | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
+| TC-MOB-021 | Home: a new student sees the next action, the board and the status rows | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
+| TC-MOB-022 | an error event shows as an error turn | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
 | TC-MOB-023 | a field with a new error scrolls into view | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
-| TC-MOB-024 | Home: a student with a Room has a Check-in tile that opens the inventory | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
-| TC-MOB-025 | API texts read in Vietnamese on a Vietnamese phone, joined parts too | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
-| TC-MOB-026 | JSON reading treats blanks and nulls alike | Automated: flutter test test/widget_test.dart | The test's expectations hold | Passed |
-| TC-MOB-027 | Payments: outstanding, the invoices and an Invoice opening its detail | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
-| TC-MOB-028 | sign-in needs an email and a password | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
+| TC-MOB-024 | API texts read in Vietnamese on a Vietnamese phone, joined parts too | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
+| TC-MOB-025 | JSON reading treats blanks and nulls alike | Automated: flutter test test/widget_test.dart | The test's expectations hold | Passed |
+| TC-MOB-026 | Home: a student with a Room has a Check-in tile that opens the inventory | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
+| TC-MOB-027 | sign-in needs an email and a password | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
+| TC-MOB-028 | sign-in offers Google without build settings | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
 | TC-MOB-029 | a 401 signs out: the sign-in screen shows and the store is empty | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
-| TC-MOB-030 | sign-in offers Google without build settings | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
+| TC-MOB-030 | Payments: outstanding, the invoices and an Invoice opening its detail | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
 | TC-MOB-031 | My data: accept the notice and ask to erase (D3) | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
 | TC-MOB-032 | Invoice payment: a rejected transfer shows the reason, the new deadline and what is left (D4) | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
-| TC-MOB-033 | Invoice payment: the transfer content and "I have transferred" | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
-| TC-MOB-034 | My Room: no Room offers to start an application | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
-| TC-MOB-035 | signing out unregisters the device, ends the session and clears the store | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
+| TC-MOB-033 | signing out unregisters the device, ends the session and clears the store | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
+| TC-MOB-034 | Invoice payment: the transfer content and "I have transferred" | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
+| TC-MOB-035 | My Room: no Room offers to start an application | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
 | TC-MOB-036 | My Room: the Room, the door code, the next Term and its requests | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
-| TC-MOB-037 | Activity: applications, requests with their actions, and notifications | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
-| TC-MOB-038 | a Staff sign-in on the app ends the session it opened (MOB-12) | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
+| TC-MOB-037 | a Staff sign-in on the app ends the session it opened (MOB-12) | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
+| TC-MOB-038 | Activity: applications, requests with their actions, and notifications | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
 | TC-MOB-039 | Notifications: a page grouped by day, with mark all as read | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
 | TC-MOB-040 | Notifications: an announcement opens in a sheet and the page stays | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |
 | TC-MOB-041 | Application detail: an Application awaiting its deposit can be paid or cancelled | Automated: flutter test test/widget_tester.dart | The test's expectations hold | Passed |

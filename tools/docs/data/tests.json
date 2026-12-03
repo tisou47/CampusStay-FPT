@@ -425,6 +425,60 @@
    "result": "Passed"
   },
   {
+   "id": "TC-ASG-710",
+   "class": "AssignmentRulesIT",
+   "method": "operationalMoveFields",
+   "title": "an operational move checks the Bed, the reason, the note and what happens to the next-Term Bed.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AssignmentRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-711",
+   "class": "AssignmentRulesIT",
+   "method": "terminationFields",
+   "title": "a termination checks its reason and note, and can only be cancelled by its own id.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AssignmentRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-712",
+   "class": "AssignmentRulesIT",
+   "method": "lateCheckInFields",
+   "title": "a late check-in request and its decision are checked field by field.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AssignmentRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-713",
+   "class": "AssignmentRulesIT",
+   "method": "readingsFile",
+   "title": "the file of final meter readings reports each line it cannot use and saves the rest.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AssignmentRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-714",
+   "class": "AssignmentRulesIT",
+   "method": "managerDecidesCheckOutCharges",
+   "title": "charges the student did not accept: kept before the check-out is completed, the charge counts in the settlement; kept afterwards, it becomes a DAMAGE Invoice; dropped, nobody pays. Each is decided once.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AssignmentRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
+   "id": "TC-ASG-715",
+   "class": "AssignmentRulesIT",
+   "method": "checkOutFurnitureFields",
+   "title": "what the desk records on an item at check-out is checked.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/AssignmentRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-AST-001",
    "class": "AssistantIT",
    "method": "answersFromTheStudentsOwnData",
@@ -2900,6 +2954,15 @@
    "result": "Passed"
   },
   {
+   "id": "TC-REQ-515",
+   "class": "RequestRulesIT",
+   "method": "bulkDecisionReasonLimit",
+   "title": "the reason of a bulk decision has the limit of the narrowest request it is kept with.",
+   "file": "backend/src/test/java/vn/fpt/campusstay/RequestRulesIT.java",
+   "level": "integration",
+   "result": "Passed"
+  },
+  {
    "id": "TC-ASG-032",
    "class": "ResidenceIT",
    "method": "doorCodeIsReleasedToPaidResidents",
@@ -5368,10 +5431,10 @@
  ],
  "runs": {
   "backendUnit": 85,
-  "backendIt": 557,
+  "backendIt": 549,
   "web": 33,
   "mobile": 67,
-  "backendFailed": 15,
+  "backendFailed": 0,
   "webFailed": 0,
   "mobileFailed": 0
  },
@@ -6169,6 +6232,42 @@
    "level": "integration"
   },
   {
+   "class": "AssignmentRulesIT",
+   "method": "readingsFile",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "AssignmentRulesIT",
+   "method": "managerDecidesCheckOutCharges",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "AssignmentRulesIT",
+   "method": "lateCheckInFields",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "AssignmentRulesIT",
+   "method": "terminationFields",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "AssignmentRulesIT",
+   "method": "checkOutFurnitureFields",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "AssignmentRulesIT",
+   "method": "operationalMoveFields",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
    "class": "AssistantIT",
    "method": "answersInTheLanguageTheStudentWrites",
    "result": "Passed",
@@ -6777,7 +6876,7 @@
   {
    "class": "EndpointFuzzIT",
    "method": "neverAServerError(String)[1]",
-   "result": "Failed",
+   "result": "Passed",
    "level": "integration"
   },
   {
@@ -8443,96 +8542,6 @@
    "level": "integration"
   },
   {
-   "class": "Repro2IT",
-   "method": "f11_familyDayPassAfterCheckOut",
-   "result": "Failed",
-   "level": "integration"
-  },
-  {
-   "class": "Repro2IT",
-   "method": "f4b_balanceClaimAfterNotEnrolled",
-   "result": "Failed",
-   "level": "integration"
-  },
-  {
-   "class": "Repro2IT",
-   "method": "f3b_unlimitedFalseClaims",
-   "result": "Failed",
-   "level": "integration"
-  },
-  {
-   "class": "Repro2IT",
-   "method": "f13_reopenKeepsThePastSla",
-   "result": "Failed",
-   "level": "integration"
-  },
-  {
-   "class": "Repro2IT",
-   "method": "f8_timelineOrder",
-   "result": "Failed",
-   "level": "integration"
-  },
-  {
-   "class": "Repro2IT",
-   "method": "f6b_terminationCancelledAfterTheWindowOpened",
-   "result": "Failed",
-   "level": "integration"
-  },
-  {
-   "class": "Repro2IT",
-   "method": "f10_checkInWhileThePreviousOccupantIsStillThere",
-   "result": "Failed",
-   "level": "integration"
-  },
-  {
-   "class": "ReproIT",
-   "method": "f3_falseClaimLiftsTheDebtBlock",
-   "result": "Failed",
-   "level": "integration"
-  },
-  {
-   "class": "ReproIT",
-   "method": "f7_realRunWhileRegistrationIsOpen",
-   "result": "Passed",
-   "level": "integration"
-  },
-  {
-   "class": "ReproIT",
-   "method": "f5_unreviewedApplicationAfterCheckInStarts",
-   "result": "Failed",
-   "level": "integration"
-  },
-  {
-   "class": "ReproIT",
-   "method": "f4_claimConfirmedAfterTheBedWasReleased",
-   "result": "Failed",
-   "level": "integration"
-  },
-  {
-   "class": "ReproIT",
-   "method": "f2_overdueTerminationOfAContinuedResident",
-   "result": "Failed",
-   "level": "integration"
-  },
-  {
-   "class": "ReproIT",
-   "method": "f6_residentAfterTheWindowOpened",
-   "result": "Failed",
-   "level": "integration"
-  },
-  {
-   "class": "ReproIT",
-   "method": "f1_feesIssuedAfterTheDeadline",
-   "result": "Failed",
-   "level": "integration"
-  },
-  {
-   "class": "ReproIT",
-   "method": "f9_checkOutWithAWaitingUtilityClaim",
-   "result": "Failed",
-   "level": "integration"
-  },
-  {
    "class": "RequestRulesIT",
    "method": "ruleFieldsAreChecked",
    "result": "Passed",
@@ -8553,6 +8562,12 @@
   {
    "class": "RequestRulesIT",
    "method": "reopenedRequestsEscalate",
+   "result": "Passed",
+   "level": "integration"
+  },
+  {
+   "class": "RequestRulesIT",
+   "method": "bulkDecisionReasonLimit",
    "result": "Passed",
    "level": "integration"
   },
@@ -9463,11 +9478,6 @@
    "result": "Passed"
   },
   {
-   "name": "the streamed answer is kept with its signature, a reset clears the text so far",
-   "file": "widget_tester.dart",
-   "result": "Passed"
-  },
-  {
    "name": "the token lives in secure storage and survives a restart; prefs hold no token",
    "file": "session_test.dart",
    "result": "Passed"
@@ -9478,13 +9488,13 @@
    "result": "Passed"
   },
   {
-   "name": "a server without the stream answers through /chat",
-   "file": "widget_tester.dart",
+   "name": "money, days and instants read like the web",
+   "file": "widget_test.dart",
    "result": "Passed"
   },
   {
-   "name": "money, days and instants read like the web",
-   "file": "widget_test.dart",
+   "name": "the streamed answer is kept with its signature, a reset clears the text so far",
+   "file": "widget_tester.dart",
    "result": "Passed"
   },
   {
@@ -9498,7 +9508,7 @@
    "result": "Passed"
   },
   {
-   "name": "an error event shows as an error turn",
+   "name": "a server without the stream answers through /chat",
    "file": "widget_tester.dart",
    "result": "Passed"
   },
@@ -9508,12 +9518,12 @@
    "result": "Passed"
   },
   {
-   "name": "a field with a new error scrolls into view",
+   "name": "an error event shows as an error turn",
    "file": "widget_tester.dart",
    "result": "Passed"
   },
   {
-   "name": "Home: a student with a Room has a Check-in tile that opens the inventory",
+   "name": "a field with a new error scrolls into view",
    "file": "widget_tester.dart",
    "result": "Passed"
   },
@@ -9528,7 +9538,7 @@
    "result": "Passed"
   },
   {
-   "name": "Payments: outstanding, the invoices and an Invoice opening its detail",
+   "name": "Home: a student with a Room has a Check-in tile that opens the inventory",
    "file": "widget_tester.dart",
    "result": "Passed"
   },
@@ -9538,12 +9548,17 @@
    "result": "Passed"
   },
   {
+   "name": "sign-in offers Google without build settings",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
    "name": "a 401 signs out: the sign-in screen shows and the store is empty",
    "file": "widget_tester.dart",
    "result": "Passed"
   },
   {
-   "name": "sign-in offers Google without build settings",
+   "name": "Payments: outstanding, the invoices and an Invoice opening its detail",
    "file": "widget_tester.dart",
    "result": "Passed"
   },
@@ -9558,6 +9573,11 @@
    "result": "Passed"
   },
   {
+   "name": "signing out unregisters the device, ends the session and clears the store",
+   "file": "widget_tester.dart",
+   "result": "Passed"
+  },
+  {
    "name": "Invoice payment: the transfer content and \"I have transferred\"",
    "file": "widget_tester.dart",
    "result": "Passed"
@@ -9568,22 +9588,17 @@
    "result": "Passed"
   },
   {
-   "name": "signing out unregisters the device, ends the session and clears the store",
-   "file": "widget_tester.dart",
-   "result": "Passed"
-  },
-  {
    "name": "My Room: the Room, the door code, the next Term and its requests",
    "file": "widget_tester.dart",
    "result": "Passed"
   },
   {
-   "name": "Activity: applications, requests with their actions, and notifications",
+   "name": "a Staff sign-in on the app ends the session it opened (MOB-12)",
    "file": "widget_tester.dart",
    "result": "Passed"
   },
   {
-   "name": "a Staff sign-in on the app ends the session it opened (MOB-12)",
+   "name": "Activity: applications, requests with their actions, and notifications",
    "file": "widget_tester.dart",
    "result": "Passed"
   },

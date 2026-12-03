@@ -4,9 +4,9 @@
 | Terms and settings (CFG) | 94 | 22 |
 | Inventory (INV) | 35 | 8 |
 | Applications (APP) | 20 | 5 |
-| Assignment and residence (ASG) | 84 | 20 |
+| Assignment and residence (ASG) | 90 | 21 |
 | Billing (BIL) | 71 | 17 |
-| Requests and Term transition (REQ) | 34 | 10 |
+| Requests and Term transition (REQ) | 35 | 10 |
 | Maintenance and inspections (MNT) | 23 | 8 |
 | Notifications (NTF) | 32 | 16 |
 | Reports (RPT) | 20 | 6 |

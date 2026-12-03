@@ -8,12 +8,12 @@ Table: Requirement to test case traceability
 | Applications (APP) | Student | 4 | TC-APP-002, TC-APP-005, TC-APP-006, TC-APP-009, TC-APP-023, TC-APP-028 (+4) |
 | Assignment and residence (ASG) | Assignment | 12 | TC-ASG-010, TC-ASG-011, TC-ASG-065, TC-ASG-606, TC-ASG-706 |
 | Assignment and residence (ASG) | Check Out Furniture | 15 | TC-ASG-058, TC-ASG-059, TC-ASG-061, TC-ASG-062, TC-ASG-077, TC-ASG-702 (+3) |
-| Assignment and residence (ASG) | Desk | 10 | TC-ASG-020, TC-ASG-021, TC-ASG-022, TC-ASG-046, TC-ASG-058, TC-ASG-060 (+4) |
+| Assignment and residence (ASG) | Desk | 10 | TC-ASG-020, TC-ASG-021, TC-ASG-022, TC-ASG-046, TC-ASG-058, TC-ASG-060 (+5) |
 | Assignment and residence (ASG) | Handover | 15 | TC-ASG-053, TC-ASG-054, TC-ASG-055, TC-ASG-056, TC-ASG-057, TC-ASG-060 (+5) |
-| Assignment and residence (ASG) | Late Check In | 5 | TC-ASG-033, TC-ASG-037, TC-ASG-403, TC-ASG-404 |
-| Assignment and residence (ASG) | Operational Move | 3 | TC-ASG-043 |
+| Assignment and residence (ASG) | Late Check In | 5 | TC-ASG-033, TC-ASG-037, TC-ASG-403, TC-ASG-404, TC-ASG-712 |
+| Assignment and residence (ASG) | Operational Move | 3 | TC-ASG-043, TC-ASG-710 |
 | Assignment and residence (ASG) | Renewal | 6 | TC-ASG-038 |
-| Assignment and residence (ASG) | Student Allocation | 1 | TC-ASG-010, TC-ASG-011, TC-ASG-020, TC-ASG-032, TC-ASG-035, TC-ASG-038 (+12) |
+| Assignment and residence (ASG) | Student Allocation | 1 | TC-ASG-010, TC-ASG-011, TC-ASG-020, TC-ASG-032, TC-ASG-035, TC-ASG-038 (+14) |
 | Assignment and residence (ASG) | Termination | 3 | TC-ASG-035, TC-AUTH-055, TC-BIL-048 |
 | AI assistant (AST) | Assistant | 3 | TC-AST-001, TC-AST-002, TC-AST-005, TC-AST-009, TC-AST-010, TC-AST-011 (+3) |
 | Accounts, staff and audit (AUTH) | Admin User | 5 | TC-AUTH-011, TC-AUTH-012, TC-AUTH-013, TC-AUTH-014, TC-AUTH-015, TC-AUTH-016 (+15) |
