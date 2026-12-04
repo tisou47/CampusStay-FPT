@@ -195,4 +195,35 @@ class PaymentAuditIT {
                 WHERE i.code = :c AND r.amount = 50000
                 """).param("c", deposit).query(Boolean.class).single()).isTrue();
     }
+
+    /**
+     * TC-BIL-628: with the bank simulator on ({@code payment.bank_simulator}, demo), "I have transferred" pays the
+     * Invoice at once, as a bank notification would (SePay), audited by "Bank simulator"; off, the claim waits.
+     */
+    @Test
+    void bankSimulatorPaysAtOnce() throws Exception {
+        String auth = bearer(mvc, StayFlow.student(46));
+        String deposit = flow.apply(auth, "4-bed", "Basic", null).depositInvoiceId();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                "/invoices/" + deposit + "/payment").header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.bankSimulator")
+                        .value(false));
+        jdbc.sql("UPDATE cfg_parameter SET value = 'true' WHERE key = 'payment.bank_simulator'").update();
+        try {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(
+                    "/invoices/" + deposit + "/payment").header(HttpHeaders.AUTHORIZATION, auth))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                            .jsonPath("$.bankSimulator").value(true));
+            flow.claim(auth, deposit).andExpect(status().isOk())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.status")
+                            .value("Confirmed"));
+            assertThat(invoiceStatus(deposit)).isEqualTo("PAID");
+            assertThat(flow.statuses(auth)).containsExactly("Submitted");
+            assertThat(jdbc.sql("""
+                    SELECT actor_label FROM shared_audit_log WHERE action = 'PAYMENT_CONFIRMED' AND object_label = :c
+                    """).param("c", deposit).query(String.class).single()).isEqualTo("Bank simulator");
+        } finally {
+            jdbc.sql("UPDATE cfg_parameter SET value = 'false' WHERE key = 'payment.bank_simulator'").update();
+        }
+    }
 }

@@ -744,6 +744,8 @@ export default {
   "Swap board post valid for (days)": "Bài đăng trên bảng hoán đổi có hiệu lực trong (ngày)",
   "Max photo size (MB)": "Dung lượng ảnh tối đa (MB)",
   "Max photos per Maintenance Request": "Số ảnh tối đa mỗi yêu cầu bảo trì",
+  "Bank simulator (SePay): a reported transfer is paid at once": "Giả lập ngân hàng (SePay): báo chuyển khoản là được ghi nhận ngay",
+  "Demo only: stands in for the bank's notification. Off, Managers confirm each transfer": "Chỉ dùng khi demo: thay cho thông báo của ngân hàng. Khi tắt, Quản lý xác nhận từng khoản chuyển",
   "VietQR code valid for (minutes)": "Mã VietQR có hiệu lực trong (phút)",
   "Audit Log retention (months)": "Thời gian lưu nhật ký kiểm tra (tháng)",
   "SLA target (%)": "Mục tiêu SLA (%)",
