@@ -47,10 +47,11 @@ class JdbcApplications implements Applications {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Candidate> approved(long termId) {
+    public List<Candidate> approved(long termId, int round) {
         List<Long> ids = jdbc.sql("""
-                SELECT id FROM app_application WHERE term_id = :term AND status = 'APPROVED' ORDER BY id
-                """).param("term", termId).query(Long.class).list();
+                SELECT id FROM app_application WHERE term_id = :term AND status = 'APPROVED' AND round = :round
+                ORDER BY id
+                """).param("term", termId).param("round", round).query(Long.class).list();
         return applications.findAll(ids).stream().map(this::candidate).toList();
     }
 
@@ -196,6 +197,6 @@ class JdbcApplications implements Applications {
                 });
         return new Candidate(a.id(), a.code(), a.termId(), a.studentId(), a.studentName(), a.studentCode(), a.gender(),
                 a.roomTypeId(), a.roomClassId(), a.termPrice(), a.depositAmount(), a.partnerApplicationId(), preferences,
-                a.submittedAt(), a.status(), a.stayTerms());
+                a.submittedAt(), a.status(), a.stayTerms(), a.round(), a.fromRound1());
     }
 }

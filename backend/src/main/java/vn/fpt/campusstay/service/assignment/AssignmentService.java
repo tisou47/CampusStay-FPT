@@ -70,6 +70,8 @@ public class AssignmentService {
     public record Approved(int allocated, int waitlisted) {
     }
 
+    private static final java.time.format.DateTimeFormatter WHEN = java.time.format.DateTimeFormatter
+            .ofPattern("dd/MM/yyyy HH:mm").withZone(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE);
     private static final Set<String> OPEN_RUN = Set.of("PROPOSED", "IN_REVIEW");
     private static final Set<String> EDITABLE_BLOCK = Set.of("REVIEW", "RETURNED");
 
@@ -163,17 +165,36 @@ public class AssignmentService {
         return terms.findPublished(termId).orElseThrow(() -> ApiException.notFound("This Term does not exist."));
     }
 
-    /** A final run replaces the proposal in review, unless a Block of it is already committed. */
+    /**
+     * A final run replaces the proposal in review, unless a Block of it is already committed. A run belongs to one
+     * round (spec 2026-12-04 §7): Round 1 after its registration closed, Round 2 once Round 1 is published and Round-2
+     * registration closed. Dry runs only preview, so they skip the timing checks.
+     *
+     * @param round 1 or 2; null = Round 1 until it is published, then Round 2
+     */
     @Transactional
-    public Started start(Long termId, boolean dryRun) {
+    public Started start(Long termId, boolean dryRun, Integer round) {
         AuthenticatedUser user = currentUser.require(Permission.RUN_ASSIGNMENT);
         if (termId == null) {
             throw FieldErrors.single("termId", "Choose a Term.");
         }
         TermSummary term = terms.findPublished(termId)
                 .orElseThrow(() -> ApiException.notFound("This Term does not exist."));
+        int n = round != null ? round : term.round1PublishedAt() == null ? 1 : 2;
+        if (n != 1 && n != 2) {
+            throw FieldErrors.single("round", "Choose Round 1 or Round 2.");
+        }
         Instant now = Instant.now(clock);
-        List<Applications.Candidate> candidates = applications.approved(term.id());
+        if (!dryRun) {
+            checkRound(term, n, now);
+        }
+        // Students whose Bed is already held or allocated in the Term (an earlier run of the round) are not placed again.
+        Set<Long> placed = Set.copyOf(jdbc.sql("""
+                SELECT application_id FROM asg_allocation
+                WHERE term_id = :term AND status IN ('HELD', 'ACTIVE') AND application_id IS NOT NULL
+                """).param("term", term.id()).query(Long.class).list());
+        List<Applications.Candidate> candidates = applications.approved(term.id(), n).stream()
+                .filter(c -> !placed.contains(c.applicationId())).toList();
         if (!dryRun) {
             // New students are placed on the Beds continuing residents leave, so only once their requests are settled
             // (spec §5.1: after M3, no next-Term request open).
@@ -206,27 +227,31 @@ public class AssignmentService {
             }
         }
         MatchingCriteria.Snapshot snapshot = criteria.forTerm(term.id());
-        List<AssignmentEngine.Placement> placements = engines.engine(term.id(), snapshot.id(), null, null)
-                .runRound1(engines.applicants(candidates));
+        AssignmentEngine engine = engines.engine(term.id(), snapshot.id(), null, null);
+        List<AssignmentEngine.Applicant> applicants = engines.applicants(candidates);
+        List<AssignmentEngine.Placement> placements = n == 1 ? engine.runRound1(applicants) : engine.runRound2(applicants);
 
         Map<Long, String> genders = new HashMap<>();
         candidates.forEach(c -> genders.put(c.applicationId(), c.gender()));
         Map<String, Long> fallbackBlock = engines.blockForGender(term.id());
         int proposed = (int) placements.stream().filter(p -> p.bedId() != null).count();
-        int conflicts = (int) placements.stream().filter(p -> p.issue() != null && !"INFO".equals(p.tone())).count();
+        int conflicts = (int) placements.stream().filter(p -> p.issue() != null && !"INFO".equals(p.tone())
+                && !p.leftOut()).count();
+        int leftOut = (int) placements.stream().filter(AssignmentEngine.Placement::leftOut).count();
         BigDecimal average = average(placements.stream().map(AssignmentEngine.Placement::fit).toList());
 
         long runId = jdbc.sql("""
                 INSERT INTO asg_run (term_id, kind, status, stage, matching_snapshot_id, started_by, started_at,
-                                     finished_at, input_count, proposed_count, conflict_count, waitlisted_count, average_fit)
-                VALUES (:term, :kind, 'PROPOSED', :stage, :snapshot, :by, :now, :now, :input, :proposed, :conflicts, 0,
-                        :average)
+                                     finished_at, input_count, proposed_count, conflict_count, waitlisted_count, average_fit,
+                                     round)
+                VALUES (:term, :kind, 'PROPOSED', :stage, :snapshot, :by, :now, :now, :input, :proposed, :conflicts,
+                        :leftOut, :average, :round)
                 RETURNING id
                 """)
                 .param("term", term.id()).param("kind", dryRun ? "DRY_RUN" : "REAL").param("stage", dryRun ? 3 : 4)
                 .param("snapshot", snapshot.id()).param("by", user.userId()).param("now", Timestamp.from(now))
                 .param("input", candidates.size()).param("proposed", proposed).param("conflicts", conflicts)
-                .param("average", average)
+                .param("leftOut", leftOut).param("average", average).param("round", n)
                 .query(Long.class).single();
         Set<Long> buildings = new LinkedHashSet<>();
         for (AssignmentEngine.Placement p : placements) {
@@ -234,14 +259,16 @@ public class AssignmentService {
             if (building != null) {
                 buildings.add(building);
             }
+            // Left out = settled at publication, not a conflict to resolve (resolve may still place the student).
             jdbc.sql("""
                     INSERT INTO asg_proposal_item (run_id, application_id, building_id, bed_id, fit, issue_code, issue_tone,
-                                                   reason)
-                    VALUES (:run, :app, :building, :bed, :fit, :issue, :tone, :reason)
+                                                   reason, waitlisted, resolved, resolution_key)
+                    VALUES (:run, :app, :building, :bed, :fit, :issue, :tone, :reason, :left, :left,
+                            CASE WHEN :left THEN 'LEFT_OUT' END)
                     """)
                     .param("run", runId).param("app", p.applicationId()).param("building", building)
                     .param("bed", p.bedId()).param("fit", p.fit()).param("issue", p.issue()).param("tone", p.tone())
-                    .param("reason", p.reason())
+                    .param("reason", p.reason()).param("left", p.leftOut())
                     .update();
         }
         for (long building : buildings) {
@@ -252,6 +279,31 @@ public class AssignmentService {
                 runId, RunStore.code(runId) + " · " + term.name(),
                 Map.of("input", candidates.size(), "proposed", proposed, "conflicts", conflicts));
         return new Started(RunStore.code(runId));
+    }
+
+    /** When a round may be run (spec §7, D15, D16; Round 1 needs the Round-2 milestones its leftovers are told). */
+    private static void checkRound(TermSummary term, int round, Instant now) {
+        boolean round2 = term.round2ClosesAt() != null && term.round2ResultsBy() != null;
+        if (round == 1 && !round2) {
+            throw ApiException.conflict("ROUND2_MILESTONES_MISSING", "Set the Round 2 milestones of " + term.name()
+                    + " before the assignment.");
+        }
+        if (round == 2 && !round2) {
+            throw ApiException.conflict("NO_ROUND2", term.name() + " has no Round 2.");
+        }
+        if (round == 2 && term.round1PublishedAt() == null) {
+            throw ApiException.conflict("ROUND1_NOT_PUBLISHED", "Publish Round 1 of " + term.name()
+                    + " before running Round 2.");
+        }
+        Instant closes = round == 1 ? term.registrationClosesAt() : term.round2ClosesAt();
+        if (now.isBefore(closes)) {
+            throw ApiException.conflict("ROUND_NOT_CLOSED", "Round " + round + " registration of " + term.name()
+                    + " is open until " + WHEN.format(closes) + ". Run the assignment after it closes.");
+        }
+        if ((round == 1 ? term.round1PublishedAt() : term.round2PublishedAt()) != null) {
+            throw ApiException.conflict("ROUND_PUBLISHED", "Round " + round + " of " + term.name()
+                    + " is already published.");
+        }
     }
 
     // ---------------------------------------------------------------- resolve one conflict
@@ -322,11 +374,9 @@ public class AssignmentService {
     /**
      * The Manager commits a Block's proposal ("Commit Block" on the screen): it is checked, marked submitted
      * and approved in the same transaction, since Managers run the assignment themselves (ADR-19).
-     *
-     * @param reason why the Block is committed before registration is settled; null when it is
      */
     @Transactional
-    public Approved submit(String runCode, String blockCode, String reason) {
+    public Approved submit(String runCode, String blockCode) {
         AuthenticatedUser user = currentUser.require(Permission.RUN_ASSIGNMENT);
         RunStore.Run run = editableRun(runCode);
         long building = building(blockCode);
@@ -337,11 +387,11 @@ public class AssignmentService {
         }
         List<Long> taken = jdbc.sql("""
                 SELECT i.id FROM asg_proposal_item i
-                JOIN asg_allocation a ON a.bed_id = i.bed_id AND a.term_id = :term AND a.status = 'ACTIVE'
+                JOIN asg_allocation a ON a.bed_id = i.bed_id AND a.term_id = :term AND a.status IN ('HELD', 'ACTIVE')
                 WHERE i.run_id = :run AND i.building_id = :b AND NOT i.waitlisted
                 """).param("term", run.termId()).param("run", run.id()).param("b", building).query(Long.class).list();
         if (!taken.isEmpty()) {
-            // Beds taken since the run (a move, a Round-2 offer): those items become conflicts to resolve (BE-ASG-04).
+            // Beds taken since the run (a move, another run): those items become conflicts to resolve (BE-ASG-04).
             separately.executeWithoutResult(s -> jdbc.sql("""
                     UPDATE asg_proposal_item SET bed_id = NULL, issue_code = 'NO_BED', issue_tone = 'WARNING',
                            resolved = FALSE, resolution_key = NULL, reason = 'The proposed Bed was taken since the run'
@@ -367,12 +417,18 @@ public class AssignmentService {
                 .param("id", run.id()).update();
         audit.record("PROPOSAL_SUBMITTED", AuditLog.Tone.INFO, "Assignment run", run.id(),
                 run.code() + " · Block " + blockCode, null);
-        return approve(runCode, blockCode, reason);
+        return approve(runCode, blockCode);
     }
 
-    /** The Manager approves: Allocations, Balance Invoices and notifications for the Block, all or nothing. */
+    /**
+     * The Manager approves: the Block's placements become HELD Allocations, all or nothing. They hold their Beds but
+     * stay invisible (no Invoice, no notification, the Application stays Approved) until the round is published
+     * ({@link RoundPublication}); students left out are settled then too.
+     *
+     * @return {@code allocated}: Beds held; {@code waitlisted}: students left out (names kept for the web until PR 4)
+     */
     @Transactional
-    public Approved approve(String runCode, String blockCode, String reason) {
+    public Approved approve(String runCode, String blockCode) {
         AuthenticatedUser user = currentUser.require(Permission.APPROVE_ASSIGNMENT);
         RunStore.Run run = runs.run(runCode).filter(r -> r.kind().equals("REAL"))
                 .orElseThrow(() -> ApiException.notFound("This run does not exist."));
@@ -384,99 +440,47 @@ public class AssignmentService {
         }
         // Commits of two Blocks wait for each other, so the last one sees every Block committed and closes the run.
         runs.run(run.id(), true);
-        TermSummary term = terms.findPublished(run.termId()).orElseThrow();
         List<RunStore.Item> items = runs.items(run.id()).stream()
                 .filter(i -> Objects.equals(i.buildingId(), building)).toList();
         Map<Long, Applications.Candidate> apps = applications.find(items.stream().map(RunStore.Item::applicationId).toList());
-        Map<Long, Inventory.BedSlot> beds = inventory.beds(run.termId(), items.stream().map(RunStore.Item::bedId)
-                .filter(Objects::nonNull).toList());
         Instant now = Instant.now(clock);
-        boolean early = early(term, now, reason);
-        Instant balanceDueAt = balanceDueAt(term, now, fees.balanceDays(), fees.lateMinHours());
-        int allocated = 0;
-        int waitlisted = 0;
-        List<Applications.Candidate> toRound2 = new ArrayList<>();
+        int held = 0;
+        int leftOut = 0;
         for (RunStore.Item item : items) {
             Applications.Candidate app = apps.get(item.applicationId());
             if (app == null || !app.status().equals("APPROVED")) {
                 continue; // cancelled or changed since the run
             }
             if (item.waitlisted() || item.bedId() == null) {
-                applications.waitlisted(app.applicationId(),
-                        item.reason() == null ? "No free Bed of the chosen kind" : item.reason());
-                if (!"NOT_ELIGIBLE".equals(item.issue())) {
-                    toRound2.add(app);
-                }
-                waitlisted++;
+                leftOut++;
                 continue;
             }
-            Inventory.BedSlot bed = beds.get(item.bedId());
-            long allocationId = jdbc.sql("""
+            jdbc.sql("""
                     INSERT INTO asg_allocation (term_id, application_id, student_id, bed_id, source, run_id, allocated_at,
-                                                allocated_by)
-                    VALUES (:term, :app, :student, :bed, 'ASSIGNMENT', :run, :now, :by) RETURNING id
+                                                allocated_by, status)
+                    VALUES (:term, :app, :student, :bed, 'ASSIGNMENT', :run, :now, :by, 'HELD')
                     """)
                     .param("term", run.termId()).param("app", app.applicationId()).param("student", app.studentId())
-                    .param("bed", bed.bedId()).param("run", run.id()).param("now", Timestamp.from(now))
+                    .param("bed", item.bedId()).param("run", run.id()).param("now", Timestamp.from(now))
                     .param("by", user.userId())
-                    .query(Long.class).single();
-            applications.allocated(app.applicationId(), bed.roomCode(), bed.bedLabel());
-            long price = bed.roomTypeId() == app.roomTypeId() && bed.roomClassId() == app.roomClassId()
-                    ? app.termPrice()
-                    : fees.termPrice(run.termId(), bed.roomTypeId(), bed.roomClassId()).orElse(app.termPrice());
-            Optional<Billing.IssuedInvoice> balance = billing.issueBalance(new Billing.BalanceRequest(run.termId(),
-                    app.studentId(), app.applicationId(), app.code(), allocationId, bed.buildingId(), bed.roomCode(),
-                    price, app.depositAmount(), balanceDueAt));
-            events.publishEvent(new AllocationCreated(allocationId, app.studentId(), term.name(), bed.roomCode(),
-                    bed.bedLabel(), balance.map(Billing.IssuedInvoice::dueAt).orElse(null)));
-            allocated++;
+                    .update();
+            held++;
         }
-        round2.offer(run.termId(), toRound2);
         Timestamp at = Timestamp.from(now);
         jdbc.sql("""
                 UPDATE asg_run_block SET status = 'COMMITTED', decided_by = :by, decided_at = :now, committed_at = :now,
                        version = version + 1
                 WHERE run_id = :run AND building_id = :b
                 """).param("by", user.userId()).param("now", at).param("run", run.id()).param("b", building).update();
-        boolean all = runs.blocks(run.id()).stream().allMatch(b -> b.status().equals("COMMITTED"));
-        if (all) {
+        if (runs.blocks(run.id()).stream().allMatch(b -> b.status().equals("COMMITTED"))) {
             jdbc.sql("UPDATE asg_run SET status = 'COMMITTED', stage = 5, version = version + 1 WHERE id = :id")
                     .param("id", run.id()).update();
-            // Students listed under no Block (no Block of their gender) would never be committed (BE-ASG-20).
-            List<RunStore.Item> blockless = runs.items(run.id()).stream().filter(i -> i.buildingId() == null).toList();
-            Map<Long, Applications.Candidate> left = applications.find(
-                    blockless.stream().map(RunStore.Item::applicationId).toList());
-            for (RunStore.Item item : blockless) {
-                Applications.Candidate app = left.get(item.applicationId());
-                if (app != null && app.status().equals("APPROVED")) {
-                    applications.waitlisted(app.applicationId(),
-                            item.reason() == null ? "No free Bed in a Block for this gender" : item.reason());
-                    waitlisted++;
-                }
-            }
         }
         audit.record("PROPOSAL_APPROVED", AuditLog.Tone.SUCCESS, "Assignment run", run.id(),
-                run.code() + " · Block " + blockCode, early
-                        ? Map.of("allocated", allocated, "waitlisted", waitlisted, "early", reason.trim())
-                        : Map.of("allocated", allocated, "waitlisted", waitlisted));
-        return new Approved(allocated, waitlisted);
+                run.code() + " · Block " + blockCode, Map.of("held", held, "leftOut", leftOut, "round", run.round()));
+        return new Approved(held, leftOut);
     }
 
-    /** Beds committed while students still apply, pay or wait for a decision go to whoever came first: say why (R8). */
-    private boolean early(TermSummary term, Instant now, String reason) {
-        boolean open = now.isBefore(term.registrationClosesAt());
-        int undecided = applications.undecided(term.id());
-        if (!open && undecided == 0) {
-            return false;
-        }
-        if (reason == null || reason.isBlank()) {
-            throw ApiException.conflict("ASSIGNMENT_EARLY", open
-                    ? "Registration of " + term.name() + " is still open. Commit after it closes, or give a reason."
-                    : undecided + " Applications of " + term.name()
-                            + " wait for a Deposit or a decision. Settle them first, or give a reason.");
-        }
-        return true;
-    }
 
     @Transactional
     public void returnToStaff(String runCode, String blockCode, String comment) {

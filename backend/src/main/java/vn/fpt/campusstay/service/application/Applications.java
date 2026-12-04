@@ -19,15 +19,17 @@ public interface Applications {
      * @param preferences          Roommate preferences (codes of REGION, SEMESTER, MAJOR), or empty
      * @param submittedAt          when the Deposit was paid (the time of the confirmed claim)
      * @param stayTerms            stay length: the Terms the student wants to stay (1–9)
+     * @param round                1 or 2: the assignment round the Application is in
+     * @param fromRound1           a Round-2 Application Round 1 could not place (it was Not placed)
      */
     record Candidate(long applicationId, String code, long termId, long studentId, String studentName,
             String studentCode, String gender, long roomTypeId, long roomClassId, long termPrice, long depositAmount,
             Long partnerApplicationId, Map<String, String> preferences, Instant submittedAt, String status,
-            int stayTerms) {
+            int stayTerms, int round, boolean fromRound1) {
     }
 
-    /** Approved Applications of the Term, not yet Allocated. */
-    List<Candidate> approved(long termId);
+    /** Approved Applications of the Term in the round (1 or 2), not yet Allocated. */
+    List<Candidate> approved(long termId, int round);
 
     /** Applications of the Term whose Deposit is unpaid or that nobody decided yet. */
     int undecided(long termId);

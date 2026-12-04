@@ -58,7 +58,7 @@ class EngineMatchingPreviewer implements MatchingPreviewer {
         TermSummary term = terms.openForRegistration()
                 .or(() -> terms.publishedTerms().stream().filter(TermSummary::current).findFirst())
                 .orElse(null);
-        List<Applications.Candidate> candidates = term == null ? List.of() : applications.approved(term.id());
+        List<Applications.Candidate> candidates = term == null ? List.of() : applications.approved(term.id(), 1);
         if (candidates.isEmpty()) {
             return new Preview(null, null, 0, "No Applications are approved yet, so the dry run had nobody to place.",
                     null, null, null, null, null);

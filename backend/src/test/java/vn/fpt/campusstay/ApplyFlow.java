@@ -43,17 +43,34 @@ final class ApplyFlow {
     }
 
     /** Publishes the test Term once; registration opened yesterday and closes in 30 days. */
+    /**
+     * The test Term with Round-1 registration open and both rounds unpublished (each call puts the window back, so a
+     * test starts from registration whatever the one before closed or published).
+     */
     long openTerm() {
         jdbc.sql("""
                 INSERT INTO cfg_term (code, name, status, stay_start, stay_end, registration_opens_at,
-                                      registration_closes_at, results_published_at, roommate_hours, deposit_hours,
-                                      balance_due_at, check_in_start, check_in_end, check_out_by, published_at)
+                                      registration_closes_at, results_published_at, round2_closes_at, round2_results_by,
+                                      roommate_hours, deposit_hours, balance_due_at, check_in_start, check_in_end,
+                                      check_out_by, published_at)
                 VALUES (:code, :name, 'PUBLISHED', DATE '2031-01-06', DATE '2031-04-27', now() - interval '1 day',
-                        now() + interval '30 days', now() + interval '40 days', 48, 48, now() + interval '50 days',
+                        now() + interval '30 days', now() + interval '40 days', now() + interval '44 days',
+                        now() + interval '47 days', 48, 48, now() + interval '50 days',
                         DATE '2031-01-02', DATE '2031-01-05', DATE '2031-04-28', now())
-                ON CONFLICT (code) DO NOTHING
+                ON CONFLICT (code) DO UPDATE SET registration_opens_at = EXCLUDED.registration_opens_at,
+                    registration_closes_at = EXCLUDED.registration_closes_at,
+                    results_published_at = EXCLUDED.results_published_at, round2_closes_at = EXCLUDED.round2_closes_at,
+                    round2_results_by = EXCLUDED.round2_results_by, balance_due_at = EXCLUDED.balance_due_at,
+                    round1_published_at = NULL,
+                    round2_published_at = NULL
                 """).param("code", TERM_CODE).param("name", TERM_NAME).update();
         return jdbc.sql("SELECT id FROM cfg_term WHERE code = :code").param("code", TERM_CODE).query(Long.class).single();
+    }
+
+    /** Round-1 registration of the Term closed a minute ago: its assignment may run. */
+    void closeRegistration(long termId) {
+        jdbc.sql("UPDATE cfg_term SET registration_closes_at = now() - interval '1 minute' WHERE id = :t")
+                .param("t", termId).update();
     }
 
     String roomTypeId(String name) {

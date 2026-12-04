@@ -26,7 +26,7 @@ import vn.fpt.campusstay.dto.PageQuery;
 @RestController
 class AssignmentController {
 
-    record StartRequest(Long termId, Boolean dryRun) {
+    record StartRequest(Long termId, Boolean dryRun, Integer round) {
     }
 
     record ResolveRequest(@Size(max = 40) String optionKey, Boolean waitlist) {
@@ -57,7 +57,7 @@ class AssignmentController {
 
     @PostMapping("/assignment-runs")
     AssignmentService.Started start(@Valid @RequestBody StartRequest body) {
-        return assignments.start(body.termId(), Boolean.TRUE.equals(body.dryRun()));
+        return assignments.start(body.termId(), Boolean.TRUE.equals(body.dryRun()), body.round());
     }
 
     /** Round 2 of a Term (FR-APP-07): what a run would offer. */
@@ -93,7 +93,7 @@ class AssignmentController {
     @PostMapping("/assignment-runs/{runId}/commit")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void commit(@PathVariable String runId, @Valid @RequestBody BlockRequest body) {
-        assignments.submit(runId, body.block(), body.reason());
+        assignments.submit(runId, body.block());
     }
 
     @GetMapping("/assignment-runs/{runId}/rooms")
@@ -104,7 +104,7 @@ class AssignmentController {
 
     @PostMapping("/assignment-runs/{runId}/approve")
     AssignmentService.Approved approve(@PathVariable String runId, @Valid @RequestBody BlockRequest body) {
-        return assignments.approve(runId, body.block(), body.reason());
+        return assignments.approve(runId, body.block());
     }
 
     @PostMapping("/assignment-runs/{runId}/return")
