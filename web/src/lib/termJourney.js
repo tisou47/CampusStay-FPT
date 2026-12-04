@@ -16,7 +16,11 @@ export function termJourney(term, notes = {}, now = new Date()) {
   const stages = [
     { key: 'registration', label: 'Registration', from: at(term.registrationOpensAt), to: at(term.registrationClosesAt) },
     { key: 'assignment', label: 'Review and assignment', from: at(term.registrationClosesAt), to: at(term.resultsPublishedAt) },
-    { key: 'payment', label: 'Balance payment', from: at(term.resultsPublishedAt), to: at(term.balanceDueAt) },
+    // Terms with two rounds (two-round assignment): Round-2 registration and results come before the Balance.
+    ...(term.round2ResultsBy
+      ? [{ key: 'round2', label: 'Round 2', from: at(term.resultsPublishedAt), to: at(term.round2ResultsBy) }]
+      : []),
+    { key: 'payment', label: 'Balance payment', from: at(term.round2ResultsBy ?? term.resultsPublishedAt), to: at(term.balanceDueAt) },
     { key: 'checkin', label: 'Check-in', from: startOf(term.checkInStart), to: endOf(term.checkInEnd) },
     { key: 'stay', label: 'Living in', from: startOf(term.stayStart), to: endOf(term.stayEnd) },
   ]

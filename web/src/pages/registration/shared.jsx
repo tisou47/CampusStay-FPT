@@ -31,7 +31,9 @@ export const RENEWAL = [
 export const REGISTRATION = [
   { key: 'registrationOpensAt', label: 'Registration opens', type: 'datetime' },
   { key: 'registrationClosesAt', label: 'Registration closes', type: 'datetime' },
-  { key: 'resultsPublishedAt', label: 'Assignment results', type: 'datetime' },
+  { key: 'resultsPublishedAt', label: 'Round 1 results by', type: 'datetime' },
+  { key: 'round2ClosesAt', label: 'Round 2 registration closes', type: 'datetime' },
+  { key: 'round2ResultsBy', label: 'Round 2 results by', type: 'datetime' },
   { key: 'roommateHours', label: 'Roommate confirmation (hours)', type: 'hours' },
   { key: 'depositHours', label: 'Deposit payment (hours)', type: 'hours' },
   { key: 'balanceDueAt', label: 'Balance due', type: 'datetime' },
