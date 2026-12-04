@@ -2,6 +2,7 @@ package vn.fpt.campusstay.service.setting;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -12,6 +13,7 @@ import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.fpt.campusstay.service.setting.TermCatalog;
@@ -28,6 +30,14 @@ class JdbcTermCatalog implements TermCatalog {
     JdbcTermCatalog(JdbcClient jdbc, Clock clock) {
         this.jdbc = jdbc;
         this.clock = clock;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean markRoundPublished(long termId, int round, Instant at) {
+        String column = round == 1 ? "round1_published_at" : "round2_published_at";
+        return jdbc.sql("UPDATE cfg_term SET " + column + " = :at WHERE id = :id AND " + column + " IS NULL")
+                .param("at", Timestamp.from(at)).param("id", termId).update() == 1;
     }
 
     @Override

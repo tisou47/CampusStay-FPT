@@ -57,6 +57,16 @@ public interface Applications {
      */
     void notEnrolled(long applicationId, String note);
 
+    /** Approved → Not placed: Round 1 is published without a Bed for it; the student sees {@code reason}. */
+    void notPlaced(long applicationId, String reason);
+
+    /**
+     * Approved → Cancelled with the whole paid Deposit refunded: Round 2 is published without a Bed for it.
+     *
+     * @return the Deposit paid, or -1 when the Application was not Approved
+     */
+    long cancelNoBed(long applicationId, String text);
+
     /** Approved → Waitlisted: no Bed of the chosen kind in this run (Round 2 may offer one). */
     void waitlisted(long applicationId, String reason);
 

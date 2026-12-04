@@ -1241,6 +1241,8 @@ The Check-out deadline is from the last day of the stay to {0} days after it. �
 Set the Round 2 milestones of {0} before the assignment. ⟶ Hãy đặt các mốc vòng 2 của {0} trước khi xếp phòng.
 {0} has no Round 2. ⟶ {0} không có vòng 2.
 Publish Round 1 of {0} before running Round 2. ⟶ Hãy công bố kết quả vòng 1 của {0} trước khi chạy vòng 2.
+Commit every Block of {0} before publishing. ⟶ Hãy chốt mọi tòa của {0} trước khi công bố.
+Run and commit the assignment of Round {0} first. ⟶ Hãy chạy và chốt xếp phòng vòng {0} trước.
 Round {0} registration of {1} is open until {2}. Run the assignment after it closes. ⟶ Đăng ký vòng {0} của {1} còn mở đến {2}. Hãy chạy xếp phòng sau khi đóng đăng ký.
 Round {0} of {1} is already published. ⟶ Kết quả vòng {0} của {1} đã được công bố.
 Choose Round 1 or Round 2. ⟶ Hãy chọn vòng 1 hoặc vòng 2.

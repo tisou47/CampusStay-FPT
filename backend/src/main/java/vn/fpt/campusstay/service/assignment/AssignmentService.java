@@ -282,7 +282,7 @@ public class AssignmentService {
     }
 
     /** When a round may be run (spec §7, D15, D16; Round 1 needs the Round-2 milestones its leftovers are told). */
-    private static void checkRound(TermSummary term, int round, Instant now) {
+    static void checkRound(TermSummary term, int round, Instant now) {
         boolean round2 = term.round2ClosesAt() != null && term.round2ResultsBy() != null;
         if (round == 1 && !round2) {
             throw ApiException.conflict("ROUND2_MILESTONES_MISSING", "Set the Round 2 milestones of " + term.name()

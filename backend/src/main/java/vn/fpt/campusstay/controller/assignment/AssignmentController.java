@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import vn.fpt.campusstay.service.assignment.AssignmentQueries;
 import vn.fpt.campusstay.service.assignment.AssignmentService;
+import vn.fpt.campusstay.service.assignment.RoundPublication;
 import vn.fpt.campusstay.dto.PageQuery;
 
 /**
@@ -43,10 +44,24 @@ class AssignmentController {
 
     private final AssignmentService assignments;
     private final AssignmentQueries queries;
+    private final RoundPublication rounds;
 
-    AssignmentController(AssignmentService assignments, AssignmentQueries queries) {
+    AssignmentController(AssignmentService assignments, AssignmentQueries queries, RoundPublication rounds) {
         this.assignments = assignments;
         this.queries = queries;
+        this.rounds = rounds;
+    }
+
+    /** The Term's rounds: when each closes, its results deadline, its publication and its latest run (A-84). */
+    @GetMapping("/assignment-rounds")
+    RoundPublication.Rounds rounds(@RequestParam(required = false) Long termId) {
+        return rounds.status(termId);
+    }
+
+    /** Publishes a round: Allocations and Balances for the placed, the outcome for the rest (A-84). */
+    @PostMapping("/assignment-rounds/{termId}/{round}/publish")
+    RoundPublication.Published publish(@PathVariable long termId, @PathVariable int round) {
+        return rounds.publish(termId, round);
     }
 
     @GetMapping("/assignment-runs")

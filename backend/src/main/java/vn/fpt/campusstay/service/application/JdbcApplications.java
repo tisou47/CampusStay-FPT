@@ -35,9 +35,11 @@ class JdbcApplications implements Applications {
     private final JsonMapper json;
     private final ApplicationEventPublisher events;
     private final TermCatalog terms;
+    private final NoBedRefunds noBed;
 
     JdbcApplications(JdbcClient jdbc, ApplicationStore applications, JsonMapper json,
-            ApplicationEventPublisher events, TermCatalog terms) {
+            ApplicationEventPublisher events, TermCatalog terms, NoBedRefunds noBed) {
+        this.noBed = noBed;
         this.jdbc = jdbc;
         this.applications = applications;
         this.json = json;
@@ -181,6 +183,20 @@ class JdbcApplications implements Applications {
             events.publishEvent(new ApplicationWaitlisted(app.id(), app.code(), app.studentId(),
                     term.map(TermSummary::name).orElse(""), term.map(TermSummary::checkInStart).orElse(null)));
         }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void notPlaced(long applicationId, String reason) {
+        if (applications.transition(applicationId, Set.of("APPROVED"), "NOT_PLACED")) {
+            applications.event(applicationId, "NOT_PLACED", "Not placed", reason, null);
+        }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long cancelNoBed(long applicationId, String text) {
+        return noBed.cancel(applicationId, Set.of("APPROVED"), text);
     }
 
     @Override
