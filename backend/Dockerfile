@@ -14,4 +14,6 @@ COPY --from=build /src/target/campusstay-backend-*.jar app.jar
 RUN mkdir -p /app/data/files && chown -R app:app /app
 USER app
 EXPOSE 8080
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
+# JDK 21: mail code that waits on the network inside `synchronized` holds its carrier thread; with one carrier per vCPU
+# one slow SMTP call stopped every request. More carriers than vCPUs keep the others running.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-Djdk.virtualThreadScheduler.parallelism=16", "-jar", "/app/app.jar"]
