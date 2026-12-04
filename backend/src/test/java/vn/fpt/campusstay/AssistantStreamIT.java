@@ -18,11 +18,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import jakarta.servlet.Filter;
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.Ordered;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
@@ -53,6 +60,22 @@ class AssistantStreamIT {
 
     @MockitoBean
     AssistantModel model;
+
+    /** The response of the latest request, as the stream's own thread shares it with the request thread. */
+    private static volatile HttpServletResponse response;
+
+    @TestConfiguration
+    static class ResponseSeen {
+        @Bean
+        FilterRegistrationBean<Filter> responseSeen() {
+            FilterRegistrationBean<Filter> bean = new FilterRegistrationBean<>((req, res, chain) -> {
+                response = (HttpServletResponse) res;
+                chain.doFilter(req, res);
+            });
+            bean.setOrder(Ordered.HIGHEST_PRECEDENCE);
+            return bean;
+        }
+    }
 
     /** What the model received at each call. */
     private final List<List<Message>> seen = new ArrayList<>();
@@ -101,6 +124,28 @@ class AssistantStreamIT {
         assertThat(seen).hasSize(1);
         assertThat(seen.get(0)).extracting(Message::role).containsExactly("system", "system", "user");
         verify(model, never()).chat(any());
+    }
+
+    /**
+     * TC-AST-507: the headers are sent before another thread writes the answer: two threads writing them at once broke
+     * the response now and then ("Expires" twice, or ASSISTANT_INTERRUPTED).
+     */
+    @Test
+    void headersAreSentBeforeTheAnswerIsWritten() throws Exception {
+        List<Boolean> committed = new ArrayList<>();
+        doAnswer(inv -> {
+            committed.add(response.isCommitted());
+            inv.<Consumer<String>>getArgument(1).accept("Xin chào.");
+            return "Xin chào.";
+        }).when(model).stream(any(), any());
+        MvcResult result = ask(bearer(mvc, StayFlow.student(36)), question("Chào bạn")).andExpect(request().asyncStarted())
+                .andReturn();
+        result.getAsyncResult(10_000);
+
+        assertThat(committed).containsExactly(true);
+        assertThat(result.getResponse().getHeaders("Expires")).hasSize(1);
+        assertThat(result.getResponse().getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(result.getResponse().getContentType()).startsWith("text/event-stream");
     }
 
     /** TC-AST-502: a door-code question gets the fixed answer, streamed without asking the model. */

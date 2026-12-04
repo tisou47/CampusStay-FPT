@@ -91,7 +91,7 @@ public interface Billing {
     void followAllocation(long fromAllocationId, long toAllocationId);
 
     /**
-     * Why a final reading of a Room cannot be used (lower than the Room's latest one), or empty when it can. Unlike
+     * Why a final reading of a Room cannot be used (lower than the Room's latest one, or far above it), or empty when it can. Unlike
      * the settlement it does not throw, so a caller can check many Rooms in one transaction.
      */
     Optional<String> readingProblem(long roomId, BigDecimal electricity, BigDecimal water);

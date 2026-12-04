@@ -378,6 +378,21 @@ class HandoverIT {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("Final"));
     }
 
+    /** TC-ASG-705: a roommate's cut taken meanwhile, higher than the student's reading by the misreading accepted. */
+    @Test
+    void aReadingWithinTheAcceptedMisreadingIsFiled() throws Exception {
+        newcomer(30, "A-210", "A");
+        doorCode("A-210");
+        meterCut("A-210", 500, 50);
+        jdbc.sql("UPDATE cfg_parameter SET value = '2' WHERE key = 'handover.electricity_below_tolerance'").update();
+        String student = bearer(mvc, StayFlow.student(30));
+        send(post("/students/me/handover/start"), student, "");
+        String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
+        send(post("/students/me/handover/submit"), student, answers(view, "Good", 499, 50))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("Final"));
+        jdbc.sql("UPDATE cfg_parameter SET value = '0.5' WHERE key = 'handover.electricity_below_tolerance'").update();
+    }
+
     /**
      * TC-ASG-061: with the student in the Room, Staff sign the Final report there: the inventory is final at once
      * (no agreement on the app), the student is checked in, and check-out compares with that Final report.

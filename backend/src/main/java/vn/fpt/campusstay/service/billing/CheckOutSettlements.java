@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 
 import vn.fpt.campusstay.service.billing.Billing;
 import vn.fpt.campusstay.config.TimeConfig;
+import vn.fpt.campusstay.service.setting.Parameters;
 import vn.fpt.campusstay.service.setting.UtilityPolicy;
 import vn.fpt.campusstay.exception.FieldErrors;
 
@@ -51,11 +52,13 @@ class CheckOutSettlements {
 
     private final JdbcClient jdbc;
     private final UtilityPolicy utility;
+    private final Parameters parameters;
     private final Clock clock;
 
-    CheckOutSettlements(JdbcClient jdbc, UtilityPolicy utility, Clock clock) {
+    CheckOutSettlements(JdbcClient jdbc, UtilityPolicy utility, Parameters parameters, Clock clock) {
         this.jdbc = jdbc;
         this.utility = utility;
+        this.parameters = parameters;
         this.clock = clock;
     }
 
@@ -109,6 +112,7 @@ class CheckOutSettlements {
             errors.check(r.water().compareTo(from.water()) >= 0, "water",
                     "The reading is lower than the last one (" + number.format(from.water()) + " m³ on "
                             + DAY.format(from.date()) + ").");
+            checkFar(errors, from, r.electricity(), r.water(), "electricity", "water");
             errors.throwIfAny();
             UtilityPolicy.Prices prices = utility.prices();
             BigDecimal residents = BigDecimal.valueOf(Math.max(1, r.residents()));
@@ -145,18 +149,43 @@ class CheckOutSettlements {
                 4, RoundingMode.HALF_UP);
     }
 
+    /** Meter dials have at most this many digits; also what the readings' columns hold. */
+    private static final BigDecimal DIAL_MAX = new BigDecimal("99999999");
+
+    /** Refuses a reading no Room can have reached since the last one: a typo would be billed (0: no limit). */
+    private void checkFar(FieldErrors errors, Reading from, BigDecimal electricity, BigDecimal water, String e, String w) {
+        farAbove(from, electricity, true).ifPresent(message -> errors.add(e, message));
+        farAbove(from, water, false).ifPresent(message -> errors.add(w, message));
+    }
+
+    private Optional<String> farAbove(Reading from, BigDecimal value, boolean electricity) {
+        BigDecimal perDay = parameters.decimalValue(electricity ? "utility.max_kwh_per_day" : "utility.max_m3_per_day");
+        long days = Math.max(7, ChronoUnit.DAYS.between(from.date(), LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE))));
+        BigDecimal last = electricity ? from.electricity() : from.water();
+        if (perDay.signum() <= 0 || value.subtract(last).compareTo(perDay.multiply(BigDecimal.valueOf(days))) <= 0) {
+            return Optional.empty();
+        }
+        return Optional.of("The reading is far above the last one (" + NumberFormat.getNumberInstance(Locale.US).format(last)
+                + (electricity ? " kWh on " : " m³ on ") + DAY.format(from.date()) + "). Check it for a typo.");
+    }
+
     /**
-     * Refuses a reading lower than the Room's latest one.
+     * Refuses a reading lower than the Room's latest one, or far above it ({@link #checkFar}).
+     *
+     * @param far whether to refuse a reading far above the last one (the check-in inventory has its own limits)
      *
      * @param prefix put before the field names ({@code from}: {@code fromElectricity}), empty for none
      */
-    void checkReading(long roomId, String room, BigDecimal electricity, BigDecimal water, String prefix) {
+    void checkReading(long roomId, String room, BigDecimal electricity, BigDecimal water, String prefix, boolean far) {
         String e = prefix.isEmpty() ? "electricity" : prefix + "Electricity";
         String w = prefix.isEmpty() ? "water" : prefix + "Water";
         FieldErrors errors = new FieldErrors();
         errors.check(electricity != null && electricity.signum() >= 0, e, "Enter the electricity reading of Room " + room
                 + ".");
         errors.check(water != null && water.signum() >= 0, w, "Enter the water reading of Room " + room + ".");
+        errors.throwIfAny();
+        errors.check(electricity.compareTo(DIAL_MAX) <= 0, e, "Enter a valid reading.");
+        errors.check(water.compareTo(DIAL_MAX) <= 0, w, "Enter a valid reading.");
         errors.throwIfAny();
         lastReading(roomId).ifPresent(from -> {
             NumberFormat number = NumberFormat.getNumberInstance(Locale.US);
@@ -166,6 +195,9 @@ class CheckOutSettlements {
             errors.check(water.compareTo(from.water()) >= 0, w,
                     "The reading is lower than the last one (" + number.format(from.water()) + " m³ on "
                             + DAY.format(from.date()) + ").");
+            if (far) {
+                checkFar(errors, from, electricity, water, e, w);
+            }
             errors.throwIfAny();
         });
     }
@@ -181,7 +213,7 @@ class CheckOutSettlements {
                 return Optional.of("The reading is lower than the last one (" + number.format(from.water()) + " m³ on "
                         + DAY.format(from.date()) + ").");
             }
-            return Optional.empty();
+            return farAbove(from, electricity, true).or(() -> farAbove(from, water, false));
         });
     }
 

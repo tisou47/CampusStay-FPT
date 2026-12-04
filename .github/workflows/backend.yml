@@ -129,7 +129,9 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | ssh "$TARGET" "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
           # Images of the last week stay, so `API_TAG=<previous sha>` can roll back without a pull (runbook §4).
           ssh "$TARGET" "cd $DEPLOY_DIR && export API_IMAGE='$API_IMAGE' API_TAG='$API_TAG' \
-            && docker compose pull api && docker compose up -d --remove-orphans; \
+            && docker compose pull api && docker compose up -d --no-deps caddy \
+            && { docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile || echo '::warning::Caddy was not reloaded'; } \
+            && docker compose up -d --remove-orphans; \
             status=\$?; docker logout ghcr.io; docker image prune -af --filter until=168h; exit \$status"
       # Up to 5 minutes: the first start runs the migrations, loads the base data and gets the certificate.
       - name: Check health

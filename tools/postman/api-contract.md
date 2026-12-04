@@ -9,7 +9,7 @@ Version 1.14 (27/10/2026): the mentor-confirmed contract plus the changes A-01�
 | Topic | Rule |
 | --- | --- |
 | Base URL | `VITE_API_BASE_URL` (default `/api`). In development Vite proxies `/api` to `VITE_API_PROXY_TARGET`. |
-| Auth | `POST /auth/sign-in` or `POST /auth/google` returns a token. Every other call sends `Authorization: Bearer <token>`. A `401` signs the user out. An account from Google sign-up first sets a password (`403 PASSWORD_REQUIRED` meanwhile), and a student the student list does not know then sends the sign-up form (`403 PROFILE_REQUIRED` meanwhile), A-17. |
+| Auth | `POST /auth/sign-in` or `POST /auth/google` returns a token. Every other call sends `Authorization: Bearer <token>`, or (web) `X-Session-Cookie: <session>` with the HttpOnly cookie `cs_session_<session>`, which a sign-in sent with `X-Session-Cookie: new` sets (ADR-32). A `401` signs the user out. An account from Google sign-up first sets a password (`403 PASSWORD_REQUIRED` meanwhile), and a student the student list does not know then sends the sign-up form (`403 PROFILE_REQUIRED` meanwhile), A-17. |
 | Language | Every request sends `Accept-Language: vi` or `en`; error `message` and `details.fields` texts and notifications come back in that language, English without the header (A-16). |
 | Errors | Non-2xx responses return JSON `{ message, code?, details? }`. `message` is shown to the user as is, so write it for them. Validation: `400 VALIDATION_FAILED` with `details.fields = { fieldName: message }`, shown under each input. `409 STALE_DATA`: someone changed the record since it was loaded; show the message and reload. |
 | IDs | JSON **strings**: every field named `id` or ending in `Id`, at any depth (`"id": "42"`). Send them back as strings (numbers are accepted). Amounts, counts and rates are numbers. |
@@ -37,7 +37,7 @@ Applications have no `period` field: the length of a stay is the stay length (`s
 
 | Method | Path | Request | Response |
 | --- | --- | --- | --- |
-| POST | `/auth/sign-in` | `{ email, password, remember }` — the account email and the CampusStay password (not the FPT Wi-Fi credentials); `remember` is optional (default `false`) | `{ token, user: { id, name, email, role: 'student'\|'staff'\|'manager'\|'admin', studentCode?, title?, blocks?: [string], locale: 'vi'\|'en', passwordSet, verification?: 'Verified'\|'Pending verification'\|'Profile needed' } }` (`verification` for students) |
+| POST | `/auth/sign-in` | `{ email, password, remember }` — the account email and the CampusStay password (not the FPT Wi-Fi credentials); `remember` is optional (default `false`) | `{ token, session, user: { id, name, email, role: 'student'\|'staff'\|'manager'\|'admin', studentCode?, title?, blocks?: [string], locale: 'vi'\|'en', passwordSet, verification?: 'Verified'\|'Pending verification'\|'Profile needed' } }` (`verification` for students) |
 | POST | `/auth/google` | `{ code, remember }` (web: authorization code from the Google Identity Services popup, `ux_mode: popup`; the server exchanges it with `redirect_uri=postmessage`), `{ code, redirectUri, remember }` (web, when the popup was blocked: Google's redirect flow returned to `redirectUri` = the web's `/signin`, A-22) or `{ credential, remember }` (Android: Google ID token) | Same as sign-in. Only `@fpt.edu.vn` Google Workspace accounts. An account CampusStay does not know signs up as a student (`passwordSet: false`); an address ending with the code of an imported, unused account signs in to that account (A-17). |
 | POST | `/auth/sign-out` | — | `204` |
 | GET | `/auth/me` | — | `user` |
@@ -203,6 +203,7 @@ Scope, review rules and errors: C-21; payment filters, summary and confirmation 
 
 ### Inventory
 
+- `GET /inventory/floors?termId&block` → `{ items: [{ floor, data }] }`: every floor of a Block, `data` as `GET /inventory/rooms` gives for that floor
 - `GET /inventory/structure?block` → `{ blocks: [{ block, floors: [number] }], outOfServiceReasons: [string] }`
 - `GET /inventory/rooms?termId&block&floor` → `{ roomClassName, rooms: [{ code, block, floor, roomTypeName, roomClassName, capacity, outOfService: { since, reason, by, note } | null, beds: [{ id, state: 'unpaid'|'paid'|'resident'|'leaving'|'next_term'|'available'|'oos', occupant: { name, studentCode } | null }] }], summary: { beds, allocated, available, outOfService, residents } }` (B-06, B-10)
 - `GET /inventory/rooms/{code}` → `{ code, block, floor }`
@@ -269,6 +270,8 @@ Staff see their Blocks, Managers every Block (C-43).
 - The URL carries the Allocation id, never the student code (personal data, B-01). Check-in rules, the pass and the Utility Deposit settlement: C-23 (`allocation.pass`, A-11).
 
 ### Meter readings
+
+Every final reading (check-out, operational move, inspection run, desk) is refused when lower than the last one of the Room or more than `utility.max_kwh_per_day` / `utility.max_m3_per_day` per day above it, over at least 7 days (V173, ADR-33).
 
 - `GET /meter-periods?block` → `{ items: [{ id, label, closed }] }`
 - `GET /meter-periods/{id}/readings?block&status&page&pageSize` → `{ period: { id, label, closed, dueAt }, summary: { roomsDue, entered, missing, segments }, items: [{ room, roomTypeName, roomClassName, residents, electricity: { previous, current, cut: { date, value } | null }, water: { … }, status: 'Entered'|'Confirmed'|'Missing'|'Check value' }], total }`

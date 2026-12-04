@@ -158,7 +158,7 @@ class _CheckOutState extends State<_CheckOut> {
         if (c != null && !locked) _Submit(declaration: _decl, meters: _meters, reload: widget.reload),
       ],
     );
-    return LeaveGuard(dirty: () => !locked && (_decl?.unsaved ?? 0) > 0, child: form);
+    return LeaveGuard(dirty: () => !locked && ((_decl?.unsaved ?? 0) > 0 || (_meters?.unsaved ?? false)), child: form);
   }
 }
 
@@ -436,8 +436,20 @@ class _DeclarationState extends State<_Declaration> {
   /// Takes a photo with the camera and adds it to the item's declaration (saved first when it changed).
   Future<void> _takePhoto(Json i) async {
     final id = i.text('itemId');
-    final shot = await takePhoto();
-    if (shot == null || !mounted) return;
+    final shot = await takePhotoFor('checkout-item|$id');
+    if (shot != null && mounted) await _upload(id, shot);
+  }
+
+  /// A photo taken just before Android ended the app behind the camera.
+  @override
+  void initState() {
+    super.initState();
+    recoverPhoto('checkout-item').then((lost) {
+      if (lost != null && mounted && _photos.containsKey(lost.$1)) _upload(lost.$1, lost.$2);
+    });
+  }
+
+  Future<void> _upload(String id, Picked shot) async {
     setState(() => _uploading = id);
     final photo = await attempt(
       () => Api.multipart('/students/me/furniture/report/photos', {'itemId': id}, [('photo', shot.path)]),
@@ -870,16 +882,18 @@ class _MetersState extends State<_Meters> {
     super.dispose();
   }
 
-  num? _number(TextEditingController c) => num.tryParse(c.text.trim().replaceAll(',', '.'));
-
   bool get _changed => '${_electricity.text}|${_water.text}' != _saved;
 
   Future<void> _save() async {
-    final e = _number(_electricity);
-    final w = _number(_water);
+    final e = meterReading(_electricity.text);
+    final w = meterReading(_water.text);
     final errors = <String, String>{
-      if (e == null) 'electricity': t('Enter the electricity reading.', 'Hãy nhập chỉ số điện.'),
-      if (w == null) 'water': t('Enter the water reading.', 'Hãy nhập chỉ số nước.'),
+      if (e == null)
+        'electricity': _electricity.text.trim().isEmpty
+            ? t('Enter the electricity reading.', 'Hãy nhập chỉ số điện.')
+            : unclearReading(),
+      if (w == null)
+        'water': _water.text.trim().isEmpty ? t('Enter the water reading.', 'Hãy nhập chỉ số nước.') : unclearReading(),
     };
     if (errors.isNotEmpty) {
       setState(() => _errors = errors);
@@ -902,8 +916,20 @@ class _MetersState extends State<_Meters> {
   }
 
   Future<void> _takePhoto() async {
-    final shot = await takePhoto();
-    if (shot == null || !mounted) return;
+    final shot = await takePhotoFor('checkout-meters|');
+    if (shot != null && mounted) await _upload(shot);
+  }
+
+  /// A photo taken just before Android ended the app behind the camera.
+  @override
+  void initState() {
+    super.initState();
+    recoverPhoto('checkout-meters').then((lost) {
+      if (lost != null && mounted) _upload(lost.$2);
+    });
+  }
+
+  Future<void> _upload(Picked shot) async {
     setState(() => _uploading = true);
     final photo = await attempt(
       () => Api.multipart('/students/me/check-out/meters/photos', const {}, [('photo', shot.path)]),
@@ -933,6 +959,7 @@ class _MetersState extends State<_Meters> {
   Widget build(BuildContext context) {
     final status = (
       saved: !_changed && _electricity.text.trim().isNotEmpty && _water.text.trim().isNotEmpty,
+      unsaved: !widget.locked && _changed,
       photo: _photos.isNotEmpty,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1036,7 +1063,7 @@ class _MetersState extends State<_Meters> {
 }
 
 typedef _DeclStatus = ({int photographed, int total, int unsaved});
-typedef _MeterStatus = ({bool saved, bool photo});
+typedef _MeterStatus = ({bool saved, bool unsaved, bool photo});
 
 /// Submitting the check-out declaration: what is still missing, then the button (`POST /students/me/check-out/submit`).
 /// It is final: Staff check the Room against it.

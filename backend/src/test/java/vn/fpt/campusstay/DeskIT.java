@@ -382,7 +382,7 @@ class DeskIT {
         flow.pay(p.auth(), p.balanceInvoiceId());
         postJson("/check-in", staff, "{\"studentCode\":\"%s\",\"items\":[\"Room key\"]}".formatted(p.studentCode()))
                 .andExpect(status().isOk());
-        String body = postJson("/check-out/" + p.allocationId(), staff, "{\"electricity\":5000,\"water\":500,"
+        String body = postJson("/check-out/" + p.allocationId(), staff, "{\"electricity\":400,\"water\":45,"
                 + "\"conditionGood\":false,\"keyReturned\":true,\"damageCharge\":1000000}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.refundStatus").value("None"))

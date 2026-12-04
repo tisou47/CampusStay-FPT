@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import vn.fpt.campusstay.service.setting.AdminTermService;
 import vn.fpt.campusstay.service.setting.TermWizardService;
+import vn.fpt.campusstay.service.setting.TermWizardView;
 
 /**
  * Admin › Registration periods › Terms. The wizard (A-27, spec §6.4) creates a Draft
@@ -31,10 +32,12 @@ class AdminTermController {
 
     private final AdminTermService terms;
     private final TermWizardService wizard;
+    private final TermWizardView termWizardView;
 
-    AdminTermController(AdminTermService terms, TermWizardService wizard) {
+    AdminTermController(AdminTermService terms, TermWizardService wizard, TermWizardView termWizardView) {
         this.terms = terms;
         this.wizard = wizard;
+        this.termWizardView = termWizardView;
     }
 
     @GetMapping
@@ -49,7 +52,7 @@ class AdminTermController {
 
     @GetMapping("/{id}/wizard")
     TermWizardService.Wizard read(@PathVariable long id) {
-        return wizard.wizard(id);
+        return termWizardView.wizard(id);
     }
 
     @PutMapping("/{id}/wizard/{step}")

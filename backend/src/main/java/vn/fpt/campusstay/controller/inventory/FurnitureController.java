@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import vn.fpt.campusstay.dto.PageQuery;
 import vn.fpt.campusstay.service.inventory.FurnitureService;
+import vn.fpt.campusstay.service.inventory.FurnitureMoves;
 
 /** Staff and Manager › Furniture: items, the Block stores, moves and transfers (spec §6.19). */
 @RestController
@@ -33,9 +34,11 @@ class FurnitureController {
     }
 
     private final FurnitureService furniture;
+    private final FurnitureMoves furnitureMoves;
 
-    FurnitureController(FurnitureService furniture) {
+    FurnitureController(FurnitureService furniture, FurnitureMoves furnitureMoves) {
         this.furniture = furniture;
+        this.furnitureMoves = furnitureMoves;
     }
 
     @GetMapping
@@ -72,23 +75,23 @@ class FurnitureController {
     FurnitureService.MovePage moves(@RequestParam(required = false) String block,
             @RequestParam(required = false) String status, @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer pageSize) {
-        return furniture.moves(block, status, PageQuery.of(page, pageSize));
+        return furnitureMoves.moves(block, status, PageQuery.of(page, pageSize));
     }
 
     @PostMapping("/moves")
     FurnitureService.Moved move(@RequestBody MoveRequest body) {
-        return furniture.move(body.items(), body.toRoom(), body.toStore(), body.reason(), body.planned());
+        return furnitureMoves.move(body.items(), body.toRoom(), body.toStore(), body.reason(), body.planned());
     }
 
     @PostMapping("/moves/{id}/done")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void done(@PathVariable long id) {
-        furniture.finishMove(id);
+        furnitureMoves.finishMove(id);
     }
 
     @PostMapping("/moves/{id}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void cancel(@PathVariable long id) {
-        furniture.cancelMove(id);
+        furnitureMoves.cancelMove(id);
     }
 }

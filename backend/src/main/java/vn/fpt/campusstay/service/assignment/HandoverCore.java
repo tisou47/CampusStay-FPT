@@ -24,7 +24,6 @@ import vn.fpt.campusstay.common.audit.AuditLog;
 import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.event.CheckInInventoryFinal;
 import vn.fpt.campusstay.event.FurnitureFoundDamaged;
-import vn.fpt.campusstay.exception.ApiException;
 import vn.fpt.campusstay.exception.FieldErrors;
 import vn.fpt.campusstay.service.billing.Billing;
 import vn.fpt.campusstay.service.inventory.Inventory;
@@ -414,13 +413,13 @@ class HandoverCore {
             }
         };
         Inventory.BedSlot bed = inventory.beds(a.termId(), List.of(a.bedId())).get(a.bedId());
-        if (electricity != null && water != null && bed != null) {
-            try {
-                billing.recordMeterCutOn(h.roomId(), bed.roomCode(), LocalDate.ofInstant(readAt, TimeConfig.CAMPUS_ZONE),
-                        electricity, water, "CHECK_IN", a.id(), by != null ? by : a.studentId());
-            } catch (ApiException e) {
-                // A later reading of the Room is higher (someone else's cut): the split uses that one.
-            }
+        // A later reading of the Room that is higher (someone else's cut, or within the accepted misreading) stays the
+        // one the split uses. Checked before: a refusal caught here would still roll the whole check-in back.
+        if (electricity != null && water != null && bed != null && billing.lastReading(h.roomId())
+                .map(last -> electricity.compareTo(last.electricity()) >= 0 && water.compareTo(last.water()) >= 0)
+                .orElse(true)) {
+            billing.recordMeterCutOn(h.roomId(), bed.roomCode(), LocalDate.ofInstant(readAt, TimeConfig.CAMPUS_ZONE),
+                    electricity, water, "CHECK_IN", a.id(), by != null ? by : a.studentId());
         }
         jdbc.sql("""
                 UPDATE asg_handover SET status = 'FINAL', source = :source, finalized_at = :now, finalized_by = :by,

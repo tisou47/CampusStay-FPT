@@ -2,7 +2,7 @@ $kind: http-request
 name: '/inventory/rooms/{code}/out-of-service'
 method: POST
 url: '{{baseUrl}}/inventory/rooms/:code/out-of-service'
-order: 4000
+order: 5000
 description: |-
   `POST /inventory/rooms/{code}/out-of-service` `{ reason, note? }`
 

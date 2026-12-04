@@ -22,6 +22,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import vn.fpt.campusstay.service.inventory.DoorCodeService;
 import vn.fpt.campusstay.service.inventory.FurnitureService;
+import vn.fpt.campusstay.service.inventory.StudentFurniture;
 
 /** Student › My Room: the door code of the student's Room and its furniture (web now, Android later). */
 @RestController
@@ -32,11 +33,11 @@ class StudentRoomController {
     }
 
     private final DoorCodeService doorCodes;
-    private final FurnitureService furniture;
+    private final StudentFurniture studentFurniture;
 
-    StudentRoomController(DoorCodeService doorCodes, FurnitureService furniture) {
+    StudentRoomController(DoorCodeService doorCodes, StudentFurniture studentFurniture) {
         this.doorCodes = doorCodes;
-        this.furniture = furniture;
+        this.studentFurniture = studentFurniture;
     }
 
     @GetMapping("/door-code")
@@ -51,12 +52,12 @@ class StudentRoomController {
 
     @GetMapping("/furniture")
     FurnitureService.MyFurniture furniture() {
-        return furniture.mine();
+        return studentFurniture.mine();
     }
 
     @PutMapping("/furniture/report")
     FurnitureService.MyFurniture report(@Valid @RequestBody ReportRequest body) {
-        return furniture.report(body.itemId(), body.condition(), body.note());
+        return studentFurniture.report(body.itemId(), body.condition(), body.note());
     }
 
     @PostMapping(path = "/furniture/report/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -68,12 +69,12 @@ class StudentRoomController {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return furniture.addReportPhoto(itemId, photo == null ? null : photo.getOriginalFilename(), bytes);
+        return studentFurniture.addReportPhoto(itemId, photo == null ? null : photo.getOriginalFilename(), bytes);
     }
 
     @DeleteMapping("/furniture/report/photos/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void removeReportPhoto(@PathVariable String id) {
-        furniture.removeReportPhoto(id);
+        studentFurniture.removeReportPhoto(id);
     }
 }

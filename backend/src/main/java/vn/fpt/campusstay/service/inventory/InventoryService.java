@@ -75,6 +75,13 @@ public class InventoryService {
     public record FloorView(String roomClassName, List<RoomView> rooms, Summary summary) {
     }
 
+    public record FloorOf(int floor, FloorView data) {
+    }
+
+    /** Every floor of a Block, lowest first. */
+    public record BlockView(List<FloorOf> items) {
+    }
+
     public record RoomRef(String code, String block, int floor) {
     }
 
@@ -242,6 +249,13 @@ public class InventoryService {
                     classNames.get(room.roomClassId()), bedViews.size(), oos, bedViews));
         }
         return new FloorView(className, views, new Summary(total, allocated, available, outOfService, residents));
+    }
+
+    /** The floors of one Block as {@link #floor} shows each, in one answer. */
+    @Transactional(readOnly = true)
+    public BlockView floors(Long termId, String block) {
+        return new BlockView(structure(block).blocks().stream()
+                .flatMap(b -> b.floors().stream().map(f -> new FloorOf(f, floor(termId, b.block(), f)))).toList());
     }
 
     /**

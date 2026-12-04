@@ -159,8 +159,6 @@ Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ 
 | `NOT_CHECKED_IN` | Sinh viên này chưa nhận phòng nên chưa thể trả phòng. | nhập sai | *Cách chung:* Gửi dữ liệu như thông điệp mô tả (ô trống, số âm, mã không tồn tại…) ở màn hình của workflow. |  |
 | `LATE_NOT_ALLOWED` | Chỉ biên bản đã chốt do quá hạn mới nhận báo cáo trễ. | sai quyền | *Cách chung:* Đăng nhập vai trò khác, hoặc Staff của Block khác, rồi mở đúng màn hình hoặc gọi API đó. |  |
 | `STAFF_ASSIGN_SELF_ONLY` | Nhân viên chỉ được tự nhận yêu cầu cho mình. Quản lý mới được giao cho người khác. | sai quyền | *Cách chung:* Đăng nhập vai trò khác, hoặc Staff của Block khác, rồi mở đúng màn hình hoặc gọi API đó. |  |
-| `ALREADY_CHECKED_IN` | (thông điệp ghép lúc chạy) | thời gian/trạng thái | Stage D (D18) → {D6} → bấm Nhận phòng lần nữa. |  |
-| `CHECK_IN_BLOCKED` | Check-in is blocked: …;  | thời gian/trạng thái | Stage D (D20) → se220007 (đến muộn đã duyệt, chưa trả tiền phòng) → Phòng của tôi → Bắt đầu kiểm kê. |  |
 | `FAMILY_DAY_NO_OVERDUE_GUESTS` | Không có khách nào cần nhắc: không ai còn ở lại quá giờ mà chưa được xác nhận. | thời gian/trạng thái | Stage E (E02) → staffa01 → Nhắc khách quá giờ khi chưa ai quá giờ. |  |
 | `INVENTORY_FINAL` | Biên bản đã chốt không hủy được. | thời gian/trạng thái | Stage D (D18) → {D6} (biên bản đã chốt) → staffa01 → Hủy biên bản. |  |
 | `INVENTORY_NOT_STARTED` | Hãy bắt đầu kiểm kê nhận phòng trước. | thời gian/trạng thái | Stage D → {D1} → gửi biên bản khi chưa bấm Bắt đầu kiểm kê (gọi API trực tiếp). |  |
@@ -174,7 +172,6 @@ Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ 
 | `FURNITURE_ITEM_FIXED` | Yêu cầu này được tạo cho món nội thất này nên không thể đổi. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `INVENTORY_SUBMITTED` | Biên bản kiểm kê của bạn đã được nộp. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `MAJOR_NEEDS_VISIT` | Biên bản lệch lớn phải được kiểm tra tại phòng cùng sinh viên: hãy hẹn giờ xuống phòng. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
-| `MANY_MATCHES` | (thông điệp ghép lúc chạy) | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `NO_INVENTORY_NEEDED` | Bạn không có phòng nào cần kiểm kê khi nhận. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `NOT_RESOLVED` | Hãy đánh dấu yêu cầu đã xử lý xong trước khi đóng. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `NOT_TO_REVIEW` | Chỉ biên bản đã nộp mới xác nhận được. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
@@ -331,17 +328,20 @@ Ngoài các mã này, mỗi form còn kiểm tra từng ô (`FieldErrors`): gõ 
 | `FORBIDDEN` | Bạn không có quyền thực hiện thao tác này. | sai quyền | *Cách chung:* Đăng nhập vai trò khác, hoặc Staff của Block khác, rồi mở đúng màn hình hoặc gọi API đó. |  |
 | `NO_BLOCK` | Tài khoản của bạn chưa được gán tòa nào. Hãy liên hệ quản trị viên. | sai quyền | *Cách chung:* Đăng nhập vai trò khác, hoặc Staff của Block khác, rồi mở đúng màn hình hoặc gọi API đó. |  |
 | `UNAUTHENTICATED` | Phiên đăng nhập đã kết thúc. Hãy đăng nhập lại. | sai quyền | *Cách chung:* Đăng nhập vai trò khác, hoặc Staff của Block khác, rồi mở đúng màn hình hoặc gọi API đó. |  |
+| `ALREADY_CHECKED_IN` | (thông điệp ghép lúc chạy) | thời gian/trạng thái | Stage D (D18) → {D6} → bấm Nhận phòng lần nữa. |  |
+| `CHECK_IN_BLOCKED` | Check-in is blocked: …;  | thời gian/trạng thái | Stage D (D20) → se220007 (đến muộn đã duyệt, chưa trả tiền phòng) → Phòng của tôi → Bắt đầu kiểm kê. |  |
 | `APPLICATION_CHANGED` | Một đơn vừa thay đổi. Hãy tải lại trang và thử lại. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 | `DEMO_TOOLS_OFF` | Công cụ demo đang tắt trên máy chủ này. | trạng thái | Máy chủ tắt DEMO_TOOLS → Admin › Demo data → Đặt lại hoặc Tua. | ✓ (test tự động) |
 | `DEVICE_IN_USE` | Thiết bị này vẫn đang nhận thông báo của một tài khoản khác. Hãy đăng xuất tài khoản đó trước. | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
+| `MANY_MATCHES` | (thông điệp ghép lúc chạy) | trạng thái | *Cách chung:* Thao tác lên một bản ghi chưa ở trạng thái thông điệp yêu cầu (xem dữ liệu của stage A–E). |  |
 
 ## Mã chưa có cách tái hiện riêng
 
 167 mã dùng cách chung của loại. Nhóm *thời gian/trạng thái* là nhóm nên viết cách riêng trước:
 
 - `RUN_PARTLY_COMMITTED` (Xếp phòng (chạy thử, chạy chính thức, chốt))
-- `DISPUTE_OPEN` (Trả phòng và tiền đền nội thất)
 - `TERMINATION_OPEN` (Đổi phòng và hoán đổi giường)
+- `DISPUTE_OPEN` (Trả phòng và tiền đền nội thất)
 - `ALREADY_ACTIVE` (Tài khoản, đăng nhập và quyền riêng tư)
 - `ALREADY_RESOLVED` (Danh sách sinh viên, xác minh và đối soát)
 - `ALREADY_LOCKED` (Danh sách sinh viên, xác minh và đối soát)

@@ -50,6 +50,7 @@ services:
     volumes:
       - api-files:/app/data/files     # uploaded receipts and photos: backed up with the database (backup.sh)
       - ./secrets:/app/secrets:ro     # Firebase service account key (FIREBASE_CREDENTIALS_FILE)
+    stop_grace_period: 40s   # requests in progress finish (Spring waits 30 s) before the old API stops
     mem_limit: ${API_MEMORY:-2g}   # the JVM takes 75% of it as heap (backend/Dockerfile); 1g on a 2 GB VPS
     logging: *logging
 

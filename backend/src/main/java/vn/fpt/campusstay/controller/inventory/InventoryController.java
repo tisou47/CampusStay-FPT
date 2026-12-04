@@ -53,6 +53,11 @@ class InventoryController {
         return inventory.floor(termId, block, floor);
     }
 
+    @GetMapping("/floors")
+    InventoryService.BlockView floors(@RequestParam(required = false) Long termId, @RequestParam String block) {
+        return inventory.floors(termId, block);
+    }
+
     /** A list of Room codes (CSV or XLSX), read for the Rooms a Term leaves out. */
     @PostMapping(path = "/room-codes", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     InventoryService.RoomCodes roomCodes(@RequestPart(name = "file", required = false) MultipartFile file)

@@ -348,6 +348,7 @@ class InspectionIT {
         getAs("/inspection-schedules?block=B", manager)
                 .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].status").value(hasItem("Paused")))
                 .andExpect(jsonPath("$.options.checklists[*].value").value(not(hasItem(checklist))));
+        putAs("/inspection-schedules/" + id, manager, "{\"dueWithinDays\":null}").andExpect(status().isBadRequest());
         putAs("/inspection-schedules/" + id, manager, "{\"status\":\"Active\"}").andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CHECKLIST_NOT_PUBLISHED"));
         stay.postJson("/inspection-checklists/" + checklist + "/archive", admin, "{}").andExpect(status().isConflict());
