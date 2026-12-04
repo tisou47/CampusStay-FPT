@@ -156,9 +156,10 @@ class PlatformRegressionIT {
         Instant now = Instant.now();
         String timeline = """
                 {"timeline":{"registrationOpensAt":"%s","registrationClosesAt":"%s","resultsPublishedAt":"%s",
-                 "roommateHours":48,"depositHours":48,"balanceDueAt":"%s","checkInStart":"2032-09-02",
+                 "round2ClosesAt":"%s","round2ResultsBy":"%s","roommateHours":48,"depositHours":48,"balanceDueAt":"%s","checkInStart":"2032-09-02",
                  "checkInEnd":"2032-09-05","checkOutBy":"2032-12-21"}}""".formatted(now.minus(1, ChronoUnit.DAYS),
-                now.plus(20, ChronoUnit.DAYS), now.plus(25, ChronoUnit.DAYS), now.plus(40, ChronoUnit.DAYS));
+                now.plus(20, ChronoUnit.DAYS), now.plus(25, ChronoUnit.DAYS), now.plus(30, ChronoUnit.DAYS), now.plus(35, ChronoUnit.DAYS),
+                now.plus(40, ChronoUnit.DAYS));
         mvc.perform(put("/admin/terms/" + id + "/wizard/timeline").header(HttpHeaders.AUTHORIZATION, admin)
                 .contentType(MediaType.APPLICATION_JSON).content(timeline)).andExpect(status().isOk());
         var res = mvc.perform(put("/admin/terms/" + id + "/wizard/general").header(HttpHeaders.AUTHORIZATION, admin)
