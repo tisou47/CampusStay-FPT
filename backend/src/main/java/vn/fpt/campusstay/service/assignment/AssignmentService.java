@@ -59,14 +59,6 @@ public class AssignmentService {
     public record Resolved(String applicationId, String bed, boolean resolved, boolean waitlisted) {
     }
 
-    /** Round 2 of a Term: waitlisted students without an open offer, open offers, Beds nobody holds. */
-    public record Round2Status(String termId, int waitlisted, int openOffers, int freeBeds) {
-    }
-
-    /** @param offered students who received an offer; {@code waitlisted} those still without one */
-    public record Round2Run(int offered, int waitlisted, int freeBeds) {
-    }
-
     public record Approved(int allocated, int waitlisted) {
     }
 
@@ -90,7 +82,6 @@ public class AssignmentService {
     private final BlockDirectory blocks;
     private final ApplicationEventPublisher events;
     private final AuditLog audit;
-    private final Round2Offers round2;
     private final OpenRenewalRequests openRequests;
     private final Clock clock;
 
@@ -100,7 +91,7 @@ public class AssignmentService {
     public AssignmentService(JdbcClient jdbc, RunStore runs, EngineFactory engines, Applications applications,
             Inventory inventory, Catalog catalog, MatchingCriteria criteria, TermCatalog terms, FeePolicy fees,
             Billing billing, CurrentUser currentUser, BlockScope blockScope, BlockDirectory blocks,
-            ApplicationEventPublisher events, AuditLog audit, Round2Offers round2, OpenRenewalRequests openRequests,
+            ApplicationEventPublisher events, AuditLog audit, OpenRenewalRequests openRequests,
             PlatformTransactionManager transactions, Clock clock) {
         this.jdbc = jdbc;
         this.separately = new TransactionTemplate(transactions);
@@ -120,50 +111,10 @@ public class AssignmentService {
         this.blocks = blocks;
         this.events = events;
         this.audit = audit;
-        this.round2 = round2;
         this.clock = clock;
     }
 
     // ---------------------------------------------------------------- start
-
-    @Transactional(readOnly = true)
-    public Round2Status round2(Long termId) {
-        currentUser.require(Permission.RUN_ASSIGNMENT);
-        TermSummary term = round2Term(termId);
-        return new Round2Status(String.valueOf(term.id()), applications.waitlistedWithoutOffer(term.id()).size(),
-                applications.openRound2Offers(term.id()), round2.freeBeds(term.id()));
-    }
-
-    /**
-     * Round 2 (FR-APP-07, M8): offers the Term's free Beds (left by Round 1, or freed later by forfeits, unpaid
-     * next-Term fees, ended stays and terminations) to the Waitlisted students without an open offer, by the rules of
-     * the offers made when a Block is approved. Not while a Round-1 proposal is in review: its Beds are promised.
-     */
-    @Transactional
-    public Round2Run runRound2(Long termId) {
-        currentUser.require(Permission.RUN_ASSIGNMENT);
-        TermSummary term = round2Term(termId);
-        long live = jdbc.sql("""
-                SELECT count(*) FROM asg_run WHERE term_id = :term AND kind <> 'DRY_RUN'
-                  AND status IN ('RUNNING', 'PROPOSED', 'IN_REVIEW')
-                """).param("term", term.id()).query(Long.class).single();
-        if (live > 0) {
-            throw ApiException.conflict("ASSIGNMENT_IN_REVIEW",
-                    "A Round-1 proposal of this Term is still in review. Commit or discard it before Round 2.");
-        }
-        List<Applications.Candidate> waiting = applications.waitlistedWithoutOffer(term.id());
-        int offered = round2.offer(term.id(), waiting);
-        audit.record("ROUND2_RUN", AuditLog.Tone.INFO, "Term", term.id(), term.name(),
-                Map.of("offered", offered, "waitlisted", waiting.size()));
-        return new Round2Run(offered, waiting.size() - offered, round2.freeBeds(term.id()));
-    }
-
-    private TermSummary round2Term(Long termId) {
-        if (termId == null) {
-            throw FieldErrors.single("termId", "Choose a Term.");
-        }
-        return terms.findPublished(termId).orElseThrow(() -> ApiException.notFound("This Term does not exist."));
-    }
 
     /**
      * A final run replaces the proposal in review, unless a Block of it is already committed. A run belongs to one
@@ -185,9 +136,6 @@ public class AssignmentService {
             throw FieldErrors.single("round", "Choose Round 1 or Round 2.");
         }
         Instant now = Instant.now(clock);
-        if (!dryRun) {
-            checkRound(term, n, now);
-        }
         // Students whose Bed is already held or allocated in the Term (an earlier run of the round) are not placed again.
         Set<Long> placed = Set.copyOf(jdbc.sql("""
                 SELECT application_id FROM asg_allocation
@@ -207,6 +155,7 @@ public class AssignmentService {
                 throw ApiException.conflict("RENEWAL_REQUESTS_OPEN", openRequests.total(term.id())
                         + " next-Term requests are still open. Decide them before the assignment.");
             }
+            checkRound(term, n, now);
             if (candidates.isEmpty()) {
                 // A final run with nobody to place only adds an empty run to the history (QA B09); a dry run stays a
                 // preview.

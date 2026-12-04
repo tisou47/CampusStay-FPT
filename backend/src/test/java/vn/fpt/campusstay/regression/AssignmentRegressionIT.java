@@ -69,7 +69,7 @@ class AssignmentRegressionIT {
         jdbc.sql("UPDATE app_round2_option SET held = FALSE WHERE held").update();
         jdbc.sql("""
                 UPDATE asg_allocation SET status = 'CANCELLED', ended_at = now(), end_reason = 'CANCELLED'
-                WHERE status = 'ACTIVE' AND bed_id IN (SELECT b.id FROM inv_bed b JOIN inv_room r ON r.id = b.room_id
+                WHERE status IN ('HELD', 'ACTIVE') AND bed_id IN (SELECT b.id FROM inv_bed b JOIN inv_room r ON r.id = b.room_id
                                                       WHERE r.code = 'C-501')
                 """).update();
     }
@@ -99,16 +99,6 @@ class AssignmentRegressionIT {
                     .andExpect(status().isOk());
         }
         r.postJson("/assignment-runs/" + run + "/commit", r.manager(), "{\"block\":\"A\",\"reason\":\"Test\"}").andExpect(status().isNoContent());
-    }
-
-    /** TC-ASG-063 (Wave 1 regression): BE-ASG-01: committing Block A must not offer Round-2 options on Beds proposed in Block C of the same live run. */
-    @Test
-    void beAsg01_round2OffersExcludeBedsProposedInUncommittedBlocks() throws Exception {
-        String run = runWithBlockC(1, 2, 3);
-        commitA(run);
-        List<String> held = jdbc.sql("SELECT bed_id::text FROM app_round2_option WHERE held").query(String.class).list();
-        assertThat(held).as("held Round-2 options (Block C proposal: %s)", proposedBeds(run, "C"))
-                .doesNotContainAnyElementsOf(proposedBeds(run, "C"));
     }
 
     /** TC-ASG-064 (Wave 1 regression): BE-ASG-02: resolving an item must not place it in a Block that is already committed. */

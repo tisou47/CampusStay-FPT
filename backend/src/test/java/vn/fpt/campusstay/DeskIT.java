@@ -93,7 +93,7 @@ class DeskIT {
         return mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, auth));
     }
 
-    /** Applies, pays the Deposits, approves, runs and commits Block A: the students hold Beds, Balance unpaid. */
+    /** Applies, pays the Deposits, approves and places them through both rounds: they hold Beds, Balance unpaid. */
     private List<Placed> allocate(int... students) throws Exception {
         String manager = bearer(mvc, MANAGER_A); // Managers review and assign (ADR-19)
         List<String> auths = new ArrayList<>();
@@ -107,9 +107,7 @@ class DeskIT {
         }
         postJson("/applications/bulk-review", manager, "{\"ids\":[" + String.join(",", ids) + "],\"decision\":\"Approved\"}")
                 .andExpect(status().isOk());
-        String run = JsonPath.read(postJson("/assignment-runs", manager, "{\"termId\":\"%d\"}".formatted(termId))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
-        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\",\"reason\":\"Test\"}").andExpect(status().isNoContent());
+        Rounds.assign(mvc, jdbc, manager, termId);
         List<Placed> placed = new ArrayList<>();
         for (int i = 0; i < students.length; i++) {
             String room = getAs("/students/me/allocation", auths.get(i)).andExpect(status().isOk())

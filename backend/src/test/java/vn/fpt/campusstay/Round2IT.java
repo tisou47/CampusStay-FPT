@@ -26,12 +26,15 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
 
+import vn.fpt.campusstay.service.application.Applications;
 import vn.fpt.campusstay.service.application.Round2Service;
 
 /**
- * Round 2 for Waitlisted students: held options, accept, decline and expiry, the Manager's run, withdrawing and the
- * end of the waitlist (TC-APP-020, 021, 024…026).
+ * Round-2 offers to Waitlisted students: held options, accept, decline and expiry, the Manager's list, withdrawing
+ * and the end of the waitlist (TC-APP-020, 021, 024…026). Since the two-round assignment (spec 2026-12-04) no commit
+ * or run makes offers: the tests write them through {@link Applications#offerRound2}.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -48,6 +51,12 @@ class Round2IT {
 
     @Autowired
     Round2Service round2;
+
+    @Autowired
+    Applications applications;
+
+    @Autowired
+    PlatformTransactionManager transactions;
 
     ApplyFlow flow;
     StayFlow stay;
@@ -67,6 +76,7 @@ class Round2IT {
         return mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, auth));
     }
 
+
     /**
      * TC-APP-020 and TC-APP-021: three Waitlisted students each get held options in partly filled Rooms. One
      * accepts (Allocated with a Balance), one declines and one does not answer: both are cancelled and their
@@ -74,7 +84,10 @@ class Round2IT {
      */
     @Test
     void round2Lifecycle() throws Exception {
-        List<StayFlow.Applied> applied = stay.runRound1("6-bed", "Premium", 15, 16, 17);
+        List<StayFlow.Applied> applied = List.of(waitlisted(15), waitlisted(16), waitlisted(17));
+        for (StayFlow.Applied a : applied) {
+            Rounds.offer(jdbc, applications, transactions, a.applicationId(), "A-505", "A-506");
+        }
         StayFlow.Applied accepts = applied.get(0);
         StayFlow.Applied declines = applied.get(1);
         StayFlow.Applied silent = applied.get(2);
@@ -96,8 +109,7 @@ class Round2IT {
                 .andReturn().getResponse().getContentAsString();
         List<Object> options = JsonPath.read(offer, "$.offer.options");
         assertThat(options).hasSizeBetween(1, 3);
-        getAs("/notifications", accepts.auth()).andExpect(jsonPath("$.items[*].title", hasItem("New room options")))
-                .andExpect(jsonPath("$.items[*].title", hasItem("You are on the waitlist")));
+        getAs("/notifications", accepts.auth()).andExpect(jsonPath("$.items[*].title", hasItem("New room options")));
 
         String offerId = JsonPath.read(offer, "$.offer.id");
         String optionId = JsonPath.read(offer, "$.offer.options[0].id");
@@ -169,7 +181,7 @@ class Round2IT {
     void waitlistedStudentWithdraws() throws Exception {
         StayFlow.Applied offered = waitlisted(37);
         String manager = bearer(mvc, MANAGER_A);
-        stay.postJson("/round2/run", manager, "{\"termId\":%d}".formatted(stay.termId())).andExpect(status().isOk());
+        Rounds.offer(jdbc, applications, transactions, offered.applicationId(), "A-507");
         StayFlow.Applied waiting = waitlisted(38);
 
         String path = "/applications/" + offered.applicationId();
@@ -237,49 +249,16 @@ class Round2IT {
                 .andExpect(jsonPath("$.items[*].title", hasItem("Your Application is cancelled")));
     }
 
-    /** TC-CFG-503: a Round-2 offer holds at most {@code round2.max_options} Beds, not a fixed 3 (BE-ASG-17). */
-    @Test
-    void offersFollowTheMaxOptionsParameter() throws Exception {
-        String before = jdbc.sql("SELECT value FROM cfg_parameter WHERE key = 'round2.max_options'")
-                .query(String.class).single();
-        jdbc.sql("UPDATE cfg_parameter SET value = '1' WHERE key = 'round2.max_options'").update();
-        try {
-            List<StayFlow.Applied> applied = stay.runRound1("6-bed", "Premium", 20);
-            getAs("/students/me/round2-offer", applied.getFirst().auth())
-                    .andExpect(jsonPath("$.offer.options.length()").value(1));
-        } finally {
-            jdbc.sql("UPDATE cfg_parameter SET value = :v WHERE key = 'round2.max_options'").param("v", before)
-                    .update();
-            // The student leaves the waitlist, so the other tests count only their own students.
-            jdbc.sql("UPDATE app_round2_option SET held = FALSE WHERE held").update();
-            jdbc.sql("UPDATE app_round2_offer SET status = 'WITHDRAWN' WHERE status = 'PENDING'").update();
-            jdbc.sql("""
-                    UPDATE app_application SET status = 'CANCELLED' WHERE status = 'WAITLISTED'
-                      AND student_id = (SELECT id FROM auth_user WHERE email = :e)
-                    """).param("e", StayFlow.student(20)).update();
-        }
-    }
-
     /**
-     * TC-APP-024: a Manager runs Round 2 (M8): the Waitlisted students without an open offer get held options on the
-     * Term's free Beds, by the rules of the offers made when a Block is approved; students may not run it. The
-     * Manager's list shows who is waiting without an offer, then who got one with its options (A-58).
+     * TC-APP-024: the Manager's list of Round-2 offers (A-58) shows who waits without an offer, then who got one with
+     * its options; students may not read it.
      */
     @Test
-    void managerRunsRound2() throws Exception {
-        List<StayFlow.Applied> applied = stay.runRound1("6-bed", "Premium", 18, 19);
-        // As if the first offers had found no Bed: the students wait without an offer.
-        jdbc.sql("UPDATE app_round2_option SET held = FALSE WHERE held").update();
-        jdbc.sql("UPDATE app_round2_offer SET status = 'WITHDRAWN' WHERE status = 'PENDING'").update();
+    void managerListsRound2Offers() throws Exception {
+        List<StayFlow.Applied> applied = List.of(waitlisted(18), waitlisted(19));
         String manager = bearer(mvc, MANAGER_A);
-        getAs("/round2?termId=" + stay.termId(), manager)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.waitlisted").value(2))
-                .andExpect(jsonPath("$.openOffers").value(0))
-                .andExpect(jsonPath("$.freeBeds").isNumber());
         getAs("/round2/offers?status=No offer&termId=" + stay.termId(), manager)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.counts.noOffer").value(2))
                 .andExpect(jsonPath("$.items[*].applicationId", hasItem(applied.getFirst().applicationId())))
                 .andExpect(jsonPath("$.items[0].status").value("No offer"))
                 .andExpect(jsonPath("$.items[0].options.length()").value(0));
@@ -287,24 +266,15 @@ class Round2IT {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.fields.status").isString());
         getAs("/round2/offers?termId=" + stay.termId(), applied.getFirst().auth()).andExpect(status().isForbidden());
-        stay.postJson("/round2/run", applied.getFirst().auth(), "{\"termId\":%d}".formatted(stay.termId()))
-                .andExpect(status().isForbidden());
-        stay.postJson("/round2/run", manager, "{\"termId\":%d}".formatted(stay.termId()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.offered").value(2))
-                .andExpect(jsonPath("$.waitlisted").value(0));
         for (StayFlow.Applied a : applied) {
+            Rounds.offer(jdbc, applications, transactions, a.applicationId(), "A-508");
             getAs("/students/me/round2-offer", a.auth()).andExpect(jsonPath("$.offer.options[0].id").isString());
         }
-        getAs("/round2?termId=" + stay.termId(), manager)
-                .andExpect(jsonPath("$.waitlisted").value(0))
-                .andExpect(jsonPath("$.openOffers").value(2));
         getAs("/round2/offers?status=Pending&termId=" + stay.termId(), manager)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(2))
-                .andExpect(jsonPath("$.counts.pending").value(2))
-                .andExpect(jsonPath("$.counts.noOffer").value(0))
+                .andExpect(jsonPath("$.counts.pending").isNumber())
                 .andExpect(jsonPath("$.counts.withdrawn").isNumber())
+                .andExpect(jsonPath("$.items[*].applicationId", hasItem(applied.getFirst().applicationId())))
                 .andExpect(jsonPath("$.items[0].studentCode", startsWith("SE19")))
                 .andExpect(jsonPath("$.items[0].expiresAt").isString())
                 .andExpect(jsonPath("$.items[0].options[0].block").value("A"))

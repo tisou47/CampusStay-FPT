@@ -54,6 +54,12 @@ class AssignmentAuditIT {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    vn.fpt.campusstay.service.application.Applications applications;
+
+    @Autowired
+    org.springframework.transaction.PlatformTransactionManager transactions;
+
     ApplyFlow flow;
     StayFlow stay;
 
@@ -80,6 +86,7 @@ class AssignmentAuditIT {
         }
         postJson("/applications/bulk-review", manager, "{\"ids\":[" + String.join(",", ids) + "],\"decision\":\"Approved\"}")
                 .andExpect(status().isOk());
+        flow.closeRegistration(stay.termId());
         return JsonPath.read(postJson("/assignment-runs", manager, "{\"termId\":\"%d\"}".formatted(stay.termId()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
     }
@@ -126,18 +133,25 @@ class AssignmentAuditIT {
                 .isGreaterThan(Duration.ofHours(71));
     }
 
+    /** Applied, paid, approved and Waitlisted, with an open Round-2 offer. */
+    private StayFlow.Applied waitlistedWithOffer(int student) throws Exception {
+        String auth = bearer(mvc, StayFlow.student(student));
+        ApplyFlow.Applied app = flow.apply(auth, "6-bed", "Premium", "{\"mode\":\"auto\"}");
+        flow.pay(auth, app.depositInvoiceId());
+        postJson("/applications/bulk-review", bearer(mvc, MANAGER_A),
+                "{\"ids\":[\"%s\"],\"decision\":\"Approved\"}".formatted(app.id())).andExpect(status().isOk());
+        jdbc.sql("UPDATE app_application SET status = 'WAITLISTED' WHERE code = :code").param("code", app.id()).update();
+        Rounds.offer(jdbc, applications, transactions, app.id(), "A-505");
+        return new StayFlow.Applied(auth, app.id());
+    }
+
     /**
      * TC-APP-029: a Waitlisted student with an open Round-2 offer is declared not enrolled: the offer closes and its
      * Beds go back to others at once, rather than being held until the offer expires.
      */
     @Test
     void notEnrolledWaitlistedStudentReleasesTheOffer() throws Exception {
-        jdbc.sql("""
-                UPDATE inv_room SET status = 'OUT_OF_SERVICE', oos_since = now(), oos_reason = 'MAINTENANCE'
-                WHERE code IN ('A-509', 'A-510') AND status = 'IN_SERVICE'
-                """).update();
-        StayFlow.Applied app = stay.runRound1("6-bed", "Premium", 18).get(0);
-        assertThat(flow.statuses(app.auth())).containsExactly("Waitlisted");
+        StayFlow.Applied app = waitlistedWithOffer(18);
         String manager = bearer(mvc, MANAGER_A);
         String detail = mvc.perform(multipart("/reconciliations").file(new MockMultipartFile("file", "list.csv",
                 "text/csv", "student_code,reason\nSE190018,Withdrawn\n".getBytes(StandardCharsets.UTF_8)))

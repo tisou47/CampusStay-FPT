@@ -173,10 +173,12 @@ class Wave3QaLoadIT {
         // Registration closed yesterday: the run comes after it.
         jdbc.sql("""
                 INSERT INTO cfg_term (code, name, status, stay_start, stay_end, registration_opens_at,
-                                      registration_closes_at, results_published_at, roommate_hours, deposit_hours,
+                                      registration_closes_at, results_published_at, round2_closes_at, round2_results_by,
+                                      roommate_hours, deposit_hours,
                                       balance_due_at, check_in_start, check_in_end, check_out_by, published_at)
                 VALUES (:code, 'Load Test Term 2032', 'PUBLISHED', DATE '2032-01-05', DATE '2032-04-25',
-                        now() - interval '30 days', now() - interval '1 day', now() + interval '5 days', 48, 48,
+                        now() - interval '30 days', now() - interval '1 day', now() + interval '5 days',
+                        now() + interval '8 days', now() + interval '10 days', 48, 48,
                         now() + interval '20 days', DATE '2032-01-01', DATE '2032-01-04', DATE '2032-04-26', now())
                 ON CONFLICT (code) DO NOTHING
                 """).param("code", LOAD_TERM).update();

@@ -152,13 +152,14 @@ class Wave3QaRegressionIT {
         List<String> ids = new ArrayList<>();
         for (int n : new int[] { 1, 2, 25, 26 }) {
             String auth = bearer(mvc, StayFlow.student(n));
-            ApplyFlow.Applied app = flow.apply(auth, "4-bed", "Basic", "{\"mode\":\"auto\"}");
+            ApplyFlow.Applied app = flow.apply(auth, "2-bed", "Basic", "{\"mode\":\"auto\"}");
             flow.pay(auth, app.depositInvoiceId());
             ids.add("\"" + app.id() + "\"");
         }
         String manager = bearer(mvc, MANAGER_A);
         postJson("/applications/bulk-review", manager, "{\"ids\":[" + String.join(",", ids) + "],\"decision\":\"Approved\"}")
                 .andExpect(status().isOk());
+        flow.closeRegistration(termId);
         String run = JsonPath.read(postJson("/assignment-runs", manager, "{\"termId\":\"%d\"}".formatted(termId))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
         long runId = Long.parseLong(run.substring("RUN-".length()));
