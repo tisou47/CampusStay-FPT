@@ -57,7 +57,7 @@ jobs:
           curl -fsS -o /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://localhost:5173
       - working-directory: web
         env:
-          E2E_CHANNEL: chrome   # the runner's own: the Playwright download hung the job
+          E2E_CHANNEL: chrome   # the runner's own: installing Playwright's took many minutes
         run: npm run test:e2e
       - if: failure()
         uses: actions/upload-artifact@v4

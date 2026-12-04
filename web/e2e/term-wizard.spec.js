@@ -34,9 +34,13 @@ test('Admin creates and publishes a Term through the wizard', async ({ page, req
   const publish = page.getByRole('button', { name: 'Publish the term' })
   // Each step remounts after its save: wait for the next step's address before clicking again, or the click lands
   // on the button of the step being replaced.
-  for (let step = 0; step < 10 && !(await publish.isVisible()); step++) {
+  const next = page.getByRole('button', { name: 'Save and continue' })
+  for (let step = 0; step < 10; step++) {
+    // The review is drawn a moment after its address: ask only once the step shows one of its buttons.
+    await expect(next.or(publish)).toBeVisible()
+    if (await publish.isVisible()) break
     const current = new URL(page.url()).searchParams.get('step')
-    await page.getByRole('button', { name: 'Save and continue' }).click()
+    await next.click()
     await page.waitForURL((url) => url.searchParams.get('step') !== current, { timeout: 20_000 })
     await page.waitForLoadState('networkidle')
   }

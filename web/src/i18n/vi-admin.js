@@ -1,5 +1,7 @@
 /* Vietnamese texts shown only by the Admin portal (ADR-25, WEB-ADM-32); loaded with it, after ./vi-office.js. */
 export default {
+  "Minutes after a Family Day time slot when students are reminded of guests still inside": "Số phút sau khung giờ Ngày thăm thân thì nhắc sinh viên có khách chưa ra",
+  "A Manager rejected the student's \"I have transferred\"": "Quản lý từ chối báo \"Tôi đã chuyển khoản\" của sinh viên",
   "Date: Last 7 days": "Ngày: 7 ngày qua",
   "Move {item} up": "Đưa {item} lên",
   "Move {item} down": "Đưa {item} xuống",
