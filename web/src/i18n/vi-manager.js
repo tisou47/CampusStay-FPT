@@ -14,6 +14,8 @@ export default {
   "They join the next assignment run.": "Các đơn sẽ vào lượt xếp phòng tiếp theo.",
   "Could not approve the applications": "Không duyệt được các đơn",
   "Approve selected ({n})": "Duyệt các đơn đã chọn ({n})",
+  "{n} applications wait for review in {term}.": "{n} đơn đang chờ duyệt ở {term}.",
+  "Show {term}": "Xem {term}",
   "No applications match these filters": "Không có đơn nào khớp bộ lọc",
   "{name} joins the next assignment run.": "{name} sẽ vào lượt xếp phòng tiếp theo.",
   "{name} is notified with your note. The deposit refund follows the refund rules.": "{name} sẽ nhận thông báo kèm ghi chú của bạn. Tiền đặt cọc được hoàn theo quy định hoàn tiền.",
