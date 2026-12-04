@@ -387,7 +387,7 @@ export default {
   "The excess is refunded to the student.": "Phần thừa được hoàn lại cho sinh viên.",
   "This does not pay the Invoice: the whole transfer is refunded to the student.": "Khoản này không thanh toán được hóa đơn: toàn bộ số tiền được hoàn lại cho sinh viên.",
   "I found this amount with this transfer content on the bank statement.": "Tôi đã thấy đúng số tiền và nội dung này trên sao kê ngân hàng.",
-  "Time to pay a next-Term fee issued late, at least (hours)": "Thời gian tối thiểu để đóng tiền phòng kỳ sau khi phát hành trễ (giờ)",
+  "Time to pay a Balance or next-Term fee issued late, at least (hours)": "Thời gian tối thiểu để đóng tiền phòng còn lại hoặc tiền phòng kỳ sau khi phát hành trễ (giờ)",
   "Rejected claims after which only a Manager records the payment (Utility, damage, room change)": "Số lần từ chối xác nhận thì chỉ Quản lý ghi nhận thanh toán (điện nước, hư hỏng, đổi phòng)",
   "Payment claims are overdue for Managers after (hours)": "Xác nhận chuyển khoản bị coi là trễ sau (giờ)",
   "The Manager who decides a refund may not record its transfer": "Quản lý duyệt hoàn tiền không được tự ghi nhận chi",
