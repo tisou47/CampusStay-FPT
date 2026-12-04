@@ -50,8 +50,8 @@ import vn.fpt.campusstay.service.setting.TermCatalog;
  * rejections a Deposit or a Balance is cancelled together with what depends on it. Utility and charge Invoices are
  * debts: they are never cancelled, and a claim made after their due date leaves the date as it was.
  * <p>
- * A claim is confirmed only with the transfer receipt (R-23): one Invoice at a time with its file, or in bulk once a
- * receipt is attached to each claim ({@link #attachReceipt}); claims without one are skipped.
+ * One Invoice at a time is confirmed with the transfer receipt (R-23); in bulk a receipt is optional (user decision
+ * 04/12/2026, for the demo): one attached before ({@link #attachReceipt}) is kept with the payment.
  */
 @Service
 public class PaymentClaimService {
@@ -309,8 +309,8 @@ public class PaymentClaimService {
     }
 
     /**
-     * Confirms the open claims of the Invoices; each is paid, audited and announced on its own. A claim without its
-     * transfer receipt is skipped (R-23).
+     * Confirms the open claims of the Invoices; each is paid, audited and announced on its own, with or without a
+     * receipt.
      */
     @Transactional
     public Confirmed confirm(List<String> invoiceCodes) {
@@ -325,10 +325,6 @@ public class PaymentClaimService {
             if (inv.isEmpty() || claim.isEmpty()) {
                 skipped.add(skip(code, inv.isEmpty() ? "This Invoice does not exist."
                         : "No payment claim is waiting for this Invoice."));
-                continue;
-            }
-            if (claim.get().receiptFileId() == null) {
-                skipped.add(skip(code, "Attach the transfer receipt first."));
                 continue;
             }
             pay(inv.get(), claim.get(), user, claim.get().reference(), claim.get().receiptFileId());
