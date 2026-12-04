@@ -74,13 +74,14 @@ class EscalationIT {
 
     /** Moves the report back in time, as if it had waited that long. */
     private void reportedHoursAgo(String code, int hours) {
-        // Time passes for the request: its stored deadline moves back with it (escalations read sla_due_at).
+        // Time passes for the request: its stored deadline moves back with it (escalations read sla_due_at). The
+        // time comes from the JVM's clock, which the service reads too: the database container's clock may run ahead.
         jdbc.sql("""
-                UPDATE mnt_request SET sla_due_at = sla_due_at - (reported_at - (now() - make_interval(hours => :h))),
-                       reported_at = now() - make_interval(hours => :h)
+                UPDATE mnt_request SET sla_due_at = sla_due_at - (reported_at - :at), reported_at = :at
                 WHERE code = :c
                 """)
-                .param("h", hours).param("c", code).update();
+                .param("at", java.sql.Timestamp.from(java.time.Instant.now().minus(java.time.Duration.ofHours(hours))))
+                .param("c", code).update();
     }
 
     private ResultActions list(String auth) throws Exception {

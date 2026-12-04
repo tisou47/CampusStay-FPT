@@ -34,7 +34,8 @@ import { t, tr } from '@/i18n'
 //   qr: { image, expiresAt } | null (no bank account configured, or not waiting for a transfer),
 //   bank: { name, accountName, accountNumber } | null, transferContent,
 //   claim: { status, claimedAt, reference, rejected, lastRejection: { reason, at, dueAt } | null,
-//            rejectionsToCancel (B8: the Admin's limit, null for Utility and charges), rejectionsLeft (D4) } | null, canClaim }
+//            rejectionsToCancel (B8: the Admin's limit, null for Utility and charges), rejectionsLeft (D4) } | null, canClaim,
+//   bankSimulator (demo: the button stands in for the bank's notification and pays at once) }
 // POST /invoices/:id/claim { reference? } — "I have transferred" (ADR-22): the Invoice waits for a Manager and its
 // deadline stops; a rejection gives the time back (at least 12 hours), too many rejections cancel a Deposit or Balance.
 // POST /invoices/:id/payment/refresh → new { qr }
@@ -107,7 +108,7 @@ function CopyValue({ value, display, className }) {
 
 function Payment({ data, reload }) {
   const { notify, notifyError } = useToast()
-  const { invoice, qr, bank, transferContent, claim, canClaim } = data
+  const { invoice, qr, bank, transferContent, claim, canClaim, bankSimulator } = data
   const paid = invoice.status === 'Paid'
   const waiting = invoice.status === 'Awaiting confirmation'
   const left = useSecondsLeft(qr?.expiresAt)
@@ -117,7 +118,9 @@ function Payment({ data, reload }) {
   const sendClaim = useMutation(() => api.invoices.claim(invoice.id, reference.trim() ? { reference: reference.trim() } : {}), {
     invalidates: ['invoices', 'home'],
     onSuccess: () => {
-      notify({ title: 'Transfer reported', message: t('A manager will check it. The deadline is paused until then.') })
+      notify(bankSimulator
+        ? { title: 'Payment received', message: t('The bank simulator recorded the transfer: the invoice is paid.') }
+        : { title: 'Transfer reported', message: t('A manager will check it. The deadline is paused until then.') })
       reload()
     },
     onError: (e) => notifyError(e, 'Could not report the transfer'),
@@ -350,6 +353,10 @@ function Payment({ data, reload }) {
                 </div>
               </div>
 
+              {bankSimulator && canClaim && (
+                <Note>{t('Demo: the bank simulator is on. The button stands in for the bank telling the dormitory the money arrived (SePay), so the invoice is paid at once.')}</Note>
+              )}
+
               {canClaim ? (
                 <div className="flex flex-col gap-3 rounded-xl bg-subtle/60 p-4 sm:flex-row sm:items-end">
                   <Field label="Bank reference (optional)" className="sm:flex-1">
@@ -363,7 +370,7 @@ function Payment({ data, reload }) {
                     onClick={() => setShowConfirm(true)}
                     disabled={sendClaim.pending}
                   >
-                    {sendClaim.pending ? t('Sending…') : t('I have transferred')}
+                    {sendClaim.pending ? t('Sending…') : bankSimulator ? t('Simulate the bank: money received') : t('I have transferred')}
                   </Button>
                 </div>
               ) : invoice.status === 'Upcoming' ? (

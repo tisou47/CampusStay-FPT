@@ -22,8 +22,8 @@ import vn.fpt.campusstay.service.billing.PaymentClaimService;
 
 /**
  * Payment claims (ADR-22, spec §6.7): the student's "I have transferred" and the Managers' queue, where claims are
- * confirmed or rejected one by one or in bulk. A bulk confirmation needs each claim's transfer receipt attached first
- * (R-23). Invoices are addressed by code.
+ * confirmed or rejected one by one (with the transfer receipt, R-23) or in bulk (receipt optional). Invoices are
+ * addressed by code.
  */
 @RestController
 class PaymentClaimController {

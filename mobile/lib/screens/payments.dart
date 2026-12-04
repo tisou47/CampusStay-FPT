@@ -888,10 +888,15 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
     await _run(() async {
       await Api.post('$_path/claim', reference.isEmpty ? {} : {'reference': reference});
       toast(
-        t(
-          'Transfer reported. A Manager will check it; the deadline is paused until then.',
-          'Đã báo chuyển khoản. Quản lý sẽ kiểm tra; hạn thanh toán tạm dừng trong lúc chờ.',
-        ),
+        _data?.flag('bankSimulator') == true
+            ? t(
+                'The bank simulator recorded the transfer: the invoice is paid.',
+                'Giả lập ngân hàng đã ghi nhận khoản chuyển: hóa đơn đã được thanh toán.',
+              )
+            : t(
+                'Transfer reported. A Manager will check it; the deadline is paused until then.',
+                'Đã báo chuyển khoản. Quản lý sẽ kiểm tra; hạn thanh toán tạm dừng trong lúc chờ.',
+              ),
       );
       await _load();
     });
@@ -1269,8 +1274,17 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
                             hint: 'FT26300012345',
                             maxLength: 60,
                           ),
+                          if (d.flag('bankSimulator'))
+                            Text(
+                              t(
+                                'Demo: the bank simulator is on. The button stands in for the bank telling the dormitory the money arrived (SePay), so the invoice is paid at once.',
+                                'Demo: đang bật giả lập ngân hàng. Nút này thay cho thông báo của ngân hàng (SePay) rằng tiền đã về, nên hóa đơn được thanh toán ngay.',
+                              ),
+                            ),
                           BusyButton(
-                            label: t('I have transferred', 'Tôi đã chuyển khoản'),
+                            label: d.flag('bankSimulator')
+                                ? t('Simulate the bank: money received', 'Giả lập ngân hàng: đã nhận tiền')
+                                : t('I have transferred', 'Tôi đã chuyển khoản'),
                             icon: Icons.send,
                             busy: _busy,
                             onPressed: () => _claim(invoice, content),

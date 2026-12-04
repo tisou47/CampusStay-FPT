@@ -223,9 +223,12 @@ class MoneyAndBedIT {
         checkOut(alloc, staff).andExpect(status().isOk());
     }
 
-    /** TC-REG-703 (R3): an overdue Invoice only claimed as transferred still blocks the next-Term fee. */
+    /**
+     * TC-REG-703: an overdue Utility Invoice blocks the next-Term fee; once claimed as transferred it does not
+     * (user decision 04/12/2026, replaces R3), and a rejected claim blocks it again.
+     */
     @Test
-    void claimedDebtIsStillDebt() throws Exception {
+    void claimedDebtNoLongerBlocksTheFee() throws Exception {
         renewal.resident(23, "A-108", "A", 2);
         renewals.openDue();
         String manager = bearer(mvc, MANAGER_A);
@@ -237,8 +240,9 @@ class MoneyAndBedIT {
         String debt = "INV-TU-" + renewal.allocationOf(23, stay.termId());
         flow.claim(s, fee).andExpect(status().isConflict());
         flow.claim(s, debt).andExpect(status().isOk());
+        rejectClaim(manager, debt);
         flow.claim(s, fee).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("UTILITY_OVERDUE"));
-        flow.confirm(debt).andExpect(status().isOk());
+        flow.claim(s, debt).andExpect(status().isOk());
         flow.claim(s, fee).andExpect(status().isOk());
     }
 
