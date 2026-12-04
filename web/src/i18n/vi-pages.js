@@ -802,7 +802,6 @@ export default {
   "in progress": "đang diễn ra",
   "Application cancelled before results are published": "Hủy đơn trước khi công bố kết quả",
   "Application cancelled after results, before Check-in": "Hủy đơn sau khi có kết quả, trước khi nhận phòng",
-  "Check-out before the end of the Term (unused days)": "Trả phòng trước khi hết học kỳ (số ngày chưa ở)",
   "Utility Deposit at Check-out, minus unpaid Utility and damage": "Cọc điện nước khi trả phòng, trừ điện nước chưa trả và hư hỏng",
   "Not allocated": "Chưa xếp phòng",
   "A transfer that arrives after the QR expires is still accepted": "Khoản chuyển đến sau khi mã QR hết hạn vẫn được chấp nhận",

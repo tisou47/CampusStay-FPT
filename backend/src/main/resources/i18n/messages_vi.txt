@@ -742,7 +742,6 @@ Alert Managers about undecided requests before the decision deadline (hours) ⟶
 Application cancelled before results are published ⟶ Hủy đơn trước khi công bố kết quả
 Application not approved by the dormitory office (the whole Deposit) ⟶ Đơn không được ban quản lý duyệt (hoàn toàn bộ tiền đặt cọc)
 Application cancelled after results, before Check-in ⟶ Hủy đơn sau khi có kết quả, trước khi nhận phòng
-Check-out before the end of the Term (unused days) ⟶ Trả phòng trước khi hết học kỳ (số ngày chưa ở)
 Utility Deposit at Check-out, minus unpaid Utility and damage ⟶ Tiền đặt cọc điện nước khi trả phòng, trừ điện nước chưa trả và hư hỏng
 Balance not paid by its deadline (the Deposit is kept) ⟶ Không thanh toán tiền phòng còn lại đúng hạn (giữ lại tiền đặt cọc)
 Stay ended because the student is no longer enrolled (unused room fee) ⟶ Chấm dứt ở vì sinh viên không còn theo học (tiền phòng chưa dùng)

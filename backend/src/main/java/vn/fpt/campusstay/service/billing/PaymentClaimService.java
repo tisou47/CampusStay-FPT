@@ -168,9 +168,11 @@ public class PaymentClaimService {
         if (PLACE_TYPES.contains(inv.type()) && !now.isBefore(inv.dueAt())) {
             throw ApiException.conflict("DEADLINE_PASSED", "The deadline of this Invoice has passed.");
         }
-        // Utility debt is never carried into the next Term (spec §6.7 step 6).
+        // Utility debt is never carried into the next Term (spec §6.7 step 6). One already claimed as transferred does
+        // not block: a Manager slow to decide must not cost the next-Term Bed at M7 (user decision 04/12/2026); a
+        // rejected claim makes it Overdue again and the Utility debt rules act on it.
         if (inv.type().equals("TERM_FEE") && jdbc.sql("SELECT count(*) FROM bil_invoice i WHERE i.student_id = :s "
-                + "AND i.type = 'UTILITY' AND " + InvoiceStore.DEBT).param("s", inv.studentId()).query(Long.class)
+                + "AND i.type = 'UTILITY' AND i.status = 'OVERDUE'").param("s", inv.studentId()).query(Long.class)
                 .single() > 0) {
             throw ApiException.conflict("UTILITY_OVERDUE",
                     "Pay your overdue Utility Invoice first, then the next-Term fee.");
@@ -371,9 +373,9 @@ public class PaymentClaimService {
         if (received != null && received < inv.amount()) {
             throw ApiException.conflict("AMOUNT_SHORT", "The transfer is less than the Invoice. Return it, or wait for the rest.");
         }
-        pay(inv, claim, user, ref != null ? ref : claim.reference(), receiptId);
+        long payment = pay(inv, claim, user, ref != null ? ref : claim.reference(), receiptId);
         if (received != null && received > inv.amount()) {
-            billing.refundTransfer(inv.id(), inv.id(), received - inv.amount(), "Overpaid · " + inv.code());
+            billing.refundTransfer(inv.id(), payment, received - inv.amount(), "Overpaid · " + inv.code());
         }
     }
 
@@ -535,18 +537,20 @@ public class PaymentClaimService {
         return id;
     }
 
-    /** Pays the Invoice at the time of the claim (spec §6.7: only a confirmed claim's time counts). */
-    private void pay(InvoiceStore.Invoice inv, Claim claim, AuthenticatedUser user, String reference, Long receiptId) {
+    /** Pays the Invoice at the time of the claim (spec §6.7: only a confirmed claim's time counts). @return the payment */
+    private long pay(InvoiceStore.Invoice inv, Claim claim, AuthenticatedUser user, String reference, Long receiptId) {
         Instant now = Instant.now(clock);
+        long payment;
         try {
-            jdbc.sql("""
+            payment = jdbc.sql("""
                     INSERT INTO bil_payment (invoice_id, amount, method, claim_id, reference, receipt_file_id, paid_at,
                                              confirmed_by)
-                    VALUES (:invoice, :amount, 'TRANSFER', :claim, :reference, :receipt, :paidAt, :by)
+                    VALUES (:invoice, :amount, 'TRANSFER', :claim, :reference, :receipt, :paidAt, :by) RETURNING id
                     """)
                     .param("invoice", inv.id()).param("amount", inv.amount()).param("claim", claim.id())
                     .param("reference", reference).param("receipt", receiptId)
-                    .param("paidAt", Timestamp.from(claim.claimedAt())).param("by", user.userId()).update();
+                    .param("paidAt", Timestamp.from(claim.claimedAt())).param("by", user.userId())
+                    .query(Long.class).single();
         } catch (DuplicateKeyException e) {
             throw ApiException.conflict("ALREADY_PAID", "This Invoice is already paid.");
         }
@@ -564,6 +568,7 @@ public class PaymentClaimService {
                         : Map.of("amount", inv.amount(), "method", "Bank transfer", "receipt", true));
         events.publishEvent(new PaymentConfirmed(inv.id(), inv.code(), inv.studentId(), inv.applicationId(),
                 inv.allocationId(), inv.type(), inv.title(), inv.amount(), claim.claimedAt()));
+        return payment;
     }
 
     /** The Invoice in the Manager's scope, locked; an Invoice outside it does not exist for them. */
