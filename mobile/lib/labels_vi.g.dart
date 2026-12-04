@@ -5,26 +5,21 @@ const apiLabels = <String, String>{
   '2-bed': '2 giường',
   '4-bed': '4 giường',
   '6-bed': '6 giường',
-  'A Bed swap was accepted, declined or decided':
-      'Hoán đổi giường được chấp nhận, từ chối hoặc quyết định',
+  'A Bed swap was accepted, declined or decided': 'Hoán đổi giường được chấp nhận, từ chối hoặc quyết định',
   'A Manager assigned an escalated request': 'Quản lý giao một yêu cầu quá hạn',
-  'A Manager has not verified your account yet. You can apply once it is verified.': 'Quản lý chưa xác minh tài khoản của bạn. Bạn có thể đăng ký khi tài khoản đã được xác minh.',
-  'A Manager is active and every Block has Staff':
-      'Đã có Quản lý hoạt động và mọi tòa đều có nhân viên',
-  'A Manager requested a registration period':
-      'Một Quản lý đề nghị mở đợt đăng ký',
-  'A Room visit is set within (days)':
-      'Số ngày tối đa cho phép đặt lịch hẹn xuống phòng',
-  'A Round-1 proposal of this Term is still in review. Commit or discard it before Round 2.': 'Đề xuất vòng 1 của học kỳ này vẫn đang được xem xét. Hãy chốt hoặc hủy trước khi chạy vòng 2.',
+  'A Manager has not verified your account yet. You can apply once it is verified.':
+      'Quản lý chưa xác minh tài khoản của bạn. Bạn có thể đăng ký khi tài khoản đã được xác minh.',
+  'A Manager is active and every Block has Staff': 'Đã có Quản lý hoạt động và mọi tòa đều có nhân viên',
+  'A Manager requested a registration period': 'Một Quản lý đề nghị mở đợt đăng ký',
+  'A Room visit is set within (days)': 'Số ngày tối đa cho phép đặt lịch hẹn xuống phòng',
+  'A Round-1 proposal of this Term is still in review. Commit or discard it before Round 2.':
+      'Đề xuất vòng 1 của học kỳ này vẫn đang được xem xét. Hãy chốt hoặc hủy trước khi chạy vòng 2.',
   'A Term was published': 'Một học kỳ được công bố',
-  'A move to another Block is decided by a Manager.':
-      'Việc chuyển sang tòa khác do Quản lý quyết định.',
-  'A priority group is not in the list.':
-      'Có nhóm ưu tiên không có trong danh sách.',
+  'A move to another Block is decided by a Manager.': 'Việc chuyển sang tòa khác do Quản lý quyết định.',
+  'A priority group is not in the list.': 'Có nhóm ưu tiên không có trong danh sách.',
   'A published Term keeps the Room Types and Room Classes it offers.':
       'Học kỳ đã công bố giữ nguyên các loại phòng và hạng phòng đã mở.',
-  'A resident left a Room, so its door code must be changed':
-      'Một sinh viên rời phòng nên cần đổi mã cửa của phòng',
+  'A resident left a Room, so its door code must be changed': 'Một sinh viên rời phòng nên cần đổi mã cửa của phòng',
   'A student invites you as roommate': 'Một sinh viên mời bạn ở cùng phòng',
   'A student proposes a swap': 'Một sinh viên đề nghị hoán đổi',
   'A transfer that arrives after the QR expires is still accepted':
@@ -39,10 +34,10 @@ const apiLabels = <String, String>{
   'Actor': 'Người thực hiện',
   'Add a note before rejecting. The student sees this note.':
       'Hãy ghi chú trước khi từ chối. Sinh viên sẽ thấy ghi chú này.',
-  'Add an active Manager account':
-      'Hãy thêm một tài khoản Quản lý đang hoạt động',
+  'Add an active Manager account': 'Hãy thêm một tài khoản Quản lý đang hoạt động',
   'Add rule': 'Thêm quy tắc',
-  'Add your phone and emergency contact on the Personal info step.': 'Hãy thêm số điện thoại và người liên hệ khẩn cấp ở bước Thông tin cá nhân.',
+  'Add your phone and emergency contact on the Personal info step.':
+      'Hãy thêm số điện thoại và người liên hệ khẩn cấp ở bước Thông tin cá nhân.',
   'Adm': 'AD',
   'After the current Term': 'Sau học kỳ hiện tại',
   'Air conditioner': 'Máy lạnh',
@@ -56,14 +51,12 @@ const apiLabels = <String, String>{
   'All students': 'Mọi sinh viên',
   'Allocated': 'Đã xếp phòng',
   'Allocation': 'Chỗ ở',
-  'Allocation committed and results published':
-      'Chốt xếp phòng và công bố kết quả',
+  'Allocation committed and results published': 'Chốt xếp phòng và công bố kết quả',
   'Amount': 'Số tiền',
   'An email the Admin sends to students (channel Email and push)':
       'Email Admin gửi cho sinh viên (kênh email và thông báo đẩy)',
   'An inspection checklist is published': 'Đã công bố danh mục kiểm tra phòng',
-  'An inspection run that includes the student':
-      'Đợt kiểm tra có phòng của sinh viên',
+  'An inspection run that includes the student': 'Đợt kiểm tra có phòng của sinh viên',
   'Announcement': 'Tin',
   'Any overdue Invoice from earlier Terms blocks a new Application':
       'Hóa đơn quá hạn từ các học kỳ trước sẽ chặn đơn mới',
@@ -72,19 +65,17 @@ const apiLabels = <String, String>{
   'Applicants of a Term': 'Người đăng ký một học kỳ',
   'Application': 'Đơn đăng ký',
   'Application cancelled': 'Đã hủy đơn',
-  'Application cancelled after results, before Check-in':
-      'Hủy đơn sau khi có kết quả, trước khi nhận phòng',
-  'Application cancelled before results are published':
-      'Hủy đơn trước khi công bố kết quả',
+  'Application cancelled after results, before Check-in': 'Hủy đơn sau khi có kết quả, trước khi nhận phòng',
+  'Application cancelled before results are published': 'Hủy đơn trước khi công bố kết quả',
   'Application created': 'Đã tạo đơn',
   'Application created, Deposit not yet paid': 'Đã tạo đơn, chưa đóng cọc',
-  'Application created; the Deposit is due within {n} hours':
-      'Đã tạo đơn; hạn đóng tiền đặt cọc trong {n} giờ',
+  'Application created; the Deposit is due within {n} hours': 'Đã tạo đơn; hạn đóng tiền đặt cọc trong {n} giờ',
   'Application not approved by the dormitory office (the whole Deposit)':
       'Đơn không được văn phòng ký túc xá duyệt (hoàn toàn bộ tiền cọc)',
   'Application rejected by a Manager': 'Quản lý từ chối đơn đăng ký',
   'Application submitted': 'Đã nộp đơn',
-  'Application wizard (stay length) and extension requests (the most Terms of a Stay)': 'Trình đăng ký (Gia hạn) và yêu cầu gia hạn (số học kỳ tối đa của hợp đồng ở)',
+  'Application wizard (stay length) and extension requests (the most Terms of a Stay)':
+      'Trình đăng ký (Gia hạn) và yêu cầu gia hạn (số học kỳ tối đa của hợp đồng ở)',
   'Application wizard and extension requests': 'Đăng ký ở và yêu cầu gia hạn',
   'Application wizard: the stay length is at most the semesters the student has left':
       'Trình đăng ký: Gia hạn không vượt quá số học kỳ còn lại của sinh viên',
@@ -92,8 +83,7 @@ const apiLabels = <String, String>{
   'Application {id}': 'Đơn {id}',
   'Applications': 'Đơn đăng ký',
   'Applied': 'Đã nộp đơn',
-  'Applies when no routing rule matched the request':
-      'Áp dụng khi yêu cầu không khớp quy tắc điều phối nào',
+  'Applies when no routing rule matched the request': 'Áp dụng khi yêu cầu không khớp quy tắc điều phối nào',
   'Apply for a Bed and pay Invoices': 'Đăng ký giường và thanh toán hóa đơn',
   'Approve assignment proposals': 'Duyệt đề xuất xếp phòng',
   'Approve extension requests of eligible students automatically':
@@ -109,8 +99,7 @@ const apiLabels = <String, String>{
   'Assign Staff to Block {codes}': 'Hãy phân công nhân viên cho Tòa {codes}',
   'Assigned': 'Đã giao',
   'Assigned to {name}': 'Đã giao cho {name}',
-  'Assigned to {name} (routing rule)':
-      'Đã giao cho {name} (theo quy tắc điều phối)',
+  'Assigned to {name} (routing rule)': 'Đã giao cho {name} (theo quy tắc điều phối)',
   'Assigned – unpaid': 'Đã xếp chỗ – chưa thanh toán',
   'Assignee': 'Phụ trách',
   'Assignment': 'Xếp phòng',
@@ -122,17 +111,13 @@ const apiLabels = <String, String>{
   'Awaiting confirmation': 'Chờ xác nhận',
   'Awaiting extension': 'Chờ gia hạn',
   'Balance': 'Tiền phòng còn lại',
-  'Balance Invoices issued when the assignment is committed':
-      'Hóa đơn tiền phòng còn lại phát hành khi chốt xếp phòng',
-  'Balance and next-Term fee reminders':
-      'Nhắc tiền phòng còn lại và phí học kỳ sau',
+  'Balance Invoices issued when the assignment is committed': 'Hóa đơn tiền phòng còn lại phát hành khi chốt xếp phòng',
+  'Balance and next-Term fee reminders': 'Nhắc tiền phòng còn lại và phí học kỳ sau',
   'Balance due': 'Hạn tiền phòng còn lại',
-  'Balance due after the assignment (days)':
-      'Hạn tiền phòng còn lại sau khi xếp phòng (ngày)',
+  'Balance due after the assignment (days)': 'Hạn tiền phòng còn lại sau khi xếp phòng (ngày)',
   'Balance not paid by its deadline (the Deposit is kept)':
       'Không thanh toán tiền phòng còn lại đúng hạn (giữ lại tiền đặt cọc)',
-  'Balance not paid · Room {room}':
-      'Chưa thanh toán tiền phòng còn lại · Phòng {room}',
+  'Balance not paid · Room {room}': 'Chưa thanh toán tiền phòng còn lại · Phòng {room}',
   'Balance paid': 'Đã thanh toán tiền phòng còn lại',
   'Balcony': 'Ban công',
   'Bank reference': 'Mã giao dịch ngân hàng',
@@ -150,8 +135,7 @@ const apiLabels = <String, String>{
   'Blocks used': 'Tòa sử dụng',
   'Board match': 'Ghép từ bảng tin',
   'Both students continue next Term': 'Cả hai sinh viên ở tiếp học kỳ sau',
-  'Both students still hold their next-Term Beds':
-      'Cả hai sinh viên vẫn giữ giường học kỳ sau',
+  'Both students still hold their next-Term Beds': 'Cả hai sinh viên vẫn giữ giường học kỳ sau',
   'Broken': 'Hỏng',
   'Brother': 'Anh/em trai',
   'Buildings and rooms': 'Tòa và phòng',
@@ -162,8 +146,7 @@ const apiLabels = <String, String>{
   'Campus time, on the reminder day.': 'Giờ Việt Nam, vào ngày nhắc.',
   'Cancelled': 'Đã hủy',
   'Cancelled by you': 'Bạn đã hủy',
-  'Cancelled, rejected or expired Applications do not count':
-      'Đơn đã hủy, bị từ chối hoặc hết hạn không tính',
+  'Cancelled, rejected or expired Applications do not count': 'Đơn đã hủy, bị từ chối hoặc hết hạn không tính',
   'Category': 'Danh mục',
   'Central Highlands': 'Tây Nguyên',
   'Central Vietnam': 'Miền Trung',
@@ -171,8 +154,7 @@ const apiLabels = <String, String>{
   'Change needed': 'Cần đổi mã',
   'Check out at the desk by {date}.': 'Hãy trả phòng tại quầy trước {date}.',
   'Check students in and out': 'Làm thủ tục nhận và trả phòng',
-  'Check the student who lives in this Bed out first.':
-      'Hãy làm trả phòng cho sinh viên đang ở giường này trước.',
+  'Check the student who lives in this Bed out first.': 'Hãy làm trả phòng cho sinh viên đang ở giường này trước.',
   'Check value': 'Cần kiểm tra',
   'Check-in': 'Nhận phòng',
   'Check-in and check-out desk': 'Quầy nhận / trả phòng',
@@ -182,8 +164,7 @@ const apiLabels = <String, String>{
   'Check-in inventory': 'Kiểm kê nhận phòng',
   'Check-in inventory confirmed': 'Biên bản kiểm kê nhận phòng đã được chốt',
   'Check-in inventory filed': 'Sinh viên đã nộp biên bản kiểm kê nhận phòng',
-  'Check-in opens {date} · {n} expected':
-      'Mở nhận phòng ngày {date} · dự kiến {n} người',
+  'Check-in opens {date} · {n} expected': 'Mở nhận phòng ngày {date} · dự kiến {n} người',
   'Check-in starts': 'Bắt đầu nhận phòng',
   'Check-in until': 'Nhận phòng đến',
   'Check-in week': 'Tuần nhận phòng',
@@ -192,22 +173,18 @@ const apiLabels = <String, String>{
   'Check-in {range}': 'Nhận phòng {range}',
   'Check-out': 'Trả phòng',
   'Check-out balance': 'Quyết toán khi trả phòng',
-  'Check-out before the end of the Term (unused days)':
-      'Trả phòng trước khi hết học kỳ (số ngày chưa ở)',
+  'Check-out before the end of the Term (unused days)': 'Trả phòng trước khi hết học kỳ (số ngày chưa ở)',
   'Check-out by': 'Trả phòng trước',
   'Check-out completed · {date}': 'Trả phòng thành công · {date}',
-  'Check-out: Utility Deposit settlement':
-      'Trả phòng: quyết toán cọc điện nước',
+  'Check-out: Utility Deposit settlement': 'Trả phòng: quyết toán cọc điện nước',
   'Checked in': 'Đã nhận phòng',
   'Checked in the Room': 'Đã kiểm tại phòng',
   'Checked out': 'Đã trả phòng',
   'Checked with Staff': 'Đã kiểm cùng nhân viên',
   'Chinese Language': 'Ngôn ngữ Trung Quốc',
-  'Choose a Room from the Round 2 options':
-      'Chọn phòng trong các lựa chọn vòng 2',
+  'Choose a Room from the Round 2 options': 'Chọn phòng trong các lựa chọn vòng 2',
   'Choose a category.': 'Hãy chọn danh mục.',
-  'Choose a page of the student portal.':
-      'Hãy chọn một trang của cổng sinh viên.',
+  'Choose a page of the student portal.': 'Hãy chọn một trang của cổng sinh viên.',
   'Cleaning': 'Vệ sinh',
   'Close period': 'Chốt kỳ',
   'Closed': 'Đã đóng',
@@ -221,7 +198,8 @@ const apiLabels = <String, String>{
   'Condition levels': 'Mức tình trạng',
   'Configure Terms, prices and rules': 'Cấu hình học kỳ, giá và quy định',
   'Confirm': 'Xác nhận',
-  'Confirm or reject payment claims (one by one or in bulk)': 'Xác nhận hoặc từ chối các khoản báo chuyển khoản (từng khoản hoặc hàng loạt)',
+  'Confirm or reject payment claims (one by one or in bulk)':
+      'Xác nhận hoặc từ chối các khoản báo chuyển khoản (từng khoản hoặc hàng loạt)',
   'Confirm the fees and refund rules': 'Hãy xác nhận phí và quy định hoàn tiền',
   'Confirmed': 'Đã xác nhận',
   'Connected': 'Đã kết nối',
@@ -231,24 +209,18 @@ const apiLabels = <String, String>{
   'Corridor': 'Hành lang',
   'Counted from today: the student is not left waiting longer.':
       'Tính từ hôm nay: tránh để sinh viên phải chờ quá lâu.',
-  'Create Staff accounts and choose their Blocks':
-      'Tạo tài khoản Nhân viên và chọn tòa của họ',
+  'Create Staff accounts and choose their Blocks': 'Tạo tài khoản Nhân viên và chọn tòa của họ',
   'Created from inspection {code}': 'Tạo từ đợt kiểm tra {code}',
   'Critical': 'Nghiêm trọng',
   'Currently enrolled': 'Đang học',
   'Damage': 'Bồi thường hư hỏng',
   'Damage charge': 'Phí hư hỏng',
   'Damaged': 'Hư hỏng',
-  'Damaged at the check-out of Room {room} · Bed {bed}':
-      'Hư hỏng khi trả phòng {room} · giường {bed}',
-  'Damaged at the check-out of Room {room} · Bed {bed}: {note}':
-      'Hư hỏng khi trả phòng {room} · giường {bed}: {note}',
-  'Days after a month ends to close its meter period':
-      'Số ngày sau cuối tháng để chốt kỳ điện nước',
-  'Days between the final warning and the termination':
-      'Số ngày từ cảnh báo cuối đến khi chấm dứt ở',
-  'Days to move out after a termination notice':
-      'Số ngày phải chuyển đi sau thông báo chấm dứt ở',
+  'Damaged at the check-out of Room {room} · Bed {bed}': 'Hư hỏng khi trả phòng {room} · giường {bed}',
+  'Damaged at the check-out of Room {room} · Bed {bed}: {note}': 'Hư hỏng khi trả phòng {room} · giường {bed}: {note}',
+  'Days after a month ends to close its meter period': 'Số ngày sau cuối tháng để chốt kỳ điện nước',
+  'Days between the final warning and the termination': 'Số ngày từ cảnh báo cuối đến khi chấm dứt ở',
+  'Days to move out after a termination notice': 'Số ngày phải chuyển đi sau thông báo chấm dứt ở',
   'Deadline passed': 'Quá hạn',
   'Deadlines and reminders': 'Thời hạn và nhắc nhở',
   'Decide': 'Quyết định',
@@ -256,8 +228,7 @@ const apiLabels = <String, String>{
   'Decide refunds': 'Quyết định hoàn tiền',
   'Decision deadline (M4)': 'Hạn quyết định (M4)',
   'Declined': 'Đã từ chối',
-  'Default {amount}, collected with the Balance.':
-      'Mặc định {amount}, thu cùng tiền phòng còn lại.',
+  'Default {amount}, collected with the Balance.': 'Mặc định {amount}, thu cùng tiền phòng còn lại.',
   'Demo data': 'Dữ liệu demo',
   'Deposit': 'Tiền đặt cọc',
   'Deposit ({n}%)': 'Tiền đặt cọc ({n}%)',
@@ -265,8 +236,7 @@ const apiLabels = <String, String>{
   'Deposit and refunds': 'Tiền đặt cọc và hoàn tiền',
   'Deposit paid': 'Đã đóng cọc',
   'Deposit paid, Application submitted': 'Đã đóng cọc, đơn đã được nộp',
-  'Deposit paid; the Application is submitted':
-      'Đã đóng tiền đặt cọc; đơn đã được nộp',
+  'Deposit paid; the Application is submitted': 'Đã đóng tiền đặt cọc; đơn đã được nộp',
   'Deposit payment (hours)': 'Đóng tiền đặt cọc (giờ)',
   'Deposit payment window (hours)': 'Thời hạn thanh toán tiền đặt cọc (giờ)',
   'Deposit transfer not confirmed': 'Chuyển khoản tiền cọc chưa được xác nhận',
@@ -296,10 +266,8 @@ const apiLabels = <String, String>{
   'Early leave': 'Rời sớm',
   'Electrical': 'Điện',
   'Electricity': 'Điện',
-  'Electricity difference always accepted (kWh)':
-      'Chênh lệch điện luôn được chấp nhận (kWh)',
-  'Electricity use accepted per resident and hour (kWh)':
-      'Mức điện tiêu thụ chấp nhận thêm mỗi người/giờ (kWh)',
+  'Electricity difference always accepted (kWh)': 'Chênh lệch điện luôn được chấp nhận (kWh)',
+  'Electricity use accepted per resident and hour (kWh)': 'Mức điện tiêu thụ chấp nhận thêm mỗi người/giờ (kWh)',
   'Eligibility Rules': 'Điều kiện đăng ký',
   'Empty Rooms': 'Phòng trống',
   'End a stay when the Utility debt reaches the Utility Deposit':
@@ -311,12 +279,10 @@ const apiLabels = <String, String>{
   'Enrolled': 'Đang học',
   'Enrolled list': 'Danh sách đang học',
   'Enrolled list of the next Term': 'Danh sách đang học của học kỳ sau',
-  'Enrollment status from the student directory is Enrolled':
-      'Tình trạng học trong danh bạ sinh viên là Đang học',
+  'Enrollment status from the student directory is Enrolled': 'Tình trạng học trong danh bạ sinh viên là Đang học',
   'Enter a new password.': 'Hãy nhập mật khẩu mới.',
   'Enter a valid email.': 'Nhập email hợp lệ.',
-  'Enter both readings as numbers of 0 or more.':
-      'Hãy nhập cả hai chỉ số bằng số từ 0 trở lên.',
+  'Enter both readings as numbers of 0 or more.': 'Hãy nhập cả hai chỉ số bằng số từ 0 trở lên.',
   'Enter both readings as numbers.': 'Hãy nhập cả hai chỉ số bằng số.',
   'Enter your current password.': 'Hãy nhập mật khẩu hiện tại.',
   'Enter your email.': 'Hãy nhập email của bạn.',
@@ -328,10 +294,8 @@ const apiLabels = <String, String>{
   'Every month': 'Hằng tháng',
   'Every week': 'Hằng tuần',
   'Expired': 'Hết hạn',
-  'Expired: the Deposit transfer was rejected {n} times':
-      'Hết hạn: chuyển khoản tiền cọc bị từ chối {n} lần',
-  'Expired: the Deposit was not paid in time':
-      'Hết hạn: chưa đóng tiền cọc đúng hạn',
+  'Expired: the Deposit transfer was rejected {n} times': 'Hết hạn: chuyển khoản tiền cọc bị từ chối {n} lần',
+  'Expired: the Deposit was not paid in time': 'Hết hạn: chưa đóng tiền cọc đúng hạn',
   'Export': 'Xuất dữ liệu',
   'Extension': 'Gia hạn',
   'Extension requests': 'Yêu cầu gia hạn',
@@ -344,16 +308,14 @@ const apiLabels = <String, String>{
   'Fan': 'Quạt',
   'Father': 'Cha',
   'Fees and Refunds': 'Phí và hoàn tiền',
-  'Fees and refund rules are confirmed':
-      'Đã xác nhận phí và quy định hoàn tiền',
+  'Fees and refund rules are confirmed': 'Đã xác nhận phí và quy định hoàn tiền',
   'Female': 'Nữ',
   'Final': 'Đã chốt',
   'Final run': 'Lượt chính thức',
   'Final warning': 'Cảnh báo cuối',
   'Final warning: Utility debt': 'Cảnh báo cuối: nợ tiền điện nước',
   'Finance': 'Tài chính',
-  'First payment reminder (days before the deadline)':
-      'Nhắc thanh toán lần 1 (số ngày trước hạn)',
+  'First payment reminder (days before the deadline)': 'Nhắc thanh toán lần 1 (số ngày trước hạn)',
   'First-year students': 'Sinh viên năm nhất',
   'Fix confirmed by the student': 'Sinh viên xác nhận đã sửa xong',
   'Fixture': 'Thiết bị gắn cố định',
@@ -363,8 +325,7 @@ const apiLabels = <String, String>{
   'Followed': 'Chuyển theo',
   'For': 'Cho',
   'Forfeited': 'Mất chỗ',
-  'Four Beds; roommates matched automatically':
-      'Bốn giường; bạn cùng phòng được ghép tự động',
+  'Four Beds; roommates matched automatically': 'Bốn giường; bạn cùng phòng được ghép tự động',
   'Fresh system': 'Hệ thống mới',
   'Fri': 'T6',
   'Friday': 'Thứ Sáu',
@@ -373,10 +334,8 @@ const apiLabels = <String, String>{
   'Furniture': 'Nội thất',
   'Furniture item': 'Món nội thất',
   'Furniture type': 'Loại nội thất',
-  'Furniture: register items and transfer them between Blocks':
-      'Nội thất: ghi nhận đồ mới và điều chuyển giữa các tòa',
-  'Furniture: status, Block store and moves inside a Block':
-      'Nội thất: tình trạng, kho tòa và chuyển đồ trong một tòa',
+  'Furniture: register items and transfer them between Blocks': 'Nội thất: ghi nhận đồ mới và điều chuyển giữa các tòa',
+  'Furniture: status, Block store and moves inside a Block': 'Nội thất: tình trạng, kho tòa và chuyển đồ trong một tòa',
   'Good': 'Tốt',
   'Google sign-in': 'Đăng nhập Google',
   'Graduated': 'Đã tốt nghiệp',
@@ -388,8 +347,7 @@ const apiLabels = <String, String>{
   'Health': 'Sức khỏe',
   'High': 'Cao',
   'High priority, not resolved yet.': 'Ưu tiên cao, chưa được xử lý.',
-  'Highest Floor for bulk Room generation':
-      'Tầng cao nhất khi tạo phòng hàng loạt',
+  'Highest Floor for bulk Room generation': 'Tầng cao nhất khi tạo phòng hàng loạt',
   'Hometown far from campus': 'Quê xa trường',
   'Hometown outside the Southeast region': 'Quê ngoài khu vực Đông Nam Bộ',
   'Hotel Management': 'Quản trị khách sạn',
@@ -401,8 +359,7 @@ const apiLabels = <String, String>{
   'Housing Administrator': 'Quản trị ký túc xá',
   'I have transferred': 'Tôi đã chuyển khoản',
   'Import': 'Nhập từ tệp',
-  'Import, verify, lock and edit student accounts':
-      'Nhập, xác minh, khóa và sửa tài khoản sinh viên',
+  'Import, verify, lock and edit student accounts': 'Nhập, xác minh, khóa và sửa tài khoản sinh viên',
   'Important': 'Quan trọng',
   'In progress': 'Đang xử lý',
   'In repair': 'Đang sửa',
@@ -413,8 +370,7 @@ const apiLabels = <String, String>{
   'In use': 'Đang dùng',
   'In {term} the student moves to Room {room} · Bed {bed}.':
       'Trong {term}, sinh viên chuyển sang phòng {room} · Giường {bed}.',
-  'In {term} you move to Room {room} · Bed {bed}.':
-      'Trong {term}, bạn chuyển sang phòng {room} · Giường {bed}.',
+  'In {term} you move to Room {room} · Bed {bed}.': 'Trong {term}, bạn chuyển sang phòng {room} · Giường {bed}.',
   'Inactive': 'Ngưng dùng',
   'Info': 'Thông tin',
   'Information Assurance': 'An toàn thông tin',
@@ -426,8 +382,7 @@ const apiLabels = <String, String>{
   'Internet of Things': 'Internet vạn vật',
   'Inventory': 'Phòng và giường',
   'Invited': 'Đã mời',
-  'Invited roommate pairs share a Room':
-      'Cặp bạn cùng phòng đã mời được xếp chung phòng',
+  'Invited roommate pairs share a Room': 'Cặp bạn cùng phòng đã mời được xếp chung phòng',
   'Invoice': 'Hóa đơn',
   'Invoice overdue reminder': 'Nhắc hóa đơn quá hạn',
   'Invoices': 'Hóa đơn',
@@ -442,27 +397,21 @@ const apiLabels = <String, String>{
   'Kind': 'Loại',
   'Korean Language': 'Ngôn ngữ Hàn Quốc',
   'Late check-in': 'Nhận phòng muộn',
-  'Late check-in approved until {date}':
-      'Được duyệt nhận phòng muộn đến {date}',
+  'Late check-in approved until {date}': 'Được duyệt nhận phòng muộn đến {date}',
   'Late check-in decided by a Manager': 'Quản lý quyết định nhận phòng muộn',
   'Late check-in decisions': 'Quyết định nhận phòng muộn',
   'Leavers': 'Sinh viên rời đi',
   'Leavers list': 'Danh sách rời trường',
   'Locked': 'Đã khóa',
-  'Longest decision time for Room-Change Requests (hours)':
-      'Thời gian quyết định dài nhất cho yêu cầu đổi phòng (giờ)',
-  'Longest escalation timer for normal requests (hours)':
-      'Thời hạn dài nhất cho yêu cầu bình thường (giờ)',
-  'Longest escalation timer for urgent requests (hours)':
-      'Thời hạn dài nhất cho yêu cầu khẩn cấp (giờ)',
-  'Longest late check-in after the check-in end (days)':
-      'Nhận phòng muộn tối đa sau hạn nhận phòng (ngày)',
+  'Longest decision time for Room-Change Requests (hours)': 'Thời gian quyết định dài nhất cho yêu cầu đổi phòng (giờ)',
+  'Longest escalation timer for normal requests (hours)': 'Thời hạn dài nhất cho yêu cầu bình thường (giờ)',
+  'Longest escalation timer for urgent requests (hours)': 'Thời hạn dài nhất cho yêu cầu khẩn cấp (giờ)',
+  'Longest late check-in after the check-in end (days)': 'Nhận phòng muộn tối đa sau hạn nhận phòng (ngày)',
   'Low': 'Thấp',
   'Low fit': 'Độ hợp thấp',
   'Maintenance': 'Bảo trì',
   'Maintenance Request': 'Yêu cầu bảo trì',
-  'Maintenance Request status or public update':
-      'Trạng thái hoặc cập nhật công khai của yêu cầu bảo trì',
+  'Maintenance Request status or public update': 'Trạng thái hoặc cập nhật công khai của yêu cầu bảo trì',
   'Maintenance Requests': 'Yêu cầu bảo trì',
   'Maintenance Requests: {codes}': 'Đơn bảo trì: {codes}',
   'Maintenance Technician': 'Kỹ thuật viên bảo trì',
@@ -470,20 +419,17 @@ const apiLabels = <String, String>{
   'Major difference': 'Lệch lớn',
   'Male': 'Nam',
   'Manage Buildings and Rooms': 'Quản lý tòa nhà và phòng',
-  'Manage staff, routing and Block settings':
-      'Quản lý nhân viên, điều phối và cài đặt tòa',
+  'Manage staff, routing and Block settings': 'Quản lý nhân viên, điều phối và cài đặt tòa',
   'Manage users and roles': 'Quản lý người dùng và vai trò',
   'Manager': 'Quản lý',
   'Manager decision': 'Quyết định của Quản lý',
-  'Manager › Registration-period request, or Admin › Term wizard › Rooms: Import Excel or CSV.': 'Manager › Đề nghị mở đợt, hoặc Admin › Trình hướng dẫn tạo học kỳ › Phòng: Nhập từ Excel hoặc CSV.',
+  'Manager › Registration-period request, or Admin › Term wizard › Rooms: Import Excel or CSV.':
+      'Manager › Đề nghị mở đợt, hoặc Admin › Trình hướng dẫn tạo học kỳ › Phòng: Nhập từ Excel hoặc CSV.',
   'Manager › Students › Import student list: 5 new students and 2 lines with an error.':
       'Manager › Nhập danh sách sinh viên: 5 sinh viên mới và 2 dòng lỗi.',
-  'Managers are reminded on {day} at {hour}.':
-      'Quản lý được nhắc vào {day} lúc {hour}.',
-  'Managers may only choose a shorter time':
-      'Quản lý chỉ được chọn thời gian ngắn hơn',
-  'Managers may only choose a shorter timer':
-      'Quản lý chỉ được chọn thời hạn ngắn hơn',
+  'Managers are reminded on {day} at {hour}.': 'Quản lý được nhắc vào {day} lúc {hour}.',
+  'Managers may only choose a shorter time': 'Quản lý chỉ được chọn thời gian ngắn hơn',
+  'Managers may only choose a shorter timer': 'Quản lý chỉ được chọn thời hạn ngắn hơn',
   'Manual transfer': 'Chuyển khoản thủ công',
   'Matched': 'Khớp',
   'Matches': 'Đạt',
@@ -492,11 +438,11 @@ const apiLabels = <String, String>{
   'Max photos per Maintenance Request': 'Số ảnh tối đa mỗi yêu cầu bảo trì',
   'Medium': 'Trung bình',
   'Mekong Delta': 'Đồng bằng sông Cửu Long',
-  'Meter period {period} of Block {block} not closed':
-      'Tòa {block} chưa chốt kỳ điện nước {period}',
+  'Meter period {period} of Block {block} not closed': 'Tòa {block} chưa chốt kỳ điện nước {period}',
   'Meter readings': 'Chốt chỉ số điện nước',
   'Meter readings of Block A, this month': 'Chỉ số điện nước Tòa A, tháng này',
-  'Meter readings: Staff and Manager Overviews, daily reminders to Staff': 'Chỉ số điện nước: Tổng quan của Nhân viên và Quản lý, nhắc Nhân viên hằng ngày',
+  'Meter readings: Staff and Manager Overviews, daily reminders to Staff':
+      'Chỉ số điện nước: Tổng quan của Nhân viên và Quản lý, nhắc Nhân viên hằng ngày',
   'Method': 'Phương thức',
   'Mgr': 'QL',
   'Minor': 'Nhẹ',
@@ -506,10 +452,10 @@ const apiLabels = <String, String>{
   'Missing': 'Chưa có',
   'Mon': 'T2',
   'Monday': 'Thứ Hai',
-  'Most Terms a student may commit to (stay length)':
-      'Số học kỳ tối đa sinh viên đăng ký ở (Gia hạn)',
+  'Most Terms a student may commit to (stay length)': 'Số học kỳ tối đa sinh viên đăng ký ở (Gia hạn)',
   'Mother': 'Mẹ',
-  'Move residents during a Term for an operational reason (Staff inside their Blocks)': 'Chuyển chỗ sinh viên trong học kỳ vì lý do vận hành (nhân viên trong tòa của mình)',
+  'Move residents during a Term for an operational reason (Staff inside their Blocks)':
+      'Chuyển chỗ sinh viên trong học kỳ vì lý do vận hành (nhân viên trong tòa của mình)',
   'Moved': 'Đã chuyển',
   'Moved out': 'Đã chuyển đi',
   'Multimedia Communications': 'Truyền thông đa phương tiện',
@@ -517,8 +463,7 @@ const apiLabels = <String, String>{
   'Name': 'Tên',
   'Needs changes': 'Cần chỉnh sửa',
   'New': 'Mới',
-  'New Applications of the Terms built afterwards':
-      'Đơn đăng ký mới của các học kỳ dựng sau',
+  'New Applications of the Terms built afterwards': 'Đơn đăng ký mới của các học kỳ dựng sau',
   'New Invoice issued': 'Phát hành hóa đơn mới',
   'New door code · Room {code}': 'Mã cửa mới · Phòng {code}',
   'New door codes of Block A': 'Mã cửa mới của Tòa A',
@@ -532,56 +477,46 @@ const apiLabels = <String, String>{
   'Next-Term fee deadline (M7)': 'Hạn nộp phí học kỳ sau (M7)',
   'Next-Term fee not paid': 'Chưa thanh toán phí học kỳ sau',
   'Next-Term fee paid': 'Đã thanh toán phí học kỳ sau',
-  'Next-Term fee · Room {room} · Bed released before the Term':
-      'Phí kỳ tới · Phòng {room} · Đã trả giường trước kỳ',
+  'Next-Term fee · Room {room} · Bed released before the Term': 'Phí kỳ tới · Phòng {room} · Đã trả giường trước kỳ',
   'Next-Term fees': 'Phí học kỳ sau',
   'Next-Term fees (M6)': 'Phí học kỳ sau (M6)',
   'Next-Term fees issued': 'Đã phát hành phí học kỳ sau',
   'Next-Term fees issued (M6)': 'Phát hành phí học kỳ sau (M6)',
-  'Next-Term requests closed on {date}.':
-      'Đã đóng nhận yêu cầu học kỳ sau ngày {date}.',
+  'Next-Term requests closed on {date}.': 'Đã đóng nhận yêu cầu học kỳ sau ngày {date}.',
   'Next-Term requests to decide': 'Yêu cầu học kỳ sau chờ quyết định',
-  'Next-Term room changes and swaps: continuing residents never take this share of the Beds': 'Đổi/hoán đổi phòng học kỳ sau: sinh viên ở tiếp không bao giờ chiếm phần giường này',
+  'Next-Term room changes and swaps: continuing residents never take this share of the Beds':
+      'Đổi/hoán đổi phòng học kỳ sau: sinh viên ở tiếp không bao giờ chiếm phần giường này',
   'No': 'Không',
   'No Applications are approved yet, so the dry run had nobody to place.':
       'Chưa có đơn nào được duyệt, nên lượt chạy thử không có ai để xếp.',
   'No Bed': 'Hết giường',
-  'No Bed held by an open Round-2 offer':
-      'Không dùng giường đang giữ cho đề nghị vòng 2',
-  'No Bed was found before check-in':
-      'Không tìm được giường trước ngày nhận phòng',
-  'No Block is open for your gender this Term.':
-      'Kỳ này không có tòa nào mở cho giới tính của bạn.',
+  'No Bed held by an open Round-2 offer': 'Không dùng giường đang giữ cho đề nghị vòng 2',
+  'No Bed was found before check-in': 'Không tìm được giường trước ngày nhận phòng',
+  'No Block is open for your gender this Term.': 'Kỳ này không có tòa nào mở cho giới tính của bạn.',
   'No Student matches these filters.': 'Không có sinh viên nào khớp bộ lọc.',
-  'No Term is open for registration now.':
-      'Hiện không có học kỳ nào mở đăng ký.',
+  'No Term is open for registration now.': 'Hiện không có học kỳ nào mở đăng ký.',
   'No Term yet': 'Chưa có học kỳ nào',
   'No assignee after {time}': 'Chưa có người xử lý sau {time}',
-  'No free Bed of the chosen Room Type and Room Class in a Block for this gender.': 'Không còn giường trống thuộc loại phòng và hạng phòng đã chọn ở tòa dành cho giới tính này.',
+  'No free Bed of the chosen Room Type and Room Class in a Block for this gender.':
+      'Không còn giường trống thuộc loại phòng và hạng phòng đã chọn ở tòa dành cho giới tính này.',
   'No free Bed of the chosen kind': 'Hết giường loại đã chọn',
   'No item failed': 'Không hạng mục nào không đạt',
   'No longer eligible': 'Không còn đủ điều kiện',
   'No matching Bed available': 'Không còn giường phù hợp',
   'No offer': 'Chưa có đề nghị',
-  'No other live Application this Term':
-      'Không có đơn khác đang mở trong học kỳ',
+  'No other live Application this Term': 'Không có đơn khác đang mở trong học kỳ',
   'No overdue Invoice': 'Không có hóa đơn quá hạn',
   'No overdue dormitory Invoice': 'Không nợ hóa đơn ký túc xá quá hạn',
   'No rounding': 'Không làm tròn',
-  'No routing rule for {type} in Block {block}':
-      'Chưa có quy tắc phân công {type} ở Tòa {block}',
-  'No student is waiting to check out of this Room.':
-      'Không có sinh viên nào đang chờ trả phòng ở phòng này.',
-  'No transfer with this content reached the account.':
-      'Tài khoản chưa nhận được khoản chuyển nào với nội dung này.',
+  'No routing rule for {type} in Block {block}': 'Chưa có quy tắc phân công {type} ở Tòa {block}',
+  'No student is waiting to check out of this Room.': 'Không có sinh viên nào đang chờ trả phòng ở phòng này.',
+  'No transfer with this content reached the account.': 'Tài khoản chưa nhận được khoản chuyển nào với nội dung này.',
   'No-show': 'Vắng mặt',
   'None': 'Không có',
   'Normal': 'Bình thường',
   'Northern Vietnam': 'Miền Bắc',
-  'Not a continuing resident of the Term':
-      'Không phải cư dân ở tiếp của học kỳ',
-  'Not acknowledged in time: nobody is charged.':
-      'Quá hạn không xác nhận: không tính tiền đền cho ai.',
+  'Not a continuing resident of the Term': 'Không phải cư dân ở tiếp của học kỳ',
+  'Not acknowledged in time: nobody is charged.': 'Quá hạn không xác nhận: không tính tiền đền cho ai.',
   'Not allocated': 'Chưa xếp phòng',
   'Not approved': 'Không được duyệt',
   'Not arrived': 'Chưa đến',
@@ -611,8 +546,7 @@ const apiLabels = <String, String>{
   'Once a Term': 'Mỗi học kỳ một lần',
   'One student': 'Một sinh viên',
   'Online': 'Trực tuyến',
-  'Only Room Types with 2 Beds can allow mutual invite.':
-      'Chỉ loại phòng 2 giường mới cho phép mời lẫn nhau.',
+  'Only Room Types with 2 Beds can allow mutual invite.': 'Chỉ loại phòng 2 giường mới cho phép mời lẫn nhau.',
   'Only in-service Beds': 'Chỉ giường đang sử dụng',
   'Open': 'Mở',
   'Open items a staff member may hold before they show as overloaded':
@@ -625,8 +559,7 @@ const apiLabels = <String, String>{
   'Outside the change window': 'Ngoài thời gian đổi phòng',
   'Outstanding Invoice': 'Còn hóa đơn chưa thanh toán',
   'Overdue': 'Quá hạn',
-  'Overdue Utility months that end a stay':
-      'Số tháng nợ điện nước thì chấm dứt ở',
+  'Overdue Utility months that end a stay': 'Số tháng nợ điện nước thì chấm dứt ở',
   'Paid': 'Đã thanh toán',
   'Paid at': 'Thanh toán lúc',
   'Paid on': 'Ngày thanh toán',
@@ -638,32 +571,26 @@ const apiLabels = <String, String>{
   'Pay with VietQR': 'Thanh toán bằng VietQR',
   'Pay your overdue Invoice first.': 'Hãy thanh toán hóa đơn quá hạn trước.',
   'Payment': 'Đóng tiền',
-  'Payment claims are overdue for Managers after (hours)':
-      'Xác nhận chuyển khoản bị coi là trễ sau (giờ)',
-  'Payment claims rejected by a Manager':
-      'Xác nhận chuyển khoản bị Quản lý từ chối',
+  'Payment claims are overdue for Managers after (hours)': 'Xác nhận chuyển khoản bị coi là trễ sau (giờ)',
+  'Payment claims rejected by a Manager': 'Xác nhận chuyển khoản bị Quản lý từ chối',
   'Payment confirmed': 'Đã xác nhận thanh toán',
   'Payment received': 'Đã nhận thanh toán',
   'Payments': 'Thanh toán',
   'Pending': 'Đang chờ',
   'Pending verification': 'Chờ xác minh',
   'Personal': 'Cá nhân',
-  'Phone and emergency contact are filled in':
-      'Đã có số điện thoại và người liên hệ khẩn cấp',
+  'Phone and emergency contact are filled in': 'Đã có số điện thoại và người liên hệ khẩn cấp',
   'Photos are required for Damaged and Missing items and the meters':
       'Bắt buộc chụp ảnh với đồ Hư hỏng, Thiếu và chỉ số công tơ',
-  'Photos per item or meter, at most':
-      'Số ảnh tối đa cho mỗi món đồ hoặc công tơ',
+  'Photos per item or meter, at most': 'Số ảnh tối đa cho mỗi món đồ hoặc công tơ',
   'Planned': 'Đã lên lịch',
   'Please bring your student card.': 'Vui lòng mang theo thẻ sinh viên.',
   'Plumbing': 'Nước',
   'Policy beneficiaries': 'Đối tượng chính sách',
   'Policy changed': 'Thay đổi quy định',
   'Pre-arrival check (demo)': 'Kiểm tra phòng trước nhận phòng · Tòa A',
-  'Pre-arrival check Block {code}':
-      'Kiểm tra phòng trước nhận phòng · Tòa {code}',
-  'Pre-arrival check Block {code} (demo)':
-      'Kiểm tra phòng trước nhận phòng · Tòa {code}',
+  'Pre-arrival check Block {code}': 'Kiểm tra phòng trước nhận phòng · Tòa {code}',
+  'Pre-arrival check Block {code} (demo)': 'Kiểm tra phòng trước nhận phòng · Tòa {code}',
   'Preference': 'Nguyện vọng',
   'Premium': 'Cao cấp',
   'Preview': 'Xem trước',
@@ -698,8 +625,7 @@ const apiLabels = <String, String>{
   'Reason not sufficient': 'Lý do chưa đủ',
   'Receiving bank account': 'Tài khoản ngân hàng nhận tiền',
   'Reception, Block {code}': 'Lễ tân, Tòa {code}',
-  'Reconcile the enrolled list for {term} first.':
-      'Hãy đối soát danh sách đang học cho {term} trước.',
+  'Reconcile the enrolled list for {term} first.': 'Hãy đối soát danh sách đang học cho {term} trước.',
   'Reconcile the enrolled list with residents and applicants':
       'Đối soát danh sách đang học với sinh viên đang ở và người nộp đơn',
   'Reconciliation': 'Đối soát',
@@ -717,18 +643,16 @@ const apiLabels = <String, String>{
   'Registration closed': 'Đã đóng đăng ký',
   'Registration closes': 'Đóng đăng ký',
   'Registration for {term} is closed': 'Đăng ký {term} đã đóng',
-  'Registration for {term} is not open.':
-      '{term} chưa mở hoặc đã đóng đăng ký.',
+  'Registration for {term} is not open.': '{term} chưa mở hoặc đã đóng đăng ký.',
   'Registration is open': 'Đang mở đăng ký',
   'Registration open': 'Đang mở đăng ký',
   'Registration opens': 'Mở đăng ký',
-  'Registration-period wizard (default of each new Term)':
-      'Trình tạo học kỳ (mặc định của mỗi học kỳ mới)',
+  'Registration-period wizard (default of each new Term)': 'Trình tạo học kỳ (mặc định của mỗi học kỳ mới)',
   'Registration: {opens} – {closes}': 'Đăng ký: {opens} – {closes}',
   'Rejected': 'Bị từ chối',
-  'Rejected claims after which only a Manager records the payment (Utility, damage, room change)': 'Số lần từ chối xác nhận thì chỉ Quản lý ghi nhận thanh toán (điện nước, hư hỏng, đổi phòng)',
-  'Rejected claims that cancel the Invoice':
-      'Số lần từ chối xác nhận chuyển khoản thì hủy hóa đơn',
+  'Rejected claims after which only a Manager records the payment (Utility, damage, room change)':
+      'Số lần từ chối xác nhận thì chỉ Quản lý ghi nhận thanh toán (điện nước, hư hỏng, đổi phòng)',
+  'Rejected claims that cancel the Invoice': 'Số lần từ chối xác nhận chuyển khoản thì hủy hóa đơn',
   'Relationship': 'Mối quan hệ',
   'Renovation': 'Cải tạo',
   'Reopened by the student': 'Sinh viên đã mở lại',
@@ -747,13 +671,13 @@ const apiLabels = <String, String>{
   'Requests window': 'Đợt nhận yêu cầu',
   'Requests window and registration open': 'Đang mở cửa sổ yêu cầu và đăng ký',
   'Requests window opens (M2)': 'Mở nhận yêu cầu (M2)',
-  'Requests window: Managers are alerted about undecided requests and open reconciliation items': 'Đợt nhận yêu cầu: Quản lý được báo về yêu cầu chưa quyết định và mục đối soát đang mở',
+  'Requests window: Managers are alerted about undecided requests and open reconciliation items':
+      'Đợt nhận yêu cầu: Quản lý được báo về yêu cầu chưa quyết định và mục đối soát đang mở',
   'Residence Life Officer': 'Cán bộ quản lý sinh viên nội trú',
   'Resident': 'Đang ở',
   'Residents of Blocks': 'Sinh viên đang ở các tòa',
   'Resolve': 'Xử lý',
-  'Resolve them before the Block goes to its Manager.':
-      'Xử lý trước khi tòa được chuyển cho Quản lý.',
+  'Resolve them before the Block goes to its Manager.': 'Xử lý trước khi tòa được chuyển cho Quản lý.',
   'Resolved': 'Đã xử lý',
   'Results are published': 'Công bố kết quả',
   'Returned': 'Bị trả lại',
@@ -764,8 +688,7 @@ const apiLabels = <String, String>{
   'Room Classes': 'Hạng phòng',
   'Room Classes offered': 'Hạng phòng mở',
   'Room Type': 'Loại phòng',
-  'Room Type and Room Class as applied':
-      'Đúng loại phòng và hạng phòng đã đăng ký',
+  'Room Type and Room Class as applied': 'Đúng loại phòng và hạng phòng đã đăng ký',
   'Room Types': 'Loại phòng',
   'Room Types offered': 'Loại phòng mở',
   'Room and Bed assigned': 'Đã xếp phòng và giường',
@@ -779,12 +702,9 @@ const apiLabels = <String, String>{
   'Room key': 'Chìa khóa phòng',
   'Room turnover check': 'Kiểm tra bàn giao & chuyển kỳ',
   'Room unusable': 'Phòng không sử dụng được',
-  'Room visits end at (hour, 1–24)':
-      'Giờ kết thúc hẹn xuống kiểm tra phòng (1–24)',
-  'Room visits start at (hour, 0–23)':
-      'Giờ bắt đầu hẹn xuống kiểm tra phòng (1–24)',
-  'Room visits start at (hour, 1–24)':
-      'Giờ bắt đầu hẹn xuống kiểm tra phòng (1–24)',
+  'Room visits end at (hour, 1–24)': 'Giờ kết thúc hẹn xuống kiểm tra phòng (1–24)',
+  'Room visits start at (hour, 0–23)': 'Giờ bắt đầu hẹn xuống kiểm tra phòng (1–24)',
+  'Room visits start at (hour, 1–24)': 'Giờ bắt đầu hẹn xuống kiểm tra phòng (1–24)',
   'Room {room} has no price in {term}. Ask the Admin to add it.':
       'Phòng {room} chưa có giá trong {term}. Hãy nhờ Quản trị viên thêm giá.',
   'Room-Change Request': 'Yêu cầu đổi phòng',
@@ -793,8 +713,7 @@ const apiLabels = <String, String>{
   'Room-mates are in the same cohort': 'Bạn cùng phòng cùng khóa',
   'Room-mates come from the same region': 'Bạn cùng phòng đến từ cùng vùng',
   'Room-mates study the same major': 'Bạn cùng phòng học cùng ngành',
-  'Roommate code checks per Term':
-      'Số lần kiểm tra mã bạn cùng phòng mỗi học kỳ',
+  'Roommate code checks per Term': 'Số lần kiểm tra mã bạn cùng phòng mỗi học kỳ',
   'Roommate confirmation (hours)': 'Xác nhận bạn cùng phòng (giờ)',
   'Roommate conflict': 'Mâu thuẫn với bạn cùng phòng',
   'Roommate invitation': 'Lời mời ở cùng phòng',
@@ -811,11 +730,9 @@ const apiLabels = <String, String>{
   'Round 2 offer expired': 'Đề nghị vòng 2 đã hết hạn',
   'Round term prices to (VND)': 'Làm tròn giá học kỳ đến (₫)',
   'Round-2 offer valid for (hours)': 'Đề nghị Vòng 2 có hiệu lực trong (giờ)',
-  'Round-2 offers go out when a Block is approved.':
-      'Đề nghị Vòng 2 được gửi khi một tòa được chốt.',
+  'Round-2 offers go out when a Block is approved.': 'Đề nghị Vòng 2 được gửi khi một tòa được chốt.',
   'Rules': 'Quy tắc',
-  'Run assignment, resolve conflicts and commit':
-      'Chạy xếp phòng, xử lý xung đột và chốt',
+  'Run assignment, resolve conflicts and commit': 'Chạy xếp phòng, xử lý xung đột và chốt',
   'SLA target (%)': 'Mục tiêu SLA (%)',
   'Safety': 'An toàn',
   'Safety issue': 'Vấn đề an toàn',
@@ -826,49 +743,43 @@ const apiLabels = <String, String>{
   'Saturday': 'Thứ Bảy',
   'Scheduled': 'Đã lên lịch',
   'Scholarship holders': 'Sinh viên có học bổng',
-  'Second payment reminder (days before the deadline)':
-      'Nhắc thanh toán lần 2 (số ngày trước hạn)',
+  'Second payment reminder (days before the deadline)': 'Nhắc thanh toán lần 2 (số ngày trước hạn)',
   'Semester': 'Học kỳ',
   'Semesters of a study programme (the stay length stops at the last one)':
       'Số học kỳ của chương trình học (Gia hạn không vượt quá học kỳ cuối)',
   'Serious conflict': 'Mâu thuẫn nghiêm trọng',
   'Set Room {code} out of service': 'Ngưng sử dụng phòng {code}',
   'Set Rooms out of service': 'Ngưng sử dụng phòng',
-  'Set the Room Class of Rooms for coming Terms':
-      'Đặt hạng phòng cho các học kỳ sắp tới',
-  'Set, change and view the door codes of Rooms':
-      'Đặt, đổi và xem mã cửa của phòng',
-  'Share of Beds kept for new students in new Terms (%)':
-      'Tỷ lệ giường dành cho sinh viên mới ở các học kỳ mới (%)',
+  'Set the Room Class of Rooms for coming Terms': 'Đặt hạng phòng cho các học kỳ sắp tới',
+  'Set, change and view the door codes of Rooms': 'Đặt, đổi và xem mã cửa của phòng',
+  'Share of Beds kept for new students in new Terms (%)': 'Tỷ lệ giường dành cho sinh viên mới ở các học kỳ mới (%)',
   'Shared': 'Dùng chung',
-  'Shown on Manager › Staff and workload only; routing does not use it.': 'Chỉ hiển thị ở Quản lý › Nhân viên và khối lượng việc; phân việc tự động không dùng giá trị này.',
+  'Shown on Manager › Staff and workload only; routing does not use it.':
+      'Chỉ hiển thị ở Quản lý › Nhân viên và khối lượng việc; phân việc tự động không dùng giá trị này.',
   'Sibling': 'Anh/chị/em',
   'Sign-up form': 'Biểu mẫu đăng ký',
-  'Signing in puts Staff and Managers on duty, signing out takes them off; this covers a closed browser.': 'Đăng nhập là vào ca, đăng xuất là hết ca; giá trị này dùng khi nhân viên đóng trình duyệt mà không đăng xuất.',
+  'Signing in puts Staff and Managers on duty, signing out takes them off; this covers a closed browser.':
+      'Đăng nhập là vào ca, đăng xuất là hết ca; giá trị này dùng khi nhân viên đóng trình duyệt mà không đăng xuất.',
   'Sister': 'Chị/em gái',
-  'Six Beds; roommates matched automatically':
-      'Sáu giường; bạn cùng phòng được ghép tự động',
+  'Six Beds; roommates matched automatically': 'Sáu giường; bạn cùng phòng được ghép tự động',
   'Software Engineering': 'Kỹ thuật phần mềm',
-  'Someone commented on a registration-period request':
-      'Có người bình luận đề nghị mở đợt đăng ký',
+  'Someone commented on a registration-period request': 'Có người bình luận đề nghị mở đợt đăng ký',
   'Source': 'Nguồn',
   'Southeast': 'Đông Nam Bộ',
   'Staff': 'Nhân viên',
   'Staff (staffa01) › Door codes › Import: the Rooms whose code must change.':
       'Staff (staffa01) › Mã cửa › Nhập: các phòng cần đổi mã.',
-  'Staff (staffa01) › Utility › Meter readings › Import CSV.':
-      'Staff (staffa01) › Chỉ số điện nước › Nhập CSV.',
-  'Staff are setting the door code of your Room. You will be told when it is ready.': 'Nhân viên đang đặt mã cửa cho phòng của bạn. Bạn sẽ được báo khi mã sẵn sàng.',
-  'Staff check the Room with the student; it is final once the student agrees.': 'Nhân viên đang kiểm tra phòng cùng sinh viên; biên bản chốt khi sinh viên đồng ý.',
-  'Staff decide your extension by {date} ({why}).':
-      'Nhân viên quyết định việc gia hạn của bạn trước {date} ({why}).',
-  'Staff have not set the door code of your Room yet.':
-      'Nhân viên chưa đặt mã cửa cho phòng của bạn.',
+  'Staff (staffa01) › Utility › Meter readings › Import CSV.': 'Staff (staffa01) › Chỉ số điện nước › Nhập CSV.',
+  'Staff are setting the door code of your Room. You will be told when it is ready.':
+      'Nhân viên đang đặt mã cửa cho phòng của bạn. Bạn sẽ được báo khi mã sẵn sàng.',
+  'Staff check the Room with the student; it is final once the student agrees.':
+      'Nhân viên đang kiểm tra phòng cùng sinh viên; biên bản chốt khi sinh viên đồng ý.',
+  'Staff decide your extension by {date} ({why}).': 'Nhân viên quyết định việc gia hạn của bạn trước {date} ({why}).',
+  'Staff have not set the door code of your Room yet.': 'Nhân viên chưa đặt mã cửa cho phòng của bạn.',
   'Staff list them at the check-out desk; their Beds stay held.':
       'Nhân viên thấy họ ở quầy trả phòng; giường của họ vẫn bị giữ.',
   'Standard': 'Tiêu chuẩn',
-  'Start and cancel terminations of stays':
-      'Bắt đầu và hủy việc chấm dứt hợp đồng ở',
+  'Start and cancel terminations of stays': 'Bắt đầu và hủy việc chấm dứt hợp đồng ở',
   'Start check-in inventory': 'Bắt đầu kiểm kê nhận phòng',
   'Status': 'Trạng thái',
   'Status changed': 'Đổi tình trạng',
@@ -880,24 +791,22 @@ const apiLabels = <String, String>{
   'Stay request': 'Yêu cầu về hợp đồng ở',
   'Stay starts': 'Bắt đầu lưu trú',
   'Stay terminated': 'Đã chấm dứt hợp đồng ở',
-  'Stay terminated for Utility debt or by a Manager (unused room fee)': 'Chấm dứt ở vì nợ điện nước hoặc do Quản lý quyết định (tiền phòng chưa dùng)',
+  'Stay terminated for Utility debt or by a Manager (unused room fee)':
+      'Chấm dứt ở vì nợ điện nước hoặc do Quản lý quyết định (tiền phòng chưa dùng)',
   'Stf': 'NV',
   'Store': 'Kho',
   'Stu': 'SV',
   'Student': 'Sinh viên',
   'Student code': 'Mã sinh viên',
-  'Student code {code} belongs to a rejected account.':
-      'Mã sinh viên {code} thuộc về một tài khoản đã bị từ chối.',
-  'Student code {code} belongs to an account waiting for verification with another email.': 'Mã sinh viên {code} thuộc về một tài khoản đang chờ xác minh với email khác.',
-  'Student code {code} is already on line {line}.':
-      'Mã sinh viên {code} đã có ở dòng {line}.',
+  'Student code {code} belongs to a rejected account.': 'Mã sinh viên {code} thuộc về một tài khoản đã bị từ chối.',
+  'Student code {code} belongs to an account waiting for verification with another email.':
+      'Mã sinh viên {code} thuộc về một tài khoản đang chờ xác minh với email khác.',
+  'Student code {code} is already on line {line}.': 'Mã sinh viên {code} đã có ở dòng {line}.',
   'Student list': 'Danh sách sinh viên',
   'Student list to import': 'Danh sách sinh viên để nhập',
   'Students': 'Sinh viên',
-  'Students can still file next-Term requests until {date}.':
-      'Sinh viên vẫn gửi được yêu cầu học kỳ sau đến {date}.',
-  'Students in an applied priority group first':
-      'Sinh viên thuộc nhóm ưu tiên được xét trước',
+  'Students can still file next-Term requests until {date}.': 'Sinh viên vẫn gửi được yêu cầu học kỳ sau đến {date}.',
+  'Students in an applied priority group first': 'Sinh viên thuộc nhóm ưu tiên được xét trước',
   'Students in their first two semesters': 'Sinh viên trong hai học kỳ đầu',
   'Students may cancel until': 'Sinh viên được hủy đơn đến khi',
   'Students said they transferred and wait for a Manager to confirm.':
@@ -910,10 +819,8 @@ const apiLabels = <String, String>{
   'Sunday': 'Chủ nhật',
   'Suspended': 'Tạm ngừng học',
   'Swap': 'Hoán đổi',
-  'Swap board post valid for (days)':
-      'Bài đăng trên bảng hoán đổi có hiệu lực trong (ngày)',
-  'Swap invitation valid for (hours)':
-      'Lời mời hoán đổi có hiệu lực trong (giờ)',
+  'Swap board post valid for (days)': 'Bài đăng trên bảng hoán đổi có hiệu lực trong (ngày)',
+  'Swap invitation valid for (hours)': 'Lời mời hoán đổi có hiệu lực trong (giờ)',
   'Swaps waiting for Staff': 'Hoán đổi chờ nhân viên duyệt',
   'System': 'Hệ thống',
   'System Parameters': 'Tham số hệ thống',
@@ -930,66 +837,51 @@ const apiLabels = <String, String>{
   'Termination': 'Chấm dứt hợp đồng ở',
   'Termination notices': 'Thông báo chấm dứt ở',
   'Termination overdue': 'Quá hạn rời phòng sau khi chấm dứt',
-  'The Admin rejected a registration-period request':
-      'Quản trị viên từ chối đề nghị mở đợt đăng ký',
-  'The Admin sent a registration-period request back for changes':
-      'Quản trị viên gửi trả đề nghị mở đợt để chỉnh sửa',
-  'The Admin started building the Term of a request':
-      'Quản trị viên bắt đầu dựng học kỳ từ một đề nghị',
-  'The Manager who decides a refund may not record its transfer':
-      'Quản lý duyệt hoàn tiền không được tự ghi nhận chi',
+  'The Admin rejected a registration-period request': 'Quản trị viên từ chối đề nghị mở đợt đăng ký',
+  'The Admin sent a registration-period request back for changes': 'Quản trị viên gửi trả đề nghị mở đợt để chỉnh sửa',
+  'The Admin started building the Term of a request': 'Quản trị viên bắt đầu dựng học kỳ từ một đề nghị',
+  'The Manager who decides a refund may not record its transfer': 'Quản lý duyệt hoàn tiền không được tự ghi nhận chi',
   'The Room\'s door code is set': 'Mã cửa của phòng đã được đặt',
-  'The answer was cut off. Ask again in a moment.':
-      'Câu trả lời bị gián đoạn. Bạn hãy hỏi lại sau giây lát.',
+  'The answer was cut off. Ask again in a moment.': 'Câu trả lời bị gián đoạn. Bạn hãy hỏi lại sau giây lát.',
   'The cohort must look like K19.': 'Khóa phải có dạng K19.',
   'The date of birth is not valid.': 'Ngày sinh không hợp lệ.',
   'The email is missing or not valid.': 'Email bị thiếu hoặc không hợp lệ.',
   'The email must end with @{domain}.': 'Email phải kết thúc bằng @{domain}.',
-  'The enrollment status is not in the list.':
-      'Tình trạng học không có trong danh sách.',
-  'The file needs the columns room, electricity and water.':
-      'Tệp cần có các cột phòng, điện và nước.',
+  'The enrollment status is not in the list.': 'Tình trạng học không có trong danh sách.',
+  'The file needs the columns room, electricity and water.': 'Tệp cần có các cột phòng, điện và nước.',
   'The first hour Staff may come to check a Room with the student.':
       'Giờ sớm nhất nhân viên có thể hẹn xuống phòng kiểm tra cùng sinh viên.',
   'The full name is missing.': 'Thiếu họ tên.',
   'The gender must be Male or Female.': 'Giới tính phải là Nam hoặc Nữ.',
   'The hometown is longer than 100 characters.': 'Quê quán dài hơn 100 ký tự.',
-  'The major is not in the list of majors.':
-      'Ngành không có trong danh sách ngành.',
-  'The region is not in the list of regions.':
-      'Vùng không có trong danh sách vùng.',
+  'The major is not in the list of majors.': 'Ngành không có trong danh sách ngành.',
+  'The region is not in the list of regions.': 'Vùng không có trong danh sách vùng.',
   'The request is back on track.': 'Yêu cầu đã trở lại đúng tiến độ.',
   'The request now has an assignee.': 'Yêu cầu đã có người xử lý.',
   'The request was closed.': 'Yêu cầu đã đóng.',
-  'The semester must be a number from 0 to 12.':
-      'Học kỳ phải là số từ 0 đến 12.',
+  'The semester must be a number from 0 to 12.': 'Học kỳ phải là số từ 0 đến 12.',
   'The stay of {name} has started, so its Room Classes are fixed.':
       'Kỳ {name} đã bắt đầu, nên hạng phòng của kỳ này không thể thay đổi.',
-  'The student code is missing or not valid.':
-      'Mã sinh viên bị thiếu hoặc không hợp lệ.',
-  'The student started it but has not submitted it yet.':
-      'Sinh viên đã bắt đầu nhưng chưa nộp biên bản.',
-  'The water will be off on Saturday morning.':
-      'Sáng thứ Bảy sẽ tạm ngưng cấp nước.',
-  'Their Applications were cancelled; the students may apply again.':
-      'Đơn của họ đã bị hủy; sinh viên có thể nộp lại.',
-  'They have not checked out at the desk.':
-      'Họ chưa làm thủ tục trả phòng tại quầy.',
+  'The student code is missing or not valid.': 'Mã sinh viên bị thiếu hoặc không hợp lệ.',
+  'The student started it but has not submitted it yet.': 'Sinh viên đã bắt đầu nhưng chưa nộp biên bản.',
+  'The water will be off on Saturday morning.': 'Sáng thứ Bảy sẽ tạm ngưng cấp nước.',
+  'Their Applications were cancelled; the students may apply again.': 'Đơn của họ đã bị hủy; sinh viên có thể nộp lại.',
+  'They have not checked out at the desk.': 'Họ chưa làm thủ tục trả phòng tại quầy.',
   'This checklist has already been used in inspection schedules or runs and cannot be deleted. Archive it instead to preserve history.': 'Danh mục này đã từng được sử dụng trong lịch hoặc đợt kiểm tra thực tế nên không thể xóa cứng. Hãy dùng Tạm tắt / Lưu trữ để bảo toàn lịch sử.',
-  'This date has passed, so it cannot change.':
-      'Ngày này đã qua nên không thể đổi.',
-  'This email belongs to another account.':
-      'Email này thuộc về một tài khoản khác.',
+  'This date has passed, so it cannot change.': 'Ngày này đã qua nên không thể đổi.',
+  'This email belongs to another account.': 'Email này thuộc về một tài khoản khác.',
   'This email is already on line {line}.': 'Email này đã có ở dòng {line}.',
   'This invitation is {status}': 'Lời mời này: {status}',
   'This is the last Term of your stay': 'Đây là học kỳ cuối của hợp đồng ở',
   'This is the last Term of your stay: ask for an extension first.':
       'Đây là học kỳ cuối của hợp đồng ở: hãy xin gia hạn trước.',
-  'This student already has a late check-in for this Term: one request per Term.': 'Sinh viên này đã có yêu cầu nhận phòng muộn trong học kỳ này: mỗi học kỳ chỉ một yêu cầu.',
+  'This student already has a late check-in for this Term: one request per Term.':
+      'Sinh viên này đã có yêu cầu nhận phòng muộn trong học kỳ này: mỗi học kỳ chỉ một yêu cầu.',
   'Thu': 'T5',
   'Thursday': 'Thứ Năm',
   'Time': 'Thời gian',
-  'Time left after a rejected payment claim, at least (hours)': 'Thời gian còn lại tối thiểu sau khi xác nhận chuyển khoản bị từ chối (giờ)',
+  'Time left after a rejected payment claim, at least (hours)':
+      'Thời gian còn lại tối thiểu sau khi xác nhận chuyển khoản bị từ chối (giờ)',
   'Time slot {slot}': 'Khung giờ {slot}',
   'Time to pay a next-Term fee issued late, at least (hours)':
       'Thời gian tối thiểu để đóng tiền phòng kỳ sau khi phát hành trễ (giờ)',
@@ -997,16 +889,14 @@ const apiLabels = <String, String>{
   'To Manager': 'Chuyển Quản lý',
   'To check out': 'Cần trả phòng',
   'To do': 'Cần làm',
-  'Too long for push: {n}/{max} characters':
-      'Quá dài cho thông báo đẩy: {n}/{max} ký tự',
+  'Too long for push: {n}/{max} characters': 'Quá dài cho thông báo đẩy: {n}/{max} ký tự',
   'Total': 'Tổng',
   'Tourism and Travel Management': 'Quản trị dịch vụ du lịch và lữ hành',
   'Transfer content': 'Nội dung chuyển khoản',
   'Tue': 'T3',
   'Tuesday': 'Thứ Ba',
   'Turnover week': 'Tuần chuyển kỳ',
-  'Two Beds; invite one roommate or be matched':
-      'Hai giường; mời một bạn cùng phòng hoặc được ghép tự động',
+  'Two Beds; invite one roommate or be matched': 'Hai giường; mời một bạn cùng phòng hoặc được ghép tự động',
   'Type': 'Loại',
   'Typed': 'Nhập tay',
   'Unassigned': 'Chưa phân công',
@@ -1024,19 +914,16 @@ const apiLabels = <String, String>{
   'Urgent': 'Khẩn cấp',
   'Use 8 to 64 characters with at least one letter and one number.':
       'Dùng 8 đến 64 ký tự, có ít nhất một chữ cái và một chữ số.',
-  'Use at least one matching criterion.':
-      'Hãy dùng ít nhất một tiêu chí ghép phòng.',
+  'Use at least one matching criterion.': 'Hãy dùng ít nhất một tiêu chí ghép phòng.',
   'User': 'Người dùng',
   'Utility': 'Điện nước',
   'Utility Deposit': 'Cọc điện nước',
-  'Utility Deposit (held until check-out)':
-      'Cọc điện nước (giữ đến khi trả phòng)',
+  'Utility Deposit (held until check-out)': 'Cọc điện nước (giữ đến khi trả phòng)',
   'Utility Deposit at Check-out, minus unpaid Utility and damage':
       'Cọc điện nước khi trả phòng, trừ điện nước chưa trả và hư hỏng',
   'Utility Deposit held': 'Cọc điện nước đang giữ',
   'Utility Deposit paid': 'Đã đóng cọc điện nước',
-  'Utility Deposit settlement · Room {room}':
-      'Quyết toán cọc điện nước · Phòng {room}',
+  'Utility Deposit settlement · Room {room}': 'Quyết toán cọc điện nước · Phòng {room}',
   'Utility Deposit settlement · {room}': 'Quyết toán cọc điện nước · {room}',
   'Utility debt': 'Nợ tiền điện nước',
   'Utility debt terminations': 'Chấm dứt ở do nợ điện nước',
@@ -1057,23 +944,20 @@ const apiLabels = <String, String>{
   'Wait for a free Bed': 'Chờ giường trống',
   'Waiting': 'Đang chờ',
   'Waiting for Staff': 'Chờ nhân viên',
-  'Waiting for Staff: confirm it or set a Room visit in Check-in inventories.': 'Đang chờ nhân viên: xác nhận hoặc hẹn xuống phòng ở mục Biên bản kiểm kê nhận phòng.',
+  'Waiting for Staff: confirm it or set a Room visit in Check-in inventories.':
+      'Đang chờ nhân viên: xác nhận hoặc hẹn xuống phòng ở mục Biên bản kiểm kê nhận phòng.',
   'Waiting for confirmation': 'Chờ xác nhận',
   'Waiting for your roommate': 'Đang chờ bạn cùng phòng',
-  'Waitlist ends: not placed, Deposit refunded in full':
-      'Hết thời gian chờ: chưa xếp được phòng, hoàn đủ tiền đặt cọc',
+  'Waitlist ends: not placed, Deposit refunded in full': 'Hết thời gian chờ: chưa xếp được phòng, hoàn đủ tiền đặt cọc',
   'Waitlisted': 'Danh sách chờ',
-  'Waitlisted student receives Round-2 options':
-      'Sinh viên trong danh sách chờ nhận lựa chọn Vòng 2',
+  'Waitlisted student receives Round-2 options': 'Sinh viên trong danh sách chờ nhận lựa chọn Vòng 2',
   'Wardrobe': 'Tủ quần áo',
   'Wardrobe key': 'Chìa khóa tủ',
   'Warning': 'Cảnh báo',
   'Water': 'Nước',
-  'Water difference always accepted (m³)':
-      'Chênh lệch nước luôn được chấp nhận (m³)',
+  'Water difference always accepted (m³)': 'Chênh lệch nước luôn được chấp nhận (m³)',
   'Water heater': 'Bình nóng lạnh',
-  'Water use accepted per resident and hour (m³)':
-      'Mức nước tiêu thụ chấp nhận thêm mỗi người/giờ (m³)',
+  'Water use accepted per resident and hour (m³)': 'Mức nước tiêu thụ chấp nhận thêm mỗi người/giờ (m³)',
   'Wed': 'T4',
   'Wednesday': 'Thứ Tư',
   'Withdraw {id}?': 'Rút {id}?',
@@ -1082,39 +966,35 @@ const apiLabels = <String, String>{
   'Withdrawn by the student': 'Sinh viên đã rút yêu cầu',
   'Withdrawn from the waitlist': 'Đã rút khỏi danh sách chờ',
   'Within the check-in period': 'Còn trong thời gian nhận phòng',
-  'Within the check-in period (until {date})':
-      'Còn trong thời gian nhận phòng (đến {date})',
-  'Within the check-in window ({from} – {to})':
-      'Trong thời gian nhận phòng ({from} – {to})',
+  'Within the check-in period (until {date})': 'Còn trong thời gian nhận phòng (đến {date})',
+  'Within the check-in window ({from} – {to})': 'Trong thời gian nhận phòng ({from} – {to})',
   'Worn': 'Hao mòn',
   'Write announcements to students (Staff: residents of their Blocks)':
       'Đăng tin cho sinh viên (Nhân viên: sinh viên ở các tòa của mình)',
   'Write why you do not agree.': 'Hãy ghi lý do bạn không đồng ý.',
   'Written': 'Tự viết',
   'Yes': 'Có',
-  'You already asked for a late check-in this Term: one request per Term.': 'Bạn đã gửi yêu cầu nhận phòng muộn trong học kỳ này: mỗi học kỳ chỉ một yêu cầu.',
-  'You already have Application {id} for this Term.':
-      'Bạn đã có đơn {id} cho kỳ này.',
-  'You already have an open room change request.':
-      'Bạn đã có một yêu cầu đổi phòng đang mở.',
+  'You already asked for a late check-in this Term: one request per Term.':
+      'Bạn đã gửi yêu cầu nhận phòng muộn trong học kỳ này: mỗi học kỳ chỉ một yêu cầu.',
+  'You already have Application {id} for this Term.': 'Bạn đã có đơn {id} cho kỳ này.',
+  'You already have an open room change request.': 'Bạn đã có một yêu cầu đổi phòng đang mở.',
   'You already hold a Bed for {term}.': 'Bạn đã có chỗ ở trong {term}.',
-  'You can report a problem once you have checked in to your Room.':
-      'Bạn có thể báo sự cố sau khi đã nhận phòng.',
-  'You owe {debt} for Utility. Pay everything before {date}, or your stay will be terminated.': 'Bạn đang nợ {debt} tiền điện nước. Hãy thanh toán hết trước {date}, nếu không hợp đồng ở sẽ bị chấm dứt.',
+  'You can report a problem once you have checked in to your Room.': 'Bạn có thể báo sự cố sau khi đã nhận phòng.',
+  'You owe {debt} for Utility. Pay everything before {date}, or your stay will be terminated.':
+      'Bạn đang nợ {debt} tiền điện nước. Hãy thanh toán hết trước {date}, nếu không hợp đồng ở sẽ bị chấm dứt.',
   'You receive the door code on {date}, when check-in starts.':
       'Bạn nhận mã cửa vào ngày {date}, khi bắt đầu nhận phòng.',
-  'You receive the door code once your Balance is paid.':
-      'Bạn nhận mã cửa sau khi thanh toán tiền phòng còn lại.',
+  'You receive the door code once your Balance is paid.': 'Bạn nhận mã cửa sau khi thanh toán tiền phòng còn lại.',
   'Your Bed {bed}': 'Giường {bed} của bạn',
   'Your account is verified': 'Tài khoản của bạn đã được xác minh',
-  'Your stay ends after the current Term. Check out at the desk by {date}.': 'Hợp đồng ở của bạn kết thúc sau học kỳ hiện tại. Hãy trả phòng tại quầy trước {date}.',
-  'Your stay is extended by {n} Term.':
-      'Hợp đồng ở của bạn được gia hạn thêm {n} học kỳ.',
-  'Your stay is extended by {n} Terms.':
-      'Hợp đồng ở của bạn được gia hạn thêm {n} học kỳ.',
+  'Your stay ends after the current Term. Check out at the desk by {date}.':
+      'Hợp đồng ở của bạn kết thúc sau học kỳ hiện tại. Hãy trả phòng tại quầy trước {date}.',
+  'Your stay is extended by {n} Term.': 'Hợp đồng ở của bạn được gia hạn thêm {n} học kỳ.',
+  'Your stay is extended by {n} Terms.': 'Hợp đồng ở của bạn được gia hạn thêm {n} học kỳ.',
   'Your stay is terminated and its move-out date has passed.':
       'Hợp đồng ở của bạn đã bị chấm dứt và đã quá hạn rời phòng.',
-  'Your student record was not found. Contact the dormitory office.': 'Không tìm thấy hồ sơ sinh viên của bạn. Hãy liên hệ văn phòng ký túc xá.',
+  'Your student record was not found. Contact the dormitory office.':
+      'Không tìm thấy hồ sơ sinh viên của bạn. Hãy liên hệ văn phòng ký túc xá.',
   'accepted': 'được chấp nhận',
   'announcement': 'thông báo',
   'another Room': 'phòng khác',
@@ -1163,14 +1043,13 @@ const apiLabels = <String, String>{
   'upcoming': 'sắp mở',
   'you have an overdue Invoice': 'bạn có hóa đơn quá hạn',
   'your enrollment must be checked': 'cần kiểm tra tình trạng học của bạn',
-  '{amount} is refunded in full to your bank account after a Manager approves.': '{amount} được hoàn đủ vào tài khoản ngân hàng của bạn sau khi Quản lý duyệt.',
+  '{amount} is refunded in full to your bank account after a Manager approves.':
+      '{amount} được hoàn đủ vào tài khoản ngân hàng của bạn sau khi Quản lý duyệt.',
   '{blocked} not paid yet': '{blocked} người chưa đóng tiền',
   '{from}–{to} residents': '{from}–{to} người ở',
   '{id} marked paid': 'Đã ghi nhận chuyển tiền {id}',
-  '{name} invited you to share a {type} Room':
-      '{name} mời bạn ở chung phòng {type}',
-  '{name} invited you to share a {type} room':
-      '{name} mời bạn ở chung phòng {type}',
+  '{name} invited you to share a {type} Room': '{name} mời bạn ở chung phòng {type}',
+  '{name} invited you to share a {type} room': '{name} mời bạn ở chung phòng {type}',
   '{name} is published': 'Đã công bố {name}',
   '{name} no longer works in this Block. Choose another assignee.':
       '{name} không còn làm ở tòa này. Hãy chọn người xử lý khác.',
@@ -1181,8 +1060,7 @@ const apiLabels = <String, String>{
   '{n} conflicts': '{n} xung đột',
   '{n} days ago': '{n} ngày trước',
   '{n} days left': 'Còn {n} ngày',
-  '{n} guests are still inside after their time slot':
-      '{n} khách vẫn còn ở trong sau khung giờ',
+  '{n} guests are still inside after their time slot': '{n} khách vẫn còn ở trong sau khung giờ',
   '{n} invoices': '{n} hóa đơn',
   '{n} late check-ins to decide': '{n} yêu cầu nhận phòng trễ cần quyết định',
   '{n} new door code to confirm': '{n} mã cửa mới chờ xác nhận',
@@ -1190,8 +1068,7 @@ const apiLabels = <String, String>{
       'Còn {n} yêu cầu học kỳ sau đang mở. Hãy quyết định trước.',
   '{n} out of service': '{n} ngưng sử dụng',
   '{n} payments': '{n} khoản',
-  '{n} reconciliation items are still open. Resolve them first.':
-      'Còn {n} mục đối soát đang mở. Hãy xử lý trước.',
+  '{n} reconciliation items are still open. Resolve them first.': 'Còn {n} mục đối soát đang mở. Hãy xử lý trước.',
   '{n} resident': '{n} người ở',
   '{n} residents': '{n} người ở',
   '{n} students fail this now': 'Hiện có {n} sinh viên chưa đạt',
@@ -1205,6 +1082,5 @@ const apiLabels = <String, String>{
   '{s} Submitted · {u} Under Review': '{s} đã nộp · {u} đang xem xét',
   '{term} registration closes on {date}.': '{term} đóng đăng ký vào {date}.',
   '{term} registration opens {date}': '{term} mở đăng ký ngày {date}',
-  '{term} · Swap with Room {room} · Bed {bed}':
-      '{term} · Hoán đổi với phòng {room} · Giường {bed}',
+  '{term} · Swap with Room {room} · Bed {bed}': '{term} · Hoán đổi với phòng {room} · Giường {bed}',
 };
