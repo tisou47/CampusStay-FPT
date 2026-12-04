@@ -99,6 +99,7 @@ const apiLabels = <String, String>{
   'Assign Staff to Block {codes}': 'Hãy phân công nhân viên cho Tòa {codes}',
   'Assigned': 'Đã giao',
   'Assigned to {name}': 'Đã giao cho {name}',
+  'Assigned to {name} (routing rule)': 'Đã giao cho {name} (theo quy tắc điều phối)',
   'Assigned – unpaid': 'Đã xếp chỗ – chưa thanh toán',
   'Assignee': 'Phụ trách',
   'Assignment': 'Xếp phòng',
@@ -935,6 +936,7 @@ const apiLabels = <String, String>{
   'View reports and exports': 'Xem báo cáo và xuất file',
   'View student accounts (Staff: residents of their Blocks)':
       'Xem tài khoản sinh viên (Nhân viên: cư dân các tòa của mình)',
+  'Visit planned {when}': 'Hẹn đến {when}',
   'Visit window removed': 'Đã bỏ khung giờ đến',
   'Visitors may come from (earliest)': 'Khách được đến từ (sớm nhất)',
   'Visitors must leave by (latest)': 'Khách phải về trước (muộn nhất)',
@@ -961,6 +963,7 @@ const apiLabels = <String, String>{
   'Withdraw {id}?': 'Rút {id}?',
   'Withdrawal from university': 'Thôi học',
   'Withdrawn': 'Đã thôi học',
+  'Withdrawn by the student': 'Sinh viên đã rút yêu cầu',
   'Withdrawn from the waitlist': 'Đã rút khỏi danh sách chờ',
   'Within the check-in period': 'Còn trong thời gian nhận phòng',
   'Within the check-in period (until {date})': 'Còn trong thời gian nhận phòng (đến {date})',

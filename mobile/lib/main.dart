@@ -182,7 +182,7 @@ class _ShellState extends State<Shell> {
       final link = message.data['link'] as String?;
       toast(
         body == null ? title : '$title\n$body',
-        actionLabel: link == null || link.isEmpty ? null : 'Open',
+        actionLabel: link == null || link.isEmpty ? null : t('Open', 'Mở'),
         onAction: () => _openLink(link),
       );
       _loadUnread();
@@ -285,7 +285,7 @@ class _ShellState extends State<Shell> {
                   ),
                 ],
               )
-            : Text(titles[_tab]!),
+            : BarTitle(titles[_tab]!),
         actions: [
           const DemoClockChip(),
           if (_assistant)
@@ -304,9 +304,9 @@ class _ShellState extends State<Shell> {
               },
               icon: Badge(
                 isLabelVisible: _unread > 0,
-                label: Text('$_unread'),
+                label: Text('$_unread', semanticsLabel: t('$_unread unread', '$_unread chưa đọc')),
                 backgroundColor: Tone.error.mark,
-                child: const Icon(Icons.notifications, size: 28),
+                child: Icon(Icons.notifications, size: 28, semanticLabel: t('Notifications', 'Thông báo')),
               ),
             ),
           ),

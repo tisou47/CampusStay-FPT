@@ -147,6 +147,7 @@ const one = {
   "{n} students check out today": "{n} student checks out today",
   "Check-in · {n} students": "Check-in · {n} student",
   "Check-out deadline · {n} students left": "Check-out deadline · {n} student left",
+  "{n} applications wait for review in {term}.": "{n} application waits for review in {term}.",
   "Copy {n} people": "Copy {n} person",
   "Sent at {time} to {n} students. Change the form to send another.": "Sent at {time} to {n} student. Change the form to send another.",
 }

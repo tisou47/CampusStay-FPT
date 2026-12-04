@@ -53,6 +53,9 @@ management:
     health:
       probes:
         enabled: true
+  health:
+    mail:
+      enabled: false   # /actuator/health is public: each call signed in to Gmail and took seconds (the outbox shows mail trouble)
 
 springdoc:
   # Off unless the dev profile turns them on: production does not publish the API map (BE-AUTH-07).

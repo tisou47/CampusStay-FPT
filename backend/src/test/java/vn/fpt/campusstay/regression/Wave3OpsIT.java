@@ -35,7 +35,8 @@ import vn.fpt.campusstay.service.assistant.AssistantModel;
 import vn.fpt.campusstay.service.auth.AuthRateLimiter;
 
 /** Wave 4 D1 and D2 on the security branch: jobs on one server at a time, limits in the database, system health. */
-@SpringBootTest(properties = "campusstay.assistant.base-url=http://model.test")
+@SpringBootTest(properties = { "campusstay.assistant.base-url=http://model.test", "spring.mail.host=localhost",
+        "spring.mail.port=1" })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(PostgresTestcontainer.class)
@@ -190,6 +191,12 @@ class Wave3OpsIT {
                 .andExpect(jsonPath("$.uploads.bytes").isNumber())
                 .andExpect(jsonPath("$.emailOutbox.pending").isNumber())
                 .andExpect(jsonPath("$.serverErrorsLastHour").isNumber());
+    }
+
+    /** TC-CFG-647: the public health answer does not sign in to the mail server: each call cost seconds and a Gmail login. */
+    @Test
+    void healthDoesNotCallTheMailServer() throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/actuator/health")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
     }
 
     /** TC-CFG-302: D2: system health and metrics are for the Admin only. */

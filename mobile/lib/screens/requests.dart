@@ -647,7 +647,7 @@ class _MaintenanceFormState extends State<_MaintenanceForm> {
                         final picked = await pickImages(_maxPhotos - _photos.length);
                         if (mounted) setState(() => _photos.addAll(picked));
                       },
-                      child: const Icon(Icons.add_a_photo_outlined),
+                      child: Icon(Icons.add_a_photo_outlined, semanticLabel: t('Add photos', 'Thêm ảnh')),
                     ),
                   ),
               ],

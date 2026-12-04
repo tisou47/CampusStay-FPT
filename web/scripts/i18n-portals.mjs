@@ -1,22 +1,20 @@
 /*
  * Which portal each source file belongs to, for the Vietnamese texts split per portal (WEB-ADM-32).
  *
- *  - pages/student/** start as 'student'; pages/staff, manager, admin, transition, registration start as 'office'.
+ *  - A page starts with the portals whose routes show it (app/router.jsx: student, staff, manager, admin).
  *  - A file imported by a portal's file belongs to that portal too (pages/student/refundAccount.jsx is also used by
  *    the office's Profile), so imports are followed until nothing changes.
- *  - Shared code (components, app, lib, api, pages/common, pages/auth) is reached by both portals or by none.
+ *  - Shared code (components, app, lib, api, pages/common, pages/auth) belongs to every portal.
  *
- * portalsOf(file) is a Set of 'student' | 'office'; a text used by one portal's files only lives in that portal's
- * file (src/i18n/vi-student.js or vi-office.js), anything else in src/i18n/vi-pages.js, which every screen loads.
+ * A text of one portal's files only lives in that portal's file (src/i18n/vi-student.js, vi-staff.js, vi-manager.js,
+ * vi-admin.js), one of several back-office portals in vi-office.js, anything else in vi-pages.js, which every screen
+ * loads.
  */
 import fs from 'node:fs'
 import path from 'node:path'
 
-const SEEDS = [
-  [/[\\/]pages[\\/]student[\\/]/, 'student'],
-  [/[\\/]pages[\\/](staff|manager|admin|transition|registration)[\\/]/, 'office'],
-]
-const SHARED = /[\\/](components|app|lib|api|pages[\\/]common|pages[\\/]auth)[\\/]|[\\/]src[\\/][^\\/]+$/
+export const PORTALS = ['student', 'staff', 'manager', 'admin']
+const SHARED = /[\\/]src[\\/](components|app|lib|api|pages[\\/](common|auth))[\\/]|[\\/]src[\\/][^\\/]+$/
 
 export function filePortals(src, files) {
   const read = new Map(files.map((f) => [f, fs.readFileSync(f, 'utf8')]))
@@ -28,7 +26,17 @@ export function filePortals(src, files) {
   const imports = new Map(
     files.map((f) => [f, [...read.get(f).matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => resolve(f, m[1])).filter(Boolean)]),
   )
-  const portals = new Map(files.map((f) => [f, new Set(SEEDS.filter(([re]) => re.test(f)).map(([, p]) => p))]))
+  // "const Name = () => import('@/pages/…')" and each portal's routes that show Name.
+  const routerFile = path.join(src, 'app/router.jsx')
+  const router = read.get(routerFile)
+  const pageFile = new Map([...router.matchAll(/const (\w+) = \(\) => import\('([^']+)'\)/g)].map((m) => [m[1], resolve(routerFile, m[2])]))
+  const shared = [...(router.match(/const checkinReportRoutes = \[([\s\S]*?)\n\]/)?.[1] ?? '').matchAll(/page\((\w+)/g)].map((m) => m[1])
+  const portals = new Map(files.map((f) => [f, new Set()]))
+  for (const block of router.split(/\n\s+portal\('/).slice(1)) {
+    const name = block.slice(0, block.indexOf("'"))
+    const pages = [...block.matchAll(/page\((\w+)/g)].map((m) => m[1])
+    for (const p of block.includes('...checkinReportRoutes') ? [...pages, ...shared] : pages) if (!SHARED.test(pageFile.get(p))) portals.get(pageFile.get(p))?.add(name)
+  }
   for (let changed = true; changed; ) {
     changed = false
     for (const f of files) {
@@ -43,7 +51,7 @@ export function filePortals(src, files) {
     }
   }
   // Shared code serves every screen: its texts stay in the file both portals load.
-  for (const f of files) if (SHARED.test(f) && !SEEDS.some(([re]) => re.test(f))) portals.set(f, new Set(['student', 'office']))
+  for (const f of files) if (SHARED.test(f)) portals.set(f, new Set(PORTALS))
   return { portals, read }
 }
 
@@ -57,11 +65,12 @@ export function shows(code, key) {
     .some((x) => code.includes(x))
 }
 
-/** 'student', 'office' or 'common': the file a text belongs in, from the files that show it and the API's sources. */
+/** 'student', 'staff', 'manager', 'admin', 'office' or 'common': the file a text belongs in, from the files that show it and the API's sources. */
 export function placeOf(key, filesWithPortals, api = '') {
   // A text the API sends may be shown by any portal through tr(): it stays common.
   if (api && shows(api, key)) return 'common'
   const where = new Set()
   for (const [code, portals] of filesWithPortals) if (shows(code, key)) portals.forEach((p) => where.add(p))
-  return where.size === 1 ? [...where][0] : 'common'
+  if (where.size === 1) return [...where][0]
+  return where.size && !where.has('student') ? 'office' : 'common'
 }

@@ -16,12 +16,12 @@ export const api = {
   /* ---------------------------------------------------------------- Session and shared */
   auth: {
     /** Account email and CampusStay password: { email, password, remember }. */
-    signIn: (body) => http.post('/auth/sign-in', body),
+    signIn: (body) => http.post('/auth/sign-in', body, { newSession: true }),
     /**
      * Google authorization code: { code, remember } from the popup, or { code, redirectUri, remember } after the redirect
      * flow when the popup was blocked (A-22). The server only accepts @fpt.edu.vn accounts.
      */
-    google: (body) => http.post('/auth/google', body),
+    google: (body) => http.post('/auth/google', body, { newSession: true }),
     signOut: () => http.post('/auth/sign-out'),
     me: g('/auth/me'),
     /** { locale: 'vi' | 'en' } → 204: the account's language for notifications, push and emails (ADR-25). */
@@ -255,6 +255,8 @@ export const api = {
     structure: g('/inventory/structure'),
     /** Rooms and Beds on one floor. */
     floor: g('/inventory/rooms'),
+    /** Every floor of a Block at once: { items: [{ floor, data }] }. */
+    floors: g('/inventory/floors'),
     room: (code, opts) => http.get(`/inventory/rooms/${code}`, undefined, opts),
     setOutOfService: (code, body) => http.post(`/inventory/rooms/${code}/out-of-service`, body),
     backInService: (code) => http.post(`/inventory/rooms/${code}/back-in-service`),

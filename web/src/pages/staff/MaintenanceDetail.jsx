@@ -142,7 +142,7 @@ function RequestDetail({ r, staff, priorities }) {
     setVisit(r.visitWindow ?? '')
   }, [r])
 
-  const studentRequest = r.reporter?.role === 'student'
+  const studentRequest = r.reporter?.role === 'Student'
   const open = OPEN.includes(r.status)
   const options = { invalidates: ['maintenance', 'dashboard'] }
 
@@ -152,11 +152,13 @@ function RequestDetail({ r, staff, priorities }) {
   const isStaff = user?.role === 'staff'
   const mine = r.assignee && String(r.assignee.id) === String(user?.id)
   const someoneElse = isStaff && r.assignee && !mine
+  // The student hears of a new assignee or visit, not of the priority alone.
+  const tells = studentRequest && ((!isStaff && assigneeId && String(assigneeId) !== String(r.assignee?.id ?? '')) || visit.trim() !== (r.visitWindow ?? ''))
   const save = useMutation(
     () => api.maintenance.update(r.id, { priority, ...(isStaff ? {} : { assigneeId: assigneeId || null }), visitWindow: visit.trim() || null }),
     {
       ...options,
-      onSuccess: () => notify({ title: studentRequest ? 'Saved and student notified' : 'Saved', message: studentRequest ? t('{name} gets an in-app notification and an email.', { name: r.reporter.name }) : t('{id} was updated.', { id: r.id }) }),
+      onSuccess: () => notify({ title: tells ? 'Saved and student notified' : 'Saved', message: tells ? t('{name} was notified.', { name: r.reporter.name }) : t('{id} was updated.', { id: r.id }) }),
       onError: (e) => notifyError(e, 'Could not save'),
     },
   )
@@ -360,7 +362,7 @@ function RequestDetail({ r, staff, priorities }) {
           )}
           <VisitWindowField value={visit} onChange={setVisit} hours={r.visitHours} />
           <Button variant="primary" icon={Check} block onClick={() => save.run()} disabled={busy}>
-            {studentRequest ? 'Save and notify student' : 'Save'}
+            {tells ? 'Save and notify student' : 'Save'}
           </Button>
         </Card>
       </div>
