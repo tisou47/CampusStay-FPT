@@ -109,7 +109,7 @@ class EngineMatchingPreviewer implements MatchingPreviewer {
     private List<AssignmentEngine.Placement> run(TermSummary term, Settings settings,
             List<AssignmentEngine.Applicant> applicants) {
         return engines.engine(term.id(), new AssignmentEngine.Settings(settings.order(), settings.weights(),
-                settings.boost()), null, null).run(applicants);
+                settings.boost()), null, null).runRound1(applicants);
     }
 
     private static Result result(List<AssignmentEngine.Placement> placements,

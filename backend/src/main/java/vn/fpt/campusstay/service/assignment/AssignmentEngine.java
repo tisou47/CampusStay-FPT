@@ -35,10 +35,13 @@ final class AssignmentEngine {
 
     static final BigDecimal LOW_FIT = new BigDecimal("0.30");
 
-    /** A student to place. {@code preferences}: REGION, SEMESTER, MAJOR codes keyed region, semester, major. */
+    /**
+     * A student to place. {@code preferences}: REGION, SEMESTER, MAJOR codes keyed region, semester, major.
+     * {@code fromRound1}: a Round-2 student Round 1 could not place (placed before new Round-2 students).
+     */
     record Applicant(long applicationId, long studentId, String gender, long roomTypeId, long roomClassId,
             Long partnerApplicationId, Instant submittedAt, int priorityRank, Profile profile,
-            Map<String, String> preferences, String ineligibleReason) {
+            Map<String, String> preferences, String ineligibleReason, boolean fromRound1) {
     }
 
     /** What the fit compares. {@code semester} is {@code S<n>}. */
@@ -52,9 +55,21 @@ final class AssignmentEngine {
     record Settings(List<String> order, Map<String, BigDecimal> weights, BigDecimal boost) {
     }
 
+    /** {@code leftOut}: the round has no Bed for the student (NO_GROUP, NO_ROOM, NO_BED): settled at publication. */
     record Placement(long applicationId, Long bedId, Long buildingId, BigDecimal fit, String issue, String tone,
-            String reason) {
+            String reason, boolean leftOut) {
+
+        static Placement issue(long applicationId, String issue, String tone, String reason) {
+            return new Placement(applicationId, null, null, null, issue, tone, reason, false);
+        }
+
+        static Placement left(long applicationId, String issue, String reason) {
+            return new Placement(applicationId, null, null, null, issue, "WARNING", reason, true);
+        }
     }
+
+    static final String NO_GROUP = "Not enough students chose this kind of Room to fill one.";
+    static final String NO_ROOM = "No empty Room of this kind is left.";
 
     private final Settings settings;
     private final Map<Long, List<Bed>> bedsByRoom = new LinkedHashMap<>();
@@ -73,51 +88,150 @@ final class AssignmentEngine {
         occupied.forEach((room, list) -> occupants.put(room, new ArrayList<>(list)));
     }
 
-    List<Placement> run(List<Applicant> applicants) {
+    /** A student alone, or an invited pair placed together in a 2-bed Room. */
+    private record Unit(List<Applicant> members) {
+
+        Applicant first() {
+            return members.getFirst();
+        }
+
+        String kind() {
+            Applicant a = first();
+            return a.gender() + "|" + a.roomTypeId() + "|" + a.roomClassId();
+        }
+    }
+
+    /**
+     * Round 1 (spec §6): per gender × Room Type × Room Class, whole empty Rooms only. Who gets in is decided by rank
+     * (a pair ranks by its later member); fit only splits the chosen students into Rooms.
+     */
+    List<Placement> runRound1(List<Applicant> applicants) {
+        Map<Long, Placement> result = new LinkedHashMap<>();
+        Map<String, List<Unit>> byKind = new LinkedHashMap<>();
+        units(applicants, result).forEach(u -> byKind.computeIfAbsent(u.kind(), k -> new ArrayList<>()).add(u));
+        byKind.values().forEach(units -> fillEmptyRooms(units, result));
+        return List.copyOf(result.values());
+    }
+
+    private void fillEmptyRooms(List<Unit> units, Map<Long, Placement> result) {
+        Applicant sample = units.getFirst().first();
+        List<List<Bed>> empty = emptyRooms(sample.gender(), sample.roomTypeId(), sample.roomClassId());
+        int size = empty.isEmpty() ? 0 : empty.getFirst().getFirst().roomBeds();
+        int roomsLeft = empty.size();
+        List<Unit> pairs = new ArrayList<>();
+        List<Applicant> singles = new ArrayList<>();
+        List<Applicant> buffer = new ArrayList<>();
+        for (Unit unit : units) {
+            if (roomsLeft == 0) {
+                unit.members().forEach(a -> result.put(a.applicationId(), Placement.left(a.applicationId(), "NO_ROOM", NO_ROOM)));
+                continue;
+            }
+            if (unit.members().size() == 2) {
+                pairs.add(unit);
+                roomsLeft--;
+                continue;
+            }
+            buffer.add(unit.first());
+            if (buffer.size() == size) {
+                singles.addAll(buffer);
+                buffer.clear();
+                roomsLeft--;
+            }
+        }
+        String code = roomsLeft == 0 ? "NO_ROOM" : "NO_GROUP";
+        buffer.forEach(a -> result.put(a.applicationId(), Placement.left(a.applicationId(), code,
+                code.equals("NO_ROOM") ? NO_ROOM : NO_GROUP)));
+        int next = 0;
+        for (Unit pair : pairs) {
+            List<Bed> room = empty.get(next++);
+            BigDecimal fit = pairFit(pair.members().get(0).profile(), pair.members().get(1).profile());
+            result.put(pair.members().get(0).applicationId(), take(pair.members().get(0), room.get(0), fit));
+            result.put(pair.members().get(1).applicationId(), take(pair.members().get(1), room.get(1), fit));
+        }
+        List<Applicant> waiting = new ArrayList<>(singles);
+        while (!waiting.isEmpty()) {
+            List<Bed> room = empty.get(next++);
+            List<Applicant> members = new ArrayList<>(List.of(waiting.removeFirst()));
+            while (members.size() < size) {
+                List<Profile> profiles = members.stream().map(Applicant::profile).toList();
+                Applicant best = null;
+                BigDecimal bestFit = null;
+                for (Applicant c : waiting) { // in rank order: a later student wins only with a strictly better fit
+                    BigDecimal f = fit(c, profiles);
+                    if (bestFit == null || f.compareTo(bestFit) > 0) {
+                        best = c;
+                        bestFit = f;
+                    }
+                }
+                waiting.remove(best);
+                members.add(best);
+            }
+            List<BigDecimal> fits = new ArrayList<>();
+            for (Applicant m : members) {
+                List<Profile> others = members.stream().filter(o -> o != m).map(Applicant::profile).toList();
+                fits.add(others.isEmpty() ? null : fit(m, others));
+            }
+            for (int i = 0; i < members.size(); i++) {
+                result.put(members.get(i).applicationId(), take(members.get(i), room.get(i), fits.get(i)));
+            }
+        }
+    }
+
+    /**
+     * The round's units in order: ineligible students and pairs without a ready partner are settled in
+     * {@code result}; a pair ranks by its later member; a pair outside 2-bed Room Types is two students.
+     */
+    private List<Unit> units(List<Applicant> applicants, Map<Long, Placement> result) {
         Map<Long, Applicant> byId = new HashMap<>();
         applicants.forEach(a -> byId.put(a.applicationId(), a));
         List<Applicant> ordered = applicants.stream().sorted(order()).toList();
-        Map<Long, Placement> result = new LinkedHashMap<>();
-
         for (Applicant a : ordered) {
             if (a.ineligibleReason() != null) {
-                result.put(a.applicationId(), new Placement(a.applicationId(), null, null, null, "NOT_ELIGIBLE", "DANGER",
+                result.put(a.applicationId(), Placement.issue(a.applicationId(), "NOT_ELIGIBLE", "DANGER",
                         a.ineligibleReason()));
             }
         }
-        // Invited pairs first: both or neither.
-        for (Applicant a : ordered) {
-            if (result.containsKey(a.applicationId()) || a.partnerApplicationId() == null) {
-                continue;
-            }
-            Applicant partner = byId.get(a.partnerApplicationId());
-            if (partner == null || result.containsKey(partner.applicationId())) {
-                result.put(a.applicationId(), new Placement(a.applicationId(), null, null, null, "PARTNER_NOT_READY",
-                        "WARNING", "The invited roommate's Application is not ready for assignment."));
-                continue;
-            }
-            Optional<List<Bed>> room = emptyRoomFor(a, 2);
-            if (room.isEmpty()) {
-                String reason = "No empty 2-bed Room of the chosen Room Type and Room Class for the pair.";
-                result.put(a.applicationId(), new Placement(a.applicationId(), null, null, null, "NO_BED", "WARNING", reason));
-                result.put(partner.applicationId(), new Placement(partner.applicationId(), null, null, null, "NO_BED",
-                        "WARNING", reason));
-                continue;
-            }
-            List<Bed> beds = room.get();
-            BigDecimal fit = pairFit(a.profile(), partner.profile());
-            result.put(a.applicationId(), take(a, beds.get(0), fit));
-            result.put(partner.applicationId(), take(partner, beds.get(1), fit));
-        }
+        List<Unit> units = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
         for (Applicant a : ordered) {
             if (result.containsKey(a.applicationId())) {
                 continue;
             }
-            result.put(a.applicationId(), placeSingle(a, a.roomTypeId(), a.roomClassId())
-                    .orElseGet(() -> new Placement(a.applicationId(), null, null, null, "NO_BED", "WARNING",
-                            "No free Bed of the chosen Room Type and Room Class in a Block for this gender.")));
+            seen.add(a.applicationId());
+            if (a.partnerApplicationId() == null || bedsOfType(a.roomTypeId()) != 2) {
+                units.add(new Unit(List.of(a)));
+                continue;
+            }
+            Applicant partner = byId.get(a.partnerApplicationId());
+            if (partner == null || result.containsKey(partner.applicationId())) {
+                result.put(a.applicationId(), Placement.issue(a.applicationId(), "PARTNER_NOT_READY", "WARNING",
+                        "The invited roommate's Application is not ready for assignment."));
+                continue;
+            }
+            if (seen.contains(partner.applicationId())) { // the later member: the pair takes its place in the order
+                units.add(new Unit(List.of(partner, a)));
+            }
         }
-        return List.copyOf(result.values());
+        return units;
+    }
+
+    /** Beds per Room of a Room Type, as the Beds offered say; 0 when none of that type is offered. */
+    private int bedsOfType(long roomTypeId) {
+        return bedsByRoom.values().stream().map(List::getFirst).filter(b -> b.roomTypeId() == roomTypeId)
+                .mapToInt(Bed::roomBeds).findFirst().orElse(0);
+    }
+
+    /** Rooms of a kind with every Bed free and nobody in them, by Room code. */
+    private List<List<Bed>> emptyRooms(String gender, long roomTypeId, long roomClassId) {
+        return bedsByRoom.values().stream()
+                .filter(room -> {
+                    Bed first = room.getFirst();
+                    return first.roomTypeId() == roomTypeId && first.roomClassId() == roomClassId
+                            && first.gender().equals(gender) && room.size() == first.roomBeds()
+                            && room.stream().noneMatch(b -> taken.contains(b.bedId()))
+                            && occupants.getOrDefault(first.roomId(), List.of()).isEmpty();
+                })
+                .toList();
     }
 
     /** Free Beds of a kind for a gender, after what this engine has placed. */
@@ -163,19 +277,7 @@ final class AssignmentEngine {
         occupants.computeIfAbsent(bed.roomId(), k -> new ArrayList<>()).add(a.profile());
         boolean low = fit != null && fit.compareTo(LOW_FIT) < 0;
         return new Placement(a.applicationId(), bed.bedId(), bed.buildingId(), fit, low ? "LOW_FIT" : null,
-                low ? "INFO" : null, low ? "Few shared attributes with the roommates." : null);
-    }
-
-    private Optional<List<Bed>> emptyRoomFor(Applicant a, int beds) {
-        return bedsByRoom.values().stream()
-                .filter(room -> {
-                    Bed first = room.getFirst();
-                    return first.roomBeds() == beds && room.size() == beds && first.roomTypeId() == a.roomTypeId()
-                            && first.roomClassId() == a.roomClassId() && first.gender().equals(a.gender())
-                            && room.stream().noneMatch(b -> taken.contains(b.bedId()))
-                            && occupants.getOrDefault(first.roomId(), List.of()).isEmpty();
-                })
-                .findFirst();
+                low ? "INFO" : null, low ? "Few shared attributes with the roommates." : null, false);
     }
 
     /** Average weighted match with each occupant, boosted when the student's preferences match them all. */

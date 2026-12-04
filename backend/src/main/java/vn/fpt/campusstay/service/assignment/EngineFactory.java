@@ -135,7 +135,7 @@ class EngineFactory {
             result.add(new AssignmentEngine.Applicant(c.applicationId(), c.studentId(), c.gender(), c.roomTypeId(),
                     c.roomClassId(), c.partnerApplicationId(), c.submittedAt(), rank,
                     p == null ? new AssignmentEngine.Profile(null, null, null, null) : profile(p), c.preferences(),
-                    ineligible));
+                    ineligible, false));
         }
         return result;
     }

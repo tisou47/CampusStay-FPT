@@ -207,7 +207,7 @@ public class AssignmentService {
         }
         MatchingCriteria.Snapshot snapshot = criteria.forTerm(term.id());
         List<AssignmentEngine.Placement> placements = engines.engine(term.id(), snapshot.id(), null, null)
-                .run(engines.applicants(candidates));
+                .runRound1(engines.applicants(candidates));
 
         Map<Long, String> genders = new HashMap<>();
         candidates.forEach(c -> genders.put(c.applicationId(), c.gender()));
