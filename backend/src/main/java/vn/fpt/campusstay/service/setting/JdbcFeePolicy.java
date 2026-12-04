@@ -151,6 +151,11 @@ class JdbcFeePolicy implements FeePolicy {
         return jdbc.sql("SELECT balance_days FROM cfg_fee_policy WHERE id = 1").query(Integer.class).single();
     }
 
+    @Override
+    public int lateMinHours() {
+        return parameters.intValue("renewal.fee_min_hours");
+    }
+
     /** {@code 10,350,001} with step 1,000 → {@code 10,351,000}. */
     static long roundUp(BigDecimal amount, int step) {
         BigDecimal s = BigDecimal.valueOf(Math.max(1, step));

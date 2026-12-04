@@ -279,7 +279,7 @@ public class AssignmentQueries {
         return new Proposal(summary(run, names, new LinkedHashMap<>()), editable, tabs, waitlisted,
                 rows, shown.size(), new CommitSummary(students,
                 AssignmentService.balanceDueAt(terms.findPublished(run.termId()).orElse(null), Instant.now(clock),
-                        fees.balanceDays())));
+                        fees.balanceDays(), fees.lateMinHours())));
     }
 
     // ---------------------------------------------------------------- one conflict

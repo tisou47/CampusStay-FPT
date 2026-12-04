@@ -74,7 +74,7 @@ class JdbcRound2Placements implements Round2Placements {
         applications.allocated(applicationId, bed.roomCode(), bed.bedLabel());
         Optional<Billing.IssuedInvoice> balance = billing.issueBalance(new Billing.BalanceRequest(app.termId(),
                 app.studentId(), applicationId, app.code(), allocationId, bed.buildingId(), bed.roomCode(), termPrice,
-                app.depositAmount(), AssignmentService.balanceDueAt(term, now, fees.balanceDays())));
+                app.depositAmount(), AssignmentService.balanceDueAt(term, now, fees.balanceDays(), fees.lateMinHours())));
         events.publishEvent(new AllocationCreated(allocationId, app.studentId(), term.name(), bed.roomCode(),
                 bed.bedLabel(), balance.map(Billing.IssuedInvoice::dueAt).orElse(null)));
         return balance.map(Billing.IssuedInvoice::code);

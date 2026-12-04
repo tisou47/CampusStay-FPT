@@ -345,6 +345,15 @@ public class ApplicationReviewService {
             }
         }
         lifecycle.cancelPendingInvitation(app.id());
+        // A Waitlisted student's open Round-2 offer closes with the Application: its Beds go back to others at once.
+        jdbc.sql("""
+                UPDATE app_round2_option SET held = FALSE
+                WHERE offer_id IN (SELECT id FROM app_round2_offer WHERE application_id = :app AND status = 'PENDING')
+                """).param("app", app.id()).update();
+        jdbc.sql("""
+                UPDATE app_round2_offer SET status = 'WITHDRAWN', responded_at = :now, version = version + 1
+                WHERE application_id = :app AND status = 'PENDING'
+                """).param("now", now).param("app", app.id()).update();
         if (app.partnerApplicationId() != null) {
             applications.find(app.partnerApplicationId(), true)
                     .ifPresent(p -> lifecycle.dropRoommate(p, "Your roommate's Application was not approved"));

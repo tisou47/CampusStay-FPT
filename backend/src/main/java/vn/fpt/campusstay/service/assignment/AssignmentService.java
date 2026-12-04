@@ -382,6 +382,8 @@ public class AssignmentService {
         if (!block.status().equals("SUBMITTED")) {
             throw ApiException.conflict("NOT_SUBMITTED", "Block " + blockCode + " is not waiting for approval.");
         }
+        // Commits of two Blocks wait for each other, so the last one sees every Block committed and closes the run.
+        runs.run(run.id(), true);
         TermSummary term = terms.findPublished(run.termId()).orElseThrow();
         List<RunStore.Item> items = runs.items(run.id()).stream()
                 .filter(i -> Objects.equals(i.buildingId(), building)).toList();
@@ -390,7 +392,7 @@ public class AssignmentService {
                 .filter(Objects::nonNull).toList());
         Instant now = Instant.now(clock);
         boolean early = early(term, now, reason);
-        Instant balanceDueAt = balanceDueAt(term, now, fees.balanceDays());
+        Instant balanceDueAt = balanceDueAt(term, now, fees.balanceDays(), fees.lateMinHours());
         int allocated = 0;
         int waitlisted = 0;
         List<Applications.Candidate> toRound2 = new ArrayList<>();
@@ -591,11 +593,16 @@ public class AssignmentService {
 
     /**
      * The Balance deadline of a commit: the Term's published "Balance due" milestone, so students get the date the
-     * registration period announced; a commit after that milestone (Round 2, a late Block) gets the policy's days.
+     * registration period announced, but never less than {@code minHours} from now (a commit just before it); a commit
+     * after that milestone (Round 2, a late Block) gets the policy's days.
      */
-    static Instant balanceDueAt(TermSummary term, Instant now, int balanceDays) {
+    static Instant balanceDueAt(TermSummary term, Instant now, int balanceDays, int minHours) {
         Instant milestone = term == null ? null : term.balanceDueAt();
-        return milestone != null && milestone.isAfter(now) ? milestone : now.plus(Duration.ofDays(balanceDays));
+        if (milestone == null || !milestone.isAfter(now)) {
+            return now.plus(Duration.ofDays(balanceDays));
+        }
+        Instant earliest = now.plus(Duration.ofHours(Math.max(1, minHours)));
+        return milestone.isBefore(earliest) ? earliest : milestone;
     }
 
 }
