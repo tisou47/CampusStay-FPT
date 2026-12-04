@@ -34,7 +34,8 @@ class JdbcTermCatalog implements TermCatalog {
     public List<TermSummary> publishedTerms() {
         List<Row> rows = jdbc.sql("""
                 SELECT id, code, name, stay_start, stay_end, registration_opens_at, registration_closes_at,
-                       results_published_at, balance_due_at, check_in_start, check_in_end, deposit_hours, roommate_hours
+                       results_published_at, balance_due_at, check_in_start, check_in_end, deposit_hours, roommate_hours,
+                       round2_closes_at, round2_results_by, round1_published_at, round2_published_at
                 FROM cfg_term WHERE status = 'PUBLISHED' ORDER BY stay_start DESC
                 """).query(JdbcTermCatalog::map).list();
         Instant now = Instant.now(clock);
@@ -45,7 +46,8 @@ class JdbcTermCatalog implements TermCatalog {
             boolean open = !now.isBefore(r.registrationOpensAt) && now.isBefore(r.registrationClosesAt);
             result.add(new TermSummary(r.id, r.name, currentId != null && currentId == r.id, open, r.stayStart,
                     r.stayEnd, r.registrationOpensAt, r.registrationClosesAt, r.resultsPublishedAt, r.balanceDueAt,
-                    r.checkInStart, r.checkInEnd, r.depositHours, r.code, r.roommateHours));
+                    r.checkInStart, r.checkInEnd, r.depositHours, r.code, r.roommateHours, r.round2ClosesAt, r.round2ResultsBy,
+                    r.round1PublishedAt, r.round2PublishedAt));
         }
         return result;
     }
@@ -107,11 +109,6 @@ class JdbcTermCatalog implements TermCatalog {
                 .list();
     }
 
-    private static Instant at(ResultSet rs, String column) throws SQLException {
-        java.sql.Timestamp t = rs.getTimestamp(column);
-        return t == null ? null : t.toInstant();
-    }
-
     /** Stay includes today; otherwise the next Term to start; otherwise the latest past one. */
     private static Long pickCurrent(List<Row> rows, LocalDate today) {
         Row next = null;
@@ -135,11 +132,18 @@ class JdbcTermCatalog implements TermCatalog {
                 rs.getTimestamp("registration_closes_at").toInstant(),
                 rs.getTimestamp("results_published_at").toInstant(), rs.getTimestamp("balance_due_at").toInstant(),
                 rs.getObject("check_in_start", LocalDate.class), rs.getObject("check_in_end", LocalDate.class),
-                rs.getInt("deposit_hours"), rs.getString("code"), rs.getInt("roommate_hours"));
+                rs.getInt("deposit_hours"), rs.getString("code"), rs.getInt("roommate_hours"), at(rs, "round2_closes_at"),
+                at(rs, "round2_results_by"), at(rs, "round1_published_at"), at(rs, "round2_published_at"));
     }
 
     private record Row(long id, String name, LocalDate stayStart, LocalDate stayEnd, Instant registrationOpensAt,
             Instant registrationClosesAt, Instant resultsPublishedAt, Instant balanceDueAt, LocalDate checkInStart,
-            LocalDate checkInEnd, int depositHours, String code, int roommateHours) {
+            LocalDate checkInEnd, int depositHours, String code, int roommateHours, Instant round2ClosesAt,
+            Instant round2ResultsBy, Instant round1PublishedAt, Instant round2PublishedAt) {
+    }
+
+    private static Instant at(ResultSet rs, String column) throws SQLException {
+        java.sql.Timestamp t = rs.getTimestamp(column);
+        return t == null ? null : t.toInstant();
     }
 }

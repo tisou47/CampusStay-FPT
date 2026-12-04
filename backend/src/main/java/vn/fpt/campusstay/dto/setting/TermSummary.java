@@ -29,11 +29,15 @@ public record TermSummary(
         LocalDate checkInEnd,
         int depositWindowHours,
         String code,
-        int roommateHours) {
+        int roommateHours,
+        Instant round2ClosesAt,
+        Instant round2ResultsBy,
+        Instant round1PublishedAt,
+        Instant round2PublishedAt) {
 
     public TermSummary withCurrent(boolean value) {
         return new TermSummary(id, name, value, registrationOpen, stayStart, stayEnd, registrationOpensAt,
                 registrationClosesAt, resultsPublishedAt, balanceDueAt, checkInStart, checkInEnd, depositWindowHours,
-                code, roommateHours);
+                code, roommateHours, round2ClosesAt, round2ResultsBy, round1PublishedAt, round2PublishedAt);
     }
 }

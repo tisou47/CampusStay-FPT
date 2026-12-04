@@ -38,6 +38,8 @@ final class TermTimelines {
         errors.check(t.registrationClosesAt() != null, "registrationClosesAt", "Enter when registration closes.");
         if (complete) {
             errors.check(t.resultsPublishedAt() != null, "resultsPublishedAt", "Enter when assignment results come out.");
+            errors.check(t.round2ClosesAt() != null, "round2ClosesAt", "Enter when Round 2 registration closes.");
+            errors.check(t.round2ResultsBy() != null, "round2ResultsBy", "Enter when Round 2 results come out.");
             errors.check(t.roommateHours() != null, "roommateHours", "Enter the roommate confirmation window in hours.");
             errors.check(t.depositHours() != null, "depositHours", "Enter the Deposit payment window in hours.");
             errors.check(t.balanceDueAt() != null, "balanceDueAt", "Enter when the Balance is due.");
@@ -58,8 +60,23 @@ final class TermTimelines {
             errors.add("resultsPublishedAt", "Results come out after the last Deposit can be paid: registration close"
                     + " plus the Deposit payment window.");
         }
-        if (before(t.balanceDueAt(), t.resultsPublishedAt(), true)) {
-            errors.add("balanceDueAt", "The Balance is due after the results come out.");
+        // Round 2 opens when Round-1 results are due, and runs to its own results (two-round assignment, spec §4).
+        if (before(t.round2ClosesAt(), t.resultsPublishedAt(), true)) {
+            errors.add("round2ClosesAt", "Round 2 registration closes after Round 1 results are due (Round 2 opens then).");
+        }
+        if (before(t.round2ResultsBy(), t.round2ClosesAt(), true) || t.round2ClosesAt() != null
+                && t.depositHours() != null && before(t.round2ResultsBy(),
+                        t.round2ClosesAt().plus(Duration.ofHours(t.depositHours())), false)) {
+            errors.add("round2ResultsBy", "Round 2 results come out after Round 2 registration closes and the last"
+                    + " Deposit can be paid.");
+        }
+        Instant lastResults = t.round2ResultsBy() != null ? t.round2ResultsBy() : t.resultsPublishedAt();
+        if (before(t.balanceDueAt(), lastResults, true)) {
+            errors.add("balanceDueAt", "The Balance is due after Round 2 results come out.");
+        }
+        if (t.round2ResultsBy() != null && t.checkInStart() != null && !t.round2ResultsBy()
+                .atZone(TimeConfig.CAMPUS_ZONE).toLocalDate().isBefore(t.checkInStart().plusDays(1))) {
+            errors.add("round2ResultsBy", "Round 2 results come out by the first Check-in day.");
         }
         if (t.balanceDueAt() != null && t.checkInStart() != null
                 && t.balanceDueAt().atZone(TimeConfig.CAMPUS_ZONE).toLocalDate().isAfter(t.checkInStart())) {
@@ -133,6 +150,10 @@ final class TermTimelines {
         }
         if (t.resultsPublishedAt() != null && t.resultsPublishedAt().isBefore(t.decisionsDueAt())) {
             errors.add("resultsPublishedAt", "Assignment results come out on or after the decision deadline.");
+        }
+        // Beds lost at M7 must be free before Round 2 opens (two-round assignment, D14).
+        if (t.resultsPublishedAt() != null && t.feesDueAt().isAfter(t.resultsPublishedAt())) {
+            errors.add("feesDueAt", "Next-Term fees are due by the Round 1 results deadline, before Round 2 opens.");
         }
     }
 

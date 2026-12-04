@@ -16,7 +16,7 @@ class BalanceDeadlineTest {
 
     private static TermSummary term(Instant balanceDueAt) {
         return new TermSummary(1, "Spring 2027", false, false, LocalDate.of(2027, 1, 4), LocalDate.of(2027, 4, 25),
-                null, null, null, balanceDueAt, null, null, 48, "SP27", 48);
+                null, null, null, balanceDueAt, null, null, 48, "SP27", 48, null, null, null, null);
     }
 
     /** TC-ASG-703: a commit before the Term's milestone gets the milestone, not the commit time plus the policy's days. */
