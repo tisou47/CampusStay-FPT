@@ -91,7 +91,103 @@ class AssignmentEngineTest {
         assertThat(p.issue()).isEqualTo("PARTNER_NOT_READY");
     }
 
-    // TC-ASG-004 and TC-ASG-400 (best fit with occupants, started Rooms first) are Round 2 now (Task 2).
+    // ---------------------------------------------------------------- Round 2: free Beds first, then empty Rooms
+
+    private static AssignmentEngine.Applicant mover(long id, long type, int rank) {
+        return new AssignmentEngine.Applicant(id, 100 + id, "M", type, STANDARD, null, T0.plusSeconds(60L * id), rank,
+                new AssignmentEngine.Profile("SE", "K19", "NORTH", "S3"), Map.of(), null, true);
+    }
+
+    /** TC-ASG-004 (Round 2): among Rooms someone holds, a student joins the one whose occupant fits best. */
+    @Test
+    void bestFitRoom() {
+        List<AssignmentEngine.Bed> beds = new ArrayList<>(room(1, "A-105", "M", FOUR_BED, 4, 1).subList(1, 4));
+        beds.addAll(room(2, "A-106", "M", FOUR_BED, 4, 11).subList(1, 4));
+        Map<Long, List<AssignmentEngine.Profile>> occupied = Map.of(
+                1L, List.of(new AssignmentEngine.Profile("BA", "K21", "MEKONG", "S5")),
+                2L, List.of(new AssignmentEngine.Profile("SE", "K19", "NORTH", "S3")));
+        AssignmentEngine.Placement p = new AssignmentEngine(settings(), beds, occupied)
+                .runRound2(List.of(applicant(1, FOUR_BED, null, 0, 0, "SE", null))).getFirst();
+
+        assertThat(p.bedId()).isEqualTo(12L);
+        assertThat(p.fit()).isEqualByComparingTo("1.0000");
+        assertThat(p.issue()).isNull();
+    }
+
+    /** TC-ASG-400 (Round 2): a free Bed in a held Room is used before an empty Room, even with a low fit. */
+    @Test
+    void startedRoomsFillBeforeEmptyOnes() {
+        List<AssignmentEngine.Bed> beds = new ArrayList<>(room(1, "A-105", "M", FOUR_BED, 4, 1).subList(1, 4));
+        beds.addAll(room(2, "A-106", "M", FOUR_BED, 4, 11));
+        Map<Long, List<AssignmentEngine.Profile>> stranger = Map.of(
+                1L, List.of(new AssignmentEngine.Profile("BA", "K21", "MEKONG", "S5")));
+        AssignmentEngine.Placement p = new AssignmentEngine(settings(), beds, stranger)
+                .runRound2(List.of(applicant(1, FOUR_BED, null, 0, 0, "SE", null))).getFirst();
+
+        assertThat(p.bedId()).isEqualTo(2L);
+        assertThat(p.issue()).isEqualTo("LOW_FIT");
+    }
+
+    /** TC-ASG-725: a 4-bed Room with three occupants is filled before an empty 4-bed Room is opened. */
+    @Test
+    void round2FillsHeldRoomsBeforeEmptyOnes() {
+        List<AssignmentEngine.Bed> beds = new ArrayList<>(room(1, "A-105", "M", FOUR_BED, 4, 1).subList(3, 4));
+        beds.addAll(room(2, "A-106", "M", FOUR_BED, 4, 11));
+        AssignmentEngine.Profile p = new AssignmentEngine.Profile("SE", "K19", "NORTH", "S3");
+        AssignmentEngine.Placement placed = new AssignmentEngine(settings(), beds, Map.of(1L, List.of(p, p, p)))
+                .runRound2(List.of(applicant(1, FOUR_BED, null, 0, 0, "SE", null))).getFirst();
+
+        assertThat(placed.bedId()).isEqualTo(4L);
+    }
+
+    /** TC-ASG-726: Round 2 may open an empty Room for one student (partly filled). */
+    @Test
+    void round2OpensAnEmptyRoomPartly() {
+        AssignmentEngine.Placement placed = new AssignmentEngine(settings(), room(1, "A-105", "M", FOUR_BED, 4, 1),
+                Map.of()).runRound2(List.of(applicant(1, FOUR_BED, null, 0, 0, "SE", null))).getFirst();
+
+        assertThat(placed.bedId()).isEqualTo(1L);
+        assertThat(placed.leftOut()).isFalse();
+    }
+
+    /** TC-ASG-727: students moved from Round 1 go before new Round-2 students, whatever their rank and Deposit time. */
+    @Test
+    void round2PlacesMoversBeforeNewStudents() {
+        Map<Long, AssignmentEngine.Placement> result = byApp(new AssignmentEngine(settings(),
+                room(1, "A-101", "M", TWO_BED, 2, 1).subList(1, 2),
+                Map.of(1L, List.of(new AssignmentEngine.Profile("SE", "K19", "NORTH", "S3"))))
+                .runRound2(List.of(applicant(1, TWO_BED, null, 0, 0, "SE", null), mover(9, TWO_BED, 5))));
+
+        assertThat(result.get(9L).bedId()).isEqualTo(2L);
+        assertThat(result.get(1L).issue()).isEqualTo("NO_BED");
+        assertThat(result.get(1L).leftOut()).isTrue();
+    }
+
+    /** TC-ASG-728: two students and two empty 4-bed Rooms: the Room opened first is filled first (lowest code). */
+    @Test
+    void round2KeepsOpenedRoomsTogether() {
+        List<AssignmentEngine.Bed> beds = new ArrayList<>(room(1, "A-105", "M", FOUR_BED, 4, 1));
+        beds.addAll(room(2, "A-106", "M", FOUR_BED, 4, 11));
+        Map<Long, AssignmentEngine.Placement> result = byApp(new AssignmentEngine(settings(), beds, Map.of())
+                .runRound2(List.of(applicant(1, FOUR_BED, null, 0, 0, "SE", null),
+                        applicant(2, FOUR_BED, null, 1, 0, "AI", null))));
+
+        assertThat(result.get(1L).bedId()).isBetween(1L, 4L);
+        assertThat(result.get(2L).bedId()).isBetween(1L, 4L);
+    }
+
+    /** TC-ASG-729: a pair needs a whole empty 2-bed Room, also in Round 2. */
+    @Test
+    void round2PairNeedsAnEmptyTwoBedRoom() {
+        Map<Long, AssignmentEngine.Placement> result = byApp(new AssignmentEngine(settings(),
+                room(1, "A-101", "M", TWO_BED, 2, 1).subList(1, 2),
+                Map.of(1L, List.of(new AssignmentEngine.Profile("SE", "K19", "NORTH", "S3"))))
+                .runRound2(List.of(applicant(1, TWO_BED, 2L, 0, 0, "SE", null),
+                        applicant(2, TWO_BED, 1L, 1, 0, "SE", null))));
+
+        assertThat(result.get(1L).issue()).isEqualTo("NO_BED");
+        assertThat(result.get(2L).issue()).isEqualTo("NO_BED");
+    }
 
     /** TC-ASG-005: the same input gives the same proposal. */
     @Test

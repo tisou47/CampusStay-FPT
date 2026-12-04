@@ -15,21 +15,18 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The rule-based assignment engine (architecture §12). Deterministic: the same
- * input gives the same proposal. No database access, so it is unit-tested alone.
- * <ol>
- * <li>Eligibility: not enrolled or an overdue Invoice → {@code NOT_ELIGIBLE}.</li>
- * <li>Order: the snapshot's criteria (priority group, then Deposit time), then id.</li>
- * <li>Invited pairs first, into an empty 2-bed Room of their Room Type and Class.</li>
- * <li>Everyone else into the free Bed with the best fit among Rooms of their Room
- * Type and Class in a Block of their gender; ties fill started Rooms first, then
- * the lowest Room code.</li>
- * <li>No Bed → {@code NO_BED}; partner not approved → {@code PARTNER_NOT_READY};
- * low fit → {@code LOW_FIT} (information only). Nothing is resolved silently.</li>
- * </ol>
- * Fit with the other occupants = weighted share of matching attributes (major,
- * cohort, region), averaged, × the boost when the student's Roommate preferences
- * match, capped at 1.
+ * The rule-based assignment engine (architecture §12; two rounds, spec 2026-12-04). Deterministic: the same input
+ * gives the same proposal. No database access, so it is unit-tested alone.
+ * <ul>
+ * <li>Eligibility: not enrolled or an overdue Invoice → {@code NOT_ELIGIBLE}; partner not ready →
+ * {@code PARTNER_NOT_READY}. Both must be resolved by the Manager.</li>
+ * <li>{@link #runRound1}: whole empty Rooms only, rank decides who gets in, fit splits them; the rest are left out
+ * ({@code NO_GROUP}, {@code NO_ROOM}).</li>
+ * <li>{@link #runRound2}: free Beds in Rooms someone holds first, then empty Rooms; students from Round 1 first; the
+ * rest are left out ({@code NO_BED}).</li>
+ * </ul>
+ * Fit with the other occupants = weighted share of matching attributes (major, cohort, region), averaged, × the boost
+ * when the student's Roommate preferences match, capped at 1; below {@link #LOW_FIT} it is marked (information only).
  */
 final class AssignmentEngine {
 
@@ -76,6 +73,8 @@ final class AssignmentEngine {
     private final Set<Long> taken = new HashSet<>();
     /** Room → profiles of the people already there or proposed there in this run. */
     private final Map<Long, List<Profile>> occupants = new HashMap<>();
+    /** Rooms someone held when the engine was built (Round 2 fills their free Beds first). */
+    private final Set<Long> heldRooms = new HashSet<>();
 
     /**
      * @param freeBeds  Beds that may be proposed (in service, not allocated in the Term)
@@ -86,6 +85,11 @@ final class AssignmentEngine {
         freeBeds.stream().sorted(Comparator.comparing(Bed::roomCode).thenComparing(Bed::label))
                 .forEach(b -> bedsByRoom.computeIfAbsent(b.roomId(), k -> new ArrayList<>()).add(b));
         occupied.forEach((room, list) -> occupants.put(room, new ArrayList<>(list)));
+        occupied.forEach((room, list) -> {
+            if (!list.isEmpty()) {
+                heldRooms.add(room);
+            }
+        });
     }
 
     /** A student alone, or an invited pair placed together in a 2-bed Room. */
@@ -108,9 +112,64 @@ final class AssignmentEngine {
     List<Placement> runRound1(List<Applicant> applicants) {
         Map<Long, Placement> result = new LinkedHashMap<>();
         Map<String, List<Unit>> byKind = new LinkedHashMap<>();
-        units(applicants, result).forEach(u -> byKind.computeIfAbsent(u.kind(), k -> new ArrayList<>()).add(u));
+        units(applicants, order(), result).forEach(u -> byKind.computeIfAbsent(u.kind(), k -> new ArrayList<>()).add(u));
         byKind.values().forEach(units -> fillEmptyRooms(units, result));
         return List.copyOf(result.values());
+    }
+
+    static final String NO_BED = "No free Bed of the chosen kind was left.";
+
+    /**
+     * Round 2 (spec §6): students moved from Round 1 first, then new ones, each by rank. A student takes the
+     * best-fitting free Bed in a Room someone holds, else a Bed in an empty Room (Rooms opened in this run first);
+     * a pair needs an empty 2-bed Room.
+     */
+    List<Placement> runRound2(List<Applicant> applicants) {
+        Map<Long, Placement> result = new LinkedHashMap<>();
+        Comparator<Applicant> movers = Comparator.comparing(a -> !a.fromRound1());
+        for (Unit unit : units(applicants, movers.thenComparing(order()), result)) {
+            Applicant a = unit.first();
+            if (unit.members().size() == 2) {
+                List<List<Bed>> empty = emptyRooms(a.gender(), a.roomTypeId(), a.roomClassId());
+                if (empty.isEmpty()) {
+                    unit.members().forEach(m -> result.put(m.applicationId(), Placement.left(m.applicationId(), "NO_BED",
+                            NO_BED)));
+                    continue;
+                }
+                Applicant b = unit.members().get(1);
+                BigDecimal fit = pairFit(a.profile(), b.profile());
+                result.put(a.applicationId(), take(a, empty.getFirst().get(0), fit));
+                result.put(b.applicationId(), take(b, empty.getFirst().get(1), fit));
+                continue;
+            }
+            result.put(a.applicationId(), freeBed(a).orElseGet(() -> Placement.left(a.applicationId(), "NO_BED", NO_BED)));
+        }
+        return List.copyOf(result.values());
+    }
+
+    /** Phase A: held Rooms by best fit; phase B: Rooms opened in this run by best fit, then empty Rooms by code. */
+    private Optional<Placement> freeBed(Applicant a) {
+        record Option(List<Bed> free, boolean held, boolean opened, BigDecimal fit, String code) {
+        }
+        List<Option> options = new ArrayList<>();
+        for (List<Bed> room : bedsByRoom.values()) {
+            Bed first = room.getFirst();
+            if (first.roomTypeId() != a.roomTypeId() || first.roomClassId() != a.roomClassId()
+                    || !first.gender().equals(a.gender())) {
+                continue;
+            }
+            List<Bed> free = room.stream().filter(b -> !taken.contains(b.bedId())).toList();
+            if (free.isEmpty()) {
+                continue;
+            }
+            List<Profile> people = occupants.getOrDefault(first.roomId(), List.of());
+            options.add(new Option(free, heldRooms.contains(first.roomId()), !people.isEmpty(),
+                    people.isEmpty() ? null : fit(a, people), first.roomCode()));
+        }
+        Comparator<Option> best = Comparator.comparing(Option::held).thenComparing(Option::opened)
+                .thenComparing(Option::fit, Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(Option::code, Comparator.reverseOrder());
+        return options.stream().max(best).map(o -> take(a, o.free().getFirst(), o.fit()));
     }
 
     private void fillEmptyRooms(List<Unit> units, Map<Long, Placement> result) {
@@ -181,10 +240,10 @@ final class AssignmentEngine {
      * The round's units in order: ineligible students and pairs without a ready partner are settled in
      * {@code result}; a pair ranks by its later member; a pair outside 2-bed Room Types is two students.
      */
-    private List<Unit> units(List<Applicant> applicants, Map<Long, Placement> result) {
+    private List<Unit> units(List<Applicant> applicants, Comparator<Applicant> order, Map<Long, Placement> result) {
         Map<Long, Applicant> byId = new HashMap<>();
         applicants.forEach(a -> byId.put(a.applicationId(), a));
-        List<Applicant> ordered = applicants.stream().sorted(order()).toList();
+        List<Applicant> ordered = applicants.stream().sorted(order).toList();
         for (Applicant a : ordered) {
             if (a.ineligibleReason() != null) {
                 result.put(a.applicationId(), Placement.issue(a.applicationId(), "NOT_ELIGIBLE", "DANGER",
