@@ -146,4 +146,16 @@ class MilestoneOrderIT {
         jdbc.sql("UPDATE app_application SET status = 'WAITLISTED' WHERE code = :code").param("code", app.id()).update();
         return app.id();
     }
+
+    /** TC-CFG-648: an Application can be Not placed and belong to Round 2 (two-round assignment, V177). */
+    @Test
+    void notPlacedIsAStatusWithARound() throws Exception {
+        String auth = bearer(mvc, StayFlow.student(14));
+        ApplyFlow.Applied app = flow.apply(auth, "2-bed", "Standard", "{\"mode\":\"auto\"}");
+        jdbc.sql("UPDATE app_application SET status = 'NOT_PLACED', round = 2 WHERE code = :c").param("c", app.id())
+                .update();
+        assertThat(jdbc.sql("SELECT round FROM app_application WHERE code = :c").param("c", app.id())
+                .query(Integer.class).single()).isEqualTo(2);
+        assertThat(vn.fpt.campusstay.repository.application.ApplicationStore.label("NOT_PLACED")).isEqualTo("Not placed");
+    }
 }

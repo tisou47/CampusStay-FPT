@@ -25,12 +25,13 @@ public class ApplicationStore {
 
     /** Statuses that still hold the student's one Application per Term. */
     static final Set<String> LIVE = Set.of("DRAFT", "AWAITING_ROOMMATE", "AWAITING_DEPOSIT", "SUBMITTED",
-            "UNDER_REVIEW", "APPROVED", "WAITLISTED", "ALLOCATED");
+            "UNDER_REVIEW", "APPROVED", "WAITLISTED", "NOT_PLACED", "ALLOCATED");
 
     private static final Map<String, String> LABELS = Map.ofEntries(Map.entry("DRAFT", "Draft"),
             Map.entry("AWAITING_ROOMMATE", "Awaiting Roommate"), Map.entry("AWAITING_DEPOSIT", "Awaiting Deposit"),
             Map.entry("SUBMITTED", "Submitted"), Map.entry("UNDER_REVIEW", "Under Review"),
-            Map.entry("APPROVED", "Approved"), Map.entry("WAITLISTED", "Waitlisted"), Map.entry("ALLOCATED", "Allocated"),
+            Map.entry("APPROVED", "Approved"), Map.entry("WAITLISTED", "Waitlisted"), Map.entry("NOT_PLACED", "Not placed"),
+            Map.entry("ALLOCATED", "Allocated"),
             Map.entry("REJECTED", "Rejected"), Map.entry("CANCELLED", "Cancelled"), Map.entry("EXPIRED", "Expired"),
             Map.entry("FORFEITED", "Forfeited"));
 
