@@ -49,13 +49,15 @@ jobs:
           nohup java -Dspring.profiles.active=dev -jar target/campusstay-backend-*.jar > api.log 2>&1 &
           curl -fsS --retry 90 --retry-delay 2 --retry-all-errors http://localhost:8080/api/actuator/health/readiness
       - name: Start the web
+        timeout-minutes: 5
         working-directory: web
         run: |
           npm ci
-          npx playwright install --with-deps chromium
           VITE_API_PROXY_TARGET=http://localhost:8080 nohup npx vite --port 5173 --strictPort > web.log 2>&1 &
           curl -fsS -o /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://localhost:5173
       - working-directory: web
+        env:
+          E2E_CHANNEL: chrome   # the runner's own: the Playwright download hung the job
         run: npm run test:e2e
       - if: failure()
         uses: actions/upload-artifact@v4

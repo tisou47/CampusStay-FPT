@@ -36,7 +36,8 @@ class CampusStayApp extends StatefulWidget {
   State<CampusStayApp> createState() => _CampusStayAppState();
 }
 
-class _CampusStayAppState extends State<CampusStayApp> with WidgetsBindingObserver {
+class _CampusStayAppState extends State<CampusStayApp>
+    with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
   Session? _session;
 
@@ -46,7 +47,8 @@ class _CampusStayAppState extends State<CampusStayApp> with WidgetsBindingObserv
     _session = widget.store.load();
     Api.token = _session?.token;
     Api.onSignedOut = () async {
-      AssistantScreen.messages.clear(); // the next student on this phone must not see it (MOB-01)
+      AssistantScreen.messages
+          .clear(); // the next student on this phone must not see it (MOB-01)
       await Push.unregister(); // MOB-03: the device must not keep getting the previous student's pushes
       await googleSignOut(); // MOB-21
       await widget.store.clear();
@@ -140,14 +142,24 @@ class _CampusStayAppState extends State<CampusStayApp> with WidgetsBindingObserv
             )
           : session.verification == 'Profile needed'
           ? VerificationScreen(onSent: _refreshUser, onSignOut: _signOut)
-          : Shell(key: ValueKey(session.token), session: session, onSignOut: _signOut, onMessage: _refreshUser),
+          : Shell(
+              key: ValueKey(session.token),
+              session: session,
+              onSignOut: _signOut,
+              onMessage: _refreshUser,
+            ),
     );
   }
 }
 
 /// The three tabs (Home with the features as tiles, My Room, Account); the top bar has the assistant and the bell.
 class Shell extends StatefulWidget {
-  const Shell({super.key, required this.session, required this.onSignOut, this.onMessage});
+  const Shell({
+    super.key,
+    required this.session,
+    required this.onSignOut,
+    this.onMessage,
+  });
 
   final Session session;
   final Future<void> Function() onSignOut;
@@ -182,7 +194,7 @@ class _ShellState extends State<Shell> {
       final link = message.data['link'] as String?;
       toast(
         body == null ? title : '$title\n$body',
-        actionLabel: link == null || link.isEmpty ? null : 'Open',
+        actionLabel: link == null || link.isEmpty ? null : t('Open', 'Mở'),
         onAction: () => _openLink(link),
       );
       _loadUnread();
@@ -210,7 +222,9 @@ class _ShellState extends State<Shell> {
       });
     }
     try {
-      final n = (await Api.get('/notifications?limit=1')).number('unread')?.toInt() ?? 0;
+      final n =
+          (await Api.get('/notifications?limit=1')).number('unread')?.toInt() ??
+          0;
       if (mounted) setState(() => _unread = n);
     } on ApiException {
       // the bell shows no count
@@ -225,7 +239,9 @@ class _ShellState extends State<Shell> {
           ? const PaymentsPage()
           : segment == 'applications'
           ? const ApplicationsPage()
-          : RequestsPage(kind: segment == 'room-changes' ? 'room-changes' : 'maintenance');
+          : RequestsPage(
+              kind: segment == 'room-changes' ? 'room-changes' : 'maintenance',
+            );
       await push(context, page);
       _refresh();
       return;
@@ -248,7 +264,11 @@ class _ShellState extends State<Shell> {
     final pending = widget.session.verification == 'Pending verification';
     final name = widget.session.name.trim();
     final first = name.split(RegExp(r'\s+')).last;
-    final titles = [null, t('My Room', 'Phòng của tôi'), t('Account', 'Tài khoản')];
+    final titles = [
+      null,
+      t('My Room', 'Phòng của tôi'),
+      t('Account', 'Tài khoản'),
+    ];
     return Scaffold(
       appBar: AppBar(
         centerTitle: _tab != 0,
@@ -270,7 +290,10 @@ class _ShellState extends State<Shell> {
                           first,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         Text(
                           widget.session.studentCode?.toUpperCase() ?? '',
@@ -290,7 +313,10 @@ class _ShellState extends State<Shell> {
           const DemoClockChip(),
           if (_assistant)
             IconButton(
-              tooltip: t('Ask the CampusStay Assistant', 'Hỏi Trợ lý CampusStay'),
+              tooltip: t(
+                'Ask the CampusStay Assistant',
+                'Hỏi Trợ lý CampusStay',
+              ),
               onPressed: () => push(context, const AssistantScreen()),
               icon: const Icon(Icons.smart_toy_outlined),
             ),
@@ -304,9 +330,16 @@ class _ShellState extends State<Shell> {
               },
               icon: Badge(
                 isLabelVisible: _unread > 0,
-                label: Text('$_unread', semanticsLabel: t('$_unread unread', '$_unread chưa đọc')),
+                label: Text(
+                  '$_unread',
+                  semanticsLabel: t('$_unread unread', '$_unread chưa đọc'),
+                ),
                 backgroundColor: Tone.error.mark,
-                child: Icon(Icons.notifications, size: 28, semanticLabel: t('Notifications', 'Thông báo')),
+                child: Icon(
+                  Icons.notifications,
+                  size: 28,
+                  semanticLabel: t('Notifications', 'Thông báo'),
+                ),
               ),
             ),
           ),
@@ -320,23 +353,37 @@ class _ShellState extends State<Shell> {
               child: InkWell(
                 onTap: () => push(context, const VerificationScreen()),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   child: Row(
                     spacing: 10,
                     children: [
-                      Icon(Icons.hourglass_top, size: 18, color: Tone.warning.mark),
+                      Icon(
+                        Icons.hourglass_top,
+                        size: 18,
+                        color: Tone.warning.mark,
+                      ),
                       Expanded(
                         child: Text(
                           t(
                             'Your account is waiting for a Manager to verify it. You can look around; you can apply once it is verified.',
                             'Tài khoản đang chờ Quản lý xác minh. Bạn vẫn xem được ứng dụng; đăng ký được khi đã xác minh.',
                           ),
-                          style: TextStyle(color: Tone.warning.fg, fontSize: 13),
+                          style: TextStyle(
+                            color: Tone.warning.fg,
+                            fontSize: 13,
+                          ),
                         ),
                       ),
                       Text(
                         t('See my details', 'Xem thông tin'),
-                        style: TextStyle(color: Tone.warning.fg, fontWeight: FontWeight.w600, fontSize: 13),
+                        style: TextStyle(
+                          color: Tone.warning.fg,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
@@ -347,9 +394,16 @@ class _ShellState extends State<Shell> {
             child: KeyedSubtree(
               key: _key,
               child: switch (_tab) {
-                0 => HomeScreen(session: widget.session, openTab: _open, unread: _unread),
+                0 => HomeScreen(
+                  session: widget.session,
+                  openTab: _open,
+                  unread: _unread,
+                ),
                 1 => const RoomScreen(),
-                _ => AccountScreen(session: widget.session, onSignOut: widget.onSignOut),
+                _ => AccountScreen(
+                  session: widget.session,
+                  onSignOut: widget.onSignOut,
+                ),
               },
             ),
           ),

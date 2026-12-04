@@ -268,7 +268,6 @@ export default {
   "No room assigned yet": "Chưa được xếp phòng",
   "Assignment results are published on {date}.": "Kết quả xếp phòng công bố ngày {date}.",
   "Resolved · confirm the fix": "Đã xử lý · hãy xác nhận",
-  "Assigned to {name}": "Đã giao cho {name}",
   "Assigned to maintenance staff": "Đã giao cho nhân viên bảo trì",
   "Usually within 24 hours": "Thường trong vòng 24 giờ",
   "Visit {window}": "Đến kiểm tra {window}",

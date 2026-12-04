@@ -126,20 +126,33 @@ ThemeData campusTheme() {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: true,
-      titleTextStyle: TextStyle(fontFamily: 'Roboto', fontSize: 18, fontWeight: FontWeight.w700, color: Tokens.fg),
+      titleTextStyle: TextStyle(
+        fontFamily: 'Roboto',
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
+        color: Tokens.fg,
+      ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Tokens.surface,
       indicatorColor: Tokens.brandSubtle,
       surfaceTintColor: Colors.transparent,
       iconTheme: WidgetStateProperty.resolveWith(
-        (s) => IconThemeData(color: s.contains(WidgetState.selected) ? Tokens.fgBrand : Tokens.fgSecondary),
+        (s) => IconThemeData(
+          color: s.contains(WidgetState.selected)
+              ? Tokens.fgBrand
+              : Tokens.fgSecondary,
+        ),
       ),
       labelTextStyle: WidgetStateProperty.resolveWith(
         (s) => TextStyle(
           fontSize: 12,
-          fontWeight: s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500,
-          color: s.contains(WidgetState.selected) ? Tokens.fgBrand : Tokens.fgSecondary,
+          fontWeight: s.contains(WidgetState.selected)
+              ? FontWeight.w600
+              : FontWeight.w500,
+          color: s.contains(WidgetState.selected)
+              ? Tokens.fgBrand
+              : Tokens.fgSecondary,
         ),
       ),
     ),
@@ -163,7 +176,11 @@ ThemeData campusTheme() {
       style: FilledButton.styleFrom(
         minimumSize: const Size(0, 48),
         shape: RoundedRectangleBorder(borderRadius: radius),
-        textStyle: const TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w600, fontSize: 15),
+        textStyle: const TextStyle(
+          fontFamily: 'Roboto',
+          fontWeight: FontWeight.w600,
+          fontSize: 15,
+        ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -172,7 +189,11 @@ ThemeData campusTheme() {
         foregroundColor: Tokens.fg,
         side: const BorderSide(color: Tokens.lineStrong),
         shape: RoundedRectangleBorder(borderRadius: radius),
-        textStyle: const TextStyle(fontFamily: 'Roboto', fontWeight: FontWeight.w500, fontSize: 15),
+        textStyle: const TextStyle(
+          fontFamily: 'Roboto',
+          fontWeight: FontWeight.w500,
+          fontSize: 15,
+        ),
       ),
     ),
     dividerTheme: const DividerThemeData(color: Tokens.line, space: 1),
@@ -182,9 +203,18 @@ ThemeData campusTheme() {
       indicatorColor: Tokens.primary,
       dividerColor: Tokens.line,
     ),
-    dialogTheme: const DialogThemeData(backgroundColor: Tokens.surface, surfaceTintColor: Colors.transparent),
-    bottomSheetTheme: const BottomSheetThemeData(backgroundColor: Tokens.surface, surfaceTintColor: Colors.transparent),
-    snackBarTheme: const SnackBarThemeData(backgroundColor: Tokens.fg, behavior: SnackBarBehavior.floating),
+    dialogTheme: const DialogThemeData(
+      backgroundColor: Tokens.surface,
+      surfaceTintColor: Colors.transparent,
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: Tokens.surface,
+      surfaceTintColor: Colors.transparent,
+    ),
+    snackBarTheme: const SnackBarThemeData(
+      backgroundColor: Tokens.fg,
+      behavior: SnackBarBehavior.floating,
+    ),
   );
 }
 
@@ -194,13 +224,19 @@ ThemeData campusTheme() {
 final messenger = GlobalKey<ScaffoldMessengerState>();
 
 /// A short message at the bottom of the screen (the web's toast).
-void toast(String text, {bool error = false, String? actionLabel, VoidCallback? onAction}) {
+void toast(
+  String text, {
+  bool error = false,
+  String? actionLabel,
+  VoidCallback? onAction,
+}) {
   messenger.currentState
     ?..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
         content: Text(text),
         backgroundColor: error ? Tone.error.mark : null,
+        persist: false, // one with an action stayed until tapped, over the page's own buttons
         action: actionLabel == null || onAction == null
             ? null
             : SnackBarAction(label: actionLabel, onPressed: onAction),
@@ -230,7 +266,10 @@ class LeaveGuard extends StatelessWidget {
           await confirm(
             context,
             title: t('Leave without saving?', 'Thoát mà chưa lưu?'),
-            body: t('What you filled in here is lost.', 'Nội dung bạn vừa nhập sẽ mất.'),
+            body: t(
+              'What you filled in here is lost.',
+              'Nội dung bạn vừa nhập sẽ mất.',
+            ),
             yes: t('Leave', 'Thoát'),
             no: t('Stay', 'Ở lại'),
           );
@@ -263,10 +302,16 @@ Future<bool> confirm(
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(no ?? t('Cancel', 'Huỷ'))),
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(no ?? t('Cancel', 'Huỷ')),
+        ),
         FilledButton(
           style: danger
-              ? FilledButton.styleFrom(backgroundColor: Tone.error.mark, minimumSize: const Size(0, 40))
+              ? FilledButton.styleFrom(
+                  backgroundColor: Tone.error.mark,
+                  minimumSize: const Size(0, 40),
+                )
               : FilledButton.styleFrom(minimumSize: const Size(0, 40)),
           onPressed: () => Navigator.pop(context, true),
           child: Text(yes ?? t('Confirm', 'Xác nhận')),
@@ -320,7 +365,8 @@ String? timeLeft(String? iso, [DateTime? now]) {
   final ms = at.difference(now ?? serverNow()).inMilliseconds;
   if (ms <= 0) return null;
   final hours = (ms / 3600000).ceil();
-  if (hours < 24) return hours == 1 ? t('1 hour', '1 giờ') : t('$hours hours', '$hours giờ');
+  if (hours < 24)
+    return hours == 1 ? t('1 hour', '1 giờ') : t('$hours hours', '$hours giờ');
   final days = (ms / 86400000).ceil();
   return days == 1 ? t('1 day', '1 ngày') : t('$days days', '$days ngày');
 }
@@ -338,17 +384,22 @@ String? dueIn(String? iso, [DateTime? now]) {
   final d = campusDay(at).difference(campusDay(now ?? serverNow())).inDays;
   if (d < 0) return t('Overdue', 'Quá hạn');
   if (d == 0) return t('Due today', 'Hạn hôm nay');
-  return d == 1 ? t('Due in 1 day', 'Còn 1 ngày') : t('Due in $d days', 'Còn $d ngày');
+  return d == 1
+      ? t('Due in 1 day', 'Còn 1 ngày')
+      : t('Due in $d days', 'Còn $d ngày');
 }
 
 /// `5 Oct 2026 – 20 Oct 2026`, or `—`.
-String range(String? from, String? to) => from == null ? '—' : (to == null ? day(from) : '${day(from)} – ${day(to)}');
+String range(String? from, String? to) =>
+    from == null ? '—' : (to == null ? day(from) : '${day(from)} – ${day(to)}');
 
 /// `A101 · Bed 2`.
-String roomBed(String? room, String? bed) => '${room ?? '—'} · ${t('Bed', 'Giường')} ${bed ?? '—'}';
+String roomBed(String? room, String? bed) =>
+    '${room ?? '—'} · ${t('Bed', 'Giường')} ${bed ?? '—'}';
 
 /// Several parts joined with ` · `, blanks left out.
-String joinDot(Iterable<String?> parts) => parts.where((p) => p != null && p.isNotEmpty).join(' · ');
+String joinDot(Iterable<String?> parts) =>
+    parts.where((p) => p != null && p.isNotEmpty).join(' · ');
 
 /// `1 Term` / `3 Terms`.
 String terms(num? n) {
@@ -358,7 +409,9 @@ String terms(num? n) {
 
 /// A furniture type in the phone's language (`type`/`typeVi` of an item, `name`/`nameVi` of a catalogue line).
 String furnitureName(Json f) =>
-    (isVietnamese() ? (f.str('typeVi') ?? f.str('nameVi')) : null) ?? f.str('type') ?? f.text('name');
+    (isVietnamese() ? (f.str('typeVi') ?? f.str('nameVi')) : null) ??
+    f.str('type') ??
+    f.text('name');
 
 /// `4 × Bed, Desk` from catalogue lines `[{ name, quantity }]` or from items, one per piece.
 String countLines(List<Json> items) {
@@ -367,7 +420,9 @@ String countLines(List<Json> items) {
     final name = furnitureName(i);
     counts[name] = (counts[name] ?? 0) + (i.number('quantity')?.toInt() ?? 1);
   }
-  return counts.entries.map((e) => e.value > 1 ? '${e.value} × ${e.key}' : e.key).join(', ');
+  return counts.entries
+      .map((e) => e.value > 1 ? '${e.value} × ${e.key}' : e.key)
+      .join(', ');
 }
 
 /// `+15%` of a surcharge rate `0.15`.
@@ -375,16 +430,27 @@ String surcharge(num? rate) => '+${((rate ?? 0) * 100).round()}%';
 
 /// The `timeline` of `GET /registration-periods/{termId}` as rows (web `scheduleRows`): the registration opening and
 /// closing become one window; the first row not over yet is current.
-List<(String, String?, String)> scheduleRows(List<Json> timeline, [DateTime? now]) {
+List<(String, String?, String)> scheduleRows(
+  List<Json> timeline, [
+  DateTime? now,
+]) {
   final today = now ?? serverNow();
-  final opens = timeline.where((m) => m.str('key') == 'registrationOpensAt').firstOrNull;
-  final closes = timeline.where((m) => m.str('key') == 'registrationClosesAt').firstOrNull;
+  final opens = timeline
+      .where((m) => m.str('key') == 'registrationOpensAt')
+      .firstOrNull;
+  final closes = timeline
+      .where((m) => m.str('key') == 'registrationClosesAt')
+      .firstOrNull;
   final rows = <(String, String?, DateTime?)>[];
   if (opens != null || closes != null) {
     final text = opens != null && closes != null
         ? '${day(opens.str('at'))} – ${moment(closes.str('at'))}'
         : moment((opens ?? closes)!.str('at'));
-    rows.add((t('Registration', 'Đăng ký'), text, DateTime.tryParse((closes ?? opens)!.text('at'))));
+    rows.add((
+      t('Registration', 'Đăng ký'),
+      text,
+      DateTime.tryParse((closes ?? opens)!.text('at')),
+    ));
   }
   for (final m in timeline) {
     if (identical(m, opens) || identical(m, closes)) continue;
@@ -392,8 +458,12 @@ List<(String, String?, String)> scheduleRows(List<Json> timeline, [DateTime? now
     final date = m.str('date');
     final until = m.str('until');
     if (at == null && date == null) continue;
-    final text = at != null ? moment(at) : (until != null ? range(date, until) : day(date));
-    final end = at != null ? DateTime.tryParse(at) : DateTime.tryParse(until ?? date!)?.add(const Duration(days: 1));
+    final text = at != null
+        ? moment(at)
+        : (until != null ? range(date, until) : day(date));
+    final end = at != null
+        ? DateTime.tryParse(at)
+        : DateTime.tryParse(until ?? date!)?.add(const Duration(days: 1));
     rows.add((label(m.text('label')), text, end));
   }
   final current = rows.indexWhere((r) => r.$3 == null || r.$3!.isAfter(today));
@@ -420,12 +490,19 @@ class BarTitle extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => FittedBox(fit: BoxFit.scaleDown, child: Text(text));
+  Widget build(BuildContext context) =>
+      FittedBox(fit: BoxFit.scaleDown, child: Text(text));
 }
 
 /// A sub-page with its own top bar and back arrow.
 class SubPage extends StatelessWidget {
-  const SubPage({super.key, required this.title, required this.body, this.actions, this.bottom});
+  const SubPage({
+    super.key,
+    required this.title,
+    required this.body,
+    this.actions,
+    this.bottom,
+  });
 
   final String title;
   final Widget body;
@@ -437,13 +514,18 @@ class SubPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: BarTitle(title), actions: [const DemoClockChip(), ...?actions]),
+    appBar: AppBar(
+      title: BarTitle(title),
+      actions: [const DemoClockChip(), ...?actions],
+    ),
     body: SafeArea(top: false, child: body),
     bottomNavigationBar: bottom == null
         ? null
         : Padding(
             // The Scaffold shrinks only its body for the keyboard; the bottom bar would stay under it.
-            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(context).bottom,
+            ),
             child: SafeArea(
               child: Container(
                 decoration: const BoxDecoration(
@@ -460,7 +542,12 @@ class SubPage extends StatelessWidget {
 
 /// A list of cards with the screens' spacing.
 class Cards extends StatelessWidget {
-  const Cards({super.key, required this.children, this.bottom = 24, this.scrollKey});
+  const Cards({
+    super.key,
+    required this.children,
+    this.bottom = 24,
+    this.scrollKey,
+  });
 
   final List<Widget> children;
   final double bottom;
@@ -483,7 +570,13 @@ class Cards extends StatelessWidget {
 
 /// A white card with a 1 px line and a 12 px radius (web `Card`).
 class Panel extends StatelessWidget {
-  const Panel({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.color, this.border});
+  const Panel({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.color,
+    this.border,
+  });
 
   final Widget child;
   final EdgeInsets padding;
@@ -513,7 +606,13 @@ class Panel extends StatelessWidget {
 
 /// A titled card; [trailing] sits right of the title (a tag, a count).
 class Section extends StatelessWidget {
-  const Section({super.key, required this.title, required this.children, this.trailing, this.subtitle});
+  const Section({
+    super.key,
+    required this.title,
+    required this.children,
+    this.trailing,
+    this.subtitle,
+  });
 
   final String title;
   final String? subtitle;
@@ -536,17 +635,31 @@ class Section extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: Tokens.fg),
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                        color: Tokens.fg,
+                      ),
                     ),
                     if (subtitle != null)
-                      Text(subtitle!, style: const TextStyle(fontSize: 13, color: Tokens.fgTertiary)),
+                      Text(
+                        subtitle!,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Tokens.fgTertiary,
+                        ),
+                      ),
                   ],
                 ),
               ),
-              if (trailing != null) ...[const SizedBox(width: 8), EndFit(child: trailing!)],
+              if (trailing != null) ...[
+                const SizedBox(width: 8),
+                EndFit(child: trailing!),
+              ],
             ],
           ),
-          for (final child in children) Padding(padding: const EdgeInsets.only(top: 10), child: child),
+          for (final child in children)
+            Padding(padding: const EdgeInsets.only(top: 10), child: child),
         ],
       ),
     );
@@ -577,7 +690,10 @@ class Line extends StatelessWidget {
           child: Text(
             value,
             textAlign: TextAlign.end,
-            style: TextStyle(fontWeight: strong ? FontWeight.w600 : FontWeight.w500, color: Tokens.fg),
+            style: TextStyle(
+              fontWeight: strong ? FontWeight.w600 : FontWeight.w500,
+              color: Tokens.fg,
+            ),
           ),
         ),
       ],
@@ -597,7 +713,10 @@ class Tag extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(999)),
+      decoration: BoxDecoration(
+        color: tone.bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 6,
@@ -606,12 +725,19 @@ class Tag extends StatelessWidget {
             Container(
               width: 6,
               height: 6,
-              decoration: BoxDecoration(color: tone.mark, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: tone.mark,
+                shape: BoxShape.circle,
+              ),
             ),
           Flexible(
             child: Text(
               text,
-              style: TextStyle(color: tone.fg, fontWeight: FontWeight.w500, fontSize: 12.5),
+              style: TextStyle(
+                color: tone.fg,
+                fontWeight: FontWeight.w500,
+                fontSize: 12.5,
+              ),
             ),
           ),
         ],
@@ -641,7 +767,13 @@ class StatusChip extends StatelessWidget {
 
 /// A coloured message box with a title (web `Alert`); [action] sits under the text.
 class Alert extends StatelessWidget {
-  const Alert({super.key, required this.tone, required this.title, this.body, this.action});
+  const Alert({
+    super.key,
+    required this.tone,
+    required this.title,
+    this.body,
+    this.action,
+  });
 
   final Tone tone;
   final String title;
@@ -679,7 +811,11 @@ class Alert extends StatelessWidget {
                   title,
                   style: TextStyle(fontWeight: FontWeight.w600, color: tone.fg),
                 ),
-                if (body != null && body!.isNotEmpty) Text(body!, style: const TextStyle(color: Tokens.fgSecondary)),
+                if (body != null && body!.isNotEmpty)
+                  Text(
+                    body!,
+                    style: const TextStyle(color: Tokens.fgSecondary),
+                  ),
                 // Full width, like every main button of a card.
                 if (action != null)
                   Padding(
@@ -697,7 +833,14 @@ class Alert extends StatelessWidget {
 
 /// The "next action" banner of Student Home (web `NextAction`): deadline, title, text, full-width button.
 class NextAction extends StatelessWidget {
-  const NextAction({super.key, required this.icon, required this.title, this.body, this.deadline, this.action});
+  const NextAction({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.body,
+    this.deadline,
+    this.action,
+  });
 
   final IconData icon;
   final String title;
@@ -721,7 +864,10 @@ class NextAction extends StatelessWidget {
               Container(
                 width: 40,
                 height: 40,
-                decoration: const BoxDecoration(color: Tokens.surface, shape: BoxShape.circle),
+                decoration: const BoxDecoration(
+                  color: Tokens.surface,
+                  shape: BoxShape.circle,
+                ),
                 child: Icon(icon, size: 22, color: Tokens.fgBrand),
               ),
               Expanded(
@@ -731,15 +877,29 @@ class NextAction extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: Tokens.fg),
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                        color: Tokens.fg,
+                      ),
                     ),
                     if (deadline != null)
                       Text(
                         deadline!,
-                        style: const TextStyle(fontSize: 13, color: Tokens.fgBrand, fontWeight: FontWeight.w600),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Tokens.fgBrand,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     if (body != null && body!.trim().isNotEmpty)
-                      Text(body!, style: const TextStyle(fontSize: 13.5, color: Tokens.fgSecondary)),
+                      Text(
+                        body!,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          color: Tokens.fgSecondary,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -787,13 +947,20 @@ class LinkBar extends StatelessWidget {
           child: Row(
             spacing: 10,
             children: [
-              Icon(icon, size: 20, color: colored ? tone.mark : Tokens.fgSecondary),
+              Icon(
+                icon,
+                size: 20,
+                color: colored ? tone.mark : Tokens.fgSecondary,
+              ),
               Expanded(
                 child: Text(
                   text,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontWeight: FontWeight.w500, color: colored ? tone.fg : Tokens.fg),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w500,
+                    color: colored ? tone.fg : Tokens.fg,
+                  ),
                 ),
               ),
               if (note != null)
@@ -805,7 +972,11 @@ class LinkBar extends StatelessWidget {
                     color: colored ? tone.fg : Tokens.fgBrand,
                   ),
                 ),
-              Icon(Icons.chevron_right, size: 20, color: colored ? tone.fg : Tokens.fgTertiary),
+              Icon(
+                Icons.chevron_right,
+                size: 20,
+                color: colored ? tone.fg : Tokens.fgTertiary,
+              ),
             ],
           ),
         ),
@@ -832,14 +1003,19 @@ class StatusList extends StatelessWidget {
             elevation: 1,
             shadowColor: const Color(0x261D1714),
             clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
             child: IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Container(width: 4, color: Tokens.accent),
                   Expanded(
-                    child: Padding(padding: const EdgeInsets.fromLTRB(8, 2, 8, 2), child: child),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
+                      child: child,
+                    ),
                   ),
                 ],
               ),
@@ -878,13 +1054,18 @@ class StatusRow extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
         child: Row(
-          crossAxisAlignment: below == null ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+          crossAxisAlignment: below == null
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
           spacing: 12,
           children: [
             Container(
               width: 40,
               height: 40,
-              decoration: const BoxDecoration(color: Tokens.subtle, shape: BoxShape.circle),
+              decoration: const BoxDecoration(
+                color: Tokens.subtle,
+                shape: BoxShape.circle,
+              ),
               child: Icon(icon, size: 20, color: Tokens.fgSecondary),
             ),
             Expanded(
@@ -895,10 +1076,20 @@ class StatusRow extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(fontWeight: FontWeight.w500, color: Tokens.fg, fontSize: 15),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w500,
+                      color: Tokens.fg,
+                      fontSize: 15,
+                    ),
                   ),
                   if (note != null && note!.isNotEmpty)
-                    Text(note!, style: const TextStyle(fontSize: 13, color: Tokens.fgSecondary)),
+                    Text(
+                      note!,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Tokens.fgSecondary,
+                      ),
+                    ),
                   if (below != null && below!.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -925,7 +1116,13 @@ class StatusRow extends StatelessWidget {
 
 /// An empty list: icon, title, text and an action (web `EmptyBlock`).
 class EmptyState extends StatelessWidget {
-  const EmptyState({super.key, required this.icon, required this.title, this.body, this.action});
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.body,
+    this.action,
+  });
 
   final IconData icon;
   final String title;
@@ -942,7 +1139,10 @@ class EmptyState extends StatelessWidget {
           Container(
             width: 48,
             height: 48,
-            decoration: const BoxDecoration(color: Tokens.subtle, shape: BoxShape.circle),
+            decoration: const BoxDecoration(
+              color: Tokens.subtle,
+              shape: BoxShape.circle,
+            ),
             child: Icon(icon, color: Tokens.fgSecondary),
           ),
           Text(
@@ -956,7 +1156,8 @@ class EmptyState extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(color: Tokens.fgSecondary),
             ),
-          if (action != null) Padding(padding: const EdgeInsets.only(top: 4), child: action!),
+          if (action != null)
+            Padding(padding: const EdgeInsets.only(top: 4), child: action!),
         ],
       ),
     );
@@ -971,8 +1172,13 @@ class Note extends StatelessWidget {
   final bool error;
 
   @override
-  Widget build(BuildContext context) =>
-      Text(text, style: TextStyle(color: error ? Tone.error.fg : Tokens.fgTertiary, fontSize: 13.5));
+  Widget build(BuildContext context) => Text(
+    text,
+    style: TextStyle(
+      color: error ? Tone.error.fg : Tokens.fgTertiary,
+      fontSize: 13.5,
+    ),
+  );
 }
 
 /// A selectable card for one choice of a group (web `OptionCard`, `Radio`); disabled without [onTap].
@@ -1006,7 +1212,10 @@ class OptionTile extends StatelessWidget {
           padding: EdgeInsets.all(selected ? 13 : 14),
           decoration: BoxDecoration(
             color: selected ? Tokens.brandSubtle : Tokens.surface,
-            border: Border.all(color: selected ? Tokens.primary : Tokens.line, width: selected ? 2 : 1),
+            border: Border.all(
+              color: selected ? Tokens.primary : Tokens.line,
+              width: selected ? 2 : 1,
+            ),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
@@ -1014,9 +1223,13 @@ class OptionTile extends StatelessWidget {
             spacing: 10,
             children: [
               Icon(
-                selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                selected
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
                 size: 20,
-                color: disabled ? Tokens.lineStrong : (selected ? Tokens.primary : Tokens.fgTertiary),
+                color: disabled
+                    ? Tokens.lineStrong
+                    : (selected ? Tokens.primary : Tokens.fgTertiary),
               ),
               Expanded(
                 child: Column(
@@ -1025,10 +1238,19 @@ class OptionTile extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: TextStyle(fontWeight: FontWeight.w500, color: disabled ? Tokens.fgTertiary : Tokens.fg),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w500,
+                        color: disabled ? Tokens.fgTertiary : Tokens.fg,
+                      ),
                     ),
                     for (final line in lines)
-                      Text(line, style: const TextStyle(fontSize: 13, color: Tokens.fgSecondary)),
+                      Text(
+                        line,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Tokens.fgSecondary,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -1037,7 +1259,10 @@ class OptionTile extends StatelessWidget {
                   child: Text(
                     trailing!,
                     textAlign: TextAlign.end,
-                    style: const TextStyle(fontWeight: FontWeight.w600, color: Tokens.fg),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: Tokens.fg,
+                    ),
                   ),
                 ),
             ],
@@ -1050,7 +1275,12 @@ class OptionTile extends StatelessWidget {
 
 /// A checkbox with a wrapping label (web `Checkbox`).
 class Check extends StatelessWidget {
-  const Check({super.key, required this.value, required this.label, required this.onChanged});
+  const Check({
+    super.key,
+    required this.value,
+    required this.label,
+    required this.onChanged,
+  });
 
   final bool value;
   final String label;
@@ -1065,7 +1295,10 @@ class Check extends StatelessWidget {
         children: [
           Checkbox(value: value, onChanged: (v) => onChanged(v ?? false)),
           Expanded(
-            child: Padding(padding: const EdgeInsets.only(top: 12), child: Text(label)),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(label),
+            ),
           ),
         ],
       ),
@@ -1157,7 +1390,12 @@ class _InputState extends State<Input> {
     _revealing = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _revealing = false;
-      if (mounted) Scrollable.ensureVisible(context, alignment: 0.2, duration: const Duration(milliseconds: 250));
+      if (mounted)
+        Scrollable.ensureVisible(
+          context,
+          alignment: 0.2,
+          duration: const Duration(milliseconds: 250),
+        );
     });
   }
 
@@ -1169,8 +1407,12 @@ class _InputState extends State<Input> {
       maxLines: widget.obscure ? 1 : (widget.lines > 1 ? widget.lines + 3 : 1),
       maxLength: widget.maxLength,
       obscureText: widget.obscure,
-      keyboardType: widget.keyboard ?? (widget.lines > 1 ? TextInputType.multiline : null),
-      textCapitalization: widget.capitalize ? TextCapitalization.characters : TextCapitalization.none,
+      keyboardType:
+          widget.keyboard ??
+          (widget.lines > 1 ? TextInputType.multiline : null),
+      textCapitalization: widget.capitalize
+          ? TextCapitalization.characters
+          : TextCapitalization.none,
       onChanged: widget.onChanged,
       // The character counter only for long texts; a short field's limit needs no counter on a small screen.
       decoration: InputDecoration(
@@ -1207,7 +1449,11 @@ class BusyButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final child = busy
-        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+        ? const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
         : Row(
             mainAxisSize: MainAxisSize.min,
             spacing: 8,
@@ -1220,12 +1466,16 @@ class BusyButton extends StatelessWidget {
       width: double.infinity,
       child: outlined
           ? OutlinedButton(
-              style: danger ? OutlinedButton.styleFrom(foregroundColor: Tone.error.mark) : null,
+              style: danger
+                  ? OutlinedButton.styleFrom(foregroundColor: Tone.error.mark)
+                  : null,
               onPressed: busy ? null : onPressed,
               child: child,
             )
           : FilledButton(
-              style: danger ? FilledButton.styleFrom(backgroundColor: Tone.error.mark) : null,
+              style: danger
+                  ? FilledButton.styleFrom(backgroundColor: Tone.error.mark)
+                  : null,
               onPressed: busy ? null : onPressed,
               child: child,
             ),
@@ -1246,7 +1496,10 @@ class LinkButton extends StatelessWidget {
     return Align(
       alignment: Alignment.centerLeft,
       child: TextButton.icon(
-        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4), foregroundColor: Tokens.link),
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          foregroundColor: Tokens.link,
+        ),
         onPressed: onPressed,
         icon: Icon(icon ?? Icons.chevron_right, size: 18),
         iconAlignment: icon == null ? IconAlignment.end : IconAlignment.start,
@@ -1265,7 +1518,10 @@ class SmallAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TextButton(
-    style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(48, 48)),
+    style: TextButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      minimumSize: const Size(48, 48),
+    ),
     onPressed: onPressed,
     child: Text(label),
   );
@@ -1273,7 +1529,12 @@ class SmallAction extends StatelessWidget {
 
 /// A row of filter chips (a second-level choice under a segmented switch).
 class Filters extends StatelessWidget {
-  const Filters({super.key, required this.items, required this.value, required this.onChanged});
+  const Filters({
+    super.key,
+    required this.items,
+    required this.value,
+    required this.onChanged,
+  });
 
   final List<(String, String)> items;
   final String value;
@@ -1294,7 +1555,9 @@ class Filters extends StatelessWidget {
               color: key == value ? Tokens.fgBrand : Tokens.fgSecondary,
               fontWeight: FontWeight.w500,
             ),
-            side: BorderSide(color: key == value ? Tokens.brandLine : Tokens.lineStrong),
+            side: BorderSide(
+              color: key == value ? Tokens.brandLine : Tokens.lineStrong,
+            ),
             onSelected: (_) => onChanged(key),
           ),
       ],
@@ -1321,7 +1584,10 @@ class CreateButton extends StatelessWidget {
       shape: const StadiumBorder(),
       onPressed: onPressed,
       icon: const Icon(Icons.add),
-      label: Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+      label: Text(
+        label,
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+      ),
     );
   }
 }
@@ -1349,8 +1615,12 @@ class HeroCard extends StatelessWidget {
   final Widget child;
 
   /// Text on the card: white, and a lighter white for secondary lines.
-  static const TextStyle strong = TextStyle(color: Colors.white, fontWeight: FontWeight.w700);
-  static TextStyle get soft => TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 13);
+  static const TextStyle strong = TextStyle(
+    color: Colors.white,
+    fontWeight: FontWeight.w700,
+  );
+  static TextStyle get soft =>
+      TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 13);
 
   /// A white button on the card (its main action).
   static ButtonStyle get button => FilledButton.styleFrom(
@@ -1392,7 +1662,11 @@ class FeatureSection extends StatelessWidget {
           padding: const EdgeInsets.only(left: 4, top: 6),
           child: Text(
             title,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Tokens.fg),
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: Tokens.fg,
+            ),
           ),
         ),
         Material(
@@ -1404,7 +1678,10 @@ class FeatureSection extends StatelessWidget {
           ),
           child: Column(
             children: [
-              for (var i = 0; i < tiles.length; i++) ...[if (i > 0) const Divider(height: 1, indent: 68), tiles[i]],
+              for (var i = 0; i < tiles.length; i++) ...[
+                if (i > 0) const Divider(height: 1, indent: 68),
+                tiles[i],
+              ],
             ],
           ),
         ),
@@ -1415,7 +1692,14 @@ class FeatureSection extends StatelessWidget {
 
 /// One feature on Home: an orange-wash icon square, its name, an optional short note and count, and a chevron.
 class FeatureTile extends StatelessWidget {
-  const FeatureTile({super.key, required this.icon, required this.label, required this.onTap, this.badge, this.note});
+  const FeatureTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.badge,
+    this.note,
+  });
 
   final IconData icon;
   final String label;
@@ -1438,7 +1722,10 @@ class FeatureTile extends StatelessWidget {
               Container(
                 width: 40,
                 height: 40,
-                decoration: BoxDecoration(color: Tokens.brandSubtle, borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(
+                  color: Tokens.brandSubtle,
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: Icon(icon, size: 22, color: Tokens.fgBrand),
               ),
               Expanded(
@@ -1448,25 +1735,42 @@ class FeatureTile extends StatelessWidget {
                   children: [
                     Text(
                       label,
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Tokens.fg),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Tokens.fg,
+                      ),
                     ),
                     if (note != null)
                       Text(
                         note!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13, color: Tokens.fgSecondary),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Tokens.fgSecondary,
+                        ),
                       ),
                   ],
                 ),
               ),
               if (count > 0)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(color: Tone.error.mark, borderRadius: BorderRadius.circular(999)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Tone.error.mark,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                   child: Text(
                     '$count',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               const Icon(Icons.chevron_right_rounded, color: Tokens.fgTertiary),
@@ -1480,7 +1784,12 @@ class FeatureTile extends StatelessWidget {
 
 /// The phone's bottom bar: white, rounded on top, icon and label, the current one orange on a light orange pill.
 class BottomBar extends StatelessWidget {
-  const BottomBar({super.key, required this.items, required this.index, required this.onTap});
+  const BottomBar({
+    super.key,
+    required this.items,
+    required this.index,
+    required this.onTap,
+  });
 
   /// (icon, label for screen readers)
   final List<(IconData, String)> items;
@@ -1493,7 +1802,13 @@ class BottomBar extends StatelessWidget {
       decoration: const BoxDecoration(
         color: Tokens.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        boxShadow: [BoxShadow(color: Color(0x1A1D1714), blurRadius: 12, offset: Offset(0, -2))],
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x1A1D1714),
+            blurRadius: 12,
+            offset: Offset(0, -2),
+          ),
+        ],
       ),
       child: SafeArea(
         top: false,
@@ -1513,9 +1828,14 @@ class BottomBar extends StatelessWidget {
                       child: Center(
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 6,
+                          ),
                           decoration: BoxDecoration(
-                            color: i == index ? Tokens.brandSubtle : Colors.transparent,
+                            color: i == index
+                                ? Tokens.brandSubtle
+                                : Colors.transparent,
                             borderRadius: BorderRadius.circular(14),
                           ),
                           // The label shows under the icon: icons alone are guesswork (ui-ux-pro-max nav rule).
@@ -1523,15 +1843,25 @@ class BottomBar extends StatelessWidget {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(items[i].$1, size: 26, color: i == index ? Tokens.primary : Tokens.fgTertiary),
+                                Icon(
+                                  items[i].$1,
+                                  size: 26,
+                                  color: i == index
+                                      ? Tokens.primary
+                                      : Tokens.fgTertiary,
+                                ),
                                 Text(
                                   items[i].$2,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 12,
-                                    fontWeight: i == index ? FontWeight.w600 : FontWeight.w500,
-                                    color: i == index ? Tokens.fgBrand : Tokens.fgSecondary,
+                                    fontWeight: i == index
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color: i == index
+                                        ? Tokens.fgBrand
+                                        : Tokens.fgSecondary,
                                   ),
                                 ),
                               ],
@@ -1566,7 +1896,11 @@ class Heading extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: Tokens.fg),
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: Tokens.fg,
+              ),
             ),
           ),
           ?trailing,
@@ -1607,12 +1941,15 @@ class Timeline extends StatelessWidget {
                           _ => Tokens.surface,
                         },
                         border: Border.all(
-                          color: items[i].$3 == 'upcoming' ? Tokens.lineStrong : Colors.transparent,
+                          color: items[i].$3 == 'upcoming'
+                              ? Tokens.lineStrong
+                              : Colors.transparent,
                           width: 2,
                         ),
                       ),
                     ),
-                    if (i < items.length - 1) Expanded(child: Container(width: 2, color: Tokens.line)),
+                    if (i < items.length - 1)
+                      Expanded(child: Container(width: 2, color: Tokens.line)),
                   ],
                 ),
                 Expanded(
@@ -1625,12 +1962,22 @@ class Timeline extends StatelessWidget {
                         Text(
                           items[i].$1,
                           style: TextStyle(
-                            fontWeight: items[i].$3 == 'current' ? FontWeight.w600 : FontWeight.w500,
-                            color: items[i].$3 == 'upcoming' ? Tokens.fgSecondary : Tokens.fg,
+                            fontWeight: items[i].$3 == 'current'
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: items[i].$3 == 'upcoming'
+                                ? Tokens.fgSecondary
+                                : Tokens.fg,
                           ),
                         ),
                         if (items[i].$2 != null)
-                          Text(items[i].$2!, style: const TextStyle(fontSize: 13, color: Tokens.fgTertiary)),
+                          Text(
+                            items[i].$2!,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: Tokens.fgTertiary,
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -1644,12 +1991,23 @@ class Timeline extends StatelessWidget {
 }
 
 /// One tab of a [TabStrip]: its key, text, icon, an optional count and an attention dot.
-typedef TabItem = ({String key, String text, IconData icon, int? count, bool dot});
+typedef TabItem = ({
+  String key,
+  String text,
+  IconData icon,
+  int? count,
+  bool dot,
+});
 
 /// The web's segmented tabs (My Room, Invoices) sized for a phone: equal cells in a white strip, the icon over the
 /// text, the selected cell orange with white text; a count after the text, a dot when the tab needs attention.
 class TabStrip extends StatelessWidget {
-  const TabStrip({super.key, required this.items, required this.value, required this.onChanged});
+  const TabStrip({
+    super.key,
+    required this.items,
+    required this.value,
+    required this.onChanged,
+  });
 
   final List<TabItem> items;
   final String value;
@@ -1675,13 +2033,18 @@ class TabStrip extends StatelessWidget {
                   selected: item.key == value,
                   button: true,
                   child: Material(
-                    color: item.key == value ? Tokens.primary : Colors.transparent,
+                    color: item.key == value
+                        ? Tokens.primary
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(10),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(10),
                       onTap: () => onChanged(item.key),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 8,
+                        ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           spacing: 4,
@@ -1693,18 +2056,26 @@ class TabStrip extends StatelessWidget {
                               child: Icon(
                                 item.icon,
                                 size: 20,
-                                color: item.key == value ? Colors.white : Tokens.fgTertiary,
+                                color: item.key == value
+                                    ? Colors.white
+                                    : Tokens.fgTertiary,
                               ),
                             ),
                             Text(
-                              item.count == null ? item.text : '${item.text} (${item.count})',
+                              item.count == null
+                                  ? item.text
+                                  : '${item.text} (${item.count})',
                               textAlign: TextAlign.center,
                               maxLines: 2,
                               style: TextStyle(
                                 fontSize: 12.5,
                                 height: 1.25,
-                                fontWeight: item.key == value ? FontWeight.w600 : FontWeight.w500,
-                                color: item.key == value ? Colors.white : Tokens.fgSecondary,
+                                fontWeight: item.key == value
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: item.key == value
+                                    ? Colors.white
+                                    : Tokens.fgSecondary,
                               ),
                             ),
                           ],
@@ -1723,7 +2094,12 @@ class TabStrip extends StatelessWidget {
 
 /// An icon, a small name and its value under it (web `InfoRow`).
 class InfoRow extends StatelessWidget {
-  const InfoRow({super.key, required this.icon, required this.name, required this.value});
+  const InfoRow({
+    super.key,
+    required this.icon,
+    required this.name,
+    required this.value,
+  });
 
   final IconData icon;
   final String name;
@@ -1744,10 +2120,16 @@ class InfoRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 1,
             children: [
-              Text(name, style: const TextStyle(fontSize: 13, color: Tokens.fgTertiary)),
+              Text(
+                name,
+                style: const TextStyle(fontSize: 13, color: Tokens.fgTertiary),
+              ),
               Text(
                 value,
-                style: const TextStyle(fontWeight: FontWeight.w500, color: Tokens.fg),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w500,
+                  color: Tokens.fg,
+                ),
               ),
             ],
           ),
@@ -1758,7 +2140,13 @@ class InfoRow extends StatelessWidget {
 }
 
 /// One step of [Milestones]: its title, the text under it, a time, and whether it is done or the current one.
-typedef Milestone = ({String title, String text, String? time, bool done, bool current});
+typedef Milestone = ({
+  String title,
+  String text,
+  String? time,
+  bool done,
+  bool current,
+});
 
 /// Steps on a rail (web `StayActivityLogCard`): a green tick when done, an orange ring on the current one, a grey dot
 /// for those ahead; the rail is green after a done step.
@@ -1791,16 +2179,28 @@ class Milestones extends StatelessWidget {
                             : Tokens.subtle,
                         border: items[i].done
                             ? null
-                            : Border.all(color: items[i].current ? Tokens.primary : Tokens.lineStrong, width: 2),
+                            : Border.all(
+                                color: items[i].current
+                                    ? Tokens.primary
+                                    : Tokens.lineStrong,
+                                width: 2,
+                              ),
                       ),
                       child: items[i].done
-                          ? const Icon(Icons.check, size: 15, color: Colors.white)
+                          ? const Icon(
+                              Icons.check,
+                              size: 15,
+                              color: Colors.white,
+                            )
                           : items[i].current
                           ? Center(
                               child: Container(
                                 width: 8,
                                 height: 8,
-                                decoration: const BoxDecoration(color: Tokens.primary, shape: BoxShape.circle),
+                                decoration: const BoxDecoration(
+                                  color: Tokens.primary,
+                                  shape: BoxShape.circle,
+                                ),
                               ),
                             )
                           : null,
@@ -1810,7 +2210,9 @@ class Milestones extends StatelessWidget {
                         child: Container(
                           width: 2,
                           margin: const EdgeInsets.symmetric(vertical: 3),
-                          color: items[i].done ? Tone.success.mark.withValues(alpha: 0.5) : Tokens.line,
+                          color: items[i].done
+                              ? Tone.success.mark.withValues(alpha: 0.5)
+                              : Tokens.line,
                         ),
                       ),
                   ],
@@ -1825,14 +2227,32 @@ class Milestones extends StatelessWidget {
                         Text(
                           items[i].title,
                           style: TextStyle(
-                            fontWeight: items[i].done || items[i].current ? FontWeight.w600 : FontWeight.w500,
-                            color: items[i].current ? Tokens.fgBrand : (items[i].done ? Tokens.fg : Tokens.fgSecondary),
+                            fontWeight: items[i].done || items[i].current
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: items[i].current
+                                ? Tokens.fgBrand
+                                : (items[i].done
+                                      ? Tokens.fg
+                                      : Tokens.fgSecondary),
                           ),
                         ),
                         if (items[i].time != null)
-                          Text(items[i].time!, style: const TextStyle(fontSize: 12, color: Tokens.fgTertiary)),
+                          Text(
+                            items[i].time!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Tokens.fgTertiary,
+                            ),
+                          ),
                         if (items[i].text.isNotEmpty)
-                          Text(items[i].text, style: const TextStyle(fontSize: 13.5, color: Tokens.fgSecondary)),
+                          Text(
+                            items[i].text,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              color: Tokens.fgSecondary,
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -1847,7 +2267,12 @@ class Milestones extends StatelessWidget {
 
 /// A segmented switch (web `Tabs` on a phone, Activity › Segmented).
 class Segments extends StatelessWidget {
-  const Segments({super.key, required this.items, required this.value, required this.onChanged});
+  const Segments({
+    super.key,
+    required this.items,
+    required this.value,
+    required this.onChanged,
+  });
 
   final List<(String, String)> items;
   final String value;
@@ -1865,7 +2290,10 @@ class Segments extends StatelessWidget {
           foregroundColor: Tokens.fgSecondary,
           side: const BorderSide(color: Tokens.lineStrong),
         ),
-        segments: [for (final (key, text) in items) ButtonSegment(value: key, label: Text(text))],
+        segments: [
+          for (final (key, text) in items)
+            ButtonSegment(value: key, label: Text(text)),
+        ],
         selected: {value},
         onSelectionChanged: (s) => onChanged(s.first),
       ),
@@ -1878,7 +2306,11 @@ class Segments extends StatelessWidget {
 /// First load of data: grey bars shaped like the cards that are coming (the web's skeleton), never a spinner in the
 /// middle of the screen. Pulses softly; stays still when the phone asks for reduced motion.
 class SkeletonList extends StatefulWidget {
-  const SkeletonList({super.key, this.cards = 3, this.padding = const EdgeInsets.all(16)});
+  const SkeletonList({
+    super.key,
+    this.cards = 3,
+    this.padding = const EdgeInsets.all(16),
+  });
 
   final int cards;
   final EdgeInsets padding;
@@ -1887,9 +2319,12 @@ class SkeletonList extends StatefulWidget {
   State<SkeletonList> createState() => _SkeletonListState();
 }
 
-class _SkeletonListState extends State<SkeletonList> with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
-    ..repeat(reverse: true);
+class _SkeletonListState extends State<SkeletonList>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat(reverse: true);
 
   @override
   void dispose() {
@@ -1902,7 +2337,10 @@ class _SkeletonListState extends State<SkeletonList> with SingleTickerProviderSt
     widthFactor: widthFactor,
     child: Container(
       height: height,
-      decoration: BoxDecoration(color: Tokens.line, borderRadius: BorderRadius.circular(6)),
+      decoration: BoxDecoration(
+        color: Tokens.line,
+        borderRadius: BorderRadius.circular(6),
+      ),
     ),
   );
 
@@ -1925,7 +2363,11 @@ class _SkeletonListState extends State<SkeletonList> with SingleTickerProviderSt
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 10,
-              children: [_bar(0.45, 16), _bar(0.9, 12), _bar(i.isEven ? 0.7 : 0.6, 12)],
+              children: [
+                _bar(0.45, 16),
+                _bar(0.9, 12),
+                _bar(i.isEven ? 0.7 : 0.6, 12),
+              ],
             ),
           ),
       ],
@@ -1933,7 +2375,12 @@ class _SkeletonListState extends State<SkeletonList> with SingleTickerProviderSt
     return Semantics(
       label: t('Loading…', 'Đang tải…'),
       liveRegion: true,
-      child: still ? body : FadeTransition(opacity: Tween(begin: 0.55, end: 1.0).animate(_pulse), child: body),
+      child: still
+          ? body
+          : FadeTransition(
+              opacity: Tween(begin: 0.55, end: 1.0).animate(_pulse),
+              child: body,
+            ),
     );
   }
 }
@@ -1953,7 +2400,10 @@ class _DemoClockChipState extends State<DemoClockChip> {
   @override
   void initState() {
     super.initState();
-    _tick = Timer.periodic(const Duration(seconds: 30), (_) => mounted ? setState(() {}) : null);
+    _tick = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => mounted ? setState(() {}) : null,
+    );
   }
 
   @override
@@ -1979,9 +2429,13 @@ class _DemoClockChipState extends State<DemoClockChip> {
         final ahead = seconds > 0;
         // No '· +45d' after the time: it cut page titles on a 360 dp phone. The amber chip says the clock runs ahead, and
         // a long press (and screen readers) say by how much.
-        final text = '⏱ ${two(c.day)}/${two(c.month)} ${two(c.hour)}:${two(c.minute)}';
+        final text =
+            '⏱ ${two(c.day)}/${two(c.month)} ${two(c.hour)}:${two(c.minute)}';
         final said = ahead
-            ? t('System time, $shift ahead of real time', 'Giờ hệ thống, chạy trước giờ thật $shift')
+            ? t(
+                'System time, $shift ahead of real time',
+                'Giờ hệ thống, chạy trước giờ thật $shift',
+              )
             : t('System time (real time)', 'Giờ hệ thống (giờ thật)');
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -2000,7 +2454,9 @@ class _DemoClockChipState extends State<DemoClockChip> {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: ahead ? const Color(0xFF92400E) : const Color(0xFF1F2328),
+                  color: ahead
+                      ? const Color(0xFF92400E)
+                      : const Color(0xFF1F2328),
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),

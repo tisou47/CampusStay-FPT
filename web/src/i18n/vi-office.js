@@ -154,7 +154,6 @@ export default {
   "Assignee: {name}": "Người xử lý: {name}",
   "No maintenance requests match these filters": "Không có yêu cầu bảo trì nào khớp bộ lọc",
   "Saved and student notified": "Đã lưu và báo cho sinh viên",
-  "{name} gets an in-app notification and an email.": "{name} sẽ nhận thông báo trong ứng dụng và email.",
   "{id} was updated.": "Đã cập nhật {id}.",
   "{id} is now {status}": "{id} chuyển sang {status}",
   "{name} was notified.": "Đã báo cho {name}.",
