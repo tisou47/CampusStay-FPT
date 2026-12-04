@@ -404,7 +404,7 @@ export default function PaymentClaims() {
       <Modal
         open={dialog === 'confirm'}
         onClose={() => setDialog(null)}
-        title={t('Confirm {n} payments, {amount}', { n: formatNumber(ready.length), amount: formatVnd(readyTotal) })}
+        title={t('Confirm {n} payments, {amount}', { n: formatNumber(chosen.length), amount: formatVnd(chosenTotal) })}
         footer={
           <>
             <Button onClick={() => setDialog(null)}>Cancel</Button>
