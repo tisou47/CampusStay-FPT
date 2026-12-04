@@ -413,6 +413,16 @@ List<(String, String?, String)> scheduleRows(List<Json> timeline, [DateTime? now
 
 // ---------------------------------------------------------------- pieces
 
+/// A top bar title: with large text it shrinks to the room beside the demo clock and icons instead of being cut.
+class BarTitle extends StatelessWidget {
+  const BarTitle(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(fit: BoxFit.scaleDown, child: Text(text));
+}
+
 /// A sub-page with its own top bar and back arrow.
 class SubPage extends StatelessWidget {
   const SubPage({super.key, required this.title, required this.body, this.actions, this.bottom});
@@ -427,7 +437,7 @@ class SubPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title), actions: [const DemoClockChip(), ...?actions]),
+    appBar: AppBar(title: BarTitle(title), actions: [const DemoClockChip(), ...?actions]),
     body: SafeArea(top: false, child: body),
     bottomNavigationBar: bottom == null
         ? null
@@ -1503,7 +1513,7 @@ class BottomBar extends StatelessWidget {
                       child: Center(
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                           decoration: BoxDecoration(
                             color: i == index ? Tokens.brandSubtle : Colors.transparent,
                             borderRadius: BorderRadius.circular(14),
@@ -1985,6 +1995,8 @@ class _DemoClockChipState extends State<DemoClockChip> {
               ),
               child: Text(
                 text,
+                // A demo aid: it keeps its size so large text leaves room for the title.
+                textScaler: TextScaler.noScaling,
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,

@@ -285,7 +285,7 @@ class _ShellState extends State<Shell> {
                   ),
                 ],
               )
-            : Text(titles[_tab]!),
+            : BarTitle(titles[_tab]!),
         actions: [
           const DemoClockChip(),
           if (_assistant)

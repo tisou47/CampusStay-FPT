@@ -21,6 +21,7 @@ import 'package:campusstay_student/screens/room.dart';
 import 'package:campusstay_student/session.dart';
 // ignore: deprecated_member_use (MOB-26: material_ui would be a new dependency; the app still builds with 3.47)
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -74,6 +75,27 @@ Future<void> show(WidgetTester tester, Widget screen) async {
 const session = Session('token', 'Nguyễn Văn Demo', 'demo@fpt.edu.vn', 'SE000001', true, 'Verified');
 
 void main() {
+  testWidgets('a title is not cut on a 360 dp phone with large text', (tester) async {
+    tester.view.physicalSize = const Size(720, 1600);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    demoServerNotifier.value = true;
+    addTearDown(() => demoServerNotifier.value = false);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) =>
+            MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)), child: child!),
+        theme: campusTheme(),
+        home: const SubPage(title: 'Kiểm kê nhận phòng', body: SizedBox()),
+      ),
+    );
+    expect(
+      tester.renderObject<RenderParagraph>(find.text('Kiểm kê nhận phòng')).didExceedMaxLines,
+      isFalse,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
   setUp(() => SharedPreferences.setMockInitialValues({})); // My Room keeps its offline copy there (MOB-22)
 
   group('helpers', () {
