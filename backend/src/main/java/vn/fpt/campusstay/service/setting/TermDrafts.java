@@ -67,7 +67,9 @@ class TermDrafts {
         field("feesDueAt", "Next-Term fee deadline (M7)", "DATETIME");
         field("registrationOpensAt", "Registration opens", "DATETIME");
         field("registrationClosesAt", "Registration closes", "DATETIME");
-        field("resultsPublishedAt", "Assignment results", "DATETIME");
+        field("resultsPublishedAt", "Round 1 results by", "DATETIME");
+        field("round2ClosesAt", "Round 2 registration closes", "DATETIME");
+        field("round2ResultsBy", "Round 2 results by", "DATETIME");
         field("roommateHours", "Roommate confirmation (hours)", "NUMBER");
         field("depositHours", "Deposit payment (hours)", "NUMBER");
         field("balanceDueAt", "Balance due", "DATETIME");
@@ -94,8 +96,9 @@ class TermDrafts {
     private static final String COLUMNS = """
             id, code, name, status, stay_start, stay_end, publish_at, requests_open_at, requests_close_at,
             decisions_due_at, reconciliation_due_at, fees_issue_at, fees_due_at, registration_opens_at,
-            registration_closes_at, results_published_at, roommate_hours, deposit_hours, balance_due_at, check_in_start,
-            check_in_end, check_out_by, reserved_new_percent, deposit_percent, utility_deposit, matching_snapshot_id,
+            registration_closes_at, results_published_at, round2_closes_at, round2_results_by, roommate_hours,
+            deposit_hours, balance_due_at, check_in_start, check_in_end, check_out_by, reserved_new_percent, deposit_percent,
+            utility_deposit, matching_snapshot_id,
             eligibility_keys::text AS eligibility_keys, priority_group_keys::text AS priority_group_keys, house_rules,
             faq::text AS faq, documents::text AS documents, wizard_step, change_reasons::text AS change_reasons,
             published_at
@@ -168,7 +171,8 @@ class TermDrafts {
                 UPDATE cfg_term SET publish_at = :m1, requests_open_at = :m2, requests_close_at = :m3,
                        decisions_due_at = :m4, reconciliation_due_at = :m5, fees_issue_at = :m6, fees_due_at = :m7,
                        registration_opens_at = :opens, registration_closes_at = :closes, results_published_at = :results,
-                       roommate_hours = :roommate, deposit_hours = :deposit, balance_due_at = :balance,
+                       round2_closes_at = :r2closes, round2_results_by = :r2results, roommate_hours = :roommate,
+                       deposit_hours = :deposit, balance_due_at = :balance,
                        check_in_start = :checkInStart, check_in_end = :checkInEnd, check_out_by = :checkOutBy,
                        updated_at = app_now(), version = version + 1
                 WHERE id = :id
@@ -177,7 +181,8 @@ class TermDrafts {
                 .param("m4", ts(t.decisionsDueAt())).param("m5", ts(t.reconciliationDueAt()))
                 .param("m6", ts(t.feesIssueAt())).param("m7", ts(t.feesDueAt()))
                 .param("opens", ts(t.registrationOpensAt())).param("closes", ts(t.registrationClosesAt()))
-                .param("results", ts(t.resultsPublishedAt())).param("roommate", t.roommateHours())
+                .param("results", ts(t.resultsPublishedAt())).param("r2closes", ts(t.round2ClosesAt()))
+                .param("r2results", ts(t.round2ResultsBy())).param("roommate", t.roommateHours())
                 .param("deposit", t.depositHours()).param("balance", ts(t.balanceDueAt()))
                 .param("checkInStart", t.checkInStart()).param("checkInEnd", t.checkInEnd())
                 .param("checkOutBy", t.checkOutBy()).param("id", id)
@@ -287,7 +292,8 @@ class TermDrafts {
         TermPlan.Timeline timeline = new TermPlan.Timeline(at(rs, "publish_at"), at(rs, "requests_open_at"),
                 at(rs, "requests_close_at"), at(rs, "decisions_due_at"), at(rs, "reconciliation_due_at"),
                 at(rs, "fees_issue_at"), at(rs, "fees_due_at"), at(rs, "registration_opens_at"),
-                at(rs, "registration_closes_at"), at(rs, "results_published_at"), integer(rs, "roommate_hours"),
+                at(rs, "registration_closes_at"), at(rs, "results_published_at"), at(rs, "round2_closes_at"),
+                at(rs, "round2_results_by"), integer(rs, "roommate_hours"),
                 integer(rs, "deposit_hours"), at(rs, "balance_due_at"), rs.getObject("check_in_start", LocalDate.class),
                 rs.getObject("check_in_end", LocalDate.class), rs.getObject("check_out_by", LocalDate.class));
         long snapshot = rs.getLong("matching_snapshot_id");

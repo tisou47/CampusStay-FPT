@@ -39,7 +39,7 @@ class ReportScope {
 
     /** "No Term yet" for the dashboards of a new system: id -1 matches no row, so every figure of the Term is zero. */
     private static final TermSummary NO_TERM = new TermSummary(-1, null, false, false, null, null, null, null, null, null,
-            null, null, 0, null, 0);
+            null, null, 0, null, 0, null, null, null, null);
 
     static final Map<String, String> APPLICATION_STATUSES = Map.ofEntries(Map.entry("DRAFT", "Draft"),
             Map.entry("AWAITING_ROOMMATE", "Awaiting Roommate"), Map.entry("AWAITING_DEPOSIT", "Awaiting Deposit"),

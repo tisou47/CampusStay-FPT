@@ -48,6 +48,8 @@ class TermDifferences {
         add(result, reasons, "registrationOpensAt", text(p.registrationOpensAt()), text(b.registrationOpensAt()));
         add(result, reasons, "registrationClosesAt", text(p.registrationClosesAt()), text(b.registrationClosesAt()));
         add(result, reasons, "resultsPublishedAt", text(p.resultsPublishedAt()), text(b.resultsPublishedAt()));
+        add(result, reasons, "round2ClosesAt", text(p.round2ClosesAt()), text(b.round2ClosesAt()));
+        add(result, reasons, "round2ResultsBy", text(p.round2ResultsBy()), text(b.round2ResultsBy()));
         add(result, reasons, "roommateHours", text(p.roommateHours()), text(b.roommateHours()));
         add(result, reasons, "depositHours", text(p.depositHours()), text(b.depositHours()));
         add(result, reasons, "balanceDueAt", text(p.balanceDueAt()), text(b.balanceDueAt()));

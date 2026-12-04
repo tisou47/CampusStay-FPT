@@ -21,12 +21,13 @@ public final class TermPlan {
      */
     public record Timeline(Instant publishAt, Instant requestsOpenAt, Instant requestsCloseAt, Instant decisionsDueAt,
             Instant reconciliationDueAt, Instant feesIssueAt, Instant feesDueAt, Instant registrationOpensAt,
-            Instant registrationClosesAt, Instant resultsPublishedAt, Integer roommateHours, Integer depositHours,
-            Instant balanceDueAt, LocalDate checkInStart, LocalDate checkInEnd, LocalDate checkOutBy) {
+            Instant registrationClosesAt, Instant resultsPublishedAt, Instant round2ClosesAt, Instant round2ResultsBy,
+            Integer roommateHours, Integer depositHours, Instant balanceDueAt, LocalDate checkInStart, LocalDate checkInEnd,
+            LocalDate checkOutBy) {
 
         public static Timeline empty() {
-            return new Timeline(null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                    null, null);
+            return new Timeline(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                    null, null, null);
         }
 
         /** Whether any renewal milestone is filled in. */

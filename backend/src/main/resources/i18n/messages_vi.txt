@@ -1234,7 +1234,7 @@ The Manager who decides a refund may not record its transfer ⟶ Quản lý duy�
 
 # ---------- milestones (plan 2026-12) ----------
 Results come out after the last Deposit can be paid: registration close plus the Deposit payment window. ⟶ Kết quả được công bố sau khi hết hạn đóng cọc cuối cùng: lúc đóng đăng ký cộng thời hạn đóng cọc.
-The Balance is due after the results come out. ⟶ Hạn tiền phòng còn lại phải sau khi công bố kết quả.
+The Balance is due after Round 2 results come out. ⟶ Hạn tiền phòng còn lại phải sau khi công bố kết quả đợt 2.
 The Balance is due by the first Check-in day. ⟶ Hạn tiền phòng còn lại chậm nhất là ngày đầu nhận phòng.
 Results come out by the first Check-in day. ⟶ Kết quả được công bố chậm nhất là ngày đầu nhận phòng.
 The Check-out deadline is from the last day of the stay to {0} days after it. ⟶ Hạn trả phòng từ ngày cuối kỳ ở đến {0} ngày sau đó.
@@ -1258,3 +1258,9 @@ Withdrawn by the student ⟶ Sinh viên đã rút
 Minutes after a Family Day time slot when students are reminded of guests still inside ⟶ Số phút sau khung giờ thăm thân thì nhắc sinh viên về khách còn trong tòa
 Earliest hour of a Family Day time slot ⟶ Giờ sớm nhất của khung thăm thân
 Latest hour of a Family Day time slot ⟶ Giờ muộn nhất của khung thăm thân
+Enter when Round 2 registration closes. ⟶ Hãy nhập thời điểm đóng đăng ký đợt 2.
+Enter when Round 2 results come out. ⟶ Hãy nhập hạn công bố kết quả đợt 2.
+Round 2 registration closes after Round 1 results are due (Round 2 opens then). ⟶ Đăng ký đợt 2 đóng sau hạn công bố kết quả đợt 1 (đợt 2 mở từ lúc đó).
+Round 2 results come out after Round 2 registration closes and the last Deposit can be paid. ⟶ Kết quả đợt 2 được công bố sau khi đóng đăng ký đợt 2 và hết hạn đóng tiền cọc cuối cùng.
+Round 2 results come out by the first Check-in day. ⟶ Kết quả đợt 2 được công bố chậm nhất là ngày đầu nhận phòng.
+Next-Term fees are due by the Round 1 results deadline, before Round 2 opens. ⟶ Hạn đóng phí kỳ sau phải trước hạn công bố kết quả đợt 1, trước khi đợt 2 mở.
