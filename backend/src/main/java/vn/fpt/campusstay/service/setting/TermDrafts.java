@@ -149,7 +149,7 @@ class TermDrafts {
     /** The published Term the stay dates overlap, other than {@code exceptId}. */
     @Transactional(readOnly = true)
     Optional<String> overlapping(LocalDate stayStart, LocalDate stayEnd, Long exceptId) {
-        if (stayStart == null || stayEnd == null) {
+        if (stayStart == null || stayEnd == null || stayEnd.isBefore(stayStart)) {
             return Optional.empty();
         }
         return jdbc.sql("""

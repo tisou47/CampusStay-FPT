@@ -16,12 +16,12 @@ export const api = {
   /* ---------------------------------------------------------------- Session and shared */
   auth: {
     /** Account email and CampusStay password: { email, password, remember }. */
-    signIn: (body) => http.post('/auth/sign-in', body),
+    signIn: (body) => http.post('/auth/sign-in', body, { newSession: true }),
     /**
      * Google authorization code: { code, remember } from the popup, or { code, redirectUri, remember } after the redirect
      * flow when the popup was blocked (A-22). The server only accepts @fpt.edu.vn accounts.
      */
-    google: (body) => http.post('/auth/google', body),
+    google: (body) => http.post('/auth/google', body, { newSession: true }),
     signOut: () => http.post('/auth/sign-out'),
     me: g('/auth/me'),
     /** { locale: 'vi' | 'en' } → 204: the account's language for notifications, push and emails (ADR-25). */
@@ -154,6 +154,7 @@ export const api = {
     get: (id, opts) => http.get(`/maintenance-requests/${id}`, undefined, opts),
     /** Student confirms the fix or reopens: { fixed, comment }. */
     confirm: (id, body) => http.post(`/maintenance-requests/${id}/confirm`, body),
+    withdraw: (id) => http.post(`/maintenance-requests/${id}/withdraw`),
     // Back office
     list: g('/maintenance-requests'),
     update: (id, body) => http.patch(`/maintenance-requests/${id}`, body),
@@ -258,6 +259,8 @@ export const api = {
     structure: g('/inventory/structure'),
     /** Rooms and Beds on one floor. */
     floor: g('/inventory/rooms'),
+    /** Every floor of a Block at once: { items: [{ floor, data }] }. */
+    floors: g('/inventory/floors'),
     room: (code, opts) => http.get(`/inventory/rooms/${code}`, undefined, opts),
     setOutOfService: (code, body) => http.post(`/inventory/rooms/${code}/out-of-service`, body),
     backInService: (code) => http.post(`/inventory/rooms/${code}/back-in-service`),
@@ -354,6 +357,7 @@ export const api = {
     /** itemId "furniture-<id>" → { items: [{ id, assetCode, type, typeVi, condition, note, block }] }: free store items of its type. */
     spares: (runId, room, itemId, opts) => http.get(`/inspection-runs/${runId}/rooms/${room}/spares`, { itemId }, opts),
     unreachable: (runId, room) => http.post(`/inspection-runs/${runId}/rooms/${room}/unreachable`),
+    reopenRoom: (runId, room) => http.post(`/inspection-runs/${runId}/rooms/${room}/reopen`),
     /** { confirmed: true } once the inspector reviewed the results and committed to them. */
     submit: (runId, body) => http.post(`/inspection-runs/${runId}/submit`, body),
     // Manager schedules
@@ -522,6 +526,8 @@ export const api = {
     list: g('/payments'),
     /** A Manager confirms one Invoice (multipart: reference?, receipt?): its claim, or a transfer not claimed yet. */
     confirm: (invoiceId, formData) => http.post(`/payments/${invoiceId}/confirm`, formData),
+    /** A transfer that does not pay the Invoice is refunded in full (multipart: received, reference, receipt): { refundId }. */
+    returnTransfer: (invoiceId, formData) => http.post(`/payments/${invoiceId}/return`, formData),
   },
   /** Vietnamese banks a refund can go to (R-22): [{ bin, shortName, name }]. */
   banks: g('/banks'),

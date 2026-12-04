@@ -27,6 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import vn.fpt.campusstay.service.assignment.DeskService;
+import vn.fpt.campusstay.service.assignment.RoomReadingService;
+import vn.fpt.campusstay.service.assignment.CheckInDesk;
 import vn.fpt.campusstay.dto.PageQuery;
 import vn.fpt.campusstay.exception.FieldErrors;
 
@@ -63,14 +65,18 @@ class DeskController {
     }
 
     private final DeskService desk;
+    private final RoomReadingService roomReadingService;
+    private final CheckInDesk checkInDesk;
 
-    DeskController(DeskService desk) {
+    DeskController(DeskService desk, RoomReadingService roomReadingService, CheckInDesk checkInDesk) {
         this.desk = desk;
+        this.roomReadingService = roomReadingService;
+        this.checkInDesk = checkInDesk;
     }
 
     @GetMapping("/check-in/today")
     DeskService.Today today(@RequestParam(required = false) Long termId, @RequestParam(required = false) String block) {
-        return desk.today(termId, block);
+        return checkInDesk.today(termId, block);
     }
 
     record ReminderRequest(Long termId, @Size(max = 20) String block,
@@ -81,12 +87,12 @@ class DeskController {
     /** Reminds students to file the check-in inventory: the ones chosen, or every one of the Blocks still to file. */
     @PostMapping("/check-in/reminders")
     DeskService.RemindersSent remind(@Valid @RequestBody ReminderRequest body) {
-        return desk.remindCheckInReport(body.termId(), body.block(), body.studentCodes(), body.message());
+        return checkInDesk.remindCheckInReport(body.termId(), body.block(), body.studentCodes(), body.message());
     }
 
     @GetMapping("/check-in/lookup")
     DeskService.Lookup lookup(@RequestParam(required = false) Long termId, @RequestParam(required = false) String q) {
-        return desk.lookup(termId, q);
+        return checkInDesk.lookup(termId, q);
     }
 
     record LateArrivalRequest(Long termId,
@@ -96,12 +102,12 @@ class DeskController {
     /** The student of an approved late check-in arrived early: their door code and check-in inventory open now. */
     @PostMapping("/check-in/late-arrival")
     DeskService.Lookup lateArrival(@Valid @RequestBody LateArrivalRequest body) {
-        return desk.lateArrived(body.termId(), body.studentCode());
+        return checkInDesk.lateArrived(body.termId(), body.studentCode());
     }
 
     @PostMapping("/check-in")
     DeskService.CheckedIn checkIn(@Valid @RequestBody CheckInRequest body) {
-        return desk.checkIn(body.termId(), body.studentCode(), body.items(), body.note());
+        return checkInDesk.checkIn(body.termId(), body.studentCode(), body.items(), body.note());
     }
 
     @GetMapping("/check-out")
@@ -130,7 +136,7 @@ class DeskController {
     @GetMapping("/check-out/readings")
     DeskService.RoomReadings roomReadings(@RequestParam(required = false) Long termId,
             @RequestParam(required = false) String block) {
-        return desk.roomReadings(termId, block);
+        return roomReadingService.roomReadings(termId, block);
     }
 
     @PutMapping("/check-out/readings")
@@ -138,7 +144,7 @@ class DeskController {
             @RequestParam(required = false) String block, @Valid @RequestBody RoomReadingsRequest body) {
         List<DeskService.ReadingLine> lines = body.readings() == null ? List.of() : body.readings().stream()
                 .map(r -> new DeskService.ReadingLine(0, r.room(), r.electricity(), r.water())).toList();
-        return desk.saveRoomReadings(termId, block, lines);
+        return roomReadingService.saveRoomReadings(termId, block, lines);
     }
 
     @GetMapping("/check-out/readings/template")
@@ -148,7 +154,7 @@ class DeskController {
                 .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename("check-out-readings.xlsx").build().toString())
-                .body(desk.roomReadingsTemplate(termId, block));
+                .body(roomReadingService.roomReadingsTemplate(termId, block));
     }
 
     @PostMapping(value = "/check-out/readings", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -158,6 +164,6 @@ class DeskController {
         if (file == null || file.isEmpty()) {
             throw FieldErrors.single("file", "Choose a CSV or XLSX file.");
         }
-        return desk.saveRoomReadingsFile(termId, block, file.getOriginalFilename(), file.getBytes());
+        return roomReadingService.saveRoomReadingsFile(termId, block, file.getOriginalFilename(), file.getBytes());
     }
 }

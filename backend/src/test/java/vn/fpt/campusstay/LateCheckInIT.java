@@ -83,7 +83,7 @@ class LateCheckInIT {
     /**
      * TC-ASG-030: Staff record the request with evidence; the Block Manager approves a deadline, after which
      * the desk lets the student check in even though the Term's window is closed. Until the day the student asked
-     * for, the door code waits and the desk shows them as a late check-in; Staff open it when they arrive early (V162).
+     * for, the door code waits and the desk shows them as a late check-in; Staff open it when they arrive early (V182).
      */
     @Test
     void approvedLateCheckIn() throws Exception {
@@ -125,7 +125,7 @@ class LateCheckInIT {
 
         String until = LocalDate.parse(day(3)).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         String arrives = LocalDate.parse(day(2)).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-        // The student asked to come in 2 days: the door code and the inventory wait for that day (V162).
+        // The student asked to come in 2 days: the door code and the inventory wait for that day (V182).
         mvc.perform(get("/check-in/lookup?termId=" + termId + "&q=SE190018").header(HttpHeaders.AUTHORIZATION, staff))
                 .andExpect(jsonPath("$.student.status").value("late"))
                 .andExpect(jsonPath("$.student.lateArrivalOn").value(day(2)))

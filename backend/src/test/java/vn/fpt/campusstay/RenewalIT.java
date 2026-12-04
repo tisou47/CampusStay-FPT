@@ -145,6 +145,11 @@ class RenewalIT {
         getAs("/inventory/rooms?termId=" + next + "&block=A&floor=1", manager)
                 .andExpect(jsonPath("$.rooms[*].beds[?(@.id == 'A-105-A')].state", hasItem("next_term")))
                 .andExpect(jsonPath("$.rooms[*].beds[?(@.id == 'A-106-A')].state", hasItem("available")));
+        // Every floor in one answer: what the Staff home and the export read.
+        getAs("/inventory/floors?termId=" + next + "&block=A", manager)
+                .andExpect(jsonPath("$.items[0].floor").value(1))
+                .andExpect(jsonPath("$.items[0].data.rooms[*].beds[?(@.id == 'A-105-A')].state", hasItem("next_term")));
+        getAs("/inventory/floors?block=A", first).andExpect(status().isForbidden());
         getAs("/renewals/overview?termId=" + next, first).andExpect(status().isForbidden());
         postJson("/assignment-runs", manager, "{\"termId\":\"%d\"}".formatted(next))
                 .andExpect(status().isConflict())

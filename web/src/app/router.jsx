@@ -200,9 +200,8 @@ function page(load, props) {
 /** A portal: role guard → layout → pages. */
 function portal(role, layout, children) {
   // The portal's Vietnamese texts load before its first page shows (WEB-ADM-32).
-  const texts = role === 'student' ? 'student' : 'office'
   // A page that throws shows PageCrash inside the shell (band and menu stay), never the router's English default.
-  return { path: role, element: <RequireRole role={role} />, loader: () => loadPortalTexts(texts).then(() => null), children: [{ element: layout, children: [{ errorElement: <PageCrash />, children }] }] }
+  return { path: role, element: <RequireRole role={role} />, loader: () => loadPortalTexts(role).then(() => null), children: [{ element: layout, children: [{ errorElement: <PageCrash />, children }] }] }
 }
 
 export const router = createBrowserRouter([

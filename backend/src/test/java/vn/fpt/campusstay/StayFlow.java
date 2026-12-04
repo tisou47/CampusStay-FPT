@@ -100,7 +100,7 @@ final class StayFlow {
             postJson("/assignment-runs/" + run + "/conflicts/" + id + "/resolve", manager, "{\"waitlist\":true}")
                     .andExpect(status().isOk());
         }
-        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\"}").andExpect(status().isNoContent());
+        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\",\"reason\":\"Test\"}").andExpect(status().isNoContent());
         return applied;
     }
 }

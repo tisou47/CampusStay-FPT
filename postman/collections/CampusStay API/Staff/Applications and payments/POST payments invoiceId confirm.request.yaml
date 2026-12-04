@@ -2,9 +2,9 @@ $kind: http-request
 name: '/payments/{invoiceId}/confirm'
 method: POST
 url: '{{baseUrl}}/payments/:invoiceId/confirm'
-order: 6000
+order: 7000
 description: |-
-  `POST /payments/{invoiceId}/confirm` (multipart) `reference?, receipt?` → `204` — the Invoice's claim, or a transfer not claimed yet (B-05)
+  `POST /payments/{invoiceId}/confirm` (multipart) `received?, reference?, receipt?` → `204` (`received` above the amount: the excess becomes a refund; below it: `409`) — the Invoice's claim, or a transfer not claimed yet (B-05)
 
   Contract: `tools/postman/api-contract.md` › Staff (also used by the Manager for its Block) › Applications and payments
 pathVariables:
@@ -14,6 +14,9 @@ pathVariables:
 body:
   type: formdata
   content:
+    - key: received
+      type: text
+      value: ''
     - key: reference
       type: text
       value: ''

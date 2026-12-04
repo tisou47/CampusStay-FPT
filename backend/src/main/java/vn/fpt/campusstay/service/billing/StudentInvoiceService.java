@@ -99,9 +99,10 @@ public class StudentInvoiceService {
      * @param bank     null when no bank account is configured
      * @param claim    the student's "I have transferred" and its decision, null before any
      * @param canClaim the button "I have transferred" is available
+     * @param bankSimulator the button stands in for the bank's notification and pays at once (demo)
      */
     public record PaymentPage(PaymentInvoice invoice, Qr qr, Bank bank, String transferContent,
-            PaymentClaimService.ClaimView claim, boolean canClaim) {
+            PaymentClaimService.ClaimView claim, boolean canClaim, boolean bankSimulator) {
     }
 
     public record QrRefresh(Qr qr) {
@@ -239,7 +240,7 @@ public class StudentInvoiceService {
                 InvoiceLabels.status(i.status()), i.dueAt(), i.paidAt(), i.reference()), qr,
                 payment.accountConfigured() ? new Bank(payment.bankName(), payment.accountName(), payment.accountNumber())
                         : null,
-                i.transferContent(), claims.view(i.id()).orElse(null), canClaim);
+                i.transferContent(), claims.view(i.id()).orElse(null), canClaim, claims.bankSimulator());
     }
 
     /** A new QR validity window. A transfer after the old one expired is still accepted. */

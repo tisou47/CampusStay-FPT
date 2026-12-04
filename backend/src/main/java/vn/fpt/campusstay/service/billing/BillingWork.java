@@ -9,18 +9,21 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import vn.fpt.campusstay.common.work.WorkSource;
+import vn.fpt.campusstay.service.setting.Parameters;
 
 /**
  * Billing: Staff get the meter periods of their Blocks due within a day or late; Managers the payment claims to
- * confirm (due when the Invoice's time would have run out) and the refunds to decide or pay.
+ * confirm (due when the Invoice's time would have run out, and within the hours the Admin set) and the refunds to decide or pay.
  */
 @Component
 class BillingWork implements WorkSource {
 
     private final JdbcClient jdbc;
+    private final Parameters parameters;
 
-    BillingWork(JdbcClient jdbc) {
+    BillingWork(JdbcClient jdbc, Parameters parameters) {
         this.jdbc = jdbc;
+        this.parameters = parameters;
     }
 
     @Override
@@ -34,8 +37,10 @@ class BillingWork implements WorkSource {
         }
         if (asker.manager()) {
             WorkSource.tally(jdbc, "payment-claim", "/manager/payment-claims", """
-                    SELECT claimed_at + make_interval(secs => time_left_seconds) AS due, claimed_at AS since
-                    FROM bil_payment_claim WHERE status = 'CLAIMED'""", Map.of(), now).ifPresent(out::add);
+                    SELECT least(claimed_at + make_interval(secs => time_left_seconds),
+                                 claimed_at + make_interval(hours => :hours)) AS due, claimed_at AS since
+                    FROM bil_payment_claim WHERE status = 'CLAIMED'""",
+                    Map.of("hours", parameters.intValue("payment.claim_decide_hours")), now).ifPresent(out::add);
             WorkSource.tally(jdbc, "refund", "/manager/finance", """
                     SELECT NULL::timestamptz AS due, created_at AS since FROM bil_refund
                     WHERE status IN ('PENDING', 'APPROVED')""", Map.of(), now).ifPresent(out::add);

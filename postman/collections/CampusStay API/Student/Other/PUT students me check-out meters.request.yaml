@@ -1,0 +1,17 @@
+$kind: http-request
+name: '/students/me/check-out/meters'
+method: PUT
+url: '{{baseUrl}}/students/me/check-out/meters'
+order: 4000
+description: |-
+  Not described in `tools/postman/api-contract.md`: found only in the backend's OpenAPI document (operation `saveMeters` of `check-out-furniture-controller`). Add it to the contract or remove it from the backend.
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "electricity": 0,
+      "water": 0
+    }

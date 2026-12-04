@@ -742,7 +742,6 @@ Alert Managers about undecided requests before the decision deadline (hours) ⟶
 Application cancelled before results are published ⟶ Hủy đơn trước khi công bố kết quả
 Application not approved by the dormitory office (the whole Deposit) ⟶ Đơn không được ban quản lý duyệt (hoàn toàn bộ tiền đặt cọc)
 Application cancelled after results, before Check-in ⟶ Hủy đơn sau khi có kết quả, trước khi nhận phòng
-Check-out before the end of the Term (unused days) ⟶ Trả phòng trước khi hết học kỳ (số ngày chưa ở)
 Utility Deposit at Check-out, minus unpaid Utility and damage ⟶ Tiền đặt cọc điện nước khi trả phòng, trừ điện nước chưa trả và hư hỏng
 Balance not paid by its deadline (the Deposit is kept) ⟶ Không thanh toán tiền phòng còn lại đúng hạn (giữ lại tiền đặt cọc)
 Stay ended because the student is no longer enrolled (unused room fee) ⟶ Chấm dứt ở vì sinh viên không còn theo học (tiền phòng chưa dùng)
@@ -944,7 +943,6 @@ Send the sign-up form first. ⟶ Hãy gửi biểu mẫu đăng ký trước.
 Choose the bank from the list. ⟶ Hãy chọn ngân hàng trong danh sách.
 Confirm that you checked the account: a refund sent to a wrong account is your responsibility. ⟶ Hãy xác nhận bạn đã kiểm tra tài khoản: tiền hoàn chuyển vào tài khoản sai là trách nhiệm của bạn.
 Attach the transfer receipt. ⟶ Hãy đính kèm biên lai chuyển khoản.
-Attach the transfer receipt first. ⟶ Hãy đính kèm biên lai chuyển khoản trước.
 This refund no longer waits for a transfer. ⟶ Khoản hoàn tiền này không còn chờ chuyển khoản.
 The student already entered their bank account. ⟶ Sinh viên đã nhập tài khoản ngân hàng.
 The student was reminded less than a day ago. ⟶ Sinh viên vừa được nhắc chưa đến một ngày trước.
@@ -965,6 +963,7 @@ A published Term keeps the Room Types and Room Classes it offers. ⟶ Học kỳ
 The assistant is offline right now. Try again later. ⟶ Trợ lý đang offline. Hãy thử lại sau.
 The answer was cut off. Ask again in a moment. ⟶ Câu trả lời bị gián đoạn. Bạn hãy hỏi lại sau giây lát.
 End the conversation with your question. ⟶ Hãy kết thúc cuộc trò chuyện bằng câu hỏi của bạn.
+The assistant is answering many students. Try again in a minute. ⟶ Trợ lý đang trả lời nhiều sinh viên. Hãy thử lại sau một phút.
 You have asked many questions in the last hour. Try again later. ⟶ Bạn đã hỏi nhiều câu trong một giờ qua. Hãy thử lại sau.
 The assistant could not answer. Ask in other words. ⟶ Trợ lý chưa trả lời được. Hãy hỏi bằng cách khác.
 Choose who wrote this message. ⟶ Hãy chọn người viết tin nhắn này.
@@ -984,7 +983,6 @@ Write where families are received (2 to 200 characters). ⟶ Hãy nhập nơi đ
 Allow from 1 to 10 guests per student. ⟶ Mỗi sinh viên được mời từ 1 đến 10 khách.
 Choose when registration opens. ⟶ Hãy chọn thời điểm mở đăng ký.
 Choose when registration closes. ⟶ Hãy chọn thời điểm đóng đăng ký.
-Registration must close after it opens. ⟶ Thời điểm đóng đăng ký phải sau thời điểm mở.
 Add from 1 to 10 time slots. ⟶ Hãy thêm từ 1 đến 10 khung giờ.
 Choose when the time slot starts and ends. ⟶ Hãy chọn giờ bắt đầu và kết thúc của khung giờ.
 A time slot must end after it starts. ⟶ Khung giờ phải kết thúc sau khi bắt đầu.
@@ -1095,7 +1093,6 @@ Keep each note under 300 characters. ⟶ Mỗi ghi chú không quá 300 ký tự
 This check-in inventory does not exist. ⟶ Biên bản kiểm kê này không tồn tại.
 Only a submitted inventory can be confirmed. ⟶ Chỉ biên bản đã nộp mới xác nhận được.
 Write why you confirm an inventory with a major difference. ⟶ Hãy ghi lý do xác nhận biên bản bị lệch lớn.
-Keep the reason under 500 characters. ⟶ Lý do không quá 500 ký tự.
 Only a submitted inventory can be checked in the Room. ⟶ Chỉ biên bản đã nộp mới hẹn kiểm tra tại phòng được.
 Ask for a visit before recording what you find. ⟶ Hãy hẹn xuống phòng trước khi ghi nhận thực tế.
 Record only the items of this inventory. ⟶ Chỉ ghi nhận các món của biên bản này.
@@ -1117,8 +1114,6 @@ This item is not waiting for a Manager. ⟶ Món này không chờ Manager quy�
 Staff have not recorded your check-out yet. ⟶ Nhân viên chưa ghi nhận việc trả phòng của bạn.
 This damage record does not exist. ⟶ Ghi nhận hư hỏng này không tồn tại.
 This damage record does not exist or can no longer be answered. ⟶ Ghi nhận hư hỏng này không tồn tại hoặc đã hết hạn trả lời.
-This Allocation does not exist. ⟶ Chỗ ở này không tồn tại.
-Choose Personal or Shared. ⟶ Hãy chọn Riêng hoặc Chung.
 Send at least one price. ⟶ Hãy gửi ít nhất một mức giá.
 An inventory with a major difference is checked in the Room with the student: set a visit. ⟶ Biên bản lệch lớn phải được kiểm tra tại phòng cùng sinh viên: hãy hẹn giờ xuống phòng.
 Choose when you come to the Room. ⟶ Hãy chọn thời gian xuống phòng.
@@ -1148,6 +1143,8 @@ The gender cannot change while the student holds a Bed or a live Application. �
 The workbook is too large once unpacked. Keep only the list in it and upload it again. ⟶ Tệp quá lớn khi giải nén. Chỉ giữ lại danh sách trong tệp và tải lên lại.
 The refund of a rejected Application cannot be switched off. Change its percent instead. ⟶ Không thể tắt quy định hoàn tiền khi đơn đăng ký bị từ chối. Hãy đổi tỷ lệ hoàn tiền thay vì tắt.
 This conversation is not valid. Start a new one. ⟶ Cuộc trò chuyện này không hợp lệ. Hãy bắt đầu cuộc trò chuyện mới.
+The reading is far above the last one ({0} kWh on {1}). Check it for a typo. ⟶ Chỉ số cao bất thường so với lần trước ({0} kWh ngày {1}). Hãy kiểm tra xem có nhập nhầm không.
+The reading is far above the last one ({0} m³ on {1}). Check it for a typo. ⟶ Chỉ số cao bất thường so với lần trước ({0} m³ ngày {1}). Hãy kiểm tra xem có nhập nhầm không.
 The reading is far above the meter's previous reading. Check it for a typo. ⟶ Chỉ số cao bất thường so với chỉ số công tơ gần nhất. Hãy kiểm tra xem có nhập nhầm không.
 The reading is lower than the Room's record ({0} {1}): meters only go up. Read the meter again; if it was replaced, record it in an inspection. ⟶ Chỉ số thấp hơn chỉ số gốc của phòng ({0} {1}): công tơ chỉ tăng. Hãy đọc lại đồng hồ; nếu đã thay công tơ, ghi nhận trong một lượt kiểm tra phòng.
 The reading is far above the Room's record ({0} {1}). Check it for a typo. ⟶ Chỉ số cao bất thường so với chỉ số gốc của phòng ({0} {1}). Hãy kiểm tra xem có nhập nhầm không.
@@ -1260,3 +1257,52 @@ The student has not filed this inventory yet. ⟶ Sinh viên chưa nộp biên b
 This item was already replaced from the store. ⟶ Đồ này đã được thay bằng đồ trong kho.
 Only a Missing or Damaged item is replaced from the store. ⟶ Chỉ đồ bị thiếu hoặc hư hỏng mới được thay bằng đồ trong kho.
 This item is no longer in the Room. ⟶ Đồ này không còn ở trong phòng.
+
+# ---------- money and Bed rules (plan 2026-12) ----------
+Bed is free ⟶ Giường đã trống
+Check the student who lives in this Bed out first. ⟶ Hãy làm trả phòng cho sinh viên đang ở giường này trước.
+Your transfer was not found too many times. Show the receipt at the dormitory office: a Manager records the payment. ⟶ Khoản chuyển của bạn đã nhiều lần không được tìm thấy. Hãy mang biên lai đến văn phòng ký túc xá để Quản lý ghi nhận thanh toán.
+A payment claim of this student waits for a decision. Confirm or reject it first: it changes this refund. ⟶ Sinh viên này còn một xác nhận chuyển khoản đang chờ. Hãy xác nhận hoặc từ chối trước vì kết quả làm thay đổi khoản hoàn này.
+The Manager who decided a refund may not pay it. Ask another Manager. ⟶ Quản lý đã duyệt khoản hoàn không được tự chi. Hãy nhờ Quản lý khác.
+This transfer pays the Invoice: confirm it instead. ⟶ Khoản chuyển này đủ thanh toán hóa đơn: hãy xác nhận thay vì hoàn lại.
+This transfer is already recorded. ⟶ Khoản chuyển này đã được ghi nhận.
+The transfer is less than the Invoice. Return it, or wait for the rest. ⟶ Số tiền chuyển ít hơn hóa đơn. Hãy hoàn lại hoặc chờ sinh viên chuyển bù.
+Enter the amount received. ⟶ Nhập số tiền nhận được.
+Enter the bank transfer reference (up to 60 characters). ⟶ Nhập mã tham chiếu chuyển khoản (tối đa 60 ký tự).
+Transfer returned · {0} ⟶ Hoàn khoản chuyển · {0}
+Overpaid · {0} ⟶ Chuyển thừa · {0}
+{0} · Bed released before the payment was confirmed ⟶ {0} · Giường đã được trả lại trước khi xác nhận thanh toán
+Unpaid Invoices ⟶ Hóa đơn chưa thanh toán
+Used for the unpaid Invoice {0} ⟶ Đã trừ vào hóa đơn chưa thanh toán {0}
+Not enrolled: {0} ⟶ Không còn học: {0}
+Time to pay a next-Term fee issued late, at least (hours) ⟶ Thời gian tối thiểu để đóng tiền phòng kỳ sau khi phát hành trễ (giờ)
+Rejected claims after which only a Manager records the payment (Utility, damage, room change) ⟶ Số lần từ chối xác nhận thì chỉ Quản lý ghi nhận thanh toán (điện nước, hư hỏng, đổi phòng)
+Payment claims are overdue for Managers after (hours) ⟶ Xác nhận chuyển khoản bị coi là trễ sau (giờ)
+The Manager who decides a refund may not record its transfer ⟶ Quản lý duyệt hoàn tiền không được tự ghi nhận chi
+
+# ---------- milestones (plan 2026-12) ----------
+Results come out after the last Deposit can be paid: registration close plus the Deposit payment window. ⟶ Kết quả được công bố sau khi hết hạn đóng cọc cuối cùng: lúc đóng đăng ký cộng thời hạn đóng cọc.
+The Balance is due after the results come out. ⟶ Hạn tiền phòng còn lại phải sau khi công bố kết quả.
+The Balance is due by the first Check-in day. ⟶ Hạn tiền phòng còn lại chậm nhất là ngày đầu nhận phòng.
+Results come out by the first Check-in day. ⟶ Kết quả được công bố chậm nhất là ngày đầu nhận phòng.
+The Check-out deadline is from the last day of the stay to {0} days after it. ⟶ Hạn trả phòng từ ngày cuối kỳ ở đến {0} ngày sau đó.
+Registration of {0} is still open. Commit after it closes, or give a reason. ⟶ {0} vẫn đang mở đăng ký. Hãy chốt sau khi đóng đăng ký, hoặc ghi lý do.
+{0} Applications of {1} wait for a Deposit or a decision. Settle them first, or give a reason. ⟶ {0} đơn của {1} còn chờ đóng cọc hoặc chờ duyệt. Hãy xử lý trước, hoặc ghi lý do.
+An application changed a moment ago. Reload the page and try again. ⟶ Một đơn vừa thay đổi. Hãy tải lại trang và thử lại.
+
+# ---------- operations rules (plan 2026-12) ----------
+The student no longer lives in this Block, so this pass no longer works. ⟶ Sinh viên không còn ở tòa này nên mã vào không còn hiệu lực.
+You no longer live in this Block. ⟶ Bạn không còn ở tòa này.
+A time slot is within one day, from {0}:00 to {1}:00. ⟶ Khung giờ nằm trong một ngày, từ {0}:00 đến {1}:00.
+A name has only letters, spaces, apostrophes and hyphens. ⟶ Tên chỉ gồm chữ cái, dấu cách, dấu nháy và gạch nối.
+Only the student who reported it can withdraw a request. ⟶ Chỉ sinh viên đã báo mới rút được yêu cầu.
+Work on this request has started, so it can no longer be withdrawn. ⟶ Yêu cầu đã bắt đầu được xử lý nên không rút được nữa.
+Reopened {0} times by the student ⟶ Sinh viên đã mở lại {0} lần
+Rooms left from {0} ⟶ Phòng còn sót của {0}
+This Room is still open. ⟶ Phòng này vẫn đang mở.
+Write why this item is disposed. ⟶ Hãy ghi lý do thanh lý món này.
+{0} is no longer used. Cancel this move instead. ⟶ {0} không còn được dùng. Hãy hủy lượt chuyển này.
+Withdrawn by the student ⟶ Sinh viên đã rút
+Minutes after a Family Day time slot when students are reminded of guests still inside ⟶ Số phút sau khung giờ thăm thân thì nhắc sinh viên về khách còn trong tòa
+Earliest hour of a Family Day time slot ⟶ Giờ sớm nhất của khung thăm thân
+Latest hour of a Family Day time slot ⟶ Giờ muộn nhất của khung thăm thân

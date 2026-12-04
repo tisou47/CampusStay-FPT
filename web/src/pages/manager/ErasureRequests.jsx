@@ -34,6 +34,7 @@ export default function ErasureRequests() {
       })
       setDecision(null)
     },
+    onError: () => {},
   })
   const rows = query.data?.items ?? []
   return (

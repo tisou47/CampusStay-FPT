@@ -193,7 +193,7 @@ export function InfoTip({ label, title, side = 'top', align = 'center', size = 1
     <Tooltip label={label} title={title} side={side} align={align} className="align-middle">
       <button
         type="button"
-        aria-label={name || undefined}
+        aria-label={name || tx('Details')}
         onClick={(e) => e.preventDefault()}
         className={cx(
           'inline-flex shrink-0 cursor-help items-center justify-center rounded-full text-fg-tertiary transition-colors hover:text-fg-brand focus-visible:text-fg-brand focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus',

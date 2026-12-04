@@ -182,10 +182,11 @@ public class InspectionScheduleService {
                 """).param("b", buildings).query(InspectionScheduleService::schedule).list();
         Set<Long> submittedSchedules = schedules.isEmpty() ? Set.of() : Set.copyOf(jdbc.sql("""
                 SELECT DISTINCT r.schedule_id FROM mnt_inspection_run r
-                WHERE r.schedule_id IN (:ids) AND r.status = 'SUBMITTED'
+                WHERE r.schedule_id IN (:ids) AND r.status = 'SUBMITTED' AND r.follow_up_of IS NULL
                   AND NOT EXISTS (
                       SELECT 1 FROM mnt_inspection_run r2
-                      WHERE r2.schedule_id = r.schedule_id AND r2.status <> 'SUBMITTED' AND r2.id > r.id
+                      WHERE r2.schedule_id = r.schedule_id AND r2.status <> 'SUBMITTED'
+                        AND r2.follow_up_of IS NULL AND r2.id > r.id
                   )
                 """).param("ids", schedules.stream().map(Schedule::id).toList()).query(Long.class).list());
         record LatestRun(long runId, String status) {
@@ -195,7 +196,7 @@ public class InspectionScheduleService {
             jdbc.sql("""
                     SELECT DISTINCT ON (r.schedule_id) r.schedule_id, r.id, r.status
                     FROM mnt_inspection_run r
-                    WHERE r.schedule_id IN (:ids)
+                    WHERE r.schedule_id IN (:ids) AND r.follow_up_of IS NULL
                     ORDER BY r.schedule_id, r.id DESC
                     """).param("ids", schedules.stream().map(Schedule::id).toList())
                     .query((rs, i) -> Map.entry(rs.getLong("schedule_id"),
@@ -307,7 +308,7 @@ public class InspectionScheduleService {
             Long assignee = body.containsKey("assignee") ? assignee(errors, s.buildingId(), body.get("assignee"))
                     : s.assigneeId();
             Integer due = body.containsKey("dueWithinDays") ? dueDays(errors, body.get("dueWithinDays"))
-                    : s.dueWithinDays();
+                    : Integer.valueOf(s.dueWithinDays()); // boxed: an int here would unbox a refused (null) value
             String status = s.status();
             if (body.containsKey("status")) {
                 String value = text(body.get("status"));
@@ -454,7 +455,7 @@ public class InspectionScheduleService {
             if (checklists.published(s.family()).isEmpty()) {
                 return false;
             }
-            // One run at a time: the next waits until the previous one is submitted (BE-3RD-12).
+            // One run at a time: the next waits until the previous one is submitted (BE-3RD-12); a follow-up does not count.
             if (hasOpenRun(s.id())) {
                 return false;
             }
@@ -502,7 +503,8 @@ public class InspectionScheduleService {
         /** Whether the schedule has a run Staff have not submitted yet. */
         private boolean hasOpenRun(long scheduleId) {
             return jdbc.sql("""
-                    SELECT EXISTS (SELECT 1 FROM mnt_inspection_run WHERE schedule_id = :id AND status <> 'SUBMITTED')
+                    SELECT EXISTS (SELECT 1 FROM mnt_inspection_run WHERE schedule_id = :id AND status <> 'SUBMITTED'
+                                  AND follow_up_of IS NULL)
                     """).param("id", scheduleId).query(Boolean.class).single();
         }
 

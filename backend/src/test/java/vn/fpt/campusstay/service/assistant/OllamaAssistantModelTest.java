@@ -36,7 +36,7 @@ class OllamaAssistantModelTest {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         return new OllamaAssistantModel(new AssistantProperties("http://ollama.test/", apiKey, "qwen2.5:3b",
-                Duration.ofSeconds(5), 30, 8192, Duration.ofSeconds(10)), builder);
+                Duration.ofSeconds(5), 30, 4, 8192, Duration.ofSeconds(10)), builder);
     }
 
     /** TC-AST-006: the chat is posted unstreamed with the model, the context size and the proxy key; the answer is read. */

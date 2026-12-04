@@ -20,14 +20,14 @@ import { typeName } from '@/lib/furniture'
 // SCR-MNT-02 New Maintenance Request (Figma 41:1719)
 // GET /maintenance-requests/options → { categories, locations, locationGroups: [{ name, inRoom, locations }],
 //   furniture: [{ id, assetCode, type, typeVi, categories, location }] }: an item is listed only under its categories
-//   (V167: Electrical → fan, fridge, water heater …) and choosing it fills in where it stands.
+//   (V187: Electrical → fan, fridge, water heater …) and choosing it fills in where it stands.
 // POST /maintenance-requests (multipart) title, description, category, location, urgency, staffMayEnter, furnitureItemId,
 //   photos[] → { id }
-const MAX_DESCRIPTION = 1000
-const MAX_PHOTOS = 3
+const MAX_DESCRIPTION = 2000
+const MAX_PHOTOS = 5
 const nextSteps = ['Submitted', 'Assigned to staff', 'In progress', 'Resolved', 'You confirm the fix']
 
-// Fallback mapping before a running dev server restarts after V167, matching mnt_category_furniture seed rows.
+// Fallback mapping before a running dev server restarts after V187, matching mnt_category_furniture seed rows.
 const FALLBACK_CATEGORIES_BY_PREFIX = {
   FAN: ['Electrical', 'Other'],
   FRG: ['Electrical', 'Other'],
@@ -96,7 +96,9 @@ export default function NewMaintenanceRequest() {
   const categoryError = options.error ? t('Could not load this data') : touched && !form.category ? t('Choose a category.') : undefined
   const locationError = touched && !form.location ? t('Choose where the problem is.') : undefined
 
-  useEffect(() => () => photos.forEach((p) => URL.revokeObjectURL(p.url)), [photos])
+  const shown = useRef(photos)
+  shown.current = photos
+  useEffect(() => () => shown.current.forEach((p) => URL.revokeObjectURL(p.url)), [])
 
   const addPhotos = (e) => {
     const picked = Array.from(e.target.files ?? [])
@@ -287,7 +289,10 @@ export default function NewMaintenanceRequest() {
                     type="button"
                     title={t('Remove {name}', { name: p.file.name })}
                     aria-label={t('Remove {name}', { name: p.file.name })}
-                    onClick={() => setPhotos((list) => list.filter((x) => x !== p))}
+                    onClick={() => {
+                      URL.revokeObjectURL(p.url)
+                      setPhotos((list) => list.filter((x) => x !== p))
+                    }}
                     className="group relative size-20 overflow-hidden rounded-md border border-line bg-subtle"
                   >
                     <img src={p.url} alt="" className="size-full object-cover" />

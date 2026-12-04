@@ -24,6 +24,7 @@ import vn.fpt.campusstay.common.audit.ActorResolver;
 import vn.fpt.campusstay.common.i18n.Messages;
 import vn.fpt.campusstay.dto.PageQuery;
 import vn.fpt.campusstay.event.FamilyDayGuestsOverdue;
+import vn.fpt.campusstay.event.FamilyDayRegistrationCancelled;
 import vn.fpt.campusstay.exception.ApiException;
 import vn.fpt.campusstay.exception.FieldErrors;
 import vn.fpt.campusstay.security.AuthenticatedUser;
@@ -291,21 +292,91 @@ public class VisitorDeskService {
         if (!day.status().equals("PUBLISHED")) {
             throw ApiException.conflict("FAMILY_DAY_NOT_PUBLISHED", "Only a published Family Day has guests inside.");
         }
+        ReminderResult sent = remind(day, Instant.now(clock), false);
+        if (sent.students() == 0) {
+            throw ApiException.conflict("FAMILY_DAY_NO_OVERDUE_GUESTS",
+                    "No guest is waiting for a reminder: nobody is inside after their time slot without a confirmation.");
+        }
+        return sent;
+    }
+
+    /**
+     * The first reminder goes out by itself {@code family_day.overdue_remind_minutes} after the time slot (R14); the
+     * desk may repeat it.
+     *
+     * @return how many students were reminded
+     */
+    @Transactional
+    public long remindDue() {
         Instant now = Instant.now(clock);
+        Instant ended = now.minus(Duration.ofMinutes(parameters.intValue("family_day.overdue_remind_minutes")));
+        long sent = 0;
+        for (long id : jdbc.sql("""
+                SELECT DISTINCT d.id FROM vis_family_day d JOIN vis_registration r ON r.family_day_id = d.id
+                JOIN vis_time_slot s ON s.id = r.time_slot_id JOIN vis_visitor v ON v.registration_id = r.id
+                WHERE d.status = 'PUBLISHED' AND v.status = 'CHECKED_IN' AND v.safety_confirmed_at IS NULL
+                  AND v.overdue_reminders = 0 AND s.ends_at <= :ended
+                """).param("ended", FamilyDayService.ts(ended)).query(Long.class).list()) {
+            sent += remind(days.lock(id), ended, true).students();
+        }
+        return sent;
+    }
+
+    /**
+     * R11: a student who left the Block (check-out, move, transfer) gives up the registrations none of whose guests
+     * came; a guest already inside is left alone and checks out as usual.
+     *
+     * @return how many registrations were cancelled
+     */
+    @Transactional
+    public int cancelOfLeavers() {
+        Instant now = Instant.now(clock);
+        int cancelled = 0;
+        for (long id : jdbc.sql("""
+                SELECT DISTINCT r.family_day_id FROM vis_registration r JOIN vis_family_day d ON d.id = r.family_day_id
+                JOIN vis_time_slot s ON s.id = r.time_slot_id
+                WHERE d.status = 'PUBLISHED' AND r.status = 'APPROVED' AND s.ends_at > :now
+                """).param("now", FamilyDayService.ts(now)).query(Long.class).list()) {
+            Day day = days.lock(id);
+            List<Registration> live = days.registrations(id).stream().filter(r -> r.status().equals("APPROVED")).toList();
+            Map<Long, Residences.Residence> homes = residences.current(live.stream().map(Registration::studentId).toList());
+            for (Registration r : live) {
+                boolean came = days.visitors(List.of(r.id())).stream().anyMatch(v -> v.checkedInAt() != null);
+                if (came || livesIn(homes.get(r.studentId()), day)) {
+                    continue;
+                }
+                String why = "You no longer live in this Block.";
+                Registrations.cancel(jdbc, days, day, r, null, why, now);
+                events.publishEvent(new FamilyDayRegistrationCancelled(day.id(), day.title(), r.studentId(), why));
+                audit.record("FAMILY_DAY_REGISTRATION_CANCELLED", AuditLog.Tone.INFO, "FamilyDayRegistration", r.id(),
+                        day.title(), Map.of("reason", why));
+                cancelled++;
+            }
+        }
+        return cancelled;
+    }
+
+    private static boolean livesIn(Residences.Residence home, Day day) {
+        return home != null && home.resident() && home.buildingId() == day.buildingId();
+    }
+
+    /** Guests still inside whose time slot ended before {@code ended}; {@code first}: only those never reminded. */
+    private ReminderResult remind(Day day, Instant ended, boolean first) {
         List<Registration> regs = days.registrations(day.id());
         Map<Long, Registration> byId = regs.stream().collect(Collectors.toMap(Registration::id, Function.identity()));
         Map<Long, Slot> slots = days.slots(day.id()).stream().collect(Collectors.toMap(Slot::id, Function.identity()));
         Map<Long, List<Visitor>> byStudent = new LinkedHashMap<>();
         for (Visitor v : days.visitors(byId.keySet())) {
             Registration r = byId.get(v.registrationId());
-            if (FamilyDays.overdue(v, slots.get(r.slotId()), now) && v.safetyConfirmedAt() == null) {
+            if (FamilyDays.overdue(v, slots.get(r.slotId()), ended) && v.safetyConfirmedAt() == null
+                    && !(first && v.reminders() > 0)) {
                 byStudent.computeIfAbsent(r.studentId(), k -> new ArrayList<>()).add(v);
             }
         }
         if (byStudent.isEmpty()) {
-            throw ApiException.conflict("FAMILY_DAY_NO_OVERDUE_GUESTS",
-                    "No guest is waiting for a reminder: nobody is inside after their time slot without a confirmation.");
+            return new ReminderResult(0, 0);
         }
+        Instant now = Instant.now(clock);
         long guests = 0;
         for (Map.Entry<Long, List<Visitor>> e : byStudent.entrySet()) {
             List<Visitor> vs = e.getValue();
@@ -314,10 +385,10 @@ public class VisitorDeskService {
                     WHERE id IN (:ids)
                     """).param("now", FamilyDayService.ts(now)).param("ids", vs.stream().map(Visitor::id).toList())
                     .update();
-            Instant ended = vs.stream().map(v -> slots.get(byId.get(v.registrationId()).slotId()).endsAt())
+            Instant slotEnd = vs.stream().map(v -> slots.get(byId.get(v.registrationId()).slotId()).endsAt())
                     .min(Instant::compareTo).orElseThrow();
             events.publishEvent(new FamilyDayGuestsOverdue(day.id(), day.title(), e.getKey(),
-                    vs.stream().map(Visitor::fullName).toList(), ended));
+                    vs.stream().map(Visitor::fullName).toList(), slotEnd));
             guests += vs.size();
         }
         audit.record("FAMILY_DAY_OVERDUE_REMINDED", AuditLog.Tone.WARNING, "FamilyDay", day.id(), day.title(),
@@ -336,6 +407,9 @@ public class VisitorDeskService {
         }
         if (!day.status().equals("PUBLISHED")) {
             return new Refusal("FAMILY_DAY_ENDED", "This Family Day is over.");
+        }
+        if (v.status().equals("NOT_ARRIVED") && !livesIn(residences.current(r.studentId()).orElse(null), day)) {
+            return new Refusal("VISITOR_HOST_LEFT", "The student no longer lives in this Block, so this pass no longer works.");
         }
         switch (v.status()) {
             case "CHECKED_IN" -> {

@@ -25,9 +25,9 @@ import { ConfirmPaymentModal } from '../staff/Payments'
 // GET /payment-claims?termId&block&type&since&q&page&pageSize → {
 //   items: [{ invoiceId, studentName, studentCode, type, typeLabel, title, amount, claimedAt, dueAt, timeLeftSeconds,
 //             reference, rejected, transferContent, receipt: { name, size, url } | null }], total, summary: { count, amount } }
-// POST /payment-claims/:invoiceId/receipt (multipart receipt) → { name, size, url }: the transfer receipt of the claim (R-23)
-// POST /payment-claims/confirm { invoiceIds } → { confirmed, amount, skipped: [{ invoiceId, reason }] } — claims without
-//   a receipt are skipped, so a bulk confirmation needs one receipt per Invoice, attached row by row first.
+// POST /payment-claims/:invoiceId/receipt (multipart receipt) → { name, size, url }: the transfer receipt of the claim
+// POST /payment-claims/confirm { invoiceIds } → { confirmed, amount, skipped: [{ invoiceId, reason }] } — a receipt is
+//   optional in bulk (user decision 04/12/2026, for the demo); one Invoice at a time still needs one.
 // POST /payment-claims/reject { invoiceIds, reason } → { rejected, cancelled, skipped }
 // Each Invoice is paid and audited on its own; the dialog says what will happen in numbers (spec §11.1).
 // A work queue: claims of every Term are listed (a Deposit of the next Term waits too), only the Block filter applies.
@@ -129,9 +129,6 @@ export default function PaymentClaims() {
   const items = useMemo(() => query.data?.items ?? [], [query.data])
   const chosen = items.filter((c) => selected.has(c.invoiceId))
   const chosenTotal = chosen.reduce((sum, c) => sum + c.amount, 0)
-  // Only claims with their transfer receipt can be confirmed in bulk (R-23).
-  const ready = chosen.filter((c) => c.receipt)
-  const readyTotal = ready.reduce((sum, c) => sum + c.amount, 0)
   const allChecked = items.length > 0 && chosen.length === items.length
   // The details follow the list (a receipt attached there shows at once).
   const shown = viewing ? items.find((c) => c.invoiceId === viewing) ?? null : null
@@ -173,7 +170,7 @@ export default function PaymentClaims() {
       notify({
         title: 'Payments confirmed',
         message: t('{n} confirmed, {amount} in all.', { n: formatNumber(r.confirmed), amount: formatVnd(r.amount) })
-          + (r.skipped?.length ? ' ' + t('{n} skipped: decided by someone else or without a receipt.', { n: r.skipped.length }) : ''),
+          + (r.skipped?.length ? ' ' + t('{n} skipped: decided by someone else.', { n: r.skipped.length }) : ''),
       })
       done()
     },
@@ -244,9 +241,6 @@ export default function PaymentClaims() {
                 {chosen.length}
               </span>
               <span className="font-semibold text-fg tabular">{formatVnd(chosenTotal)}</span>
-              <span className="text-xs text-fg-secondary">
-                ({ready.length}/{chosen.length} {t('Receipt').toLowerCase()})
-              </span>
             </div>
             <div className="flex items-center gap-1.5">
               <Button size="sm" variant="text" onClick={() => setSelected(new Set())}>
@@ -259,11 +253,9 @@ export default function PaymentClaims() {
                 size="sm"
                 variant="primary"
                 icon={Check}
-                tip={ready.length < chosen.length ? t('{n} selected claims have no receipt', { n: chosen.length - ready.length }) : undefined}
                 onClick={() => setDialog('confirm')}
-                disabled={!ready.length}
               >
-                {t('Confirm ({n})', { n: ready.length })}
+                {t('Confirm ({n})', { n: chosen.length })}
               </Button>
             </div>
           </div>
@@ -412,23 +404,16 @@ export default function PaymentClaims() {
       <Modal
         open={dialog === 'confirm'}
         onClose={() => setDialog(null)}
-        title={t('Confirm {n} payments, {amount}', { n: formatNumber(ready.length), amount: formatVnd(readyTotal) })}
+        title={t('Confirm {n} payments, {amount}', { n: formatNumber(chosen.length), amount: formatVnd(chosenTotal) })}
         footer={
           <>
             <Button onClick={() => setDialog(null)}>Cancel</Button>
-            <Button variant="primary" icon={Check} disabled={confirm.pending || !ready.length} onClick={() => confirm.run(ready.map((c) => c.invoiceId))}>
-              {confirm.pending ? t('Confirming…') : t('Confirm {n} payments, {amount}', { n: formatNumber(ready.length), amount: formatVnd(readyTotal) })}
+            <Button variant="primary" icon={Check} disabled={confirm.pending || !chosen.length} onClick={() => confirm.run(chosen.map((c) => c.invoiceId))}>
+              {confirm.pending ? t('Confirming…') : t('Confirm {n} payments, {amount}', { n: formatNumber(chosen.length), amount: formatVnd(chosenTotal) })}
             </Button>
           </>
         }
       >
-        {ready.length < chosen.length && (
-          <Alert type="warning" title={t('{n} selected claims have no receipt', { n: chosen.length - ready.length })}>
-            {t('A payment is confirmed only with its transfer receipt. Attach one in the receipt column; these stay waiting: {ids}.', {
-              ids: chosen.filter((c) => !c.receipt).map((c) => c.invoiceId).join(', '),
-            })}
-          </Alert>
-        )}
         <p className="text-base text-fg">
           {t('Each invoice is marked Paid at the time its student reported the transfer, written to the audit log and announced to the student.')}
         </p>

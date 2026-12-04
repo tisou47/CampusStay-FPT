@@ -2,7 +2,7 @@ $kind: http-request
 name: '/payments/{invoiceId}/receipt-file'
 method: GET
 url: '{{baseUrl}}/payments/:invoiceId/receipt-file'
-order: 9000
+order: 11000
 description: |-
   `GET /payments/{invoiceId}/receipt-file` → the attached receipt (A-09)
 

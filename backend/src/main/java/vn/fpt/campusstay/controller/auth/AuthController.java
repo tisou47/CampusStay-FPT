@@ -2,12 +2,16 @@ package vn.fpt.campusstay.controller.auth;
 
 import java.util.Map;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,7 +22,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import vn.fpt.campusstay.security.AuthenticatedUser;
+import vn.fpt.campusstay.config.AuthProperties;
 import vn.fpt.campusstay.security.CurrentUser;
+import vn.fpt.campusstay.security.SessionCookies;
 import vn.fpt.campusstay.service.auth.AccountService;
 import vn.fpt.campusstay.service.auth.PasswordService;
 import vn.fpt.campusstay.service.auth.SessionService;
@@ -47,7 +53,8 @@ class AuthController {
             @Size(max = 500) String redirectUri, Boolean remember) {
     }
 
-    record SignInResponse(String token, UserView user) {
+    /** @param session names the sign-in for {@code X-Session-Cookie} (web); apps send the token */
+    record SignInResponse(String token, String session, UserView user) {
     }
 
     record ForgotPasswordRequest(@NotBlank(message = "Enter your email.") @Email(message = "Enter a valid email.") @Size(max = 254) String email) {
@@ -78,9 +85,11 @@ class AuthController {
     private final AccountService accounts;
     private final CurrentUser currentUser;
     private final UserViewMapper views;
+    private final AuthProperties auth;
 
     AuthController(SignInService signIn, SessionService sessions, PasswordService passwords, AccountService accounts,
-            CurrentUser currentUser, UserViewMapper views) {
+            CurrentUser currentUser, UserViewMapper views, AuthProperties auth) {
+        this.auth = auth;
         this.signIn = signIn;
         this.sessions = sessions;
         this.passwords = passwords;
@@ -90,13 +99,14 @@ class AuthController {
     }
 
     @PostMapping("/sign-in")
-    SignInResponse signIn(@Valid @RequestBody SignInRequest body) {
-        var result = signIn.signInWithPassword(body.email(), body.password(), Boolean.TRUE.equals(body.remember()));
-        return new SignInResponse(result.token(), views.of(result.user()));
+    SignInResponse signIn(@Valid @RequestBody SignInRequest body, HttpServletRequest request, HttpServletResponse response) {
+        boolean remember = Boolean.TRUE.equals(body.remember());
+        return signedIn(signIn.signInWithPassword(body.email(), body.password(), remember), remember, request, response);
     }
 
     @PostMapping("/google")
-    SignInResponse google(@Valid @RequestBody GoogleSignInRequest body) {
+    SignInResponse google(@Valid @RequestBody GoogleSignInRequest body, HttpServletRequest request,
+            HttpServletResponse response) {
         boolean hasCode = StringUtils.hasText(body.code());
         if (hasCode == StringUtils.hasText(body.credential())) {
             throw ApiException.badRequest("VALIDATION_FAILED", "Google sign-in could not start. Try again.",
@@ -105,13 +115,27 @@ class AuthController {
         boolean remember = Boolean.TRUE.equals(body.remember());
         var result = hasCode ? signIn.signInWithGoogleCode(body.code(), body.redirectUri(), remember)
                 : signIn.signInWithGoogle(body.credential(), remember);
-        return new SignInResponse(result.token(), views.of(result.user()));
+        return signedIn(result, remember, request, response);
+    }
+
+    private SignInResponse signedIn(SignInService.SignInResult result, boolean remember, HttpServletRequest request,
+            HttpServletResponse response) {
+        if (request.getHeader(SessionCookies.HEADER) != null) {
+            SessionCookies.surplus(request).forEach(c -> response.addHeader(HttpHeaders.SET_COOKIE, c.toString()));
+            response.addHeader(HttpHeaders.SET_COOKIE,
+                    SessionCookies.of(result.token(), remember ? auth.rememberTtl() : null).toString());
+        }
+        return new SignInResponse(result.token(), SessionCookies.id(result.token()), views.of(result.user()));
     }
 
     @PostMapping("/sign-out")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void signOut() {
+    void signOut(HttpServletRequest request, HttpServletResponse response) {
         sessions.revoke(currentUser.get().sessionId());
+        ResponseCookie cleared = SessionCookies.cleared(request);
+        if (cleared != null) {
+            response.addHeader(HttpHeaders.SET_COOKIE, cleared.toString());
+        }
     }
 
     @GetMapping("/me")

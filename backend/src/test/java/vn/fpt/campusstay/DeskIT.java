@@ -112,7 +112,7 @@ class DeskIT {
                 .andExpect(status().isOk());
         String run = JsonPath.read(postJson("/assignment-runs", manager, "{\"termId\":\"%d\"}".formatted(termId))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
-        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\"}").andExpect(status().isNoContent());
+        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\",\"reason\":\"Test\"}").andExpect(status().isNoContent());
         List<Placed> placed = new ArrayList<>();
         for (int i = 0; i < students.length; i++) {
             String room = getAs("/students/me/allocation", auths.get(i)).andExpect(status().isOk())
@@ -385,7 +385,7 @@ class DeskIT {
         flow.pay(p.auth(), p.balanceInvoiceId());
         postJson("/check-in", staff, "{\"studentCode\":\"%s\",\"items\":[\"Room key\"]}".formatted(p.studentCode()))
                 .andExpect(status().isOk());
-        String body = postJson("/check-out/" + p.allocationId(), staff, "{\"electricity\":5000,\"water\":500,"
+        String body = postJson("/check-out/" + p.allocationId(), staff, "{\"electricity\":400,\"water\":45,"
                 + "\"conditionGood\":false,\"keyReturned\":true,\"damageCharge\":1000000}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.refundStatus").value("None"))

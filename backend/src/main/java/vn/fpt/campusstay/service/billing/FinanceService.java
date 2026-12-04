@@ -33,6 +33,7 @@ import vn.fpt.campusstay.common.audit.AuditLog;
 import vn.fpt.campusstay.exception.ApiException;
 import vn.fpt.campusstay.exception.FieldErrors;
 import vn.fpt.campusstay.config.TimeConfig;
+import vn.fpt.campusstay.service.setting.Parameters;
 import vn.fpt.campusstay.dto.PageQuery;
 import vn.fpt.campusstay.repository.billing.InvoiceStore;
 
@@ -122,11 +123,16 @@ public class FinanceService {
     private final AuditLog audit;
     private final RefundAccounts accounts;
     private final vn.fpt.campusstay.config.PaymentProperties payment;
+    private final CheckOutSettlements settlements;
+    private final Parameters parameters;
     private final Clock clock;
 
     public FinanceService(JdbcClient jdbc, InvoiceScope scope, CurrentUser currentUser, TermCatalog terms,
             FeePolicy fees, ApplicationEventPublisher events, AuditLog audit, RefundAccounts accounts,
-            vn.fpt.campusstay.config.PaymentProperties payment, Clock clock) {
+            vn.fpt.campusstay.config.PaymentProperties payment, CheckOutSettlements settlements,
+            Parameters parameters, Clock clock) {
+        this.settlements = settlements;
+        this.parameters = parameters;
         this.payment = payment;
         this.jdbc = jdbc;
         this.scope = scope;
@@ -500,6 +506,9 @@ public class FinanceService {
             throw ApiException.conflict("ALREADY_DECIDED", "This refund was already decided.");
         }
         String d = decision == null ? "" : decision.trim();
+        if (d.equalsIgnoreCase("approved")) {
+            checkNotOnHold(r.id());
+        }
         String text = note == null || note.isBlank() ? null : note.trim();
         boolean approve = d.equalsIgnoreCase("approved");
         if (!approve && !d.equalsIgnoreCase("rejected")) {
@@ -543,17 +552,24 @@ public class FinanceService {
     public void markRefundPaid(String id, String reference, String note) {
         AuthenticatedUser user = currentUser.require(Permission.DECIDE_REFUNDS);
         InvoiceScope.Scope s = scope.resolve(null);
-        record Refund(long id, String status, long amount, long paidAmount, Long invoiceId, String reason) {
+        record Refund(long id, String status, long amount, long paidAmount, Long invoiceId, String reason,
+                Long decidedBy) {
         }
         Map<String, Object> params = new HashMap<>(s.params());
         params.put("id", parse(id).orElse(-1L));
         Refund r = jdbc.sql("SELECT * FROM bil_refund r WHERE r.id = :id AND " + s.where("r") + " FOR UPDATE")
                 .params(params)
                 .query((rs, n) -> new Refund(rs.getLong("id"), rs.getString("status"), rs.getLong("amount"),
-                        rs.getLong("paid_amount"), rs.getObject("invoice_id", Long.class), rs.getString("reason")))
+                        rs.getLong("paid_amount"), rs.getObject("invoice_id", Long.class), rs.getString("reason"),
+                        rs.getObject("decided_by", Long.class)))
                 .optional().orElseThrow(() -> ApiException.notFound("This refund does not exist."));
         if (!r.status().equals("APPROVED")) {
             throw ApiException.conflict("REFUND_NOT_APPROVED", "Only an approved refund can be marked paid.");
+        }
+        checkNotOnHold(r.id());
+        if (r.decidedBy() != null && r.decidedBy() == user.userId() && parameters.boolValue("refund.separate_payer")) {
+            throw ApiException.conflict("REFUND_SAME_PERSON", "The Manager who decided a refund may not pay it. Ask "
+                    + "another Manager.");
         }
         String ref = reference == null ? "" : reference.trim();
         if (ref.isEmpty()) {
@@ -576,6 +592,13 @@ public class FinanceService {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private void checkNotOnHold(long refundId) {
+        if (settlements.onHold(refundId)) {
+            throw ApiException.conflict("REFUND_ON_HOLD", "A payment claim of this student waits for a decision. "
+                    + "Confirm or reject it first: it changes this refund.");
+        }
+    }
 
     private Map<String, Object> params(InvoiceScope.Scope s, TermSummary term) {
         Map<String, Object> params = new HashMap<>(s.params());

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 import java.util.regex.Pattern;
 
 import javax.crypto.Mac;
@@ -112,6 +113,7 @@ public class AssistantService {
     private final Clock clock;
     private final Map<String, String> guides = new ConcurrentHashMap<>();
     private final JdbcClient jdbc;
+    private final Semaphore answers;
     /** Signs the answers of this run of the server; after a restart older answers are simply left out. */
     private final byte[] signingKey = new byte[32];
 
@@ -123,6 +125,7 @@ public class AssistantService {
         this.config = config;
         this.currentUser = currentUser;
         this.clock = clock;
+        this.answers = new Semaphore(config.maxConcurrent());
         new SecureRandom().nextBytes(signingKey);
     }
 
@@ -223,6 +226,18 @@ public class AssistantService {
         if (p.fixed() != null) {
             return reply(p.userId(), p.fixed());
         }
+        if (!answers.tryAcquire()) {
+            throw ApiException.unavailable("ASSISTANT_BUSY", "The assistant is answering many students. Try again in a minute.");
+        }
+        try {
+            return reply(p.userId(), written(p, ask, onRetry));
+        } finally {
+            answers.release();
+        }
+    }
+
+    private static String written(Prepared p, java.util.function.Function<List<AssistantModel.Message>, String> ask,
+            Runnable onRetry) {
         List<AssistantModel.Message> messages = new ArrayList<>(p.messages());
         String text = ask.apply(messages).strip();
         if (CJK.matcher(text).find()) {
@@ -235,7 +250,7 @@ public class AssistantService {
         if (text.isEmpty() || CJK.matcher(text).find()) {
             throw ApiException.unavailable("ASSISTANT_NO_ANSWER", "The assistant could not answer. Ask in other words.");
         }
-        return reply(p.userId(), text);
+        return text;
     }
 
     private Reply reply(long userId, String text) {

@@ -1,0 +1,20 @@
+$kind: http-request
+name: '/check-out-reviews/claims/{claimId}'
+method: POST
+url: '{{baseUrl}}/check-out-reviews/claims/:claimId'
+order: 18000
+description: |-
+  Not described in `tools/postman/api-contract.md`: found only in the backend's OpenAPI document (operation `decideClaim` of `check-out-furniture-controller`). Add it to the contract or remove it from the backend.
+pathVariables:
+  - key: claimId
+    value: ''
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "keep": false,
+      "note": ""
+    }

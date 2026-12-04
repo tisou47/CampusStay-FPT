@@ -47,7 +47,7 @@ public class MaintenanceService {
     /**
      * A furniture item of the Room the request may name; {@code label} e.g. {@code Air conditioner · AC-A501-1}.
      *
-     * @param categories the MAINTENANCE_CATEGORY labels a student's request about the item may have (V167)
+     * @param categories the MAINTENANCE_CATEGORY labels a student's request about the item may have (V187)
      * @param location   the MAINTENANCE_LOCATION label of where the item stands
      */
     public record FurnitureOption(String id, String assetCode, String type, String typeVi, List<String> categories,
@@ -174,7 +174,7 @@ public class MaintenanceService {
     }
 
     /**
-     * The category codes a type belongs to. A type with no row at all (added by Admin after V167) belongs to
+     * The category codes a type belongs to. A type with no row at all (added by Admin after V187) belongs to
      * {@code OTHER} only, so it can still be reported.
      */
     private static List<String> categoriesOf(long typeId, List<TypeCategory> rows) {
@@ -242,7 +242,7 @@ public class MaintenanceService {
         String location = lookups.find("MAINTENANCE_LOCATION", cmd.location() == null ? "" : cmd.location().trim())
                 .map(Lookups.Lookup::code).orElse(null);
         if (furnitureItem != null) {
-            // The item must be one the category is about (V167), and the request is where the item stands.
+            // The item must be one the category is about (V187), and the request is where the item stands.
             List<TypeCategory> rows = typeCategories();
             long type = inventory.furnitureLines(home.roomId()).stream().filter(l -> l.id() == furnitureItem)
                     .mapToLong(Inventory.FurnitureLine::typeId).findFirst().orElse(-1L);
@@ -359,7 +359,26 @@ public class MaintenanceService {
                     WHERE id = :id
                     """).param("status", r.assigneeId() == null ? "SUBMITTED" : "ASSIGNED").param("id", r.id()).update();
             requests.event(r.id(), me, "STUDENT", "Reopened: not fixed yet", note, false, now);
+            // A new deadline from now; the one in charge keeps it (R12).
+            events.publishEvent(new MaintenanceReported(r.id(), r.code(), r.buildingId(), r.category(), r.urgency()));
         }
+    }
+
+    /** The student takes their own request back while nobody has started on it (R12). */
+    @Transactional
+    public void withdraw(String idOrCode) {
+        long me = currentUser.require(Role.STUDENT).userId();
+        RequestStore.Request r = visible(idOrCode, true);
+        if (r.reporterId() != me || !r.source().equals("STUDENT")) {
+            throw ApiException.forbidden("NOT_YOUR_REQUEST", "Only the student who reported it can withdraw a request.");
+        }
+        if (!Set.of("SUBMITTED", "ASSIGNED").contains(r.status())) {
+            throw ApiException.conflict("REQUEST_STARTED", "Work on this request has started, so it can no longer be withdrawn.");
+        }
+        Instant now = Instant.now(clock);
+        jdbc.sql("UPDATE mnt_request SET status = 'CLOSED', closed_at = :now, version = version + 1 WHERE id = :id")
+                .param("now", Timestamp.from(now)).param("id", r.id()).update();
+        requests.event(r.id(), me, "STUDENT", "Withdrawn by the student", null, false, now);
     }
 
     /**

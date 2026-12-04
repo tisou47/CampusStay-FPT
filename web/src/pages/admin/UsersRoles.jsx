@@ -62,7 +62,7 @@ function UserModal({ user, roles, scopes, onClose }) {
       </div>
       <div className="flex gap-3">
         <Field label="Role" className="flex-1">
-          {(id) => <Select id={id} value={form.role} onChange={set('role')} options={roles} />}
+          {(id) => <Select id={id} value={form.role} onChange={(e) => setForm((f) => ({ ...f, role: e.target.value, scope: scopes[0] ?? '' }))} options={roles} />}
         </Field>
         {form.role === 'Staff' ? (
           <Field label="Block scope" className="flex-1">

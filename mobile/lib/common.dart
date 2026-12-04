@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 export 'ui.dart';
+import 'labels_vi.g.dart';
 import 'ui.dart' show SkeletonList;
 
 // ---------------------------------------------------------------- language (spec §11.6)
@@ -18,6 +19,20 @@ String label(String? text) {
   if (!isVietnamese()) return text;
   final known = _labels[text];
   if (known != null) return known;
+  final sent = apiLabels[text];
+  if (sent != null) return sent;
+  final dotted = text.contains(' · ');
+  // Like the web's tr(): a joined text matches only keys built the same way before it is cut into parts.
+  for (final p in _patterns) {
+    if (dotted && !p.dotted) continue;
+    final m = p.re.firstMatch(text);
+    if (m == null) continue;
+    var out = p.vi;
+    for (final (i, name) in p.names.indexed) {
+      out = out.replaceAll('{$name}', label(m[i + 1]));
+    }
+    return out;
+  }
   // API texts joined with " · " ("Balance · Spring 2027", "2-bed · Premium"): each part, like the web's tr().
   if (text.contains(' · ')) return text.split(' · ').map(label).join(' · ');
   final bed = RegExp(r'^(\d+)-bed$').firstMatch(text);
@@ -26,6 +41,27 @@ String label(String? text) {
   if (block != null) return '${block[1] != null ? 'Lễ tân, ' : ''}Tòa ${block[2]}';
   return text;
 }
+
+typedef _Pattern = ({RegExp re, List<String> names, String vi, bool dotted});
+
+/// The API texts with values ("Pay by {date}"), the longest fixed text first.
+final List<_Pattern> _patterns = () {
+  final placeholder = RegExp(r'\{(\w+)\}');
+  final keys = apiLabels.keys.where(placeholder.hasMatch).toList()
+    ..sort((a, b) => b.replaceAll(placeholder, '').length.compareTo(a.replaceAll(placeholder, '').length));
+  return [
+    for (final k in keys)
+      (
+        re: RegExp(
+          '^${k.splitMapJoin(placeholder, onMatch: (_) => '(.+?)', onNonMatch: RegExp.escape)}\$',
+          dotAll: true,
+        ),
+        names: [for (final m in placeholder.allMatches(k)) m[1]!],
+        vi: apiLabels[k]!,
+        dotted: k.contains(' · '),
+      ),
+  ];
+}();
 
 const _labels = {
   'Unpaid': 'Chưa thanh toán',
@@ -38,7 +74,7 @@ const _labels = {
   'Assigned – unpaid': 'Đã xếp – chưa thanh toán',
   'Paid – waiting for the door code': 'Đã thanh toán – chờ mã cửa',
   'Resident': 'Đang ở',
-  // Maintenance form (V167): categories and where the problem is.
+  // Maintenance form (V187): categories and where the problem is.
   'Electrical': 'Điện',
   'Plumbing': 'Nước',
   'Air conditioning': 'Máy lạnh',
@@ -154,6 +190,10 @@ String day(String? value) {
   return parsed == null ? value : _dayOf(parsed);
 }
 
+/// Said for a reading [meterReading] cannot read.
+String unclearReading() =>
+    t('Enter a number such as 1360.5 (1.360 is unclear)', 'Hãy nhập một số như 1360,5 (1.360 không rõ nghĩa)');
+
 /// A meter reading typed in Vietnamese (`1.360,5`, `12,5`) or English (`1,360.5`, `12.5`) style (MOB-29), the web's
 /// `parseDecimal` rule: with both separators the last one is the decimal one; a lone one is the decimal one, except
 /// with exactly three digits after it (`1.360` is ambiguous). Null when it is not a number.
@@ -263,7 +303,10 @@ class _LoaderState<T> extends State<Loader<T>> {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
             content: Text(
-              t('Could not refresh: $e. Showing data from $time.', 'Không làm mới được: $e. Đang hiện dữ liệu lúc $time.'),
+              t(
+                'Could not refresh: $e. Showing data from $time.',
+                'Không làm mới được: $e. Đang hiện dữ liệu lúc $time.',
+              ),
             ),
           ),
         );

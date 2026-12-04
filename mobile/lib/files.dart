@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'common.dart';
@@ -101,6 +102,40 @@ Future<Picked?> takePhoto() async {
   }
 }
 
+/// The photo taken just before Android ended the app behind the camera, if any (image_picker's lost data).
+Future<Picked?> lostPhoto() async {
+  try {
+    final file = (await ImagePicker().retrieveLostData()).file;
+    if (file == null) return null;
+    final photo = (name: file.name, path: file.path);
+    return _fits(photo) ? photo : null;
+  } catch (_) {
+    return null; // no camera on this host (tests)
+  }
+}
+
+const _pendingPhoto = 'pending-photo';
+
+/// [takePhoto] for [target] (`screen|what`), remembered while the camera is open: Android may end the app behind it
+/// and hands the photo over when the app opens again ([recoverPhoto], M6).
+Future<Picked?> takePhotoFor(String target) async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setString(_pendingPhoto, target);
+  final shot = await takePhoto();
+  await prefs.remove(_pendingPhoto);
+  return shot;
+}
+
+/// The photo lost while the camera was open for a target starting with [screen], and the rest of that target.
+Future<(String, Picked)?> recoverPhoto(String screen) async {
+  final prefs = await SharedPreferences.getInstance();
+  final target = prefs.getString(_pendingPhoto);
+  if (target == null || !target.startsWith('$screen|')) return null;
+  await prefs.remove(_pendingPhoto);
+  final shot = await lostPhoto();
+  return shot == null ? null : (target.substring(screen.length + 1), shot);
+}
+
 /// Lets the student pick one document: an image or a PDF (late check-in evidence).
 Future<Picked?> pickDocument() async {
   final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: [..._imageTypes, 'pdf']);
@@ -119,5 +154,16 @@ Future<void> secureScreen(bool on) async {
     // tests and non-Android hosts
   } on PlatformException {
     // best effort
+  }
+}
+
+/// Opens a QR image in the phone's viewer, where it can be saved or shared; [name] without its extension.
+Future<void> openQrImage(List<int> png, String name) async {
+  final dir = await getTemporaryDirectory();
+  final file = File('${dir.path}/$name.png');
+  await file.writeAsBytes(png, flush: true);
+  final result = await OpenFilex.open(file.path, type: 'image/png');
+  if (result.type != ResultType.done) {
+    toast(t('Take a screenshot to keep the QR code.', 'Hãy chụp màn hình để lưu mã QR.'));
   }
 }

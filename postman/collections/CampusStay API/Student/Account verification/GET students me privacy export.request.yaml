@@ -1,0 +1,9 @@
+$kind: http-request
+name: '/students/me/privacy/export'
+method: GET
+url: '{{baseUrl}}/students/me/privacy/export'
+order: 5000
+description: |-
+  `GET /students/me/privacy/export` → JSON (`Content-Disposition: attachment; filename="my-data.json"`): `{ exportedAt, account: { name, email, locale, createdAt }, profile: { studentCode, gender, dateOfBirth, major, cohort, phone, emergencyName, emergencyRelationship, emergencyPhone }, refundAccount: { holder, number, bank } | null, consents: [{ version, acceptedAt }], erasureRequests: [{ id, status, reason, requestedAt, decidedAt, note }], records: { applications: [item], allocations: [item], invoices: [item], requests: [item] } }` (item = `{ kind, id, title, detail, status, amount, at }`); only the student's own data; audited
+
+  Contract: `tools/postman/api-contract.md` › Student › Account verification

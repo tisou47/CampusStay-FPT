@@ -23,6 +23,7 @@ import vn.fpt.campusstay.event.ApplicationWaitlisted;
 import vn.fpt.campusstay.event.Round2Offered;
 import vn.fpt.campusstay.service.setting.TermCatalog;
 import vn.fpt.campusstay.dto.setting.TermSummary;
+import vn.fpt.campusstay.exception.ApiException;
 import vn.fpt.campusstay.repository.application.ApplicationStore;
 
 /** Implements {@link Applications} for the assignment engine. */
@@ -76,6 +77,15 @@ class JdbcApplications implements Applications {
 
     @Override
     @Transactional(readOnly = true)
+    public int undecided(long termId) {
+        return jdbc.sql("""
+                SELECT count(*) FROM app_application
+                WHERE term_id = :term AND status IN ('AWAITING_DEPOSIT', 'SUBMITTED', 'UNDER_REVIEW')
+                """).param("term", termId).query(Integer.class).single();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<Candidate> find(long applicationId) {
         return applications.find(applicationId, false).map(this::candidate);
     }
@@ -114,9 +124,11 @@ class JdbcApplications implements Applications {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void allocated(long applicationId, String room, String bed) {
-        if (applications.transition(applicationId, Set.of("APPROVED", "WAITLISTED"), "ALLOCATED")) {
-            applications.event(applicationId, "ALLOCATED", "Room and Bed assigned", room + " · Bed " + bed, null);
+        // Cancelled a moment ago by the student: a Bed must never be given to a closed Application.
+        if (!applications.transition(applicationId, Set.of("APPROVED", "WAITLISTED"), "ALLOCATED")) {
+            throw ApiException.conflict("APPLICATION_CHANGED", "An application changed a moment ago. Reload the page and try again.");
         }
+        applications.event(applicationId, "ALLOCATED", "Room and Bed assigned", room + " · Bed " + bed, null);
     }
 
     @Override
@@ -173,7 +185,7 @@ class JdbcApplications implements Applications {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void notEnrolled(long applicationId, String note) {
-        if (applications.transition(applicationId, Set.of("ALLOCATED"), "REJECTED")) {
+        if (applications.reject(applicationId, Set.of("ALLOCATED"), "Not enrolled: " + note)) {
             applications.event(applicationId, "REJECTED", "Not enrolled", note, null);
         }
     }

@@ -130,7 +130,6 @@ const one = {
   "{n} routing rules missing": "{n} routing rule missing",
   "No bed of your kind was free in Round 1, so {n} beds of other kinds are held for you until {date}. Choose one, or withdraw and get your deposit back in full.": "No bed of your kind was free in Round 1, so {n} bed of other kinds is held for you until {date}. Choose one, or withdraw and get your deposit back in full.",
   "Application created; the Deposit is due within {n} hours": "Application created; the Deposit is due within {n} hour",
-  "{n} selected claims have no receipt": "{n} selected claim has no receipt",
   "{n} guests are still inside after their time slot": "{n} guest is still inside after their time slot",
   "{n} students": "{n} student",
   "{n} No-shows": "{n} No-show",
@@ -149,6 +148,7 @@ const one = {
   "{n} students check out today": "{n} student checks out today",
   "Check-in · {n} students": "Check-in · {n} student",
   "Check-out deadline · {n} students left": "Check-out deadline · {n} student left",
+  "{n} applications wait for review in {term}.": "{n} application waits for review in {term}.",
   "Copy {n} people": "Copy {n} person",
   "Sent at {time} to {n} students. Change the form to send another.": "Sent at {time} to {n} student. Change the form to send another.",
 }

@@ -1,11 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 
 // ignore: deprecated_member_use (MOB-26: material_ui would be a new dependency; the app still builds with 3.47)
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:open_filex/open_filex.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../api.dart';
 import '../common.dart';
@@ -422,10 +419,7 @@ class _Hero extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 6,
@@ -769,7 +763,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
   /// Rejections still allowed before the Invoice is cancelled: `rejectionsLeft` (D4), else `rejectionsToCancel` (B8)
   /// less `rejected`; null for an Invoice that is never cancelled (Utility, charges) or an older server.
   static int? _rejectionsLeft(Json? claim) {
-    final left = claim?.number('rejectionsLeft') ??
+    final left =
+        claim?.number('rejectionsLeft') ??
         (claim?.number('rejectionsToCancel') == null
             ? null
             : claim!.number('rejectionsToCancel')! - (claim.number('rejected') ?? 0));
@@ -801,7 +796,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
       if (mounted) setState(() => _error = e);
     }
     _poll?.cancel();
-    final foreground = WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused &&
+    final foreground =
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused &&
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.hidden;
     if (mounted && _waiting && foreground) _poll = Timer(const Duration(seconds: 15), _load);
   }
@@ -836,13 +832,7 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
   Future<void> _openQr() async {
     final image = _image;
     if (image == null) return;
-    final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/vietqr-${widget.id}.png');
-    await file.writeAsBytes(image, flush: true);
-    final result = await OpenFilex.open(file.path, type: 'image/png');
-    if (result.type != ResultType.done) {
-      toast(t('Take a screenshot to keep the QR code.', 'Hãy chụp màn hình để lưu mã QR.'));
-    }
+    await openQrImage(image, 'vietqr-${widget.id}');
   }
 
   @override
@@ -898,10 +888,15 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
     await _run(() async {
       await Api.post('$_path/claim', reference.isEmpty ? {} : {'reference': reference});
       toast(
-        t(
-          'Transfer reported. A Manager will check it; the deadline is paused until then.',
-          'Đã báo chuyển khoản. Quản lý sẽ kiểm tra; hạn thanh toán tạm dừng trong lúc chờ.',
-        ),
+        _data?.flag('bankSimulator') == true
+            ? t(
+                'The bank simulator recorded the transfer: the invoice is paid.',
+                'Giả lập ngân hàng đã ghi nhận khoản chuyển: hóa đơn đã được thanh toán.',
+              )
+            : t(
+                'Transfer reported. A Manager will check it; the deadline is paused until then.',
+                'Đã báo chuyển khoản. Quản lý sẽ kiểm tra; hạn thanh toán tạm dừng trong lúc chờ.',
+              ),
       );
       await _load();
     });
@@ -1217,7 +1212,10 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
                   ),
                   // D4 (BE-APP-BIL-19): the new deadline and how many rejections are left, when the server sends them.
                   if (rejection.str('dueAt') != null)
-                    t('New deadline: ${moment(rejection.str('dueAt'))}.', 'Hạn mới: ${moment(rejection.str('dueAt'))}.'),
+                    t(
+                      'New deadline: ${moment(rejection.str('dueAt'))}.',
+                      'Hạn mới: ${moment(rejection.str('dueAt'))}.',
+                    ),
                   if (_rejectionsLeft(claim) != null)
                     t(
                       _rejectionsLeft(claim) == 1
@@ -1276,8 +1274,17 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
                             hint: 'FT26300012345',
                             maxLength: 60,
                           ),
+                          if (d.flag('bankSimulator'))
+                            Text(
+                              t(
+                                'Demo: the bank simulator is on. The button stands in for the bank telling the dormitory the money arrived (SePay), so the invoice is paid at once.',
+                                'Demo: đang bật giả lập ngân hàng. Nút này thay cho thông báo của ngân hàng (SePay) rằng tiền đã về, nên hóa đơn được thanh toán ngay.',
+                              ),
+                            ),
                           BusyButton(
-                            label: t('I have transferred', 'Tôi đã chuyển khoản'),
+                            label: d.flag('bankSimulator')
+                                ? t('Simulate the bank: money received', 'Giả lập ngân hàng: đã nhận tiền')
+                                : t('I have transferred', 'Tôi đã chuyển khoản'),
                             icon: Icons.send,
                             busy: _busy,
                             onPressed: () => _claim(invoice, content),
@@ -1352,9 +1359,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> with WidgetsBindingObserv
     final ms = at.difference(serverNow()).inMilliseconds;
     if (ms <= 0) return t(' · overdue', ' · quá hạn');
     final hours = ms ~/ 3600000;
-    return hours >= 48
-        ? t(' · ${hours ~/ 24} days left', ' · còn ${hours ~/ 24} ngày')
-        : t(' · ${hours < 1 ? 1 : hours} h left', ' · còn ${hours < 1 ? 1 : hours} giờ');
+    if (hours >= 48) return ' · ${dueIn(iso)!.toLowerCase()}';
+    return t(' · ${hours < 1 ? 1 : hours} h left', ' · còn ${hours < 1 ? 1 : hours} giờ');
   }
 }
 

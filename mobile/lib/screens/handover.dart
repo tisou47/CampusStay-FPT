@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 // ignore: deprecated_member_use (MOB-26: material_ui would be a new dependency; the app still builds with 3.47)
 import 'package:flutter/material.dart';
 
@@ -136,7 +138,9 @@ class _HandoverCardState extends State<HandoverCard> {
     final h = _inventory;
     if (h == null) {
       return _failed
-          ? Panel(child: RetryRow(what: t('the check-in inventory', 'biên bản kiểm kê'), retry: _load))
+          ? Panel(
+              child: RetryRow(what: t('the check-in inventory', 'biên bản kiểm kê'), retry: _load),
+            )
           : const SizedBox.shrink();
     }
     final status = h.str('status');
@@ -147,7 +151,10 @@ class _HandoverCardState extends State<HandoverCard> {
       'Ready' => (
         t('You can receive your Room', 'Bạn đã có thể nhận phòng'),
         h.str('dueAt') == null
-            ? t('Your door code is on this screen. File the check-in inventory.', 'Mã cửa ở ngay trên màn hình này. Hãy nộp biên bản kiểm kê.')
+            ? t(
+                'Your door code is on this screen. File the check-in inventory.',
+                'Mã cửa ở ngay trên màn hình này. Hãy nộp biên bản kiểm kê.',
+              )
             : '${t('Your door code is on this screen. File the check-in inventory by', 'Mã cửa ở ngay trên màn hình này. Hãy nộp biên bản kiểm kê trước')} ${moment(h.str('dueAt'))}.',
         Tone.info,
         t('Start check-in inventory', 'Bắt đầu kiểm kê nhận phòng'),
@@ -319,7 +326,10 @@ class _StartState extends State<_Start> {
     setState(() => _busy = true);
     final done = await attempt(
       () => Api.post('/students/me/handover/start'),
-      success: t('Inventory started. Answer each item and the meters, then submit.', 'Đã bắt đầu kiểm kê. Khai từng món và chỉ số điện nước rồi nộp.'),
+      success: t(
+        'Inventory started. Answer each item and the meters, then submit.',
+        'Đã bắt đầu kiểm kê. Khai từng món và chỉ số điện nước rồi nộp.',
+      ),
     );
     if (mounted) setState(() => _busy = false);
     if (done != null) await widget.reload();
@@ -719,6 +729,24 @@ class _FormState extends State<_Form> {
     super.dispose();
   }
 
+  /// The answers the server holds: what differs is lost when the page closes.
+  late String _saved = jsonEncode(_body());
+
+  String get _photoTarget => 'handover ${widget.data.text('id')}';
+
+  @override
+  void initState() {
+    super.initState();
+    _recoverPhoto();
+  }
+
+  Future<void> _recoverPhoto() async {
+    final lost = await recoverPhoto(_photoTarget);
+    if (lost == null || !mounted) return;
+    final (item, shot) = lost;
+    await _upload(item.isEmpty ? null : item, shot);
+  }
+
   Map<String, dynamic> _body() => {
     'items': [
       for (final e in _answers.entries)
@@ -737,8 +765,7 @@ class _FormState extends State<_Form> {
   bool _readingsOk() {
     final bad = {
       for (final (field, c) in [('electricity', _electricity), ('water', _water)])
-        if (c.text.trim().isNotEmpty && meterReading(c.text) == null)
-          field: t('Enter a number such as 1360.5 (1.360 is unclear)', 'Hãy nhập một số như 1360,5 (1.360 không rõ nghĩa)'),
+        if (c.text.trim().isNotEmpty && meterReading(c.text) == null) field: unclearReading(),
     };
     if (bad.isNotEmpty) setState(() => _errors = bad);
     return bad.isEmpty;
@@ -748,16 +775,37 @@ class _FormState extends State<_Form> {
   /// answers are saved first, so the reload that shows the photo keeps them.
   Future<void> _photo(String? itemId) async {
     if (!_readingsOk()) return;
-    final shot = await takePhoto();
-    if (shot == null) return;
+    // The draft is saved before the camera opens, inside the error handling (MOB-14): the app may end behind it.
+    if (await attempt(() => Api.put('/students/me/handover', _body())) == null) return;
+    _saved = jsonEncode(_body());
+    final shot = await takePhotoFor('$_photoTarget|${itemId ?? ''}');
+    if (shot != null && mounted) await _upload(itemId, shot);
+  }
+
+  Future<void> _upload(String? itemId, Picked shot) async {
     setState(() => _uploading = itemId ?? 'meters');
-    // The draft is saved first, inside the error handling (MOB-14).
-    final done = await attempt(() async {
-      await Api.put('/students/me/handover', _body());
+    final done = await attempt(() {
       return Api.multipart('/students/me/handover/photos', {'itemId': ?itemId}, [('photo', shot.path)]);
     }, success: t('Photo added', 'Đã thêm ảnh'));
     if (mounted) setState(() => _uploading = null);
     if (done != null) await widget.reload();
+  }
+
+  /// Says what is still missing before the "final" question is asked (M7).
+  bool _complete(List<Json> items) {
+    if (!_readingsOk()) return false;
+    final missing = t('Enter the reading.', 'Hãy nhập chỉ số.');
+    final errors = {
+      if (items.any((i) => _answers[i.text('itemId')] == null))
+        'items': t('Choose a condition for every item.', 'Hãy chọn tình trạng cho mọi món.'),
+      if (_electricity.text.trim().isEmpty) 'electricity': missing,
+      if (_water.text.trim().isEmpty) 'water': missing,
+    };
+    if (errors.isNotEmpty) {
+      setState(() => _errors = errors);
+      toast(errors.values.first, error: true);
+    }
+    return errors.isEmpty;
   }
 
   Future<void> _remove(String id) async {
@@ -789,6 +837,7 @@ class _FormState extends State<_Form> {
                     ))
             : t('Saved. You can continue later before the deadline.', 'Đã lưu. Bạn có thể làm tiếp trước hạn.'),
       );
+      _saved = jsonEncode(_body());
       if (submit) await widget.reload();
     } on ApiException catch (e) {
       if (mounted) setState(() => _errors = e.fields);
@@ -797,12 +846,15 @@ class _FormState extends State<_Form> {
     if (mounted) setState(() => _busy = false);
   }
 
-  Widget _photoButton(String? itemId) => TextButton.icon(
+  Widget _photoButton(String? itemId, String of) => TextButton.icon(
     onPressed: _uploading != null ? null : () => _photo(itemId),
     icon: _uploading == (itemId ?? 'meters')
         ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
         : const Icon(Icons.photo_camera_outlined, size: 18),
-    label: Text(_uploading == (itemId ?? 'meters') ? t('Uploading…', 'Đang tải lên…') : t('Take photo', 'Chụp ảnh')),
+    label: Text(
+      _uploading == (itemId ?? 'meters') ? t('Uploading…', 'Đang tải lên…') : t('Take photo', 'Chụp ảnh'),
+      semanticsLabel: t('Take a photo of $of', 'Chụp ảnh $of'),
+    ),
   );
 
   @override
@@ -811,7 +863,7 @@ class _FormState extends State<_Form> {
     final items = d.objects('items');
     final max = (d.number('maxPhotos') ?? 3).toInt();
     final answered = _answers.values.where((v) => v != null).length;
-    return Column(
+    final form = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
@@ -879,7 +931,7 @@ class _FormState extends State<_Form> {
               ),
               if (d.objects('meterPhotos').isNotEmpty) _Photos(photos: d.objects('meterPhotos'), onRemove: _remove),
               if (d.objects('meterPhotos').length < max)
-                Align(alignment: Alignment.centerLeft, child: _photoButton(null)),
+                Align(alignment: Alignment.centerLeft, child: _photoButton(null, t('the meters', 'công tơ'))),
               Text(
                 d.flag('photosRequired')
                     ? t(
@@ -913,6 +965,7 @@ class _FormState extends State<_Form> {
                 busy: _busy,
                 // Wave 2: a matching inventory becomes final at once, so the student confirms first.
                 onPressed: () async {
+                  if (!_complete(items)) return;
                   final ok = await confirm(
                     context,
                     title: t('Submit the inventory?', 'Nộp biên bản?'),
@@ -931,6 +984,7 @@ class _FormState extends State<_Form> {
         ),
       ],
     );
+    return LeaveGuard(dirty: () => jsonEncode(_body()) != _saved, child: form);
   }
 
   /// One item: its name and place, the four conditions as chips (the guide one tap away), the roommate's answer, a
@@ -1009,7 +1063,8 @@ class _FormState extends State<_Form> {
           if (value == 'Worn' || value == 'Damaged' || value == 'Missing')
             Input(controller: _notes[id]!, label: t('What do you see?', 'Bạn thấy gì?')),
           if (i.objects('photos').isNotEmpty) _Photos(photos: i.objects('photos'), onRemove: _remove),
-          if (i.objects('photos').length < max) Align(alignment: Alignment.centerLeft, child: _photoButton(id)),
+          if (i.objects('photos').length < max)
+            Align(alignment: Alignment.centerLeft, child: _photoButton(id, furnitureName(i))),
         ],
       ),
     );
@@ -1103,7 +1158,9 @@ class _SummaryState extends State<_Summary> {
       mainAxisSize: MainAxisSize.min,
       spacing: 6,
       children: [
-        Flexible(child: Text(name, style: const TextStyle(fontSize: 12.5, color: Tokens.fgTertiary))),
+        Flexible(
+          child: Text(name, style: const TextStyle(fontSize: 12.5, color: Tokens.fgTertiary)),
+        ),
         condition == null
             ? const Text('—', style: TextStyle(color: Tokens.fgTertiary))
             : Tag(_name(condition, levels), tone: _tone(condition)),

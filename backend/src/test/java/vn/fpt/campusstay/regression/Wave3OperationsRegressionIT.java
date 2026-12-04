@@ -78,6 +78,11 @@ class Wave3OperationsRegressionIT {
                 .andExpect(status().isOk())), "$.id");
     }
 
+    private static String tomorrow(int hour) {
+        return java.time.ZonedDateTime.now(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE).plusDays(1)
+                .truncatedTo(java.time.temporal.ChronoUnit.DAYS).withHour(hour).toInstant().toString();
+    }
+
     private long scheduleId(String name) {
         return r.count("SELECT id FROM mnt_inspection_schedule WHERE name = ?", name);
     }
@@ -94,8 +99,7 @@ class Wave3OperationsRegressionIT {
                 {"block":"A","title":"Lock test","area":"Lobby","maxGuests":4,
                  "registrationOpensAt":"%s","registrationClosesAt":"%s",
                  "slots":[{"startsAt":"%s","endsAt":"%s","capacity":10}]}
-                """.formatted(at(Duration.ofHours(-1)), at(Duration.ofHours(1)), at(Duration.ofHours(2)),
-                at(Duration.ofHours(4)));
+                """.formatted(at(Duration.ofHours(-1)), at(Duration.ofHours(1)), tomorrow(9), tomorrow(11));
         String id = JsonPath.read(RegressionSupport.body(r.postJson("/family-days", manager, draft)
                 .andExpect(status().isCreated())), "$.id");
         r.postJson("/family-days/" + id + "/publish", manager, "{}").andExpect(status().isOk());

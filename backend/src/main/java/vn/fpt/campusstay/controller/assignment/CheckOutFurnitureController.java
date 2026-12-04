@@ -24,6 +24,8 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Size;
 import vn.fpt.campusstay.service.assignment.CheckOutFurnitureService;
+import vn.fpt.campusstay.service.assignment.MyCheckOut;
+import vn.fpt.campusstay.service.assignment.CheckOutChargeReviews;
 
 /**
  * Furniture at check-out: Staff record conditions ({@code /check-outs/{allocationId}/furniture}), attribute shared
@@ -58,9 +60,13 @@ class CheckOutFurnitureController {
     }
 
     private final CheckOutFurnitureService furniture;
+    private final MyCheckOut myCheckOut;
+    private final CheckOutChargeReviews checkOutChargeReviews;
 
-    CheckOutFurnitureController(CheckOutFurnitureService furniture) {
+    CheckOutFurnitureController(CheckOutFurnitureService furniture, MyCheckOut myCheckOut, CheckOutChargeReviews checkOutChargeReviews) {
         this.furniture = furniture;
+        this.myCheckOut = myCheckOut;
+        this.checkOutChargeReviews = checkOutChargeReviews;
     }
 
     @GetMapping("/check-outs/{allocationId}/furniture")
@@ -81,23 +87,23 @@ class CheckOutFurnitureController {
 
     @GetMapping("/check-out-reviews")
     List<CheckOutFurnitureService.ReviewRow> reviews(@RequestParam(required = false) String block) {
-        return furniture.reviews(block);
+        return checkOutChargeReviews.reviews(block);
     }
 
     @PostMapping("/check-out-reviews/{allocationId}/{itemId}")
     CheckOutFurnitureService.Charges decide(@PathVariable String allocationId, @PathVariable String itemId,
             @Valid @RequestBody DecisionRequest body) {
-        return furniture.decide(allocationId, itemId, Boolean.TRUE.equals(body.keep()), body.note());
+        return checkOutChargeReviews.decide(allocationId, itemId, Boolean.TRUE.equals(body.keep()), body.note());
     }
 
     @PostMapping("/check-out-reviews/claims/{claimId}")
     CheckOutFurnitureService.Charges decideClaim(@PathVariable String claimId, @Valid @RequestBody DecisionRequest body) {
-        return furniture.decideClaim(claimId, Boolean.TRUE.equals(body.keep()), body.note());
+        return checkOutChargeReviews.decideClaim(claimId, Boolean.TRUE.equals(body.keep()), body.note());
     }
 
     @GetMapping("/students/me/check-out")
     CheckOutFurnitureService.Charges mine() {
-        return furniture.mine();
+        return myCheckOut.mine();
     }
 
     record MetersRequest(@DecimalMax("99999999") BigDecimal electricity, @DecimalMax("99999999") BigDecimal water) {
@@ -105,7 +111,7 @@ class CheckOutFurnitureController {
 
     @PutMapping("/students/me/check-out/meters")
     CheckOutFurnitureService.Charges saveMeters(@Valid @RequestBody MetersRequest body) {
-        return furniture.saveMyMeters(body.electricity(), body.water());
+        return myCheckOut.saveMyMeters(body.electricity(), body.water());
     }
 
     @PostMapping(path = "/students/me/check-out/meters/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -116,23 +122,23 @@ class CheckOutFurnitureController {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return furniture.addMyMeterPhoto(photo == null ? null : photo.getOriginalFilename(), bytes);
+        return myCheckOut.addMyMeterPhoto(photo == null ? null : photo.getOriginalFilename(), bytes);
     }
 
     @DeleteMapping("/students/me/check-out/meters/photos/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void removeMeterPhoto(@PathVariable String id) {
-        furniture.removeMyMeterPhoto(id);
+        myCheckOut.removeMyMeterPhoto(id);
     }
 
     @PostMapping("/students/me/check-out/submit")
     CheckOutFurnitureService.Charges submitDeclaration() {
-        return furniture.submitMyDeclaration();
+        return myCheckOut.submitMyDeclaration();
     }
 
     @PostMapping("/students/me/check-out/dispute")
     CheckOutFurnitureService.Charges dispute(@Valid @RequestBody DisputeRequest body) {
-        return furniture.disputeMine(body.itemIds(), body.reason());
+        return myCheckOut.disputeMine(body.itemIds(), body.reason());
     }
 
     @PostMapping("/check-outs/{allocationId}/dispute/answer")
@@ -143,11 +149,11 @@ class CheckOutFurnitureController {
 
     @PostMapping("/students/me/check-out/agree")
     CheckOutFurnitureService.Charges agree() {
-        return furniture.agree();
+        return myCheckOut.agree();
     }
 
     @PostMapping("/students/me/damage-claims/{id}")
     CheckOutFurnitureService.Charges answer(@PathVariable String id, @RequestBody AnswerRequest body) {
-        return furniture.answerClaim(id, Boolean.TRUE.equals(body.acknowledge()));
+        return myCheckOut.answerClaim(id, Boolean.TRUE.equals(body.acknowledge()));
     }
 }

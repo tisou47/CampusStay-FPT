@@ -1,4 +1,5 @@
 import 'dart:async';
+
 // ignore: deprecated_member_use (MOB-26: material_ui would be a new dependency; the app still builds with 3.47)
 import 'package:flutter/material.dart';
 
@@ -200,7 +201,10 @@ void toast(String text, {bool error = false, String? actionLabel, VoidCallback? 
       SnackBar(
         content: Text(text),
         backgroundColor: error ? Tone.error.mark : null,
-        action: actionLabel == null || onAction == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction),
+        persist: false, // one with an action stayed until tapped, over the page's own buttons
+        action: actionLabel == null || onAction == null
+            ? null
+            : SnackBarAction(label: actionLabel, onPressed: onAction),
       ),
     );
 }
@@ -208,6 +212,34 @@ void toast(String text, {bool error = false, String? actionLabel, VoidCallback? 
 /// Opens [page] on top of the current screen; resolves when it is closed.
 Future<T?> push<T>(BuildContext context, Widget page) =>
     Navigator.push<T>(context, MaterialPageRoute<T>(builder: (_) => page));
+
+/// Asks before leaving a page with answers that are not saved yet.
+class LeaveGuard extends StatelessWidget {
+  const LeaveGuard({super.key, required this.dirty, required this.child});
+
+  /// Asked when the student goes back: whether something would be lost.
+  final bool Function() dirty;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) async {
+      if (didPop) return;
+      final leave =
+          !dirty() ||
+          await confirm(
+            context,
+            title: t('Leave without saving?', 'Thoát mà chưa lưu?'),
+            body: t('What you filled in here is lost.', 'Nội dung bạn vừa nhập sẽ mất.'),
+            yes: t('Leave', 'Thoát'),
+            no: t('Stay', 'Ở lại'),
+          );
+      if (leave && context.mounted) Navigator.pop(context);
+    },
+    child: child,
+  );
+}
 
 /// A yes/no question; [danger] paints the confirm button red; [content] goes under the text.
 Future<bool> confirm(
@@ -382,6 +414,16 @@ List<(String, String?, String)> scheduleRows(List<Json> timeline, [DateTime? now
 
 // ---------------------------------------------------------------- pieces
 
+/// A top bar title: with large text it shrinks to the room beside the demo clock and icons instead of being cut.
+class BarTitle extends StatelessWidget {
+  const BarTitle(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(fit: BoxFit.scaleDown, child: Text(text));
+}
+
 /// A sub-page with its own top bar and back arrow.
 class SubPage extends StatelessWidget {
   const SubPage({super.key, required this.title, required this.body, this.actions, this.bottom});
@@ -396,7 +438,7 @@ class SubPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title), actions: [const DemoClockChip(), ...?actions]),
+    appBar: AppBar(title: BarTitle(title), actions: [const DemoClockChip(), ...?actions]),
     body: SafeArea(top: false, child: body),
     bottomNavigationBar: bottom == null
         ? null
@@ -1073,7 +1115,7 @@ class Choice<V> extends StatelessWidget {
 }
 
 /// A text field with a label and an error (multi-line when [lines] > 1).
-class Input extends StatelessWidget {
+class Input extends StatefulWidget {
   const Input({
     super.key,
     required this.controller,
@@ -1102,24 +1144,43 @@ class Input extends StatelessWidget {
   final ValueChanged<String>? onChanged;
 
   @override
+  State<Input> createState() => _InputState();
+}
+
+class _InputState extends State<Input> {
+  /// The first field with a new error of this frame is the one shown.
+  static bool _revealing = false;
+
+  @override
+  void didUpdateWidget(covariant Input old) {
+    super.didUpdateWidget(old);
+    if (widget.error == null || old.error != null || _revealing) return;
+    _revealing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _revealing = false;
+      if (mounted) Scrollable.ensureVisible(context, alignment: 0.2, duration: const Duration(milliseconds: 250));
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return TextField(
-      controller: controller,
-      minLines: lines,
-      maxLines: obscure ? 1 : (lines > 1 ? lines + 3 : 1),
-      maxLength: maxLength,
-      obscureText: obscure,
-      keyboardType: keyboard ?? (lines > 1 ? TextInputType.multiline : null),
-      textCapitalization: capitalize ? TextCapitalization.characters : TextCapitalization.none,
-      onChanged: onChanged,
+      controller: widget.controller,
+      minLines: widget.lines,
+      maxLines: widget.obscure ? 1 : (widget.lines > 1 ? widget.lines + 3 : 1),
+      maxLength: widget.maxLength,
+      obscureText: widget.obscure,
+      keyboardType: widget.keyboard ?? (widget.lines > 1 ? TextInputType.multiline : null),
+      textCapitalization: widget.capitalize ? TextCapitalization.characters : TextCapitalization.none,
+      onChanged: widget.onChanged,
       // The character counter only for long texts; a short field's limit needs no counter on a small screen.
       decoration: InputDecoration(
-        labelText: label,
-        errorText: error,
-        helperText: helper,
-        hintText: hint,
+        labelText: widget.label,
+        errorText: widget.error,
+        helperText: widget.helper,
+        hintText: widget.hint,
         helperMaxLines: 3,
-        counterText: (maxLength ?? 0) >= 500 ? null : '',
+        counterText: (widget.maxLength ?? 0) >= 500 ? null : '',
       ),
     );
   }
@@ -1205,12 +1266,7 @@ class SmallAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TextButton(
-    style: TextButton.styleFrom(
-      visualDensity: VisualDensity.compact,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      minimumSize: const Size(0, 32),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    ),
+    style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(48, 48)),
     onPressed: onPressed,
     child: Text(label),
   );
@@ -1335,18 +1391,21 @@ class FeatureSection extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(left: 4, top: 6),
-          child: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Tokens.fg)),
+          child: Text(
+            title,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Tokens.fg),
+          ),
         ),
         Material(
           color: Tokens.surface,
           clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Tokens.line)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: Tokens.line),
+          ),
           child: Column(
             children: [
-              for (var i = 0; i < tiles.length; i++) ...[
-                if (i > 0) const Divider(height: 1, indent: 68),
-                tiles[i],
-              ],
+              for (var i = 0; i < tiles.length; i++) ...[if (i > 0) const Divider(height: 1, indent: 68), tiles[i]],
             ],
           ),
         ),
@@ -1357,14 +1416,7 @@ class FeatureSection extends StatelessWidget {
 
 /// One feature on Home: an orange-wash icon square, its name, an optional short note and count, and a chevron.
 class FeatureTile extends StatelessWidget {
-  const FeatureTile({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.badge,
-    this.note,
-  });
+  const FeatureTile({super.key, required this.icon, required this.label, required this.onTap, this.badge, this.note});
 
   final IconData icon;
   final String label;
@@ -1395,9 +1447,17 @@ class FeatureTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 2,
                   children: [
-                    Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Tokens.fg)),
+                    Text(
+                      label,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Tokens.fg),
+                    ),
                     if (note != null)
-                      Text(note!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Tokens.fgSecondary)),
+                      Text(
+                        note!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13, color: Tokens.fgSecondary),
+                      ),
                   ],
                 ),
               ),
@@ -1405,7 +1465,10 @@ class FeatureTile extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(color: Tone.error.mark, borderRadius: BorderRadius.circular(999)),
-                  child: Text('$count', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+                  child: Text(
+                    '$count',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
+                  ),
                 ),
               const Icon(Icons.chevron_right_rounded, color: Tokens.fgTertiary),
             ],
@@ -1436,7 +1499,8 @@ class BottomBar extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 68,
+          // Grows with the phone's text size (M2).
+          height: 48 + MediaQuery.textScalerOf(context).scale(20),
           child: Row(
             children: [
               for (var i = 0; i < items.length; i++)
@@ -1450,7 +1514,7 @@ class BottomBar extends StatelessWidget {
                       child: Center(
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
                           decoration: BoxDecoration(
                             color: i == index ? Tokens.brandSubtle : Colors.transparent,
                             borderRadius: BorderRadius.circular(14),
@@ -1463,6 +1527,8 @@ class BottomBar extends StatelessWidget {
                                 Icon(items[i].$1, size: 26, color: i == index ? Tokens.primary : Tokens.fgTertiary),
                                 Text(
                                   items[i].$2,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: i == index ? FontWeight.w600 : FontWeight.w500,
@@ -1908,7 +1974,9 @@ class _DemoClockChipState extends State<DemoClockChip> {
         String two(int n) => n.toString().padLeft(2, '0');
         final days = seconds ~/ 86400;
         final hours = (seconds % 86400 / 3600).round();
-        final shift = days > 0 ? t('+${days}d', '+${days}n') : t('+${hours < 1 ? 1 : hours}h', '+${hours < 1 ? 1 : hours}g');
+        final shift = days > 0
+            ? t('+${days}d', '+${days}n')
+            : t('+${hours < 1 ? 1 : hours}h', '+${hours < 1 ? 1 : hours}g');
         final ahead = seconds > 0;
         // No '· +45d' after the time: it cut page titles on a 360 dp phone. The amber chip says the clock runs ahead, and
         // a long press (and screen readers) say by how much.
@@ -1928,6 +1996,8 @@ class _DemoClockChipState extends State<DemoClockChip> {
               ),
               child: Text(
                 text,
+                // A demo aid: it keeps its size so large text leaves room for the title.
+                textScaler: TextScaler.noScaling,
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -1952,6 +2022,7 @@ class EndFit extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      Flexible(child: Align(alignment: AlignmentDirectional.centerEnd, child: child));
+  Widget build(BuildContext context) => Flexible(
+    child: Align(alignment: AlignmentDirectional.centerEnd, child: child),
+  );
 }

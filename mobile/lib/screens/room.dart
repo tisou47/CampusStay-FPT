@@ -256,9 +256,13 @@ class _RoomState extends State<_Room> {
   /// sends students to this app for it.
   Widget? _checkInPass(Json a, Json? checkIn, bool resident) {
     final pass = !resident ? a.str('pass') : null;
-    final waiting = checkIn != null && checkIn.str('checkedInAt') == null;
+    final waiting = !resident && checkIn != null && checkIn.str('checkedInAt') == null;
     final where = waiting
-        ? joinDot([range(checkIn.str('start'), checkIn.str('end')), checkIn.str('deskHours'), label(checkIn.str('location'))])
+        ? joinDot([
+            range(checkIn.str('start'), checkIn.str('end')),
+            checkIn.str('deskHours'),
+            label(checkIn.str('location')),
+          ])
         : null;
     if (pass != null) {
       return Section(
@@ -354,14 +358,12 @@ class _RoomHero extends StatelessWidget {
                         ],
                       ),
                       Text(
-                        joinDot(
-                          [
-                            if (a.str('block') != null) t('Block ${a.text('block')}', 'Tòa ${a.text('block')}'),
-                            if (a.str('floor') != null) t('Floor ${a.text('floor')}', 'Tầng ${a.text('floor')}'),
-                            label(a.str('roomTypeName')),
-                            label(a.str('roomClassName')),
-                          ],
-                        ),
+                        joinDot([
+                          if (a.str('block') != null) t('Block ${a.text('block')}', 'Tòa ${a.text('block')}'),
+                          if (a.str('floor') != null) t('Floor ${a.text('floor')}', 'Tầng ${a.text('floor')}'),
+                          label(a.str('roomTypeName')),
+                          label(a.str('roomClassName')),
+                        ]),
                         style: const TextStyle(color: Tokens.fgSecondary),
                       ),
                     ],
@@ -684,9 +686,7 @@ class _FurnitureCard extends StatelessWidget {
                             spacing: 10,
                             children: [
                               Expanded(child: tile(entries[i])),
-                              Expanded(
-                                child: i + 1 < entries.length ? tile(entries[i + 1]) : const SizedBox.shrink(),
-                              ),
+                              Expanded(child: i + 1 < entries.length ? tile(entries[i + 1]) : const SizedBox.shrink()),
                             ],
                           ),
                         ),
@@ -1598,7 +1598,9 @@ class _LateCheckInCardState extends State<_LateCheckInCard> {
     final d = _data;
     if (d == null) {
       return _failed
-          ? Panel(child: RetryRow(what: t('the late check-in', 'yêu cầu nhận phòng muộn'), retry: _load))
+          ? Panel(
+              child: RetryRow(what: t('the late check-in', 'yêu cầu nhận phòng muộn'), retry: _load),
+            )
           : const SizedBox.shrink();
     }
     final r = d.obj('request');

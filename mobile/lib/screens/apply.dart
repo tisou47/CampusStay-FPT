@@ -401,7 +401,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
               title: label(rt.str('name')),
               trailing: _fromPrice(rt.text('id')) == null ? null : t('from ', 'từ ') + money(_fromPrice(rt.text('id'))),
               lines: [
-                rt.str('description') ??
+                (rt.str('description') == null ? null : label(rt.str('description'))) ??
                     (rt.number('beds') == 2
                         ? t(
                             'Name one roommate, or be matched automatically.',
@@ -434,18 +434,18 @@ class _ApplyScreenState extends State<ApplyScreen> {
                 onTap: null,
               )
             else
-            OptionTile(
-              selected: _roomClassId == c.str('id'),
-              title: label(c.str('name')),
-              trailing: _roomTypeId == null ? null : money(_price(_roomTypeId, c.str('id'))),
-              lines: [
-                if (_roomTypeId == null) t('Choose a Room Type', 'Hãy chọn loại phòng'),
-                if (c.objects('furniture').isNotEmpty) countLines(c.objects('furniture')),
-                if (c.objects('furniture').isEmpty && c.strings('amenities').isNotEmpty)
-                  c.strings('amenities').map(label).join(', '),
-              ],
-              onTap: () => setState(() => _roomClassId = c.str('id')),
-            ),
+              OptionTile(
+                selected: _roomClassId == c.str('id'),
+                title: label(c.str('name')),
+                trailing: _roomTypeId == null ? null : money(_price(_roomTypeId, c.str('id'))),
+                lines: [
+                  if (_roomTypeId == null) t('Choose a Room Type', 'Hãy chọn loại phòng'),
+                  if (c.objects('furniture').isNotEmpty) countLines(c.objects('furniture')),
+                  if (c.objects('furniture').isEmpty && c.strings('amenities').isNotEmpty)
+                    c.strings('amenities').map(label).join(', '),
+                ],
+                onTap: () => setState(() => _roomClassId = c.str('id')),
+              ),
         ],
       ),
       Section(
@@ -709,12 +709,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
             t('Room Type', 'Loại phòng'),
             label(_roomType?.str('name')).isEmpty ? '—' : label(_roomType?.str('name')),
           ),
-          Line(
-            t('Room Class', 'Hạng phòng'),
-            _roomClass == null
-                ? '—'
-                : label(_roomClass!.str('name')),
-          ),
+          Line(t('Room Class', 'Hạng phòng'), _roomClass == null ? '—' : label(_roomClass!.str('name'))),
           Line(t('Roommate', 'Bạn cùng phòng'), _roommateLabel ?? '—'),
           Line(t('Stay length', 'Thời gian ở'), terms(_stayTerms)),
           if (usePrefs) ...[
@@ -840,14 +835,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
       children: [
         Line(t('Term', 'Kỳ'), or(_term?.str('name'))),
         Line(t('Room Type', 'Loại phòng'), or(label(_roomType?.str('name')))),
-        Line(
-          t('Room Class', 'Hạng phòng'),
-          or(
-            _roomClass == null
-                ? null
-                : label(_roomClass!.str('name')),
-          ),
-        ),
+        Line(t('Room Class', 'Hạng phòng'), or(_roomClass == null ? null : label(_roomClass!.str('name')))),
         if (_twoBed) Line(t('Roommate', 'Bạn cùng phòng'), or(_roommateLabel, t('Not set', 'Chưa đặt'))),
         const Divider(),
         Line(t('Term price per Bed', 'Giá kỳ mỗi giường'), price == null ? '—' : money(price)),

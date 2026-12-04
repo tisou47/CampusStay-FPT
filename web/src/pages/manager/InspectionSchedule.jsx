@@ -136,7 +136,7 @@ function ScheduleCard({ item, options, linkedRunId, onEdit, onViewRun }) {
   const runNow = useMutation(() => api.inspections.runScheduleNow(item.id), {
     invalidates: ['inspection-schedules', 'inspections', 'inspection-reports'],
     onSuccess: (r) => notify({ title: t('Run {run} started', { run: r.runId }), message: t('{n} rooms to inspect, assigned to Staff now.', { n: r.rooms }) }),
-    onError: (e) => notifyError(e, 'Could not start the run'),
+    onError: (e) => notifyError(e, 'Could not start the inspection run'),
   })
   const runOpen = Boolean(item.latestRunId) && !item.latestRunSubmitted
   const assigneeName = options?.assignees?.find((a) => a.value === item.assignee)?.label

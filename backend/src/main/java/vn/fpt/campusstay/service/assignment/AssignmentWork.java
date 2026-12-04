@@ -21,8 +21,10 @@ class AssignmentWork implements WorkSource {
 
     private final JdbcClient jdbc;
     private final Inventory inventory;
+    private final JdbcStays stays;
 
-    AssignmentWork(JdbcClient jdbc, Inventory inventory) {
+    AssignmentWork(JdbcClient jdbc, Inventory inventory, JdbcStays stays) {
+        this.stays = stays;
         this.jdbc = jdbc;
         this.inventory = inventory;
     }
@@ -63,6 +65,13 @@ class AssignmentWork implements WorkSource {
             WorkSource.tally(jdbc, "termination-overdue", "/manager/terminations", """
                     SELECT overdue_at AS due, overdue_at AS since FROM asg_termination WHERE status = 'OVERDUE'""",
                     Map.of(), now).ifPresent(out::add);
+            // M6 passed and the fees are not issued: nobody pays, nobody gets the door code (R1).
+            List<Stays.Window> late = stays.openWindows().stream()
+                    .filter(w -> w.feesIssuedAt() == null && w.feesIssueAt().isBefore(now)).toList();
+            if (!late.isEmpty()) {
+                out.add(new WorkItem("next-term-fee", "/manager/next-term/fees", late.size(), late.size(), 0,
+                        late.getFirst().feesIssueAt()));
+            }
         }
         return out;
     }

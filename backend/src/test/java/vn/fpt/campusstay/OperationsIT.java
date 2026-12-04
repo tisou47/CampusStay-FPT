@@ -153,7 +153,7 @@ class OperationsIT {
     /**
      * TC-MNT-511: the student form lists each item with the categories it belongs to and where it stands, and the
      * locations in two groups (in the Room, outside it); an item of another category is refused, and a request about
-     * an item is where the item stands (the water heater: the bathroom), whatever location was sent (V167).
+     * an item is where the item stands (the water heater: the bathroom), whatever location was sent (V187).
      */
     @Test
     void furnitureFollowsTheCategory() throws Exception {

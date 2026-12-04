@@ -541,6 +541,8 @@ function PricesStep({ w, onSaved, onPrev, stepIndex }) {
             {rows.map((r, i) => {
               const field = `price:${r.roomTypeId}:${r.roomClassId}`
               const differs = r.requested != null && String(r.requested) !== r.value
+              // a better tier (dearer by default) priced under a lower one of the same type is likely a typo (QA B02)
+              const lower = rows.find((x) => x.roomTypeId === r.roomTypeId && x.defaultPrice < r.defaultPrice && Number(x.value) > Number(r.value) && r.value !== '')
               return (
                 <Tr key={field}>
                   <Td>{tr(r.roomType)}</Td>
@@ -559,6 +561,7 @@ function PricesStep({ w, onSaved, onPrev, stepIndex }) {
                         onChange={(e) => setRows((list) => list.map((x, j) => (j === i ? { ...x, value: e.target.value.replace(/\D/g, ''), minus: e.target.value.includes('-') } : x)))}
                       />
                       {r.minus && <p className="text-sm text-warning-fg">{t('Prices are whole amounts above 0 VND: the minus sign was removed.')}</p>}
+                      {lower && <p className="text-sm text-warning-fg">{t('Cheaper than {class}, a lower tier. Check both prices.', { class: tr(lower.roomClass) })}</p>}
                       {differs && <ReasonInput value={reasons[field]} onChange={(v) => setReasons((x) => ({ ...x, [field]: v }))} error={fields[field]} />}
                     </div>
                   </Td>

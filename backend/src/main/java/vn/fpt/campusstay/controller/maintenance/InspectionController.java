@@ -25,6 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 import vn.fpt.campusstay.service.maintenance.ChecklistService;
 import vn.fpt.campusstay.service.maintenance.InspectionReportService;
 import vn.fpt.campusstay.service.maintenance.InspectionRunService;
+import vn.fpt.campusstay.service.maintenance.InspectionPhotos;
+import vn.fpt.campusstay.service.maintenance.InspectionRuns;
 import vn.fpt.campusstay.service.maintenance.InspectionScheduleService;
 import vn.fpt.campusstay.dto.PageQuery;
 
@@ -49,13 +51,17 @@ class InspectionController {
     private final InspectionScheduleService schedules;
     private final InspectionRunService runs;
     private final InspectionReportService reports;
+    private final InspectionPhotos inspectionPhotos;
+    private final InspectionRuns inspectionRuns;
 
     InspectionController(ChecklistService checklists, InspectionScheduleService schedules, InspectionRunService runs,
-            InspectionReportService reports) {
+            InspectionReportService reports, InspectionPhotos inspectionPhotos, InspectionRuns inspectionRuns) {
         this.reports = reports;
         this.checklists = checklists;
         this.schedules = schedules;
         this.runs = runs;
+        this.inspectionPhotos = inspectionPhotos;
+        this.inspectionRuns = inspectionRuns;
     }
 
     // ---------------------------------------------------------------- checklists
@@ -129,7 +135,7 @@ class InspectionController {
     @GetMapping("/inspection-runs/current")
     InspectionRunService.Current current(@RequestParam(required = false) Long termId,
             @RequestParam(required = false) String block) {
-        return runs.current(block);
+        return inspectionRuns.current(block);
     }
 
     /**
@@ -147,12 +153,12 @@ class InspectionController {
     /** Every run of the user's Blocks they can open: open ones (their own first) and the ones sent lately. */
     @GetMapping("/inspection-runs")
     InspectionRunService.RunsPage list(@RequestParam(required = false) String block) {
-        return runs.runs(block);
+        return inspectionRuns.runs(block);
     }
 
     @GetMapping("/inspection-runs/{id:INS-\\d+|\\d+}")
     InspectionRunService.Current run(@PathVariable String id) {
-        return runs.runView(id);
+        return inspectionRuns.runView(id);
     }
 
     /** A photo of a furniture item ({@code itemId} "furniture-<id>") or, without it, of the meters. */
@@ -160,13 +166,13 @@ class InspectionController {
     InspectionRunService.Photo addPhoto(@PathVariable String id, @PathVariable String room,
             @RequestParam(required = false) String itemId,
             @RequestPart(name = "photo", required = false) MultipartFile photo) {
-        return runs.addPhoto(id, room, itemId, photo == null ? null : photo.getOriginalFilename(), bytes(photo));
+        return inspectionPhotos.addPhoto(id, room, itemId, photo == null ? null : photo.getOriginalFilename(), bytes(photo));
     }
 
     @DeleteMapping("/inspection-runs/{id}/rooms/{room}/photos/{photoId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void removePhoto(@PathVariable String id, @PathVariable String room, @PathVariable String photoId) {
-        runs.removePhoto(id, room, photoId);
+        inspectionPhotos.removePhoto(id, room, photoId);
     }
 
     private static byte[] bytes(MultipartFile file) {
@@ -182,13 +188,13 @@ class InspectionController {
 
     @GetMapping("/inspection-runs/upcoming")
     InspectionRunService.UpcomingPage upcoming(@RequestParam(required = false) String block) {
-        return runs.upcoming(block);
+        return inspectionRuns.upcoming(block);
     }
 
     @GetMapping("/inspection-runs/{id}/rooms")
     InspectionRunService.RoomsPage rooms(@PathVariable String id, @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer pageSize) {
-        return runs.rooms(id, PageQuery.of(page, pageSize));
+        return inspectionRuns.rooms(id, PageQuery.of(page, pageSize));
     }
 
     /** Free items of the Block store that can replace a furniture item of the Room (itemId "furniture-<id>"). */
@@ -208,6 +214,12 @@ class InspectionController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void unreachable(@PathVariable String id, @PathVariable String room) {
         runs.unreachable(id, room);
+    }
+
+    @PostMapping("/inspection-runs/{id}/rooms/{room}/reopen")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void reopenRoom(@PathVariable String id, @PathVariable String room) {
+        runs.reopenRoom(id, room);
     }
 
     /** {@code confirmed}: the inspector reviewed the results and commits to them (kept in the Audit Log). */

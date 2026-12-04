@@ -171,7 +171,7 @@ export default function OpenRequests({ termId }) {
           </p>
         ) : (
           <Field label="Why (the students see it)" required>
-            {(id) => <Textarea id={id} rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />}
+            {(id) => <Textarea id={id} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}
           </Field>
         )}
       </Modal>

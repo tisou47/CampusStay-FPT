@@ -363,7 +363,7 @@ function CurrentRun({ run, base }) {
       {/* The engine's stages only matter while the run is moving; a committed run shows its result alone. */}
       {!committed && (
         <div className="py-1">
-          <Steps steps={pipeline} current={run.stage ?? 3} compact />
+          <Steps steps={pipeline} current={run.stage ?? 3} compact collapse />
         </div>
       )}
 

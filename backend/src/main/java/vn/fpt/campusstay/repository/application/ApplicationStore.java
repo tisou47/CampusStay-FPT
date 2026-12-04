@@ -116,6 +116,17 @@ public class ApplicationStore {
                 .param("from", List.copyOf(from)).update() > 0;
     }
 
+    /** A rejected Application always has its reason (ck_app_rejected). */
+    public boolean reject(long id, Set<String> from, String reason) {
+        return jdbc.sql("""
+                UPDATE app_application SET status = 'REJECTED', decision_note = left(:reason, 500), updated_at = :now,
+                       version = version + 1
+                WHERE id = :id AND status IN (:from)
+                """)
+                .param("reason", reason).param("now", Timestamp.from(Instant.now(clock))).param("id", id)
+                .param("from", List.copyOf(from)).update() > 0;
+    }
+
     public void event(long applicationId, String status, String text, String note, Long actorId) {
         jdbc.sql("""
                 INSERT INTO app_application_event (application_id, status, text, note, actor_id, at)

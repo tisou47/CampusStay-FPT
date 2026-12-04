@@ -879,7 +879,7 @@ export function FurnitureCharges() {
                 </div>
                 {s.unpaid > 0 && (
                   <div className="flex items-center justify-between gap-3">
-                    <dt className="text-fg-secondary">{t('Unpaid utility invoices')}</dt>
+                    <dt className="text-fg-secondary">{t('Unpaid invoices')}</dt>
                     <dd className="font-medium text-fg tabular">− {formatCurrency(s.unpaid)}</dd>
                   </div>
                 )}

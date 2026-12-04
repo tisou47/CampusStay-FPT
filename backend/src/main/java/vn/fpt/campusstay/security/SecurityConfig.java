@@ -41,13 +41,14 @@ public class SecurityConfig {
     private static final String[] STUDENT_POSTS = { "/applications", "/applications/roommate-check",
             "/applications/{id}/cancel", "/applications/{id}/withdraw", "/roommate-invitations/{id}/respond",
             "/round2-offers/{id}/respond", "/invoices/{id}/claim", "/invoices/{id}/payment/refresh",
-            "/maintenance-requests", "/maintenance-requests/{id}/confirm", "/room-changes", "/swaps",
+            "/maintenance-requests", "/maintenance-requests/{id}/confirm", "/maintenance-requests/{id}/withdraw",
+            "/room-changes", "/swaps",
             "/swap-board/posts/{id}/request", "/swap-invitations/{id}/respond" };
 
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, SessionService sessions) throws Exception {
         http
-                // Bearer tokens in a header, no cookies: CSRF does not apply.
+                // A bearer token or a cookie that counts only with a header CORS guards (SessionCookies): CSRF does not apply.
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> {
                 })
@@ -97,8 +98,8 @@ public class SecurityConfig {
      * In development the web app calls through the Vite proxy (same origin), so
      * CORS matters only when the API is served from another origin. Entries are
      * origin patterns, so one entry such as {@code https://campusstay-*-tisou.vercel.app}
-     * also admits the Vercel preview deployments. Auth is a bearer token, not a
-     * cookie, so an admitted origin still cannot act as a signed-in user.
+     * also admits the Vercel preview deployments. An admitted origin can act with
+     * the session cookie its own pages were given (kept per site), so list only the web's origins.
      * <p>An entry {@code regex:<pattern>} must match the whole origin: production lists only the shapes of this
      * project's Vercel previews, since a {@code *} also admits any project someone names to fit (BE-AUTH-09).
      */
@@ -118,7 +119,9 @@ public class SecurityConfig {
         };
         config.setAllowedOriginPatterns(entries.stream().filter(o -> !o.startsWith(REGEX)).toList());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", ShiftGate.ACK_HEADER));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", ShiftGate.ACK_HEADER,
+                SessionCookies.HEADER));
+        config.setAllowCredentials(true);
         config.setExposedHeaders(List.of("Content-Disposition", "X-Demo-Offset"));
         config.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

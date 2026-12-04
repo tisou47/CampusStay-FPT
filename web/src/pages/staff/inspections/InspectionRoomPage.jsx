@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, ArrowRight, CheckCheck, ClipboardCheck, FileText, Info, Save, Zap } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckCheck, ClipboardCheck, FileText, Info, RotateCcw, Save, Zap } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
 import { useScopeQuery } from '@/app/session'
@@ -152,6 +152,12 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
     },
   )
 
+  const reopen = useMutation(() => api.inspections.reopenRoom(run.id, room.room), {
+    invalidates: ['inspections'],
+    onSuccess: () => notify({ title: t('{room} is open again', { room: room.room }), message: 'Correct the results and save the room again.' }),
+    onError: (e) => notifyError(e, 'Could not reopen the room'),
+  })
+
   const checkedCount = items.filter((it) => {
     const r = results[it.id]
     return it.furniture ? Boolean(r?.condition) : r?.result && r.result !== 'Not checked'
@@ -205,6 +211,11 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
           >
             View and print report
           </Button>
+          {!sent && mine && ['Done', 'Not reachable'].includes(room.status) && (
+            <Button size="sm" icon={RotateCcw} onClick={() => reopen.run()} disabled={reopen.pending}>
+              Reopen room
+            </Button>
+          )}
           {!done && (
             <Button
               size="sm"

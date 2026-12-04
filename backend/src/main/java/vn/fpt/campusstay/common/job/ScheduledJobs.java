@@ -136,6 +136,19 @@ public class ScheduledJobs {
     }
 
     /**
+     * Work that replaces the data under the jobs (loading a demo stage): waits for the job running here and keeps the
+     * others waiting until it ends. The work itself must not run a job.
+     */
+    public <T> T paused(java.util.function.Supplier<T> work) {
+        oneAtATime.acquireUninterruptibly();
+        try {
+            return work.get();
+        } finally {
+            oneAtATime.release();
+        }
+    }
+
+    /**
      * Like {@link #run} for work that counts what it did (the demo clock's catch-up shows the counts).
      *
      * @return the count, or -1 when the run was skipped because another run holds the lock

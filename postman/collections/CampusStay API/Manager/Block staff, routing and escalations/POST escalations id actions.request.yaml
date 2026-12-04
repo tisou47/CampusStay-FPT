@@ -4,7 +4,7 @@ method: POST
 url: '{{baseUrl}}/escalations/:id/actions'
 order: 13000
 description: |-
-  `POST /escalations/{id}/actions` `{ action: 'reassign', assigneeId, note? }` or `{ action: 'temporary-bed', note? }`
+  `POST /escalations/{id}/actions` `{ action: 'reassign', assigneeId, note? }` or `{ action: 'temporary-bed', bedId?, note? }` → `204`. `temporary-bed` (W3-D5, BE-OPS-21) really moves the student's current-Term Allocation to a free Bed of their gender in another Room (`bedId` = Bed code or id; left out = the first free Bed, same Block first, fullest Room first), tells the student which Bed, and leaves the Room-Change Request open for the final decision. `409 NOT_RESIDENT` when the student holds no current-Term Bed, `409 NO_FREE_BED` when none is free, `409 BED_NOT_AVAILABLE` for a `bedId` that is not free
 
   Contract: `tools/postman/api-contract.md` › Manager › Block staff, routing and escalations
 pathVariables:
@@ -20,5 +20,6 @@ body:
     {
       "action": "",
       "assigneeId": "",
-      "note": ""
+      "note": "",
+      "bedId": ""
     }

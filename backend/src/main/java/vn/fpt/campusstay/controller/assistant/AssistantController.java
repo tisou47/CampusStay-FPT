@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -83,9 +84,12 @@ class AssistantController {
      * starts (validation, role, the hourly limit) are ordinary JSON errors.
      */
     @PostMapping("/chat/stream")
-    SseEmitter stream(@Valid @RequestBody ChatRequest body) {
+    SseEmitter stream(@Valid @RequestBody ChatRequest body, HttpServletResponse response) throws IOException {
         // On the request thread: it reads the signed-in student, their data and the request's language.
         AssistantService.Prepared prepared = assistant.prepare(turns(body));
+        // Sent here: written by the answer's thread they would race with the filters of this one (response headers are not thread-safe).
+        response.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE);
+        response.flushBuffer();
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT.toMillis());
         Thread.ofVirtual().name("assistant-stream").start(() -> {
             try {

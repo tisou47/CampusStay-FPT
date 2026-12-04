@@ -2,7 +2,7 @@ $kind: http-request
 name: '/handovers'
 method: GET
 url: '{{baseUrl}}/handovers?block={{block}}'
-order: 9000
+order: 11000
 description: |-
   Not described in `tools/postman/api-contract.md`: found only in the backend's OpenAPI document (operation `list_18` of `handover-controller`). Add it to the contract or remove it from the backend.
 queryParams:

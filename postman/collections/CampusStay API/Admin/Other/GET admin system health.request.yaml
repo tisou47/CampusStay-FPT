@@ -1,0 +1,9 @@
+$kind: http-request
+name: '/admin/system/health'
+method: GET
+url: '{{baseUrl}}/admin/system/health'
+order: 2000
+description: |-
+  `GET /admin/system/health` (Admin only; Staff, Manager and students get `403`) → `{ checkedAt, jobs: [{ job, lastStartedAt, lastFinishedAt, ok, running, errorClass, errorCode, failedLast24h }], serverErrorsLastHour, uploads: { files, bytes }, emailOutbox: { pending, failed, oldestPendingAt } }`. `jobs` lists every scheduled job that ran at least once (`sys_job_run`); `ok: null` while a run is in progress. `errorClass`/`errorCode` never hold personal data (the exception's class and, for an API error, its code). `serverErrorsLastHour` counts 5xx answers of the server that answers the call.
+
+  Contract: `tools/postman/api-contract.md` › Admin › Other

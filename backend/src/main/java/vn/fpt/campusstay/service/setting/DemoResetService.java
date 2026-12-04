@@ -34,6 +34,7 @@ import vn.fpt.campusstay.common.audit.ActorResolver;
 import vn.fpt.campusstay.common.audit.AuditLog;
 import vn.fpt.campusstay.common.demo.DemoData;
 import vn.fpt.campusstay.common.demo.DemoScripts;
+import vn.fpt.campusstay.common.job.ScheduledJobs;
 import vn.fpt.campusstay.config.DemoProperties;
 import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.exception.ApiException;
@@ -161,12 +162,14 @@ public class DemoResetService {
     private final DemoClockService demoClock;
     private final DemoLoadProgress progress;
     private final ActorResolver actors;
+    private final ScheduledJobs jobs;
     private final TransactionTemplate tx;
     private final ExecutorService runner = Executors.newSingleThreadExecutor(r -> new Thread(r, "demo-load"));
 
     public DemoResetService(JdbcClient jdbc, JdbcTemplate template, CurrentUser currentUser, DemoProperties properties,
             List<DemoData> parts, AuditLog audit, Clock clock, DemoClockService demoClock, DemoLoadProgress progress,
-            ActorResolver actors, PlatformTransactionManager txManager) {
+            ActorResolver actors, PlatformTransactionManager txManager, ScheduledJobs jobs) {
+        this.jobs = jobs;
         this.demoClock = demoClock;
         this.progress = progress;
         this.actors = actors;
@@ -291,7 +294,8 @@ public class DemoResetService {
     private void load(String code, Actor actor) {
         long began = System.nanoTime();
         try {
-            Map<String, Long> counts = tx.execute(status -> loadInTransaction(code, actor));
+            // A job reading the old Terms while they are replaced would break on their keys (T2).
+            Map<String, Long> counts = jobs.paused(() -> tx.execute(status -> loadInTransaction(code, actor)));
             // Outside the transaction (VACUUM cannot run in one): the rows deleted and loaded are cleaned up now.
             timed(code, progress.current().steps(), "Cleaning up the database", "Dọn dẹp cơ sở dữ liệu",
                     () -> template.execute("VACUUM (ANALYZE)"));

@@ -1,0 +1,17 @@
+$kind: http-request
+name: '/privacy/erasure-requests'
+method: GET
+url: '{{baseUrl}}/privacy/erasure-requests'
+order: 10000
+description: |-
+  Not described in `tools/postman/api-contract.md`: found only in the backend's OpenAPI document (operation `requests` of `privacy-controller`). Add it to the contract or remove it from the backend.
+queryParams:
+  - key: status
+    value: ''
+    disabled: true
+  - key: page
+    value: '1'
+    disabled: true
+  - key: pageSize
+    value: '20'
+    disabled: true

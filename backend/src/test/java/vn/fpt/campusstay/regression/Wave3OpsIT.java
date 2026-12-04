@@ -35,7 +35,8 @@ import vn.fpt.campusstay.service.assistant.AssistantModel;
 import vn.fpt.campusstay.service.auth.AuthRateLimiter;
 
 /** Wave 4 D1 and D2 on the security branch: jobs on one server at a time, limits in the database, system health. */
-@SpringBootTest(properties = "campusstay.assistant.base-url=http://model.test")
+@SpringBootTest(properties = { "campusstay.assistant.base-url=http://model.test", "spring.mail.host=localhost",
+        "spring.mail.port=1" })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(PostgresTestcontainer.class)
@@ -87,6 +88,28 @@ class Wave3OpsIT {
         assertThat(acted).hasValue(1);
         assertThat(jobs.run("test.job", acted::incrementAndGet)).isTrue(); // the lock was released
         assertThat(r.count("SELECT count(*) FROM sys_job_run WHERE job = 'test.job' AND ok")).isEqualTo(2);
+    }
+
+    /** TC-CFG-646 (T2): no job runs while a demo stage replaces the data under it. */
+    @Test
+    void jobsWaitWhilePaused() throws Exception {
+        CountDownLatch inside = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<Boolean> load = CompletableFuture.supplyAsync(() -> jobs.paused(() -> {
+            inside.countDown();
+            try {
+                return release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        }));
+        assertThat(inside.await(10, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<Boolean> job = CompletableFuture.supplyAsync(() -> jobs.run("test.paused", () -> { }));
+        Thread.sleep(300);
+        assertThat(job).isNotDone();
+        release.countDown();
+        assertThat(load.get(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(job.get(10, TimeUnit.SECONDS)).isTrue();
     }
 
     /**
@@ -168,6 +191,12 @@ class Wave3OpsIT {
                 .andExpect(jsonPath("$.uploads.bytes").isNumber())
                 .andExpect(jsonPath("$.emailOutbox.pending").isNumber())
                 .andExpect(jsonPath("$.serverErrorsLastHour").isNumber());
+    }
+
+    /** TC-CFG-647: the public health answer does not sign in to the mail server: each call cost seconds and a Gmail login. */
+    @Test
+    void healthDoesNotCallTheMailServer() throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/actuator/health")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
     }
 
     /** TC-CFG-302: D2: system health and metrics are for the Admin only. */

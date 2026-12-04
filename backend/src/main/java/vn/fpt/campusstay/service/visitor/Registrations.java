@@ -18,7 +18,7 @@ final class Registrations {
      * Cancels a live registration of an open Family Day none of whose guests came in: the guests' passes stop working
      * and their places in the time slot are freed. The caller holds the Family Day's lock.
      */
-    static void cancel(JdbcClient jdbc, FamilyDays days, Day day, Registration r, long by, String reason, Instant now) {
+    static void cancel(JdbcClient jdbc, FamilyDays days, Day day, Registration r, Long by, String reason, Instant now) {
         if (!r.status().equals("APPROVED")) {
             throw ApiException.conflict("REGISTRATION_CANCELLED", "This registration is already cancelled.");
         }

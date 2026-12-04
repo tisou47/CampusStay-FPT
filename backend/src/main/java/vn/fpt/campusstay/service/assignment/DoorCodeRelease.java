@@ -76,6 +76,18 @@ public class DoorCodeRelease {
         this.clock = clock;
     }
 
+    /**
+     * SQL on an Allocation {@code a}: another student still lives in its Bed and has no Bed of their own in that Term
+     * (two residents who exchange Beds at the turnover do not wait for each other).
+     */
+    static final String BED_OCCUPIED = """
+            EXISTS (SELECT 1 FROM asg_allocation o
+                    WHERE o.bed_id = a.bed_id AND o.student_id <> a.student_id AND o.status = 'ACTIVE'
+                      AND o.resident_at IS NOT NULL
+                      AND NOT EXISTS (SELECT 1 FROM asg_allocation m WHERE m.student_id = o.student_id
+                                      AND m.term_id = a.term_id AND m.status = 'ACTIVE' AND m.bed_id <> a.bed_id))
+            """;
+
     /** The Balance was paid (same transaction as the payment). */
     @EventListener
     void on(PaymentConfirmed e) {
@@ -117,7 +129,7 @@ public class DoorCodeRelease {
 
     /**
      * An approved late check-in waits for the student: the door code and the check-in inventory open on the day they
-     * asked to arrive (or the approved deadline, if earlier), unless Staff recorded that they arrived (V162).
+     * asked to arrive (or the approved deadline, if earlier), unless Staff recorded that they arrived (V182).
      * {@code a} is the Allocation's alias; the query binds {@code :today} (campus date).
      */
     static final String LATE_ARRIVAL_HELD = """
@@ -194,7 +206,8 @@ public class DoorCodeRelease {
                 WHERE a.status = 'ACTIVE' AND a.code_released_at IS NULL
                   AND NOT EXISTS (SELECT 1 FROM asg_termination t WHERE t.allocation_id = a.id AND t.status = 'OVERDUE')
                   AND NOT EXISTS (SELECT 1 FROM asg_late_check_in l WHERE l.allocation_id = a.id AND l.status IN ('PENDING', 'REJECTED'))
-                  AND NOT """ + " " + LATE_ARRIVAL_HELD + filter + " ORDER BY a.id FOR UPDATE OF a SKIP LOCKED");
+                  AND NOT """ + " " + LATE_ARRIVAL_HELD + " AND NOT (" + BED_OCCUPIED + ")" + filter
+                + " ORDER BY a.id FOR UPDATE OF a SKIP LOCKED");
         spec = spec.param("today", LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE)));
         if (by != null) {
             spec = spec.param("ids", ids);

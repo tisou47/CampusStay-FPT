@@ -53,6 +53,9 @@ management:
     health:
       probes:
         enabled: true
+  health:
+    mail:
+      enabled: false   # /actuator/health is public: each call signed in to Gmail and took seconds (the outbox shows mail trouble)
 
 springdoc:
   # Off unless the dev profile turns them on: production does not publish the API map (BE-AUTH-07).
@@ -128,6 +131,7 @@ campusstay:
     # the event stream open for two of these: a retry after Chinese script).
     stream-timeout: 3m
     requests-per-hour: 30
+    max-concurrent: 4                 # answers written at once, every student together
     context-tokens: 12288             # the guide, the student's data and the recent turns
   push:
     fcm-credentials-file: ${FIREBASE_CREDENTIALS_FILE:}   # Firebase service account key; blank = push off

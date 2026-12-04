@@ -136,7 +136,7 @@ The base data (`db/seed`) adds 8 Blocks with their Rooms and Beds, the Room Type
    In psql (paste the hash between the quotes): `UPDATE auth_user SET password_hash = '<hash>';` then `\q`.
 
 ### 1.11 Backups
-`mkdir -p /opt/campusstay/backups` (the cron line logs there), then `crontab -e` as `deploy` and add the line from the top of [`backup.sh`](backup.sh). It writes a database dump and an archive of the uploaded files (receipts, photos) and keeps the newest 14 of each on the VPS. A backup on the same machine does not survive losing it: copy them to your computer now and then, and take a provider snapshot before risky changes:
+`mkdir -p /opt/campusstay/backups` (the cron line logs there), then `crontab -e` as `deploy` and add the line from the top of [`backup.sh`](backup.sh). It writes a database dump and an archive of the uploaded files (receipts, photos) and keeps the newest 14 of each on the VPS. A backup on the same machine does not survive losing it. Create a private container in an Azure storage account, a SAS URL of it with *Create* and *Write* only, and put it in `.env` as `BACKUP_BLOB_URL=…`: each daily backup is then copied there too. Without it, copy them to your computer now and then, and take a provider snapshot before risky changes:
 `scp "deploy@<API_DOMAIN>:/opt/campusstay/backups/*-<stamp>*" .`
 
 ## 2. One-time setup: Vercel (web)
@@ -234,6 +234,8 @@ Nothing is deployed by hand: merging into `main` is the deploy.
 | A setting (`.env` on the server) | Not in Git: edit `/opt/campusstay/.env`, then `docker compose up -d` | `docker compose ps` |
 | A Vercel variable (`VITE_*`) | Baked in at build time: redeploy the production deployment | Vercel → Deployments |
 
+A deploy does not refuse requests: the old API finishes those in progress (up to 40 s), and Caddy holds new ones for up to 90 s until the new API answers. Users notice a slower answer, not an error. The deploy reloads Caddy first, so a change of the `Caddyfile` also takes effect.
+
 A failing `mvn verify` stops the run before the image, so the running version stays. Roll back with §4 (`API_TAG=<older sha>`) or Vercel → Deployments → an older one → Promote.
 
 ### 6.2 What to check, and how often
@@ -312,6 +314,6 @@ GitHub (1.8): `VM_HOST` = the DNS name, `VM_USER` = `deploy`, `API_DOMAIN` = the
 | Task | How |
 |---|---|
 | psql | `docker run --rm -it postgres:17-alpine psql "host=campusstay-db.postgres.database.azure.com dbname=campusstay user=campusstay sslmode=require"` |
-| Backups | Azure keeps 7 days with point-in-time restore (server → Backup and restore → Restore creates a new server; point `DB_URL` at it). `backup.sh` still archives the uploaded files |
+| Backups | Azure keeps 7 days with point-in-time restore (server → Backup and restore → Restore creates a new server; point `DB_URL` at it). `backup.sh` also dumps the database into `backups/` (a failed dump only warns) and archives the uploaded files; copy both off the VM weekly (§1.11) |
 | One-off dump | `docker run --rm -e PGPASSWORD="$(grep ^DB_PASSWORD= .env \| cut -d= -f2-)" postgres:17-alpine pg_dump -Fc "host=campusstay-db.postgres.database.azure.com dbname=campusstay user=campusstay sslmode=require" > backups/manual.dump` (the password stays out of the shell history) |
 | Stop paying | Delete the resource group `campusstay` (VM, IP, disk and database together) |

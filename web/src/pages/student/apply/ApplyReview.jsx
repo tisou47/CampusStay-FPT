@@ -41,6 +41,7 @@ export default function ApplyReview() {
   const twoBed = isTwoBed(roomType)
   const usePrefs = twoBed && draft.roommate.mode === 'auto' && draft.roommate.preferencesOn
 
+  const [leaving, setLeaving] = useState(false)
   const submit = useMutation(
     () =>
       api.applications.create({
@@ -59,6 +60,7 @@ export default function ApplyReview() {
       }),
     {
       onSuccess: (result) => {
+        setLeaving(true)
         clearDraft()
         invalidate('home', 'applications', 'invoices')
         notify({
@@ -80,6 +82,7 @@ export default function ApplyReview() {
     <WizardLayout
       wizard={wizard}
       stepKey="review"
+      leaving={leaving}
       actions={
         <WizardActions
           backTo={wizard.prev('review')}

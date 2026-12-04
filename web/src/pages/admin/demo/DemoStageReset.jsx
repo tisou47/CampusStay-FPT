@@ -18,6 +18,7 @@ export default function DemoStageReset({ stage, onClose, onStarted }) {
       onClose()
       onStarted()
     },
+    onError: () => {},
   })
   return (
     <Modal

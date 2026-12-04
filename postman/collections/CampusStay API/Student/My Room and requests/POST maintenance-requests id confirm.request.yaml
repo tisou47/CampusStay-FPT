@@ -2,9 +2,9 @@ $kind: http-request
 name: '/maintenance-requests/{id}/confirm'
 method: POST
 url: '{{baseUrl}}/maintenance-requests/:id/confirm'
-order: 10000
+order: 11000
 description: |-
-  `POST /maintenance-requests/{id}/confirm` `{ fixed, comment? }` → `204`
+  `POST /maintenance-requests/{id}/confirm` `{ fixed, comment? }` → `204`; `fixed: false` reopens it with a new deadline
 
   Contract: `tools/postman/api-contract.md` › Student › My Room and requests
 pathVariables:

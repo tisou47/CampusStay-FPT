@@ -2,7 +2,7 @@ $kind: http-request
 name: '/applications/bulk-review'
 method: POST
 url: '{{baseUrl}}/applications/bulk-review'
-order: 4000
+order: 5000
 description: |-
   `POST /applications/bulk-review` `{ ids, decision }` → `{ approved, skipped }`
 

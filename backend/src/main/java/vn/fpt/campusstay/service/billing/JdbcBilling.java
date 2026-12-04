@@ -20,6 +20,9 @@ import java.util.Set;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import vn.fpt.campusstay.exception.ApiException;
+import vn.fpt.campusstay.event.PaymentClaimRejected;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -113,7 +116,7 @@ class JdbcBilling implements Billing {
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordMeterCut(long roomId, String room, BigDecimal electricity, BigDecimal water, String reason,
             Long allocationId, long recordedBy, String fieldPrefix) {
-        settlements.checkReading(roomId, room, electricity, water, fieldPrefix);
+        settlements.checkReading(roomId, room, electricity, water, fieldPrefix, true);
         jdbc.sql("""
                 INSERT INTO bil_meter_cut (room_id, cut_date, electricity, water, reason, allocation_id, recorded_by)
                 VALUES (:room, :day, :electricity, :water, :reason, :allocation, :by)
@@ -345,14 +348,14 @@ class JdbcBilling implements Billing {
     @Override
     @Transactional(readOnly = true)
     public boolean hasOverdueInvoice(long studentId) {
-        return jdbc.sql("SELECT count(*) FROM bil_invoice WHERE student_id = :student AND status = 'OVERDUE'")
+        return jdbc.sql("SELECT count(*) FROM bil_invoice i WHERE i.student_id = :student AND " + InvoiceStore.DEBT)
                 .param("student", studentId).query(Long.class).single() > 0;
     }
 
     @Override
     @Transactional(readOnly = true)
     public long studentsWithOverdueInvoice() {
-        return jdbc.sql("SELECT count(DISTINCT student_id) FROM bil_invoice WHERE status = 'OVERDUE'")
+        return jdbc.sql("SELECT count(DISTINCT i.student_id) FROM bil_invoice i WHERE " + InvoiceStore.DEBT)
                 .query(Long.class).single();
     }
 
@@ -491,6 +494,16 @@ class JdbcBilling implements Billing {
         return Optional.of(new RefundRequested(id, invoice.amount()));
     }
 
+    /** Money that pays no Invoice (an excess, a short or double transfer) goes back; no refund rule takes part of it. */
+    RefundRequested refundTransfer(long invoiceId, long sourceId, long amount, String reason) {
+        InvoiceStore.Invoice invoice = invoices.find(invoiceId, true).orElseThrow();
+        long id = insertRefund(new RefundDraft(invoice.termId(), invoice.studentId(), invoice.buildingId(), null,
+                "OTHER", sourceId, reason, null, amount, amount, false));
+        audit.record("REFUND_REQUESTED", AuditLog.Tone.INFO, "Invoice", invoice.id(), invoice.code(),
+                Map.of("amount", amount, "source", "OTHER", "status", "Pending"));
+        return new RefundRequested(id, amount);
+    }
+
     private record RefundDraft(long termId, long studentId, Long buildingId, Long invoiceId, String sourceType,
             long sourceId, String reason, Long ruleId, long paid, long amount, boolean automatic) {
     }
@@ -537,7 +550,7 @@ class JdbcBilling implements Billing {
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordMeterCutOn(long roomId, String room, LocalDate day, BigDecimal electricity, BigDecimal water,
             String reason, Long allocationId, long recordedBy) {
-        settlements.checkReading(roomId, room, electricity, water, "");
+        settlements.checkReading(roomId, room, electricity, water, "", false);
         jdbc.sql("""
                 INSERT INTO bil_meter_cut (room_id, cut_date, electricity, water, reason, allocation_id, recorded_by)
                 VALUES (:room, :day, :electricity, :water, :reason, :allocation, :by)
@@ -555,7 +568,7 @@ class JdbcBilling implements Billing {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = ApiException.class) // callers estimate again without the reading
     public Settlement estimateCheckOut(SettlementRequest request) {
         return settlements.compute(request).settlement();
     }
@@ -576,13 +589,7 @@ class JdbcBilling implements Billing {
                 .param("room", r.roomId()).param("day", LocalDate.ofInstant(now, TimeConfig.CAMPUS_ZONE))
                 .param("electricity", r.electricity()).param("water", r.water()).param("allocation", r.allocationId())
                 .param("by", recordedBy).update();
-        if (!computed.unpaidUtilityIds().isEmpty()) {
-            jdbc.sql("""
-                    UPDATE bil_invoice SET status = 'VOID', voided_reason = 'Settled from the Utility Deposit at check-out',
-                           updated_at = :now, version = version + 1
-                    WHERE id IN (:ids) AND status IN ('UNPAID', 'OVERDUE')
-                    """).param("now", Timestamp.from(now)).param("ids", computed.unpaidUtilityIds()).update();
-        }
+        settleFromDeposit(computed.unpaidIds(), now);
         TermSummary term = term(r.termId());
         Optional<Long> refundId = Optional.empty();
         Optional<IssuedInvoice> invoice = Optional.empty();
@@ -599,7 +606,7 @@ class JdbcBilling implements Billing {
                 lines.add(Map.of("label", "Final utility share " + s.periodLabel(), "amount", s.share()));
             }
             if (s.unpaid() > 0) {
-                lines.add(Map.of("label", "Unpaid utility Invoices", "amount", s.unpaid()));
+                lines.add(Map.of("label", "Unpaid Invoices", "amount", s.unpaid()));
             }
             if (s.damage() > 0) {
                 lines.add(Map.of("label", "Damage charge", "amount", s.damage()));
@@ -614,6 +621,62 @@ class JdbcBilling implements Billing {
                     now.plus(Duration.ofDays(utility.prices().paymentDueDays())), "Check-out · Room " + r.room())));
         }
         return new SettledCheckOut(s, refundId, invoice);
+    }
+
+    private void settleFromDeposit(Collection<Long> invoiceIds, Instant now) {
+        if (!invoiceIds.isEmpty()) {
+            jdbc.sql("""
+                    UPDATE bil_invoice SET status = 'VOID', voided_reason = 'Settled from the Utility Deposit at check-out',
+                           updated_at = :now, version = version + 1
+                    WHERE id IN (:ids) AND status IN ('UNPAID', 'OVERDUE')
+                    """).param("now", Timestamp.from(now)).param("ids", List.copyOf(invoiceIds)).update();
+        }
+    }
+
+    /**
+     * The claim that held a check-out refund was rejected (same transaction): the debt is taken from the refund; what
+     * the refund does not cover becomes the check-out balance.
+     */
+    @EventListener
+    void on(PaymentClaimRejected e) {
+        if (!CheckOutSettlements.SETTLED_TYPES.contains(e.type())) {
+            return;
+        }
+        record Held(long id, long termId, Long buildingId, long allocationId, long amount) {
+        }
+        Optional<Held> held = jdbc.sql("""
+                SELECT id, term_id, building_id, source_id, amount FROM bil_refund
+                WHERE student_id = :s AND source_type = 'CHECK_OUT' AND status IN ('PENDING', 'APPROVED')
+                ORDER BY id DESC LIMIT 1 FOR UPDATE
+                """).param("s", e.studentId())
+                .query((rs, i) -> new Held(rs.getLong("id"), rs.getLong("term_id"),
+                        rs.getObject("building_id", Long.class), rs.getLong("source_id"), rs.getLong("amount")))
+                .optional();
+        if (held.isEmpty()) {
+            return;
+        }
+        Held r = held.get();
+        Instant now = Instant.now(clock);
+        long left = r.amount() - e.amount();
+        settleFromDeposit(List.of(e.invoiceId()), now);
+        if (left > 0) {
+            jdbc.sql("UPDATE bil_refund SET amount = :left, version = version + 1 WHERE id = :id").param("left", left)
+                    .param("id", r.id()).update();
+        } else {
+            jdbc.sql("""
+                    UPDATE bil_refund SET status = 'REJECTED', note = :note, decided_at = :now, version = version + 1
+                    WHERE id = :id
+                    """).param("note", "Used for the unpaid Invoice " + e.invoiceCode()).param("now", Timestamp.from(now))
+                    .param("id", r.id()).update();
+        }
+        if (left < 0) {
+            issueCharge(new ChargeRequest(r.termId(), e.studentId(), r.allocationId(), r.buildingId(), "DAMAGE",
+                    "Check-out balance", -left, List.of(new ChargeLine("Unpaid Invoices", e.amount()),
+                            new ChargeLine("Utility Deposit held", -r.amount())),
+                    now.plus(Duration.ofDays(utility.prices().paymentDueDays())), "Check-out"));
+        }
+        audit.record("CHECK_OUT_REFUND_REDUCED", AuditLog.Tone.WARNING, "Refund", r.id(), e.invoiceCode(),
+                Map.of("from", r.amount(), "to", Math.max(0, left)));
     }
 
     @Override

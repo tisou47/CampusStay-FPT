@@ -122,7 +122,7 @@ class Wave3AssignmentRegressionIT {
                 UPDATE asg_proposal_item SET building_id = NULL, bed_id = NULL, issue_code = 'NO_BED', issue_tone = 'WARNING'
                 WHERE run_id = :run AND application_id = (SELECT id FROM app_application WHERE code = :c)
                 """).param("run", runId).param("c", apps.get(1).id()).update();
-        r.postJson("/assignment-runs/" + run + "/commit", r.manager(), "{\"block\":\"A\"}").andExpect(status().is2xxSuccessful());
+        r.postJson("/assignment-runs/" + run + "/commit", r.manager(), "{\"block\":\"A\",\"reason\":\"Test\"}").andExpect(status().is2xxSuccessful());
         assertThat(jdbc.sql("SELECT status FROM app_application WHERE code = :c").param("c", apps.get(1).id())
                 .query(String.class).single()).isEqualTo("WAITLISTED");
     }
