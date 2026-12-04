@@ -32,7 +32,7 @@ class PushSenderConfig {
 
     @Bean
     PushSender pushSender(@Value("${campusstay.push.fcm-credentials-file:}") String credentialsFile, JsonMapper json,
-            Clock clock) {
+            @RealClock Clock clock) {
         if (credentialsFile == null || credentialsFile.isBlank()) {
             log.warn("FIREBASE_CREDENTIALS_FILE is not set: push notifications are skipped (in-app ones still work)");
             return (token, title, body, link) -> PushSender.Outcome.FAILED;
