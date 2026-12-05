@@ -1280,3 +1280,6 @@ You already sent a swap invitation this Term. Only one is allowed. ⟶ Bạn đ�
 You have a room change in progress. Cancel it before you swap. ⟶ Bạn đang có một yêu cầu đổi phòng. Hãy hủy nó trước khi hoán đổi.
 You already agreed to a swap this Term. ⟶ Bạn đã đồng ý một yêu cầu hoán đổi trong học kỳ này.
 This swap is decided or closed, so it can no longer be cancelled. ⟶ Yêu cầu hoán đổi này đã được quyết định hoặc đã đóng nên không thể hủy nữa.
+Choose the electricity or the water meter. ⟶ Hãy chọn đồng hồ điện hoặc công tơ nước.
+Take a photo of the electricity meter. ⟶ Hãy chụp ảnh đồng hồ điện.
+Take a photo of the water meter. ⟶ Hãy chụp ảnh công tơ nước.

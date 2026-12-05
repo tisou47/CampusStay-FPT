@@ -224,23 +224,22 @@ class DeskRegressionIT {
         assertThat((List<Object>) JsonPath.read(desk, "$.items[?(@.studentReportedNote == 'Leg cracked')].studentReportedPhotos[*]"))
                 .hasSize(1);
 
-        String meters = "{\"electricity\":1234.5,\"water\":56}";
-        mvc.perform(put("/students/me/check-out/meters").header(HttpHeaders.AUTHORIZATION, student)
-                .contentType(MediaType.APPLICATION_JSON).content(meters))
-                .andExpect(status().isBadRequest()); // a photo of the meters first
         mvc.perform(multipart("/students/me/check-out/meters/photos")
-                .file(new MockMultipartFile("photo", "meters.png", "image/png", PNG))
+                .file(new MockMultipartFile("photo", "meter.png", "image/png", PNG)).param("meter", "GAS")
                 .header(HttpHeaders.AUTHORIZATION, student))
-                .andExpect(status().isOk());
-        mvc.perform(put("/students/me/check-out/meters").header(HttpHeaders.AUTHORIZATION, student)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"electricity\":-1,\"water\":56}"))
-                .andExpect(status().isBadRequest());
-        mvc.perform(put("/students/me/check-out/meters").header(HttpHeaders.AUTHORIZATION, student)
-                .contentType(MediaType.APPLICATION_JSON).content(meters))
-                .andExpect(status().isOk());
+                .andExpect(status().isBadRequest()); // the electricity or the water meter only
+        for (String meter : List.of("ELECTRICITY", "ELECTRICITY", "WATER")) {
+            mvc.perform(multipart("/students/me/check-out/meters/photos")
+                    .file(new MockMultipartFile("photo", "meter.png", "image/png", PNG)).param("meter", meter)
+                    .header(HttpHeaders.AUTHORIZATION, student))
+                    .andExpect(status().isOk());
+        }
         String desk2 = RegressionSupport.body(r.getAs("/check-outs/" + allocation + "/furniture", r.bearer(TestAuth.STAFF_A)));
-        assertThat(((Number) JsonPath.read(desk2, "$.studentMeters.electricity")).doubleValue()).isEqualTo(1234.5);
-        assertThat((List<Object>) JsonPath.read(desk2, "$.studentMeters.photos")).hasSize(1);
+        assertThat((String) JsonPath.read(desk2, "$.studentMeters.electricity.url")).isNotBlank();
+        assertThat((String) JsonPath.read(desk2, "$.studentMeters.water.url")).isNotBlank();
+        long meterPhotos = jdbc.sql("SELECT count(*) FROM asg_furniture_report_photo WHERE allocation_id = :a AND meter IS NOT NULL")
+                .param("a", allocation).query(Long.class).single();
+        assertThat(meterPhotos).as("a retaken meter photo replaces the earlier one").isEqualTo(2);
         assertThat((List<Object>) JsonPath.read(desk2, "$.items[?(@.studentReportedNote == 'Leg cracked')].studentReportedPhotos[*]"))
                 .as("a meter photo is not an item's photo").hasSize(1);
 
@@ -275,8 +274,9 @@ class DeskRegressionIT {
                 .andExpect(status().isOk());
         String desk3 = RegressionSupport.body(r.getAs("/check-outs/" + allocation + "/furniture", r.bearer(TestAuth.STAFF_A)));
         assertThat((String) JsonPath.read(desk3, "$.declarationSubmittedAt")).isNotNull();
-        mvc.perform(put("/students/me/check-out/meters").header(HttpHeaders.AUTHORIZATION, student)
-                .contentType(MediaType.APPLICATION_JSON).content(meters))
+        mvc.perform(multipart("/students/me/check-out/meters/photos")
+                .file(new MockMultipartFile("photo", "meter.png", "image/png", PNG)).param("meter", "WATER")
+                .header(HttpHeaders.AUTHORIZATION, student))
                 .andExpect(status().isConflict()); // final once submitted
     }
 

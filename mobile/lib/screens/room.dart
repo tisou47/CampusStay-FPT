@@ -735,15 +735,13 @@ class _CheckOutCardState extends State<_CheckOutCard> {
     final leaving = next?.str('state') == 'Not continuing';
     final c = _charges;
     final saved = c?.flag('saved') ?? false;
-    final claims = c?.objects('claims').where((x) => x.str('status') == 'Pending').length ?? 0;
-    final agreed = c?.str('agreedAt') != null;
-    final checkedOut = termination?.str('status') == 'Checked out';
-    if (termination == null && !leaving && !saved && claims == 0) return const SizedBox.shrink();
+    final submittedAt = c?.str('declarationSubmittedAt');
+    final checkedOut = termination?.str('status') == 'Checked out' || c?.str('checkedOutAt') != null;
+    if (termination == null && !leaving && !saved && !checkedOut) return const SizedBox.shrink();
     final by = termination?.str('moveOutBy') ?? next?.obj('window')?.str('checkOutBy') ?? next?.str('checkOutBy');
     final declared = (widget.furniture ?? const <Json>[]).where((i) => i.str('reportedCondition') != null).length;
 
     return Panel(
-      border: claims > 0 || (saved && !agreed) ? Tone.warning.mark.withValues(alpha: 0.5) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
@@ -767,10 +765,10 @@ class _CheckOutCardState extends State<_CheckOutCard> {
                 child: Tag(
                   checkedOut
                       ? t('Checked out', 'Đã trả phòng')
-                      : agreed
-                      ? t('Charges agreed', 'Đã đồng ý khoản đền')
+                      : submittedAt != null
+                      ? t('Declaration submitted', 'Đã nộp kê khai')
                       : t('Check-out period', 'Đang trong kỳ trả phòng'),
-                  tone: checkedOut || agreed ? Tone.success : Tone.warning,
+                  tone: checkedOut ? Tone.success : (submittedAt != null ? Tone.info : Tone.warning),
                 ),
               ),
             ],
@@ -790,30 +788,20 @@ class _CheckOutCardState extends State<_CheckOutCard> {
           else if (leaving && next?.str('endReason') != null)
             InfoRow(icon: Icons.info_outline, name: t('Reason', 'Lý do'), value: label(next!.str('endReason'))),
           // The steps of the check-out are on the Check-out page (one list, not a second one here).
-          if (claims > 0)
-            Alert(
-              tone: Tone.warning,
-              title: t('Confirm or decline the damage', 'Xác nhận hoặc từ chối hư hỏng'),
-              body: t(
-                'Staff ask you to confirm damage to a shared item.',
-                'Nhân viên đề nghị bạn xác nhận hư hỏng một món đồ chung.',
-              ),
-            )
-          else if (saved && !agreed)
-            Alert(
-              tone: Tone.warning,
-              title: t('Read the charges and agree', 'Hãy xem khoản đền và bấm đồng ý'),
-              body: t(
-                'Staff can complete your check-out once you agree.',
-                'Nhân viên hoàn tất trả phòng sau khi bạn đồng ý.',
-              ),
-            ),
-          if (saved || claims > 0)
+          if (checkedOut)
             BusyButton(
-              label: t('View furniture charges', 'Xem tiền đền nội thất'),
+              label: t('View the settlement', 'Xem kết quả quyết toán'),
               icon: Icons.receipt_long_outlined,
-              outlined: !(claims > 0 || (saved && !agreed)),
+              outlined: true,
               onPressed: () => widget.open(const CheckOutScreen()),
+            )
+          else if (submittedAt != null)
+            Text(
+              t(
+                'Staff check your Room and confirm your check-out; you get a notification with the settlement.',
+                'Nhân viên sẽ kiểm tra phòng và xác nhận trả phòng; bạn sẽ nhận thông báo kết quả quyết toán.',
+              ),
+              style: const TextStyle(fontSize: 13.5, color: Tokens.fgSecondary),
             )
           else if (!checkedOut)
             Text(

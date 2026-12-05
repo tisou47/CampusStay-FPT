@@ -8,10 +8,10 @@ import 'handover.dart';
 
 /// Check-out (the student's side of the check-out at the desk, mirroring the check-in inventory): the check-out period
 /// (the stay's end and the day to check out by), the student's check-out declaration of each item of the Bed and the
-/// shared items (Good by default; worn, damaged or missing with a note), Staff's check at the desk, the furniture
-/// charges with the Utility Deposit settlement to answer, and the end (checked out, the refund).
+/// shared items (Good by default; worn, damaged or missing with a note) with a photo of each meter, Staff's check of
+/// the Room, and the end (checked out: the furniture charges and the Utility Deposit settlement, read-only).
 /// `GET /students/me/allocation`, `GET /students/me/furniture`, `PUT /students/me/furniture/report`,
-/// `GET /students/me/check-out` (+ `/agree`, `/students/me/damage-claims/{id}` through [FurnitureCharges]).
+/// `GET /students/me/check-out`, `POST /students/me/check-out/meters/photos`, `POST /students/me/check-out/submit`.
 class CheckOutScreen extends StatelessWidget {
   const CheckOutScreen({super.key});
 
@@ -93,8 +93,6 @@ class _CheckOutState extends State<_CheckOut> {
     final next = a?.obj('nextTerm');
     final leaving = termination != null || next?.str('state') == 'Not continuing';
     final saved = c?.flag('saved') ?? false;
-    final claims = c?.objects('claims').where((x) => x.str('status') == 'Pending').length ?? 0;
-    final agreed = c?.str('agreedAt') != null;
     final checkedOut = termination?.str('status') == 'Checked out' || c?.str('checkedOutAt') != null;
     final declared = _items.where((i) => i.str('reportedCondition') != null).length;
     final submittedAt = c?.str('declarationSubmittedAt');
@@ -103,35 +101,10 @@ class _CheckOutState extends State<_CheckOut> {
     final form = Cards(
       children: [
         if (checkedOut) _Done(charges: c),
-        _Period(allocation: a, leaving: leaving, checkedOut: checkedOut, agreed: agreed),
-        _Steps(
-          declared: declared,
-          submittedAt: submittedAt,
-          saved: saved,
-          claims: claims,
-          agreed: agreed,
-          checkedOut: checkedOut,
-        ),
-        if (!saved && !checkedOut) _StaffCheck(declared: declared, submittedAt: submittedAt),
-        if (claims > 0)
-          Alert(
-            tone: Tone.warning,
-            title: t('Confirm or decline the damage', 'Xác nhận hoặc từ chối hư hỏng'),
-            body: t(
-              'Staff ask you to confirm damage to a shared item. Answer it in the charges below.',
-              'Nhân viên đề nghị bạn xác nhận hư hỏng một món đồ chung. Hãy trả lời ở phần khoản đền bên dưới.',
-            ),
-          )
-        else if (saved && !agreed && !checkedOut && c?.obj('dispute')?.str('status') != 'Open')
-          Alert(
-            tone: Tone.warning,
-            title: t('Read the charges and agree', 'Hãy xem khoản đền và bấm đồng ý'),
-            body: t(
-              'Staff can complete your check-out once you agree.',
-              'Nhân viên hoàn tất trả phòng sau khi bạn đồng ý.',
-            ),
-          ),
-        if (c != null && (saved || claims > 0)) FurnitureCharges(data: c, reload: widget.reload),
+        _Period(allocation: a, leaving: leaving, checkedOut: checkedOut),
+        _Steps(declared: declared, submittedAt: submittedAt, checkedOut: checkedOut),
+        if (!checkedOut) _StaffCheck(declared: declared, submittedAt: submittedAt),
+        if (c != null && checkedOut) FurnitureCharges(data: c),
         if (_items.isNotEmpty)
           _Declaration(
             key: ValueKey(_version),
@@ -146,7 +119,10 @@ class _CheckOutState extends State<_CheckOut> {
               if (v != _decl) setState(() => _decl = v);
             },
           ),
-        if (c != null && (!locked || c.obj('studentMeters')?.number('electricity') != null))
+        if (c != null &&
+            (!locked ||
+                c.obj('studentMeters')?.obj('electricity') != null ||
+                c.obj('studentMeters')?.obj('water') != null))
           _Meters(
             key: const ValueKey('meters'),
             data: c.obj('studentMeters') ?? const {},
@@ -158,18 +134,17 @@ class _CheckOutState extends State<_CheckOut> {
         if (c != null && !locked) _Submit(declaration: _decl, meters: _meters, reload: widget.reload),
       ],
     );
-    return LeaveGuard(dirty: () => !locked && ((_decl?.unsaved ?? 0) > 0 || (_meters?.unsaved ?? false)), child: form);
+    return LeaveGuard(dirty: () => !locked && (_decl?.unsaved ?? 0) > 0, child: form);
   }
 }
 
 /// The check-out period: when the stay ends, the day to check out by and how long is left, and why the stay ends.
 class _Period extends StatelessWidget {
-  const _Period({required this.allocation, required this.leaving, required this.checkedOut, required this.agreed});
+  const _Period({required this.allocation, required this.leaving, required this.checkedOut});
 
   final Json? allocation;
   final bool leaving;
   final bool checkedOut;
-  final bool agreed;
 
   @override
   Widget build(BuildContext context) {
@@ -187,8 +162,6 @@ class _Period extends StatelessWidget {
 
     final (String tag, Tone tone) = checkedOut
         ? (t('Checked out', 'Đã trả phòng'), Tone.success)
-        : agreed
-        ? (t('Charges agreed', 'Đã đồng ý khoản đền'), Tone.success)
         : left != null && left < 0
         ? (t('Overdue', 'Quá hạn'), Tone.error)
         : leaving
@@ -266,25 +239,14 @@ class _Period extends StatelessWidget {
 
 /// The four steps of a check-out, like the check-in inventory's.
 class _Steps extends StatelessWidget {
-  const _Steps({
-    required this.declared,
-    required this.submittedAt,
-    required this.saved,
-    required this.claims,
-    required this.agreed,
-    required this.checkedOut,
-  });
+  const _Steps({required this.declared, required this.submittedAt, required this.checkedOut});
 
   final int declared;
   final String? submittedAt;
-  final bool saved;
-  final int claims;
-  final bool agreed;
   final bool checkedOut;
 
   @override
   Widget build(BuildContext context) {
-    final settled = agreed || checkedOut;
     return Section(
       title: t('Check-out steps', 'Các bước trả phòng'),
       children: [
@@ -299,32 +261,32 @@ class _Steps extends StatelessWidget {
                       'Đã kê khai $declared món hao mòn, hư hỏng hoặc mất.',
                     )
                   : t(
-                      'Photograph every item, declare what is not Good, enter the meters and submit.',
-                      'Chụp ảnh mọi món, kê khai món không còn nguyên vẹn, nhập công tơ rồi nộp.',
+                      'Photograph every item, declare what is not Good, take a photo of each meter and submit.',
+                      'Chụp ảnh mọi món, kê khai món không còn nguyên vẹn, chụp ảnh đồng hồ điện, nước rồi nộp.',
                     ),
               time: submittedAt == null ? null : moment(submittedAt),
-              done: submittedAt != null || saved || checkedOut,
-              current: submittedAt == null && !saved && !checkedOut,
+              done: submittedAt != null || checkedOut,
+              current: submittedAt == null && !checkedOut,
             ),
             (
-              title: t('Staff check at the desk', 'Nhân viên kiểm tra'),
+              title: t('Staff check the Room', 'Nhân viên kiểm tra phòng'),
               text: t(
-                'Final meter readings and each item against your check-in record and declaration.',
-                'Ghi chỉ số công tơ cuối và đối chiếu từng món với biên bản nhận phòng và kê khai của bạn.',
+                'Staff read the meters from your photos and check each item against your check-in record and declaration.',
+                'Nhân viên đọc chỉ số từ ảnh bạn gửi và đối chiếu từng món với biên bản nhận phòng và kê khai của bạn.',
               ),
               time: null,
-              done: saved || checkedOut,
-              current: submittedAt != null && !saved && !checkedOut,
+              done: checkedOut,
+              current: submittedAt != null && !checkedOut,
             ),
             (
-              title: t('Charges and deposit settlement', 'Khoản đền và quyết toán cọc'),
+              title: t('Settlement sent to you', 'Gửi kết quả quyết toán'),
               text: t(
-                'Nothing is charged if nothing got worse; otherwise it is taken from your Utility Deposit.',
-                'Không hư hỏng thì không đền; nếu có, khoản đền được trừ vào cọc điện nước.',
+                'When Staff confirm the check-out you get a notification: furniture damage, final utilities and the deposit refund or an Invoice.',
+                'Khi nhân viên xác nhận trả phòng, bạn nhận thông báo: khoản hư hỏng, tiền điện nước cuối và khoản hoàn cọc hoặc hóa đơn.',
               ),
               time: null,
-              done: settled,
-              current: saved && !settled,
+              done: checkedOut,
+              current: false,
             ),
             (
               title: t('Checked out', 'Hoàn tất trả phòng'),
@@ -334,7 +296,7 @@ class _Steps extends StatelessWidget {
               ),
               time: null,
               done: checkedOut,
-              current: agreed && !checkedOut,
+              current: false,
             ),
           ],
         ),
@@ -764,17 +726,17 @@ class _StaffCheck extends StatelessWidget {
         tone: Tone.success,
         title: t('Declaration submitted', 'Đã nộp kê khai trả phòng'),
         body: t(
-          'Submitted ${moment(submittedAt)}. Come to the desk before the deadline with your keys; you get a notification when Staff record the charges.',
-          'Đã nộp lúc ${moment(submittedAt)}. Hãy đến quầy trước hạn và mang theo chìa khóa; bạn sẽ nhận thông báo khi nhân viên ghi nhận khoản đền.',
+          'Submitted ${moment(submittedAt)}. Staff check your Room and confirm your check-out; you get a notification with the settlement: the refund or the Invoice.',
+          'Đã nộp lúc ${moment(submittedAt)}. Nhân viên sẽ kiểm tra phòng và xác nhận trả phòng; bạn sẽ nhận thông báo kết quả quyết toán: khoản hoàn cọc hoặc hóa đơn.',
         ),
       );
     }
     return Alert(
       tone: Tone.info,
-      title: t('Next: Staff check at the desk', 'Bước sau: nhân viên kiểm tra tại quầy'),
+      title: t('Next: Staff check the Room', 'Bước sau: nhân viên kiểm tra phòng'),
       body: t(
-        'Come to the desk before the deadline with your keys. Staff read the meters and compare each item with your check-in record${declared > 0 ? ' and your $declared declared items' : ''}. You get a notification when the charges are recorded.',
-        'Hãy đến quầy trước hạn và mang theo chìa khóa. Nhân viên ghi chỉ số công tơ và đối chiếu từng món với biên bản nhận phòng${declared > 0 ? ' và $declared món bạn đã kê khai' : ''}. Bạn sẽ nhận thông báo khi khoản đền được ghi nhận.',
+        'Submit your declaration with the meter photos before the deadline. Staff then check each item against your check-in record${declared > 0 ? ' and your $declared declared items' : ''} and confirm your check-out; you get a notification with the settlement.',
+        'Hãy nộp kê khai kèm ảnh đồng hồ trước hạn. Sau đó nhân viên đối chiếu từng món với biên bản nhận phòng${declared > 0 ? ' và $declared món bạn đã kê khai' : ''} rồi xác nhận trả phòng; bạn sẽ nhận thông báo kết quả quyết toán.',
       ),
     );
   }
@@ -810,15 +772,16 @@ class _Done extends StatelessWidget {
   }
 }
 
-/// The meter readings the student enters before checking out, with photos of the meters; Staff compare them with
-/// their own reading at the desk. `PUT /students/me/check-out/meters`, `POST|DELETE …/meters/photos`.
+/// The two photos the student takes before checking out: the electricity meter and the water meter. The student does
+/// not type the readings: Staff read them from these photos when they confirm the check-out. A photo taken again
+/// replaces the earlier one. `POST /students/me/check-out/meters/photos` (`meter`: `ELECTRICITY` | `WATER`).
 class _Meters extends StatefulWidget {
   const _Meters({super.key, required this.data, required this.locked, required this.status});
 
   final Json data;
   final bool locked;
 
-  /// Whether the readings are saved and a photo of the meters is there.
+  /// Which of the two photos are there.
   final ValueChanged<_MeterStatus> status;
 
   @override
@@ -826,235 +789,119 @@ class _Meters extends StatefulWidget {
 }
 
 class _MetersState extends State<_Meters> {
-  static String _text(num? n) => n == null ? '' : (n == n.roundToDouble() ? '${n.toInt()}' : '$n');
+  late Json? _electricity = widget.data.obj('electricity');
+  late Json? _water = widget.data.obj('water');
 
-  late final _electricity = TextEditingController(text: _text(widget.data.number('electricity')));
-  late final _water = TextEditingController(text: _text(widget.data.number('water')));
-  late String _saved = '${_electricity.text}|${_water.text}';
-  late final List<Json> _photos = [...widget.data.objects('photos')];
-  bool _busy = false;
-  bool _uploading = false;
-  Map<String, String> _errors = const {};
-
-  /// A meter reading, large, with its unit.
-  Widget _reading(IconData icon, Color color, String name, String value, String unit) => Expanded(
-    child: Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(12)),
-      child: Row(
-        spacing: 10,
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(color: color.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(9)),
-            child: Icon(icon, size: 19, color: color),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: const TextStyle(fontSize: 12, color: Tokens.fgSecondary)),
-                Text.rich(
-                  TextSpan(
-                    text: value.isEmpty ? '—' : value,
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Tokens.fg),
-                    children: [
-                      TextSpan(
-                        text: ' $unit',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Tokens.fgSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-
-  @override
-  void dispose() {
-    _electricity.dispose();
-    _water.dispose();
-    super.dispose();
-  }
-
-  bool get _changed => '${_electricity.text}|${_water.text}' != _saved;
-
-  Future<void> _save() async {
-    final e = meterReading(_electricity.text);
-    final w = meterReading(_water.text);
-    final errors = <String, String>{
-      if (e == null)
-        'electricity': _electricity.text.trim().isEmpty
-            ? t('Enter the electricity reading.', 'Hãy nhập chỉ số điện.')
-            : unclearReading(),
-      if (w == null)
-        'water': _water.text.trim().isEmpty ? t('Enter the water reading.', 'Hãy nhập chỉ số nước.') : unclearReading(),
-    };
-    if (errors.isNotEmpty) {
-      setState(() => _errors = errors);
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _errors = const {};
-    });
-    try {
-      await Api.put('/students/me/check-out/meters', {'electricity': e, 'water': w});
-      toast(t('Meter readings saved.', 'Đã lưu chỉ số công tơ.'));
-      if (mounted) setState(() => _saved = '${_electricity.text}|${_water.text}');
-    } on ApiException catch (x) {
-      if (mounted) setState(() => _errors = x.fields);
-      if (x.fields.isEmpty) toast(x.message, error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _takePhoto() async {
-    final shot = await takePhotoFor('checkout-meters|');
-    if (shot != null && mounted) await _upload(shot);
-  }
+  /// The meter being uploaded (`ELECTRICITY` or `WATER`).
+  String? _uploading;
 
   /// A photo taken just before Android ended the app behind the camera.
   @override
   void initState() {
     super.initState();
     recoverPhoto('checkout-meters').then((lost) {
-      if (lost != null && mounted) _upload(lost.$2);
+      if (lost != null && mounted && (lost.$1 == 'ELECTRICITY' || lost.$1 == 'WATER')) _upload(lost.$1, lost.$2);
     });
   }
 
-  Future<void> _upload(Picked shot) async {
-    setState(() => _uploading = true);
+  Future<void> _take(String meter) async {
+    final shot = await takePhotoFor('checkout-meters|$meter');
+    if (shot != null && mounted) await _upload(meter, shot);
+  }
+
+  Future<void> _upload(String meter, Picked shot) async {
+    setState(() => _uploading = meter);
     final photo = await attempt(
-      () => Api.multipart('/students/me/check-out/meters/photos', const {}, [('photo', shot.path)]),
-      success: t('Photo added', 'Đã thêm ảnh'),
+      () => Api.multipart('/students/me/check-out/meters/photos', {'meter': meter}, [('photo', shot.path)]),
+      success: t('Photo sent to Staff', 'Đã gửi ảnh cho nhân viên'),
     );
     if (!mounted) return;
     setState(() {
-      _uploading = false;
-      if (photo != null) _photos.add(photo);
+      _uploading = null;
+      if (photo != null) {
+        if (meter == 'ELECTRICITY') {
+          _electricity = photo;
+        } else {
+          _water = photo;
+        }
+      }
     });
   }
 
-  Future<void> _removePhoto(String id) async {
-    final ok = await confirm(
-      context,
-      title: t('Remove this photo?', 'Xoá ảnh này?'),
-      yes: t('Remove', 'Xoá'),
-      no: t('Back', 'Quay lại'),
-      danger: true,
+  Widget _tile(String meter, IconData icon, Color color, String name, Json? photo) {
+    final busy = _uploading == meter;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Row(
+            spacing: 10,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(color: color.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(9)),
+                child: Icon(icon, size: 19, color: color),
+              ),
+              Expanded(
+                child: Text(name, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
+              ),
+              EndFit(
+                child: photo != null
+                    ? Tag(t('Photo taken', 'Đã chụp'), tone: Tone.success)
+                    : Tag(t('No photo yet', 'Chưa có ảnh'), tone: Tone.warning),
+              ),
+            ],
+          ),
+          if (photo != null) PhotoThumbs(photos: [photo]),
+          if (!widget.locked)
+            OutlinedButton.icon(
+              onPressed: _uploading != null ? null : () => _take(meter),
+              icon: busy
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.photo_camera_outlined, size: 18),
+              label: Text(
+                photo == null ? t('Take a photo of the meter', 'Chụp ảnh đồng hồ') : t('Take it again', 'Chụp lại'),
+              ),
+            ),
+        ],
+      ),
     );
-    if (!ok) return;
-    final done = await attempt(() => Api.delete('/students/me/check-out/meters/photos/${Uri.encodeComponent(id)}'));
-    if (done != null && mounted) setState(() => _photos.removeWhere((p) => p.text('id') == id));
   }
 
   @override
   Widget build(BuildContext context) {
-    final status = (
-      saved: !_changed && _electricity.text.trim().isNotEmpty && _water.text.trim().isNotEmpty,
-      unsaved: !widget.locked && _changed,
-      photo: _photos.isNotEmpty,
-    );
+    final status = (electricity: _electricity != null, water: _water != null);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.status(status);
     });
     final locked = widget.locked;
     return Section(
-      title: t('Meter readings', 'Chỉ số công tơ điện nước'),
+      title: t('Meter photos', 'Ảnh đồng hồ điện nước'),
       trailing: locked ? Tag(t('Submitted', 'Đã nộp'), tone: Tone.success) : null,
       subtitle: locked
-          ? t(
-              'What you read before leaving. Staff compare it with their own reading.',
-              'Chỉ số bạn đọc trước khi rời đi. Nhân viên đối chiếu với chỉ số họ ghi.',
-            )
+          ? t('Staff read the final readings from these photos.', 'Nhân viên đọc chỉ số cuối từ các ảnh này.')
           : t(
-              "Read the Room's meters before you leave and take a photo. Staff check them at the desk.",
-              'Đọc chỉ số công tơ của phòng trước khi rời đi và chụp ảnh. Nhân viên sẽ đối chiếu tại quầy.',
+              "Take one photo of the Room's electricity meter and one of the water meter, with the numbers readable. You do not type the readings: Staff read them from the photos.",
+              'Chụp 1 ảnh đồng hồ điện và 1 ảnh công tơ nước của phòng, thấy rõ chỉ số. Bạn không cần nhập số: nhân viên sẽ đọc chỉ số từ ảnh.',
             ),
       children: [
         const SizedBox(height: 12),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
+          spacing: 10,
           children: [
-            if (locked)
-              Row(
-                spacing: 10,
-                children: [
-                  _reading(
-                    Icons.bolt_rounded,
-                    const Color(0xFFF59E0B),
-                    t('Electricity', 'Điện'),
-                    _electricity.text,
-                    'kWh',
-                  ),
-                  _reading(Icons.water_drop_rounded, const Color(0xFF0EA5E9), t('Water', 'Nước'), _water.text, 'm³'),
-                ],
-              )
-            else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 10,
-                children: [
-                  Expanded(
-                    child: Input(
-                      controller: _electricity,
-                      label: t('Electricity (kWh)', 'Điện (kWh)'),
-                      keyboard: const TextInputType.numberWithOptions(decimal: true),
-                      error: _errors['electricity'],
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  Expanded(
-                    child: Input(
-                      controller: _water,
-                      label: t('Water (m³)', 'Nước (m³)'),
-                      keyboard: const TextInputType.numberWithOptions(decimal: true),
-                      error: _errors['water'],
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                ],
-              ),
-            if (_photos.isNotEmpty) ...[
-              if (locked)
-                Text(
-                  t('Photos of the meters', 'Ảnh công tơ'),
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Tokens.fgSecondary),
-                ),
-              PhotoThumbs(photos: _photos, onRemove: locked ? null : _removePhoto),
-            ],
-            if (!locked) ...[
-              OutlinedButton.icon(
-                onPressed: _uploading ? null : _takePhoto,
-                icon: _uploading
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.photo_camera_outlined, size: 18),
-                label: Text(
-                  _photos.isEmpty
-                      ? t('Take a photo of the meters', 'Chụp ảnh công tơ')
-                      : t('Take another photo', 'Chụp thêm ảnh'),
-                ),
-              ),
-              if (_photos.isEmpty)
-                Note(
-                  t('Take a photo of the meters before saving.', 'Cần chụp ảnh công tơ trước khi lưu.'),
-                  error: true,
-                ),
-              BusyButton(
-                label: _changed ? t('Save readings', 'Lưu chỉ số') : t('Readings saved', 'Đã lưu chỉ số'),
-                icon: Icons.save_outlined,
-                busy: _busy,
-                onPressed: _changed && _photos.isNotEmpty ? _save : null,
-              ),
-            ],
+            _tile(
+              'ELECTRICITY',
+              Icons.bolt_rounded,
+              const Color(0xFFF59E0B),
+              t('Electricity meter', 'Đồng hồ điện'),
+              _electricity,
+            ),
+            _tile('WATER', Icons.water_drop_rounded, const Color(0xFF0EA5E9), t('Water meter', 'Công tơ nước'), _water),
           ],
         ),
       ],
@@ -1063,7 +910,7 @@ class _MetersState extends State<_Meters> {
 }
 
 typedef _DeclStatus = ({int photographed, int total, int unsaved});
-typedef _MeterStatus = ({bool saved, bool unsaved, bool photo});
+typedef _MeterStatus = ({bool electricity, bool water});
 
 /// Submitting the check-out declaration: what is still missing, then the button (`POST /students/me/check-out/submit`).
 /// It is final: Staff check the Room against it.
@@ -1086,8 +933,8 @@ class _SubmitState extends State<_Submit> {
       context,
       title: t('Submit your check-out declaration?', 'Nộp kê khai trả phòng?'),
       body: t(
-        'After this you cannot change the items, photos or meter readings.',
-        'Sau khi nộp, bạn không thể sửa tình trạng, ảnh hay chỉ số công tơ nữa.',
+        'After this you cannot change the items or the photos. Staff check the Room and confirm your check-out.',
+        'Sau khi nộp, bạn không thể sửa tình trạng hay ảnh nữa. Nhân viên sẽ xuống kiểm tra phòng và xác nhận trả phòng.',
       ),
       yes: t('Submit', 'Nộp'),
       no: t('Back', 'Quay lại'),
@@ -1108,7 +955,7 @@ class _SubmitState extends State<_Submit> {
     final m = widget.meters;
     final photosDone = d != null && d.photographed == d.total;
     final saved = d != null && d.unsaved == 0;
-    final metersDone = m != null && m.saved && m.photo;
+    final metersDone = m != null && m.electricity && m.water;
     final ready = photosDone && saved && metersDone;
 
     Widget row(bool ok, String text) => Row(
@@ -1140,7 +987,7 @@ class _SubmitState extends State<_Submit> {
               ),
             ),
             row(saved, t('Declaration saved', 'Đã lưu kê khai')),
-            row(metersDone, t('Meter readings saved with a photo', 'Đã lưu chỉ số công tơ kèm ảnh')),
+            row(metersDone, t('A photo of the electricity and the water meter', 'Ảnh đồng hồ điện và công tơ nước')),
             const SizedBox(height: 4),
             BusyButton(
               label: t('Submit check-out declaration', 'Nộp kê khai trả phòng'),

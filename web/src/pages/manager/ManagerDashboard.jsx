@@ -399,7 +399,7 @@ export default function ManagerDashboard() {
         </KpiTile>
       </div>
 
-      {/* Work inbox (#69): check-out charges to decide and requests nobody has taken */}
+      {/* Work inbox (#69): requests nobody has taken and other waiting work */}
       <WorkInboxPanel className="shrink-0" />
 
       {/* The row fills what is left of the screen but never less than its cards need: squeezed by the work inbox

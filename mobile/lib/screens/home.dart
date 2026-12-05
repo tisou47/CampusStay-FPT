@@ -82,20 +82,15 @@ class HomeScreen extends StatelessWidget {
           'Final' => t('Final', 'Đã chốt'),
           _ => null,
         };
-        // At check-out (the stay ends: a termination or no Bed next Term; or Staff recorded the furniture charges, or
-        // ask to confirm damage) the tile becomes Check-out.
+        // At check-out (the stay ends: a termination or no Bed next Term) the tile says so; after the declaration is
+        // submitted it waits for Staff, who confirm the check-out and send the settlement.
         final checkOut = data[6];
         final stay = data.length > 7 ? data[7] : null;
-        final claims = checkOut?.objects('claims').where((c) => c.str('status') == 'Pending').length ?? 0;
         final leaving = stay?.obj('termination') != null || stay?.obj('nextTerm')?.str('state') == 'Not continuing';
         // Check-in and Check-out are two tiles of their own: Check-out shows for a student with a Room, at check-out,
         // and after it (the page then says the check-out is done).
         final checkedOut = checkOut?.str('checkedOutAt') != null;
-        final toAgree =
-            !checkedOut &&
-            (checkOut?.flag('saved') ?? false) &&
-            checkOut?.str('agreedAt') == null &&
-            checkOut?.obj('dispute')?.str('status') != 'Open';
+        final declaredAt = checkOut?.str('declarationSubmittedAt');
 
         Future<void> open(Widget page) async {
           await push(context, page);
@@ -180,13 +175,10 @@ class HomeScreen extends StatelessWidget {
                 FeatureTile(
                   icon: Icons.logout_rounded,
                   label: t('Check-out', 'Trả phòng'),
-                  badge: claims + (toAgree ? 1 : 0),
                   note: checkedOut
                       ? t('Checked out', 'Đã trả phòng')
-                      : claims > 0 || toAgree
-                      ? t('Answer now', 'Cần trả lời')
-                      : checkOut?.str('agreedAt') != null
-                      ? t('Agreed', 'Đã đồng ý')
+                      : declaredAt != null
+                      ? t('With Staff', 'Đang chờ nhân viên')
                       : leaving
                       ? t('Check-out period', 'Kỳ trả phòng')
                       : null,
