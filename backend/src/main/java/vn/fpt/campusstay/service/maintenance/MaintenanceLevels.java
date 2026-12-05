@@ -9,7 +9,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * The maintenance levels Admin configures (V190, Admin › Maintenance levels): priority levels of a Maintenance
+ * The maintenance levels Admin configures (V191, Admin › Maintenance levels): priority levels of a Maintenance
  * Request, severity levels of an inspection checklist item and the rules that give a new request its priority. Every
  * flow that opens or shows a request reads them here instead of fixed lists. The API shows a level by its English
  * name (the web translates it with the Vietnamese name from {@code GET /maintenance/levels}) and accepts its code,
@@ -30,8 +30,8 @@ public class MaintenanceLevels {
     }
 
     /**
-     * What gives a request its priority (V192): a student's request by its category and urgency, a failed checklist
-     * item by its severity, a furniture item by its type and condition. Every request has one (V195): a
+     * What gives a request its priority (V193): a student's request by its category and urgency, a failed checklist
+     * item by its severity, a furniture item by its type and condition. Every request has one (V196): a
      * request of Staff or an inspection without a known finding counts as a furniture item found Damaged.
      */
     public record Basis(String kind, String category, String urgency, String severity, String condition,

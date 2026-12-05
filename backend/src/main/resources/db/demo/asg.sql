@@ -74,13 +74,13 @@ SELECT t.x_id, t.n_id, t.x_m2,
        CASE WHEN t.stage IN ('B', 'C', 'D') THEN t.x_m7 + interval '5 minutes' END
 FROM demo_t t;
 
--- Next-Term Allocations: the same Bed (S12 moved by its approved room change), Continuing;
+-- Next-Term Allocations: the same Bed (S12 moved by its approved room change, S14 by its swap), Continuing;
 -- released ones (fee not paid) are cancelled with the reason.
 INSERT INTO asg_allocation (term_id, student_id, bed_id, status, source, previous_allocation_id, allocated_at,
                             ended_at, end_reason, stay_id, renewal, fee_paid_at)
 SELECT t.x_id, d.student_id, d.x_bed_id,
        CASE WHEN d.x_state = 'CONTINUING' THEN 'ACTIVE' ELSE 'CANCELLED' END,
-       CASE WHEN d.x_bed_id <> d.bed_id THEN 'ROOM_CHANGE' ELSE 'RENEWAL' END, n.id, t.x_m2,
+       CASE WHEN d.x_bed_id = d.bed_id THEN 'RENEWAL' WHEN d.scenario = 'S14' THEN 'SWAP' ELSE 'ROOM_CHANGE' END, n.id, t.x_m2,
        CASE WHEN d.x_state = 'FEE_NOT_PAID' THEN t.x_m7 + interval '5 minutes' END,
        CASE WHEN d.x_state = 'FEE_NOT_PAID' THEN d.x_state END,
        n.stay_id, 'CONTINUING',
@@ -431,7 +431,7 @@ SET code_released_at = NULL, resident_at = NULL, eligible_at = NULL, handover_ne
 FROM asg_late_check_in l
 WHERE l.allocation_id = a.id AND l.status IN ('PENDING', 'REJECTED');
 
--- An APPROVED late check-in whose arrival day has not come waits too (V191, user decision 02/12/2026): no door code
+-- An APPROVED late check-in whose arrival day has not come waits too (V192, user decision 02/12/2026): no door code
 -- and no check-in inventory until that day, or until Staff record that the student arrived.
 DELETE FROM asg_handover_item WHERE handover_id IN (
     SELECT ho.id FROM asg_handover ho JOIN asg_late_check_in l ON l.allocation_id = ho.allocation_id, demo_t t

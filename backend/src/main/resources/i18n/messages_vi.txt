@@ -49,8 +49,6 @@ This item is already escalated. ⟶ Mục này đã được chuyển lên Quả
 This student already has a Bed for this Term. ⟶ Sinh viên này đã có giường trong học kỳ này.
 You already have a pending roommate invitation. ⟶ Bạn đã có một lời mời bạn cùng phòng đang chờ.
 You already have an Application for this Term. ⟶ Bạn đã có đơn đăng ký cho học kỳ này.
-You already have an active swap post. ⟶ Bạn đã có một bài đăng hoán đổi đang mở.
-You already have an open Room-Change Request. ⟶ Bạn đã có một yêu cầu đổi phòng đang mở.
 You already have an open swap request. ⟶ Bạn đã có một yêu cầu hoán đổi đang mở.
 Email or password is incorrect. ⟶ Email hoặc mật khẩu không đúng.
 Use 8 to 64 characters with at least one letter and one number. ⟶ Dùng 8 đến 64 ký tự, có ít nhất một chữ cái và một chữ số.
@@ -355,7 +353,6 @@ This request was already decided. ⟶ Yêu cầu này đã được quyết đ�
 Only an extension is decided here. ⟶ Ở đây chỉ duyệt yêu cầu gia hạn.
 This request is no longer open. ⟶ Yêu cầu này không còn mở.
 This request is closed and cannot change. ⟶ Yêu cầu đã đóng và không thể thay đổi.
-You already have an open Room-Change Request for this Term. ⟶ Bạn đã có một yêu cầu đổi phòng đang mở trong học kỳ này.
 You can ask for a room change once you have checked in. ⟶ Bạn có thể yêu cầu đổi phòng sau khi đã nhận phòng.
 Pay your overdue Invoice before you ask for a room change. ⟶ Hãy thanh toán hóa đơn quá hạn trước khi yêu cầu đổi phòng.
 Choose the kind of change. ⟶ Hãy chọn kiểu thay đổi.
@@ -374,7 +371,6 @@ This swap does not exist. ⟶ Yêu cầu hoán đổi này không tồn tại.
 This swap invitation is no longer open. ⟶ Lời mời hoán đổi này không còn hiệu lực.
 This swap is not waiting for a decision. ⟶ Yêu cầu hoán đổi này không chờ quyết định.
 This post is no longer on the board. ⟶ Bài đăng này không còn trên bảng hoán đổi.
-You already have a swap waiting. Wait for it or let it expire. ⟶ Bạn đã có một yêu cầu hoán đổi đang chờ. Hãy chờ kết quả hoặc để nó hết hạn.
 You can swap Beds once you have checked in. ⟶ Bạn có thể hoán đổi giường sau khi đã nhận phòng.
 Pay your overdue Invoice before you ask for a swap. ⟶ Hãy thanh toán hóa đơn quá hạn trước khi yêu cầu hoán đổi.
 Your Bed is not what this student is looking for. ⟶ Giường của bạn không đúng với điều sinh viên này cần.
@@ -808,7 +804,7 @@ No student has this code. ⟶ Không có sinh viên nào có mã này.
 Only an approved change can be set back. ⟶ Chỉ việc đổi hạng đã duyệt mới có thể đặt lại.
 Pay your overdue Utility Invoice first, then the next-Term fee. ⟶ Hãy thanh toán hóa đơn điện nước quá hạn trước, sau đó mới đến tiền phòng học kỳ sau.
 The free Beds of this kind are kept for new students. ⟶ Các giường trống loại này được giữ cho sinh viên mới.
-The next-Term fees are issued, so next-Term Beds are fixed. A Manager can still move a student. ⟶ Tiền phòng học kỳ sau đã được phát hành nên giường học kỳ sau đã cố định. Quản lý vẫn có thể chuyển sinh viên.
+The next-Term fees are issued, so next-Term Beds are fixed. ⟶ Tiền phòng học kỳ sau đã được phát hành nên giường học kỳ sau đã cố định.
 The next-Term fees are issued: only a Manager moves a student for the next Term now. ⟶ Tiền phòng học kỳ sau đã được phát hành: giờ chỉ Quản lý mới chuyển sinh viên cho học kỳ sau.
 The resident who asked for it does not continue next Term. ⟶ Cư dân đề nghị không ở tiếp học kỳ sau.
 This Bed is not free any more. Choose another one. ⟶ Giường này không còn trống. Hãy chọn giường khác.
@@ -833,7 +829,6 @@ Write why the extension is rejected. The student sees it. ⟶ Hãy ghi lý do t�
 Write why the requests are rejected. The students see it. ⟶ Hãy ghi lý do từ chối các yêu cầu. Sinh viên sẽ thấy lý do này.
 Write why the student moves. ⟶ Hãy ghi lý do chuyển phòng.
 You already have an extension waiting for Staff. ⟶ Bạn đã có một yêu cầu gia hạn đang chờ Nhân viên.
-You already have an open room change request. ⟶ Bạn đã có một yêu cầu đổi phòng đang chờ.
 Your Room already has a Room Class change waiting. ⟶ Phòng của bạn đã có một yêu cầu đổi hạng đang chờ.
 Every continuing resident of Room {0} must agree first. ⟶ Mọi cư dân ở tiếp của phòng {0} phải đồng ý trước.
 Beds of Room {0} are already given to new students at the current price. ⟶ Giường của phòng {0} đã được xếp cho sinh viên mới theo giá hiện tại.
@@ -1323,3 +1318,13 @@ Next-Term fees are due by the Round 1 results deadline, before Round 2 opens. �
 Only a Not-placed Application can move to Round 2. ⟶ Chỉ đơn "Chưa xếp được phòng" mới chuyển sang đợt 2 được.
 Round 2 registration of {0} closed on {1}. ⟶ Đăng ký đợt 2 của {0} đã đóng lúc {1}.
 Round 2 registration of {0} closed. ⟶ Đăng ký đợt 2 của {0} đã đóng.
+Requests are decided once filing closes on {0}. ⟶ Các yêu cầu được quyết định sau khi hết hạn gửi lúc {0}.
+This request can no longer be changed: filing has closed. ⟶ Yêu cầu này không thể thay đổi nữa: đã hết hạn gửi yêu cầu.
+This request is decided or cancelled, so it can no longer be changed. ⟶ Yêu cầu này đã được quyết định hoặc đã hủy nên không thể thay đổi nữa.
+Your Bed for the next Term was released. ⟶ Giường của bạn cho học kỳ sau đã được trả lại.
+You already asked for a room change this Term. Only one is allowed. ⟶ Bạn đã gửi yêu cầu đổi phòng trong học kỳ này. Mỗi học kỳ chỉ được gửi một yêu cầu.
+You have a swap in progress. Cancel it before you ask for a room change. ⟶ Bạn đang có một yêu cầu hoán đổi. Hãy hủy nó trước khi xin đổi phòng.
+You already sent a swap invitation this Term. Only one is allowed. ⟶ Bạn đã gửi lời mời hoán đổi trong học kỳ này. Mỗi học kỳ chỉ được gửi một lời mời.
+You have a room change in progress. Cancel it before you swap. ⟶ Bạn đang có một yêu cầu đổi phòng. Hãy hủy nó trước khi hoán đổi.
+You already agreed to a swap this Term. ⟶ Bạn đã đồng ý một yêu cầu hoán đổi trong học kỳ này.
+This swap is decided or closed, so it can no longer be cancelled. ⟶ Yêu cầu hoán đổi này đã được quyết định hoặc đã đóng nên không thể hủy nữa.

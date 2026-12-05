@@ -761,8 +761,6 @@ export default {
   "Move only the next-term bed instead": "Chỉ chuyển giường học kỳ sau",
   "Moving…": "Đang chuyển…",
   "Move the student": "Chuyển sinh viên",
-  "Nothing is charged or refunded for an operational move. The student is told in the app.": "Chuyển chỗ vận hành không thu và không hoàn tiền. Sinh viên được báo trong ứng dụng.",
-  "No operational moves yet": "Chưa có lượt điều chuyển phòng nào",
   "Moved to {room} · Bed {bed}": "Đã chuyển sang {room} · Giường {bed}",
   "Compare the enrolled list of a term with its residents and applicants, and resolve every difference.": "So sánh danh sách đang học của một học kỳ với sinh viên đang ở và người nộp đơn, rồi xử lý từng khác biệt.",
   "Open items · {n} files": "Mục đang mở · {n} tệp",

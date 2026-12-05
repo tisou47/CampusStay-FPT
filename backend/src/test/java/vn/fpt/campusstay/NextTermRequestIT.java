@@ -141,6 +141,7 @@ class NextTermRequestIT {
         getAs("/renewals/overview?termId=" + next, manager)
                 .andExpect(jsonPath("$.requests.roomChanges").value(1));
 
+        renewal.closeFiling();
         String items = "[{\"kind\":\"extension\",\"id\":\"ST-1\"},"
                 + "{\"kind\":\"room-change\",\"id\":\"%s\"}]".formatted(roomChange);
         stay.postJson("/next-term-requests/decision", manager, "{\"items\":%s,\"decision\":\"Rejected\"}".formatted(items))

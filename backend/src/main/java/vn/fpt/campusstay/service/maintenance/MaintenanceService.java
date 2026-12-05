@@ -47,7 +47,7 @@ public class MaintenanceService {
     /**
      * A furniture item of the Room the request may name; {@code label} e.g. {@code Air conditioner · AC-A501-1}.
      *
-     * @param categories the MAINTENANCE_CATEGORY labels a student's request about the item may have (V196)
+     * @param categories the MAINTENANCE_CATEGORY labels a student's request about the item may have (V197)
      * @param location   the MAINTENANCE_LOCATION label of where the item stands
      */
     public record FurnitureOption(String id, String assetCode, String type, String typeVi, List<String> categories,
@@ -174,7 +174,7 @@ public class MaintenanceService {
     }
 
     /**
-     * The category codes a type belongs to. A type with no row at all (added by Admin after V196) belongs to
+     * The category codes a type belongs to. A type with no row at all (added by Admin after V197) belongs to
      * {@code OTHER} only, so it can still be reported.
      */
     private static List<String> categoriesOf(long typeId, List<TypeCategory> rows) {
@@ -242,7 +242,7 @@ public class MaintenanceService {
         String location = lookups.find("MAINTENANCE_LOCATION", cmd.location() == null ? "" : cmd.location().trim())
                 .map(Lookups.Lookup::code).orElse(null);
         if (furnitureItem != null) {
-            // The item must be one the category is about (V196), and the request is where the item stands.
+            // The item must be one the category is about (V197), and the request is where the item stands.
             List<TypeCategory> rows = typeCategories();
             long type = inventory.furnitureLines(home.roomId()).stream().filter(l -> l.id() == furnitureItem)
                     .mapToLong(Inventory.FurnitureLine::typeId).findFirst().orElse(-1L);

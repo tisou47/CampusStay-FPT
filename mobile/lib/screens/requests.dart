@@ -29,6 +29,31 @@ class _RequestsListState extends State<RequestsList> {
     if (mounted) setState(() => _key = UniqueKey());
   }
 
+  /// Before the request deadline (M3) the student cancels their room change or the swap invitation they sent; it still
+  /// counts as their one request of the Term.
+  Future<void> _cancel(Json r) async {
+    final ok = await confirm(
+      context,
+      title: '${t('Cancel', 'Huỷ')} ${r.text('id')}?',
+      body: t(
+        'It still counts as your one request of this Term: you cannot send another one.',
+        'Yêu cầu này vẫn được tính là yêu cầu duy nhất của bạn trong kỳ: bạn không thể gửi yêu cầu khác.',
+      ),
+      yes: t('Cancel request', 'Huỷ yêu cầu'),
+      no: t('Keep it', 'Giữ lại'),
+      danger: true,
+    );
+    if (!ok) return;
+    final swap = r.str('typeLabel') == 'Swap';
+    try {
+      await Api.post('/${swap ? 'swaps' : 'room-changes'}/${r.text('id')}/cancel', {});
+      toast(t('Request cancelled', 'Đã huỷ yêu cầu'));
+    } on ApiException catch (e) {
+      toast(e.message);
+    }
+    if (mounted) setState(() => _key = UniqueKey());
+  }
+
   Future<void> _new() async {
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -137,6 +162,10 @@ class _RequestsListState extends State<RequestsList> {
                                     t('Answer', 'Trả lời'),
                                     () => _open(SwapInvitationScreen(id: r.text('invitationId'))),
                                   ),
+                                if (r.flag('canChange') && r.str('typeLabel') != 'Swap')
+                                  _SmallButton(t('Change', 'Sửa'), () => _open(const NewRoomChangeScreen())),
+                                if (r.flag('canChange'))
+                                  _SmallButton(t('Cancel', 'Huỷ'), () => _cancel(r), outlined: true),
                               ],
                             ),
                       ],
@@ -534,7 +563,7 @@ class _MaintenanceFormState extends State<_MaintenanceForm> {
 
   @override
   Widget build(BuildContext context) {
-    // The Room's items the chosen category is about (V196); choosing one fills in where it stands.
+    // The Room's items the chosen category is about (V197); choosing one fills in where it stands.
     final allFurniture = widget.options.objects('furniture');
     final furniture = _category == null
         ? <Json>[]
@@ -743,12 +772,20 @@ class _RoomChangeFormState extends State<_RoomChangeForm> {
 
   Json get _cur => widget.opts.obj('currentRoom')!;
 
+  /// The student's Submitted request while they can still change it (before M3), else null.
+  Json? get _mine => widget.opts.obj('myRequest');
+
   @override
   void initState() {
     super.initState();
-    _newType =
-        widget.opts.objects('roomTypes').where((r) => r.str('id') != _cur.str('roomTypeId')).firstOrNull?.str('id') ??
-        _cur.str('roomTypeId');
+    final mine = _mine;
+    _kind = mine?.str('kind') == 'type' ? 'type' : 'same';
+    _newType = mine?.str('kind') == 'type'
+        ? mine!.str('roomTypeId')
+        : widget.opts.objects('roomTypes').where((r) => r.str('id') != _cur.str('roomTypeId')).firstOrNull?.str('id') ??
+              _cur.str('roomTypeId');
+    _reason = mine?.str('reason');
+    _details.text = mine?.str('details') ?? '';
   }
 
   @override
@@ -778,7 +815,16 @@ class _RoomChangeFormState extends State<_RoomChangeForm> {
       children: [
         if (_error != null)
           Alert(tone: Tone.error, title: t('Could not submit the request', 'Không gửi được yêu cầu'), body: _error),
-        if (!opts.flag('canAsk'))
+        if (_mine != null)
+          Alert(
+            tone: Tone.info,
+            title: t('You are changing ', 'Bạn đang sửa ') + _mine!.text('id'),
+            body: t(
+              'You can change or cancel your request until ${moment(window?.str('closesAt'))}. Staff decide after that.',
+              'Bạn có thể sửa hoặc huỷ yêu cầu tới ${moment(window?.str('closesAt'))}. Sau đó nhân viên xét duyệt.',
+            ),
+          ),
+        if (!opts.flag('canAsk') && _mine == null)
           Alert(
             tone: Tone.warning,
             title: t('You cannot ask now', 'Hiện chưa thể gửi yêu cầu'),
@@ -868,14 +914,14 @@ class _RoomChangeFormState extends State<_RoomChangeForm> {
           tone: Tone.info,
           title: t('How room changes work', 'Cách đổi phòng'),
           body: t(
-            'One open request at a time, until ${moment(window?.str('closesAt'))}. Staff decide by ${moment(window?.str('decisionsDueAt'))} and pick a free Bed; you move at the start of the next Term.',
-            'Mỗi lần một yêu cầu, tới ${moment(window?.str('closesAt'))}. Nhân viên quyết định trước ${moment(window?.str('decisionsDueAt'))} và chọn giường trống; bạn chuyển khi kỳ sau bắt đầu.',
+            'One request per Term, which you can change or cancel until ${moment(window?.str('closesAt'))}. Staff decide after that, by ${moment(window?.str('decisionsDueAt'))}, and pick a free Bed; you move at the start of the next Term.',
+            'Mỗi kỳ một yêu cầu, bạn có thể sửa hoặc huỷ tới ${moment(window?.str('closesAt'))}. Sau đó nhân viên quyết định trước ${moment(window?.str('decisionsDueAt'))} và chọn giường trống; bạn chuyển khi kỳ sau bắt đầu.',
           ),
         ),
         BusyButton(
-          label: t('Submit request', 'Gửi yêu cầu'),
+          label: _mine != null ? t('Save changes', 'Lưu thay đổi') : t('Submit request', 'Gửi yêu cầu'),
           busy: _busy,
-          onPressed: !_understood || _reason == null || !opts.flag('canAsk')
+          onPressed: !_understood || _reason == null || !(opts.flag('canAsk') || _mine != null)
               ? null
               : () async {
                   setState(() {
@@ -883,20 +929,27 @@ class _RoomChangeFormState extends State<_RoomChangeForm> {
                     _error = null;
                   });
                   try {
-                    final r = await Api.post('/room-changes', {
+                    final body = {
                       'termId': window?.str('termId'),
                       'kind': _kind,
                       'roomTypeId': targetType,
                       'roomClassId': targetClass,
                       'reason': _reason,
                       if (_details.text.trim().isNotEmpty) 'details': _details.text.trim(),
-                    });
-                    toast(
-                      t(
-                        '${r.str('id') ?? 'Your request'} submitted: it is approved only if a Bed is free.',
-                        'Đã gửi ${r.str('id') ?? 'yêu cầu'}: chỉ được duyệt khi còn giường trống.',
-                      ),
-                    );
+                    };
+                    final mine = _mine;
+                    if (mine != null) {
+                      await Api.put('/room-changes/${mine.text('id')}', body);
+                      toast(t('${mine.text('id')} is saved.', 'Đã lưu ${mine.text('id')}.'));
+                    } else {
+                      final r = await Api.post('/room-changes', body);
+                      toast(
+                        t(
+                          '${r.str('id') ?? 'Your request'} submitted: it is approved only if a Bed is free.',
+                          'Đã gửi ${r.str('id') ?? 'yêu cầu'}: chỉ được duyệt khi còn giường trống.',
+                        ),
+                      );
+                    }
                     if (context.mounted) Navigator.pop(context, true);
                   } on ApiException catch (e) {
                     setState(() {
@@ -908,46 +961,16 @@ class _RoomChangeFormState extends State<_RoomChangeForm> {
         ),
       ],
     );
-    return LeaveGuard(dirty: () => _reason != null || _details.text.trim().isNotEmpty, child: form);
+    return LeaveGuard(dirty: () => _mine == null && (_reason != null || _details.text.trim().isNotEmpty), child: form);
   }
 }
 
-/// Swapping next-Term Beds (web SCR-REQ-03 and SCR-REQ-04, spec §6.10): with a specific Student by their code, or on
-/// the anonymous swap board. `POST /swaps`, `GET /swap-board`, `PUT /swap-board/my-post`, `POST /swap-board/posts/{id}/request`.
-class SwapScreen extends StatefulWidget {
-  const SwapScreen({super.key, this.board = false});
-
-  final bool board;
+/// Swapping next-Term Beds with a specific Student by their code (web SCR-REQ-03, spec §6.10). `POST /swaps`.
+class SwapScreen extends StatelessWidget {
+  const SwapScreen({super.key});
 
   @override
-  State<SwapScreen> createState() => _SwapScreenState();
-}
-
-class _SwapScreenState extends State<SwapScreen> {
-  late bool _board = widget.board;
-
-  @override
-  Widget build(BuildContext context) {
-    return SubPage(
-      title: t('Swap your Room', 'Đổi chỗ ở'),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Segments(
-              value: _board ? 'board' : 'specific',
-              onChanged: (v) => setState(() => _board = v == 'board'),
-              items: [
-                ('specific', t('A specific Student', 'Một sinh viên cụ thể')),
-                ('board', t('Swap board', 'Bảng đổi chỗ')),
-              ],
-            ),
-          ),
-          Expanded(child: _board ? const _SwapBoard() : const _SwapSpecific()),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SubPage(title: t('Swap your Room', 'Đổi chỗ ở'), body: const _SwapSpecific());
 }
 
 /// The Bed the student holds for the next Term (swaps are of next-Term Beds).
@@ -1053,17 +1076,22 @@ class _SwapSpecificState extends State<_SwapSpecific> {
                 'Không bù chênh lệch: mỗi người trả phí kỳ sau của giường mình nhận',
               ),
               t(
-                'Your partner must accept before the invitation expires (at the latest the request deadline)',
-                'Người kia phải đồng ý trước khi lời mời hết hạn (muộn nhất là hạn gửi yêu cầu)',
+                'Your partner must accept before the request deadline, when the invitation expires',
+                'Người kia phải đồng ý trước hạn gửi yêu cầu, khi lời mời hết hạn',
               ),
+              t(
+                'One invitation per Term: you can cancel it before the request deadline, but not send another',
+                'Mỗi kỳ một lời mời: bạn có thể huỷ trước hạn gửi yêu cầu, nhưng không gửi lời mời khác',
+              ),
+              t('A swap or a room change, not both', 'Đổi chỗ hoặc đổi phòng, không được cả hai'),
             ])
               Text('• $rule', style: const TextStyle(color: Tokens.fgSecondary)),
             Alert(
               tone: Tone.info,
               title: t('One message for every problem', 'Một thông báo cho mọi trường hợp'),
               body: t(
-                'If the code cannot be used for any reason, you see the same message: “This swap cannot be requested. Check the code or try the swap board.”',
-                'Nếu mã không dùng được vì bất kỳ lý do gì, bạn nhận cùng một thông báo: “Không thể yêu cầu đổi chỗ này. Hãy kiểm tra mã hoặc thử bảng đổi chỗ.”',
+                'If the code cannot be used for any reason, you see the same message: “This student cannot swap with you.”',
+                'Nếu mã không dùng được vì bất kỳ lý do gì, bạn nhận cùng một thông báo: “Sinh viên này không thể hoán đổi với bạn.”',
               ),
             ),
             BusyButton(
@@ -1101,189 +1129,6 @@ class _SwapSpecificState extends State<_SwapSpecific> {
         ),
         const _YourBedNextTerm(),
       ],
-    );
-  }
-}
-
-class _SwapBoard extends StatefulWidget {
-  const _SwapBoard();
-
-  @override
-  State<_SwapBoard> createState() => _SwapBoardState();
-}
-
-class _SwapBoardState extends State<_SwapBoard> {
-  String? _block;
-  String? _type;
-  String? _class;
-  bool _filled = false;
-  bool _busy = false;
-  final Set<String> _requesting = {};
-
-  Future<(Json, Json?)> _fetch() async {
-    final board = await Api.get('/swap-board');
-    final termId = board.obj('window')?.str('termId');
-    Json? catalog;
-    try {
-      catalog = await Api.get('/catalog${Api.query({'termId': termId})}');
-    } on ApiException {
-      catalog = null;
-    }
-    return (board, catalog);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Loader<(Json, Json?)>(
-      fetch: _fetch,
-      builder: (context, data, reload) {
-        final (board, catalog) = data;
-        final myPost = board.obj('myPost');
-        if (!_filled && myPost != null) {
-          _filled = true;
-          _block = myPost.str('block');
-          _type = myPost.str('roomTypeId');
-          _class = myPost.str('roomClassId');
-        }
-        final items = board.objects('items');
-        final types = catalog?.objects('roomTypes') ?? const <Json>[];
-        final classes = catalog?.objects('roomClasses') ?? const <Json>[];
-        final dirty =
-            myPost == null ||
-            myPost.str('block') != _block ||
-            myPost.str('roomTypeId') != _type ||
-            myPost.str('roomClassId') != _class;
-        return Cards(
-          children: [
-            Section(
-              title: t('Post on the swap board', 'Đăng lên bảng đổi chỗ'),
-              subtitle: t('The system finds a matching request', 'Hệ thống tìm yêu cầu phù hợp'),
-              children: [
-                Choice<String>(
-                  name: t('Block I want', 'Tòa tôi muốn'),
-                  values: ['', ...board.strings('blocks')],
-                  text: (b) => b.isEmpty ? t('Any Block', 'Tòa bất kỳ') : t('Block $b', 'Tòa $b'),
-                  value: _block ?? '',
-                  onChanged: (v) => setState(() => _block = v == null || v.isEmpty ? null : v),
-                ),
-                // MOB-33: without the catalog the lists below are empty; say why and offer a retry.
-                if (catalog == null)
-                  RetryRow(what: t('the Room Types and Classes', 'loại và hạng phòng'), retry: reload),
-                Choice<String>(
-                  name: t('Room Type', 'Loại phòng'),
-                  values: [for (final r in types) r.text('id')],
-                  text: (id) => label(types.firstWhere((r) => r.str('id') == id).str('name')),
-                  value: _type,
-                  onChanged: (v) => setState(() => _type = v),
-                ),
-                Choice<String>(
-                  name: t('Room Class', 'Hạng phòng'),
-                  values: [for (final c in classes) c.text('id')],
-                  text: (id) => label(classes.firstWhere((c) => c.str('id') == id).str('name')),
-                  value: _class,
-                  onChanged: (v) => setState(() => _class = v),
-                ),
-                BusyButton(
-                  label: myPost != null ? t('Update post', 'Cập nhật bài đăng') : t('Post', 'Đăng'),
-                  busy: _busy,
-                  onPressed: _type == null || _class == null || !dirty
-                      ? null
-                      : () async {
-                          setState(() => _busy = true);
-                          final ok = await attempt(
-                            () => Api.put('/swap-board/my-post', {
-                              'termId': board.obj('window')?.str('termId'),
-                              'block': _block,
-                              'roomTypeId': _type,
-                              'roomClassId': _class,
-                            }),
-                            success: t(
-                              'Swap post saved. Compatible posts are listed below.',
-                              'Đã lưu bài đăng. Các bài phù hợp hiện bên dưới.',
-                            ),
-                          );
-                          if (mounted) setState(() => _busy = false);
-                          if (ok != null) await reload();
-                        },
-                ),
-                if (myPost?.str('expiresAt') != null)
-                  Tag(
-                    t(
-                      'Your post is live until ${day(myPost!.str('expiresAt'))}',
-                      'Bài đăng hiển thị tới ${day(myPost.str('expiresAt'))}',
-                    ),
-                    tone: Tone.info,
-                  ),
-              ],
-            ),
-            Heading('${t('Compatible posts', 'Bài đăng phù hợp')} (${items.length})'),
-            Note(
-              t(
-                'Posts that want your Room and offer what you want. No names or Student codes are shown.',
-                'Các bài muốn phòng của bạn và có phòng bạn muốn. Không hiện tên hay mã sinh viên.',
-              ),
-            ),
-            if (items.isEmpty)
-              EmptyState(
-                icon: Icons.swap_horiz,
-                title: myPost != null
-                    ? t('No compatible posts yet', 'Chưa có bài phù hợp')
-                    : t('Post what you want first', 'Hãy đăng điều bạn muốn trước'),
-                body: myPost != null
-                    ? t('We notify you when a matching post appears.', 'Bạn sẽ được báo khi có bài phù hợp.')
-                    : t('Choose the Room you want and press Post.', 'Chọn phòng bạn muốn rồi bấm Đăng.'),
-              )
-            else
-              StatusList(
-                children: [
-                  for (final p in items)
-                    StatusRow(
-                      icon: Icons.bed_outlined,
-                      title: '${label(p.str('offeredRoomTypeName'))} · ${label(p.str('offeredRoomClassName'))}',
-                      note: joinDot([
-                        t('Block ${p.text('block')}', 'Tòa ${p.text('block')}'),
-                        if (p.str('floor') != null) t('Floor ${p.text('floor')}', 'Tầng ${p.text('floor')}'),
-                        t('wants ', 'muốn ') + label(p.str('wants')),
-                        money(p.number('termPrice')),
-                      ]),
-                      below: [
-                        _SmallButton(
-                          p.flag('requested') ? t('Requested', 'Đã yêu cầu') : t('Request swap', 'Yêu cầu đổi'),
-                          p.flag('requested') || _requesting.contains(p.str('id'))
-                              ? null
-                              : () async {
-                                  setState(() => _requesting.add(p.text('id')));
-                                  final ok = await attempt(
-                                    () => Api.post('/swap-board/posts/${Uri.encodeComponent(p.text('id'))}/request'),
-                                    success: p.flag('crossBlock')
-                                        ? t(
-                                            'Swap requested. If they request you back, a Manager approves the cross-Block swap.',
-                                            'Đã yêu cầu. Nếu họ cũng yêu cầu bạn, Quản lý duyệt đổi khác tòa.',
-                                          )
-                                        : t(
-                                            'Swap requested. If they request you back, Staff approve the swap.',
-                                            'Đã yêu cầu. Nếu họ cũng yêu cầu bạn, nhân viên duyệt việc đổi.',
-                                          ),
-                                  );
-                                  if (mounted) setState(() => _requesting.remove(p.text('id')));
-                                  if (ok != null) await reload();
-                                },
-                          outlined: true,
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-            Note(
-              t(
-                'When both sides request each other, the swap goes to Staff (same Block) or a Manager (cross-Block) for approval.',
-                'Khi hai bên cùng yêu cầu nhau, việc đổi chỗ được chuyển cho nhân viên (cùng tòa) hoặc Quản lý (khác tòa) duyệt.',
-              ),
-            ),
-            const _YourBedNextTerm(),
-          ],
-        );
-      },
     );
   }
 }

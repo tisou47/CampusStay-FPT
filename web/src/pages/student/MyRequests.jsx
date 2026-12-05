@@ -211,6 +211,18 @@ export default function MyRequests() {
     onError: (e) => notifyError(e, 'Could not update the request'),
   })
 
+  // Before the request deadline (M3) the student cancels their room change or the swap invitation they sent; it still
+  // counts as their one request of the Term.
+  const [cancelling, setCancelling] = useState(null)
+  const cancel = useMutation((r) => (r.typeLabel === 'Swap' ? api.swaps.cancel(r.id) : api.roomChanges.cancel(r.id)), {
+    invalidates: ['requests', 'home', 'allocation'],
+    onSuccess: (_, r) => {
+      notify({ title: 'Request cancelled', message: t('{id} is cancelled.', { id: r.id }) })
+      setCancelling(null)
+    },
+    onError: (e) => notifyError(e, 'Could not cancel the request'),
+  })
+
   const [withdrawing, setWithdrawing] = useState(null)
   const withdraw = useMutation((r) => api.maintenance.withdraw(r.id), {
     invalidates: ['requests', 'maintenance', 'home'],
@@ -316,6 +328,16 @@ export default function MyRequests() {
                             {r.invitationId && (
                               <Button size="sm" variant="primary" to={`/student/requests/swap/invitations/${r.invitationId}`}>
                                 Answer
+                              </Button>
+                            )}
+                            {r.canChange && r.typeLabel !== 'Swap' && (
+                              <Button size="sm" to="/student/requests/room-change/new">
+                                Change
+                              </Button>
+                            )}
+                            {r.canChange && (
+                              <Button size="sm" onClick={() => setCancelling(r)}>
+                                Cancel
                               </Button>
                             )}
                           </>
@@ -428,6 +450,16 @@ export default function MyRequests() {
                         Answer
                       </Button>
                     )}
+                    {r.canChange && r.typeLabel !== 'Swap' && (
+                      <Button size="sm" to="/student/requests/room-change/new">
+                        Change
+                      </Button>
+                    )}
+                    {r.canChange && (
+                      <Button size="sm" onClick={() => setCancelling(r)}>
+                        Cancel
+                      </Button>
+                    )}
                   </div>
                 </Td>
               </Tr>
@@ -463,6 +495,20 @@ export default function MyRequests() {
             <Button onClick={() => setWithdrawing(null)}>Cancel</Button>
             <Button variant="primary" disabled={withdraw.pending} onClick={() => withdraw.run(withdrawing)}>
               Withdraw request
+            </Button>
+          </>
+        }
+      />
+      <Modal
+        open={Boolean(cancelling)}
+        onClose={() => setCancelling(null)}
+        title={t('Cancel {id}?', { id: cancelling?.id })}
+        description="It still counts as your one request of this term: you cannot send another one."
+        footer={
+          <>
+            <Button onClick={() => setCancelling(null)}>Keep it</Button>
+            <Button variant="danger" disabled={cancel.pending} onClick={() => cancel.run(cancelling)}>
+              Cancel request
             </Button>
           </>
         }

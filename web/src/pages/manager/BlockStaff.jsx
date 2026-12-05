@@ -70,8 +70,8 @@ const HANDLE_GROUPS = [
   {
     title: 'Residents',
     items: [
-      { label: 'Room changes, swaps and moves', covers: 'Room-change requests, swaps, operational moves' },
-      { label: 'Term transition requests', covers: 'Extensions and ends of stay for next Term' },
+      { label: 'Room changes and swaps', covers: 'Room-change requests and swaps' },
+      { label: 'Term transition requests', covers: 'The next-term list of room changes and swaps, decided in bulk' },
     ],
   },
   { title: 'Rooms', items: [{ label: 'Rooms, door codes and furniture', covers: 'Rooms out of service, door codes, furniture' }] },

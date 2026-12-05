@@ -15,8 +15,8 @@ import vn.fpt.campusstay.service.assignment.Stays;
 
 /**
  * Where next-Term requests act (spec §6.10): the requests window the student files in, with the next-Term Allocation
- * every change is made on. Students file between M2 and M3; Staff and Managers decide until the next-Term fees are
- * issued (then next-Term Beds are frozen, D-31).
+ * every change is made on. Students file between M2 and M3; Staff and Managers decide from M3 until the next-Term fees
+ * are issued (then next-Term Beds are frozen, D-31; spec 2026-12-05 §3.2–3.3).
  */
 @Component
 class NextTermContext {
@@ -73,13 +73,24 @@ class NextTermContext {
         return stays.window(termId);
     }
 
-    /** Decisions are possible until the next-Term fees are issued. */
+    /** Decisions are possible from M3 (filing closed) until the next-Term fees are issued. */
     void checkDeciding(long termId) {
         Stays.Window w = stays.window(termId).orElseThrow(() -> ApiException.conflict("NO_WINDOW",
                 "This request is not part of a requests window."));
+        if (w.filing(Instant.now(clock))) {
+            throw ApiException.conflict("DECISIONS_NOT_OPEN", "Requests are decided once filing closes on "
+                    + WHEN.format(w.closesAt()) + ".");
+        }
         if (!w.deciding()) {
-            throw ApiException.conflict("FEES_ISSUED", "The next-Term fees are issued, so next-Term Beds are fixed."
-                    + " A Manager can still move a student.");
+            throw ApiException.conflict("FEES_ISSUED", "The next-Term fees are issued, so next-Term Beds are fixed.");
+        }
+    }
+
+    /** The student may still change or cancel a request of this window (before M3). */
+    void checkEditable(long termId) {
+        boolean filing = stays.window(termId).map(w -> w.filing(Instant.now(clock))).orElse(false);
+        if (!filing) {
+            throw ApiException.conflict("NOT_EDITABLE", "This request can no longer be changed: filing has closed.");
         }
     }
 
