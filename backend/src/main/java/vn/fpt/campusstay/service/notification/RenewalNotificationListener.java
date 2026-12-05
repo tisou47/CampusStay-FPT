@@ -14,6 +14,7 @@ import vn.fpt.campusstay.event.EndOfStayNotice;
 import vn.fpt.campusstay.event.NextTermAllocationCancelled;
 import vn.fpt.campusstay.event.NextTermRequestDecided;
 import vn.fpt.campusstay.event.RenewalWorkUndecided;
+import vn.fpt.campusstay.event.RoundResultsDue;
 import vn.fpt.campusstay.event.RequestsWindowOpened;
 import vn.fpt.campusstay.event.ResidentMoved;
 import vn.fpt.campusstay.service.auth.UserDirectory;
@@ -105,6 +106,15 @@ class RenewalNotificationListener {
                 "items", String.valueOf(e.reconciliationItems()), "dueAt", WHEN.format(e.dueAt()));
         users.activeUserIds("MANAGER").forEach(m -> notifier.notify(m, "RENEWAL_UNDECIDED", values,
                 "/manager/next-term/requests"));
+    }
+
+    /** A round of the assignment is not published close to its deadline (two-round assignment, spec 2026-12-04 §8). */
+    @AfterCommit
+    void on(RoundResultsDue e) {
+        Map<String, String> values = Map.of("term", e.termName(), "round", String.valueOf(e.round()),
+                "dueAt", WHEN.format(e.deadline()));
+        users.activeUserIds("MANAGER").forEach(m -> notifier.notify(m, "ROUND_RESULTS_DUE", values,
+                "/manager/assignment?tab=results"));
     }
 
     /** @param translated a value that is a system sentence: in Vietnamese for a Vietnamese reader */

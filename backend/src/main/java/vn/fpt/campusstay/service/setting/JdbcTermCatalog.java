@@ -41,6 +41,14 @@ class JdbcTermCatalog implements TermCatalog {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean markRoundWarned(long termId, int round, Instant at) {
+        String column = round == 1 ? "round1_warned_at" : "round2_warned_at";
+        return jdbc.sql("UPDATE cfg_term SET " + column + " = :at WHERE id = :id AND " + column + " IS NULL")
+                .param("at", Timestamp.from(at)).param("id", termId).update() == 1;
+    }
+
+    @Override
     public List<TermSummary> publishedTerms() {
         List<Row> rows = jdbc.sql("""
                 SELECT id, code, name, stay_start, stay_end, registration_opens_at, registration_closes_at,

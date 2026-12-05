@@ -21,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import tools.jackson.databind.json.JsonMapper;
 import vn.fpt.campusstay.event.ApplicationCreated;
+import vn.fpt.campusstay.event.NotPlacedExpired;
+import vn.fpt.campusstay.event.NotPlacedReminder;
 import vn.fpt.campusstay.event.ApplicationSubmitted;
 import vn.fpt.campusstay.event.RoommateInvited;
 import vn.fpt.campusstay.security.AuthenticatedUser;
@@ -109,11 +111,13 @@ public class ApplicationService {
     private final ApplicationEventPublisher events;
     private final JsonMapper json;
     private final Clock clock;
+    private final NoBedRefunds noBed;
 
     public ApplicationService(JdbcClient jdbc, ApplicationStore applications, EligibilityService eligibility,
             CurrentUser currentUser, UserDirectory users, TermCatalog terms, Catalog catalog, FeePolicy fees,
             Lookups lookups, Parameters parameters, Billing billing, ApplicationEventPublisher events, JsonMapper json,
-            Clock clock) {
+            Clock clock, NoBedRefunds noBed) {
+        this.noBed = noBed;
         this.jdbc = jdbc;
         this.applications = applications;
         this.eligibility = eligibility;
@@ -325,10 +329,67 @@ public class ApplicationService {
             applications.find(app.partnerApplicationId(), true)
                     .ifPresent(p -> dropRoommate(p, "Your roommate moved to Round 2"));
         }
-        long depositPaid = billing.invoicesOfApplication(app.id()).stream()
-                .filter(i -> i.type().equals("deposit") && i.status().equals("Paid"))
-                .mapToLong(Billing.InvoiceLine::amount).sum();
-        return new MovedToRound2(app.code(), termPrice, depositPaid);
+        return new MovedToRound2(app.code(), termPrice, noBed.depositPaid(app.id()));
+    }
+
+    private record NotPlacedRow(long id, String code, long studentId, String termName, Instant chooseBy,
+            int reminders) {
+    }
+
+    private List<NotPlacedRow> notPlacedWhere(String condition, Instant now) {
+        return jdbc.sql("""
+                SELECT a.id, a.code, a.student_id, t.name, t.round2_closes_at, a.not_placed_reminders
+                FROM app_application a JOIN cfg_term t ON t.id = a.term_id
+                WHERE a.status = 'NOT_PLACED' AND t.round2_closes_at IS NOT NULL AND """ + condition + " " + """
+                ORDER BY a.id FOR UPDATE OF a SKIP LOCKED
+                """).param("now", Timestamp.from(now))
+                .query((rs, i) -> new NotPlacedRow(rs.getLong("id"), rs.getString("code"), rs.getLong("student_id"),
+                        rs.getString("name"), rs.getTimestamp("round2_closes_at").toInstant(),
+                        rs.getInt("not_placed_reminders")))
+                .list();
+    }
+
+    /**
+     * Round-2 registration closed without the student's choice: the Application is cancelled and the Deposit
+     * refunded in full (spec 2026-12-04 D5). Idempotent. @return Applications cancelled
+     */
+    @Transactional
+    public int expireNotPlaced() {
+        int expired = 0;
+        for (NotPlacedRow row : notPlacedWhere(" t.round2_closes_at <= :now", Instant.now(clock))) {
+            long refund = noBed.cancel(row.id(), Set.of("NOT_PLACED"), "No choice made before Round 2 registration closed");
+            if (refund >= 0) {
+                events.publishEvent(new NotPlacedExpired(row.id(), row.code(), row.studentId(), row.termName(), refund));
+                expired++;
+            }
+        }
+        return expired;
+    }
+
+    /**
+     * Reminds Not-placed students who have not chosen, at {@code round2.reminder_first_days} and
+     * {@code round2.reminder_second_days} before Round-2 registration closes, once each. @return reminders sent
+     */
+    @Transactional
+    public int remindNotPlaced() {
+        Instant now = Instant.now(clock);
+        int firstDays = Math.max(0, parameters.intValue("round2.reminder_first_days"));
+        int secondDays = Math.max(0, parameters.intValue("round2.reminder_second_days"));
+        int sent = 0;
+        for (NotPlacedRow row : notPlacedWhere(" t.round2_closes_at > :now", now)) {
+            Duration left = Duration.between(now, row.chooseBy());
+            int stage = left.compareTo(Duration.ofDays(secondDays)) <= 0 ? 2
+                    : left.compareTo(Duration.ofDays(firstDays)) <= 0 ? 1 : 0;
+            if (stage <= row.reminders()) {
+                continue;
+            }
+            jdbc.sql("UPDATE app_application SET not_placed_reminders = :stage WHERE id = :id")
+                    .param("stage", stage).param("id", row.id()).update();
+            events.publishEvent(new NotPlacedReminder(row.id(), row.code(), row.studentId(), row.termName(),
+                    row.chooseBy()));
+            sent++;
+        }
+        return sent;
     }
 
     private NewApplication insert(TermSummary term, UserDirectory.StudentProfile student, long roomTypeId,

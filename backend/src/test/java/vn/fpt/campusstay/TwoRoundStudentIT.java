@@ -33,7 +33,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import vn.fpt.campusstay.event.StudentNotEnrolled;
 import vn.fpt.campusstay.security.AuthenticatedUser;
 import vn.fpt.campusstay.security.Role;
+import vn.fpt.campusstay.service.application.ApplicationService;
 import vn.fpt.campusstay.service.application.Applications;
+import vn.fpt.campusstay.service.assignment.RoundPublication;
 import vn.fpt.campusstay.service.setting.FeePolicy;
 
 /**
@@ -65,6 +67,12 @@ class TwoRoundStudentIT {
     @Autowired
     FeePolicy fees;
 
+    @Autowired
+    ApplicationService applicationService;
+
+    @Autowired
+    RoundPublication rounds;
+
     ApplyFlow flow;
     long termId;
 
@@ -77,6 +85,8 @@ class TwoRoundStudentIT {
                 WHERE term_id = :t AND status IN ('HELD', 'ACTIVE')
                 """).param("t", termId).update();
         jdbc.sql("UPDATE app_application SET status = 'CANCELLED' WHERE term_id = :t AND status <> 'CANCELLED'")
+                .param("t", termId).update();
+        jdbc.sql("UPDATE cfg_term SET round1_warned_at = NULL, round2_warned_at = NULL WHERE id = :t")
                 .param("t", termId).update();
     }
 
@@ -312,5 +322,93 @@ class TwoRoundStudentIT {
                 .andExpect(jsonPath("$.notPlaced.reason").value("Not enough students chose this kind of Room to fill one"))
                 .andExpect(jsonPath("$.notPlaced.chooseBy").isNotEmpty())
                 .andExpect(jsonPath("$.notPlaced.depositPaid").value(depositAmount(app[1])));
+    }
+
+    // ---------------------------------------------------------------- jobs
+
+    long notifications(String email, String key) {
+        return jdbc.sql("""
+                SELECT count(*) FROM ntf_notification n JOIN auth_user u ON u.id = n.user_id
+                WHERE u.email = :e AND n.event_key = :k
+                """).param("e", email).param("k", key).query(Long.class).single();
+    }
+
+    void round2ClosesIn(String interval) {
+        jdbc.sql("UPDATE cfg_term SET round2_closes_at = now() + CAST(:i AS interval) WHERE id = :t")
+                .param("i", interval).param("t", termId).update();
+    }
+
+    /** Round 1 closed yesterday, its results due in {@code hours}, not published. */
+    void roundOneDueIn(int hours) {
+        jdbc.sql("""
+                UPDATE cfg_term SET registration_opens_at = now() - interval '5 days',
+                                    registration_closes_at = now() - interval '1 day',
+                                    results_published_at = now() + make_interval(hours => :h),
+                                    round1_published_at = NULL
+                WHERE id = :t
+                """).param("h", hours).param("t", termId).update();
+    }
+
+    /** TC-APP-042: Round-2 registration closes without the student's choice: cancelled, Deposit refunded once. */
+    @Test
+    void notPlacedCancelledWhenRound2Closes() throws Exception {
+        String[] app = notPlaced(36);
+        inRoundTwoRegistration();
+        round2ClosesIn("-1 minute");
+        long before = notifications(StayFlow.student(36), "NOT_PLACED_EXPIRED");
+        assertThat(applicationService.expireNotPlaced()).isGreaterThanOrEqualTo(1);
+        assertThat(appStatus(app[1])).isEqualTo("CANCELLED");
+        assertThat(refunds(app[1])).isEqualTo(1);
+        assertThat(notifications(StayFlow.student(36), "NOT_PLACED_EXPIRED")).isEqualTo(before + 1);
+        applicationService.expireNotPlaced();
+        assertThat(refunds(app[1])).isEqualTo(1);
+        assertThat(notifications(StayFlow.student(36), "NOT_PLACED_EXPIRED")).isEqualTo(before + 1);
+    }
+
+    /** TC-APP-043: a Not-placed student is reminded 3 days and 1 day before Round-2 registration closes, once each. */
+    @Test
+    void notPlacedRemindedTwice() throws Exception {
+        String[] app = notPlaced(37);
+        inRoundTwoRegistration();
+        long before = notifications(StayFlow.student(37), "NOT_PLACED_REMINDER");
+        round2ClosesIn("60 hours");
+        applicationService.remindNotPlaced();
+        applicationService.remindNotPlaced();
+        assertThat(notifications(StayFlow.student(37), "NOT_PLACED_REMINDER")).isEqualTo(before + 1);
+        round2ClosesIn("12 hours");
+        applicationService.remindNotPlaced();
+        applicationService.remindNotPlaced();
+        assertThat(notifications(StayFlow.student(37), "NOT_PLACED_REMINDER")).isEqualTo(before + 2);
+        assertThat(jdbc.sql("SELECT not_placed_reminders FROM app_application WHERE code = :c").param("c", app[1])
+                .query(Integer.class).single()).isEqualTo(2);
+    }
+
+    /** TC-ASG-743: Managers are warned once when a round's results deadline is near and it is not published. */
+    @Test
+    void managersWarnedBeforePublicationDeadline() {
+        roundOneDueIn(24);
+        long before = notifications(MANAGER_A, "ROUND_RESULTS_DUE");
+        rounds.warnDue();
+        rounds.warnDue();
+        assertThat(notifications(MANAGER_A, "ROUND_RESULTS_DUE")).isEqualTo(before + 1);
+    }
+
+    /** TC-ASG-744: a published round warns nobody. */
+    @Test
+    void noWarningOncePublished() {
+        roundOneDueIn(24);
+        jdbc.sql("UPDATE cfg_term SET round1_published_at = now() WHERE id = :t").param("t", termId).update();
+        long before = notifications(MANAGER_A, "ROUND_RESULTS_DUE");
+        rounds.warnDue();
+        assertThat(notifications(MANAGER_A, "ROUND_RESULTS_DUE")).isEqualTo(before);
+    }
+
+    /** TC-ASG-745: the Manager dashboard lists an unpublished round close to its deadline. */
+    @Test
+    void dashboardShowsRoundResultsDue() throws Exception {
+        roundOneDueIn(24);
+        mvc.perform(get("/dashboards/manager?termId=" + termId).header(HttpHeaders.AUTHORIZATION,
+                bearer(mvc, MANAGER_A))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.waiting[?(@.kind == 'round-results')].title").value("Round 1 results due"));
     }
 }
