@@ -31,8 +31,8 @@ public interface Applications {
     /** Approved Applications of the Term in the round (1 or 2), not yet Allocated. */
     List<Candidate> approved(long termId, int round);
 
-    /** Applications of the Term whose Deposit is unpaid or that nobody decided yet. */
-    int undecided(long termId);
+    /** Applications of the round still waiting for a Deposit, a roommate or a decision. */
+    int undecided(long termId, int round);
 
     Optional<Candidate> find(long applicationId);
 

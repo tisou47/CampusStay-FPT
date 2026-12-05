@@ -273,8 +273,10 @@ class RoundPublicationIT {
         List<String[]> apps = approved("2-bed", "Standard", 28, 29);
         flow.closeRegistration(termId);
         commit(run(1));
+        // The student can no longer cancel (registration closed); the office rejects them instead (not enrolled).
         mvc.perform(post("/applications/" + apps.get(0)[1] + "/cancel").header(HttpHeaders.AUTHORIZATION,
-                apps.get(0)[0])).andExpect(status().is2xxSuccessful());
+                apps.get(0)[0])).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CANNOT_CANCEL"));
+        jdbc.sql("UPDATE app_application SET status = 'REJECTED', decision_note = 'Not enrolled' WHERE code = :c").param("c", apps.get(0)[1]).update();
         publish(1).andExpect(status().isOk());
         assertThat(allocationStatus(apps.get(0)[1])).isEqualTo("CANCELLED");
         assertThat(balances(apps.get(0)[1])).isZero();

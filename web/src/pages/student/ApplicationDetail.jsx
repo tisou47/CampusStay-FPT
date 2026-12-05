@@ -34,7 +34,7 @@ import { t, tr, tx } from '@/i18n'
 //   roommate: { mode, studentCode, status, preferences } | null, allocation: { room, bed, block } | null,
 //   events: [{ title, at, state: 'done'|'current'|'upcoming', note }],
 //   invoices: [{ id, type, title, amount, status, dueAt, paidAt }],
-//   canCancel, cancelPolicy, resultsPublishedAt, balanceDueAt, registrationClosesAt,
+//   canCancel, cancelPolicy, cancelRefundPercent, resultsPublishedAt, balanceDueAt, registrationClosesAt,
 //   waitlist: { offer: { id, expiresAt, options } | null, until, refund } | null,
 //   notPlaced: { reason, chooseBy, depositPaid } | null }   (A-85: Round 2 at /student/applications/:id/round2)
 // POST /applications/:id/cancel { reason } · POST /applications/:id/withdraw → { applicationId, refund } (a waitlisted one, A-61)
@@ -303,8 +303,8 @@ function Detail({ app }) {
   const [alertType, alertTitle, alertBody] = alertFor(app)
   const unpaid = app.invoices?.find((i) => i.status === 'Unpaid' || i.status === 'Overdue')
   const allocated = app.status === 'Allocated'
-  // A paid Invoice is refunded by the rules when the Application is cancelled: the account comes first (R-19).
-  const refundable = app.invoices?.some((i) => i.status === 'Paid')
+  // A paid Invoice is refunded by the cancel rule (0 % by default): when it refunds, the account comes first (R-19).
+  const refundable = app.cancelRefundPercent > 0 && app.invoices?.some((i) => i.status === 'Paid')
   const eventsCount = app.events?.length ?? 0
   const doneEventsCount = (app.events ?? []).filter((e) => e.state === 'done').length
 

@@ -40,6 +40,9 @@ Balance deadline that leaves hours to pay.
 | D14 | Next-Term fees are due (M7) **before Round 2 opens**, so Beds lost at M7 are in Round 2. |
 | D15 | A round is run and committed only after its registration closed; "commit early with a reason" is removed. *[builder's call, approved]* |
 | D16 | If Round 1 is published late (Managers warned from 48 h before the deadline): Round 2 still opens to new students on its date, Round 2 cannot be **run** until Round 1 is published, and Not-placed students may answer until Round-2 registration closes. *[builder's call, approved]* |
+| D17 | **Registration close ends everything new of the round** (user, 05/12/2026): no Application, roommate invitation or payment claim after it. A Deposit and an invitation are due by the round's close at the latest (Deposit window or invitation hours, whichever ends first), so at close every unpaid Application expires and its Deposit Invoice (and QR) is voided. A claim made before close still waits for a Manager. |
+| D18 | **A round runs only when every Application of the round is settled** (user, 05/12/2026): none left Awaiting Deposit, Awaiting Roommate, Submitted or Under review. Dry runs may preview before. |
+| D19 | **A student cancels only while registration of the Application's round is open, and a paid Deposit is not refunded** (user, 05/12/2026; rule `CANCEL_BY_STUDENT`, 0 % by default, Admin may change it). This also holds for a Not-placed student who moved to Round 2. Refunds when the dormitory has no Bed stay 100 %. |
 
 ## 3. Actors
 
@@ -69,8 +72,9 @@ M2 requests open < Round-1 registration opens < M3 requests close < Round-1 regi
 - The Term also records when each round was actually published: `round1_published_at`, `round2_published_at`
   (null until published). Student-facing "Assignment results" dates show the actual time once published, the
   deadline before.
-- "Before results" in cancellation rules (CANCEL_BEFORE_RESULTS / CANCEL_AFTER_RESULTS) means before the actual
-  Round-1 publication.
+- Cancelling follows D19: the deadline is the close of the Application's round; `CANCEL_AFTER_RESULTS` and the
+  `application.cancel_until` setting are gone (V181). `CANCEL_BEFORE_RESULTS` remains only for next-Term fees of a
+  resident who ends the stay.
 
 ## 5. Application lifecycle
 
@@ -185,7 +189,33 @@ validation; run refused before close / Round 2 before Round-1 publication; commi
 publication window (early refused, late allowed and audited); Not-placed choice both ways and the automatic refund at
 Round-2 close; 100 % refund once only; Balance minimum window; demo stages.
 
-## 12. Left to the builder
+## 12. Every case (05/12/2026)
+
+| Situation | Outcome |
+|---|---|
+| Applies while a round's registration is open | Application of that round (Round 2 from the Round-1 results deadline on); Deposit due by the round's close at the latest |
+| Applies between Round-1 close and the Round-1 results deadline, or after Round-2 close | Refused (registration closed) |
+| Deposit unpaid at the round's close | Expired, Deposit Invoice voided; a claim after the due time is refused |
+| Claim made before close, still waiting | A Manager confirms (Application goes on) or rejects (it expires) |
+| Roommate invitation not answered by close | Expires; the inviter goes on alone |
+| Student cancels while the round is open | Cancelled; unpaid Deposit voided, paid Deposit kept (`CANCEL_BY_STUDENT`) |
+| Student cancels after the round closed | Refused: they wait for the results (an unpaid Balance later forfeits the Bed and the Deposit) |
+| Run of a round with Applications still open | Refused (`APPLICATIONS_OPEN`) until each is decided, paid or expired |
+| Run before the round's close; Round 2 before Round 1 is published | Refused |
+| Round 1 places the student | Allocated at publication, Balance due at the Term's date but at least 72 h later |
+| Round 1 leaves the student out (no group, no Room, or approved too late for the run) | Not placed, with the reason; chooses until Round-2 close |
+| Not placed chooses Round 2 | Approved in Round 2 with the new choice; the Deposit carries over; an invited pair is broken for both |
+| Not placed chooses the refund | Cancelled, 100 % refund |
+| Not placed does not answer by Round-2 close | Cancelled by the job, 100 % refund (reminded 3 days and 1 day before) |
+| Moved to Round 2, then cancels while Round 2 is open | Cancelled, Deposit kept (D19) |
+| Round 2 places the student | Allocated at publication, as in Round 1 |
+| Round 2 has no Bed for the student | Cancelled at publication, 100 % refund, once |
+| Not enrolled / rejected at any time before a Bed | Rejected, refund by the rejection rule |
+| Application closed between commit and publication | Its held Bed is released at publication |
+| Round 1 published after Round-2 registration closed | Not-placed students have no time to choose: the job cancels them at once with a 100 % refund |
+| Balance unpaid by its deadline (either round) | Forfeited: Bed released, Deposit kept |
+
+## 13. Left to the builder
 
 Endpoint and field names, the exact fit tie-break, notification wording, the order of delivery (expected: 1 data and
 milestones, 2 engine and publication, 3 student choice and jobs, 4 web, mobile and demo — one PR each).

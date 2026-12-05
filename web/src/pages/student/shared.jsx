@@ -22,6 +22,13 @@ import { countLines } from '@/lib/furniture'
  * On a phone the title moves to the App Bar (the h1 stays for screen readers), the page
  * scrolls as a whole, and a breadcrumb's parent becomes the App Bar's back target.
  */
+/** When registration of the round open now closes: Round 2 from the Round-1 results on (spec 2026-12-04 §4). */
+export function registrationCloses(term) {
+  if (!term) return null
+  const round2 = term.round2ClosesAt && term.resultsPublishedAt && new Date(term.resultsPublishedAt) <= new Date()
+  return round2 ? term.round2ClosesAt : term.registrationClosesAt
+}
+
 export function StudentPage({ breadcrumb, title, mobileTitle, phoneTop, badge, badgeOnPhone = true, description, actions, width, className, headerless = false, children }) {
   const back = breadcrumb?.length > 1 ? breadcrumb[breadcrumb.length - 2].to : undefined
   useMobileBar(mobileTitle ?? title, back)
