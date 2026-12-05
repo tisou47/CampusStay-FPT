@@ -20,7 +20,9 @@ test('Admin creates and publishes a Term through the wizard', async ({ page, req
   for (const [label, value] of [
     ['Registration opens', '01/09/2031 08:00'],
     ['Registration closes', '30/09/2031 17:00'],
-    ['Assignment results', '15/10/2031 08:00'],
+    ['Round 1 results by', '15/10/2031 08:00'],
+    ['Round 2 registration closes', '31/10/2031 17:00'],
+    ['Round 2 results by', '10/11/2031 08:00'],
     ['Balance due', '15/11/2031 17:00'],
     ['Check-in from', '01/01/2032'],
     ['Check-in until', '04/01/2032'],

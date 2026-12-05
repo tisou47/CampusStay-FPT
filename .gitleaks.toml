@@ -17,4 +17,6 @@ regexes = [
   # (kept until the defence, plan §7 decision 1).
   '''\$2a\$10\$zoI/Bzs2QVn2P5\.PI7WCr\.Pjmvj33otA/k4qD9T5jCyU9EhR2ox/S''',
   '''\$2a\$10\$ZnX/vzGmBxfAftho3lPbDOh/77QstH0rKRE5vDVjI5qY5p/VU8K5C''',
+  # Field names of the two-round Term timeline: a digit inside a camelCase name looks random to generic-api-key.
+  '''round[12](ClosesAt|ResultsBy|PublishedAt)''',
 ]

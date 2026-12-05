@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.fpt.campusstay.security.CurrentUser;
 import vn.fpt.campusstay.security.Permission;
 import vn.fpt.campusstay.security.Role;
+import vn.fpt.campusstay.service.assignment.RoundPublication;
 import vn.fpt.campusstay.service.setting.Parameters;
 import vn.fpt.campusstay.service.setting.TermCatalog;
 import vn.fpt.campusstay.dto.setting.TermSummary;
@@ -180,9 +181,11 @@ public class DashboardService {
     private final Parameters parameters;
     private final Environment environment;
     private final Clock clock;
+    private final RoundPublication rounds;
 
     public DashboardService(JdbcClient jdbc, CurrentUser currentUser, ReportScope scope, TermCatalog terms,
-            Parameters parameters, Environment environment, Clock clock) {
+            Parameters parameters, Environment environment, Clock clock, RoundPublication rounds) {
+        this.rounds = rounds;
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.scope = scope;
@@ -456,6 +459,12 @@ public class DashboardService {
                     "/manager/next-term/turnover", "View", Map.of("count", lateCheckOuts)));
         }
         waiting.addAll(lateMeterPeriods(blocks, null));
+        RoundPublication.DueRound due = term == null ? null : rounds.due(term, Instant.now(clock));
+        if (due != null) {
+            waiting.add(new Attention("round-results-" + due.round(), "round-results", "warning",
+                    "Round " + due.round() + " results due", "Publish them by " + DAY.format(due.deadline()) + ".",
+                    "/manager/assignment?tab=results", "Publish", Map.of("round", due.round())));
+        }
         for (Map.Entry<Long, String> b : blocks.codes().entrySet()) {
             for (String[] type : new String[][] { { "MAINTENANCE", "Maintenance Requests" },
                     { "ROOM_CHANGE", "Room-Change Requests" } }) {

@@ -97,7 +97,7 @@ class JdbcMoves implements Moves {
 
     private List<FreeBed> free(long termId, String gender, Long roomTypeId, Long roomClassId) {
         Map<Long, Long> occupied = new HashMap<>();
-        jdbc.sql("SELECT bed_id, student_id FROM asg_allocation WHERE term_id = :t AND status = 'ACTIVE'")
+        jdbc.sql("SELECT bed_id, student_id FROM asg_allocation WHERE term_id = :t AND status IN ('HELD', 'ACTIVE')")
                 .param("t", termId).query((rs, i) -> Map.entry(rs.getLong("bed_id"), rs.getLong("student_id"))).list()
                 .forEach(e -> occupied.put(e.getKey(), e.getValue()));
         Set<Long> held = new HashSet<>(applications.heldRound2Beds(termId));

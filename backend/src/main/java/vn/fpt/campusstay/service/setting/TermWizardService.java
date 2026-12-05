@@ -225,6 +225,7 @@ public class TermWizardService {
         timeline = new TermPlan.Timeline(timeline.publishAt(), timeline.requestsOpenAt(), timeline.requestsCloseAt(),
                 timeline.decisionsDueAt(), timeline.reconciliationDueAt(), timeline.feesIssueAt(), timeline.feesDueAt(),
                 timeline.registrationOpensAt(), timeline.registrationClosesAt(), timeline.resultsPublishedAt(),
+                timeline.round2ClosesAt(), timeline.round2ResultsBy(),
                 roommate, deposit, timeline.balanceDueAt(), timeline.checkInStart(), timeline.checkInEnd(),
                 timeline.checkOutBy());
 

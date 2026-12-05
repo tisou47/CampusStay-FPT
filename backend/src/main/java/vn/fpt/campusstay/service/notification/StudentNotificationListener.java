@@ -12,6 +12,10 @@ import vn.fpt.campusstay.event.ApplicationCreated;
 import vn.fpt.campusstay.event.ApplicationRejected;
 import vn.fpt.campusstay.event.ApplicationWaitlisted;
 import vn.fpt.campusstay.event.WaitlistEnded;
+import vn.fpt.campusstay.event.ApplicationNotPlaced;
+import vn.fpt.campusstay.event.NoBedLeft;
+import vn.fpt.campusstay.event.NotPlacedExpired;
+import vn.fpt.campusstay.event.NotPlacedReminder;
 import vn.fpt.campusstay.event.Round2Offered;
 import vn.fpt.campusstay.event.ApplicationSubmitted;
 import vn.fpt.campusstay.event.RoommateInvited;
@@ -46,6 +50,30 @@ class StudentNotificationListener {
     void on(ApplicationWaitlisted e) {
         notifier.notify(e.studentId(), "WAITLISTED",
                 Map.of("term", e.termName(), "until", e.until() == null ? "check-in" : e.until().format(DATE)),
+                "/student/applications/" + e.applicationCode());
+    }
+
+    @AfterCommit
+    void on(ApplicationNotPlaced e) {
+        notifier.notify(e.studentId(), "NOT_PLACED", Map.of("term", e.termName(), "reason", e.reason(),
+                "until", WHEN.format(e.chooseBy())), "/student/applications/" + e.applicationCode());
+    }
+
+    @AfterCommit
+    void on(NotPlacedReminder e) {
+        notifier.notify(e.studentId(), "NOT_PLACED_REMINDER", Map.of("term", e.termName(),
+                "until", WHEN.format(e.chooseBy())), "/student/applications/" + e.applicationCode());
+    }
+
+    @AfterCommit
+    void on(NotPlacedExpired e) {
+        notifier.notify(e.studentId(), "NOT_PLACED_EXPIRED", Map.of("term", e.termName(), "amount", vnd(e.refund())),
+                "/student/applications/" + e.applicationCode());
+    }
+
+    @AfterCommit
+    void on(NoBedLeft e) {
+        notifier.notify(e.studentId(), "NO_BED_LEFT", Map.of("term", e.termName(), "amount", vnd(e.refund())),
                 "/student/applications/" + e.applicationCode());
     }
 

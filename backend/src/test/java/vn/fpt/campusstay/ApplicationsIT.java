@@ -263,7 +263,7 @@ class ApplicationsIT {
         assertThat(flow.statuses(inviter)).containsExactly("Submitted");
     }
 
-    /** TC-APP-007: cancelling voids an unpaid Deposit; a paid one is refunded by the rule; the student may apply again. */
+    /** TC-APP-007: cancelling voids an unpaid Deposit; a paid one is kept (0 % rule); the student may apply again. */
     @Test
     void cancellationVoidsOrRefunds() throws Exception {
         String auth = bearer(mvc, student(16));
@@ -283,7 +283,9 @@ class ApplicationsIT {
                 SELECT r.status || ':' || r.amount FROM bil_refund r JOIN bil_invoice i ON i.student_id = r.student_id
                 WHERE i.code = :code
                 """).param("code", paid.depositInvoiceId()).query(String.class).list();
-        assertThat(refunds).containsExactly("APPROVED:900000");
+        assertThat(refunds).isEmpty();
+        mvc.perform(get("/invoices/" + paid.depositInvoiceId()).header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.status").value("Paid"));
         mvc.perform(post("/applications/" + paid.id() + "/cancel").header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CANNOT_CANCEL"));

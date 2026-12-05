@@ -44,6 +44,7 @@ class EndpointRoleSweepIT {
             "GET /terms", "GET /banks", "GET /catalog", "POST /devices", "POST /devices/unregister",
             "GET /applications/eligibility", "POST /applications/roommate-check", "POST /applications",
             "GET /applications/{id}", "POST /applications/{id}/cancel", "POST /applications/{id}/withdraw",
+            "POST /applications/{id}/round2",
             "POST /roommate-invitations/{id}/respond", "POST /round2-offers/{id}/respond",
             "GET /invoices/{id}", "GET /invoices/{id}/payment", "POST /invoices/{id}/payment/refresh",
             "GET /invoices/{id}/receipt", "POST /invoices/{id}/claim",

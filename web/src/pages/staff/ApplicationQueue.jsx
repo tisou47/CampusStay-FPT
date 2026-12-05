@@ -27,9 +27,9 @@ import { t, tr } from '@/i18n'
 const statusFilters = [
   { value: 'Submitted,Under Review', label: 'Submitted or under review' },
   { value: '', label: 'All' },
-  ...['Submitted', 'Under Review', 'Approved', 'Allocated', 'Waitlisted', 'Rejected', 'Expired', 'Forfeited', 'Cancelled'].map((s) => ({ value: s, label: s })),
+  ...['Submitted', 'Under Review', 'Approved', 'Allocated', 'Not placed', 'Waitlisted', 'Rejected', 'Expired', 'Forfeited', 'Cancelled'].map((s) => ({ value: s, label: s })),
 ]
-const countTones = { Submitted: 'info', 'Under Review': 'info', Approved: 'info', Allocated: 'success', Waitlisted: 'warning', Rejected: 'error', Expired: 'neutral', Forfeited: 'neutral' }
+const countTones = { Submitted: 'info', 'Under Review': 'info', Approved: 'info', Allocated: 'success', 'Not placed': 'warning', Waitlisted: 'warning', Rejected: 'error', Expired: 'neutral', Forfeited: 'neutral' }
 const reviewable = (r) => ['Submitted', 'Under Review'].includes(r.status)
 
 export default function ApplicationQueue() {

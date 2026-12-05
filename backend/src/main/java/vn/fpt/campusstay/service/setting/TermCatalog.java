@@ -66,6 +66,15 @@ public interface TermCatalog {
             Instant reconciliationDueAt, Instant feesIssueAt, Instant feesDueAt, BigDecimal reservedNewPercent) {
     }
 
+    /**
+     * Marks a round (1 or 2) of the Term's assignment published, in the caller's transaction; the row lock it takes
+     * makes two publications of one round wait for each other. @return false when the round was already published
+     */
+    boolean markRoundPublished(long termId, int round, Instant at);
+
+    /** Marks the Managers warned that a round's results are due, once. @return false when already warned */
+    boolean markRoundWarned(long termId, int round, Instant at);
+
     /** The renewal milestones of a published Term; empty when it has none (the first Term) or none runs before it. */
     Optional<Renewal> renewal(long termId);
 

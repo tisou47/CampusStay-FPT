@@ -36,6 +36,7 @@ const MyApplications = () => import('@/pages/student/MyApplications')
 const ApplicationDetail = () => import('@/pages/student/ApplicationDetail')
 const RoommateInvitation = () => import('@/pages/student/RoommateInvitation')
 const Round2Offer = () => import('@/pages/student/Round2Offer')
+const Round2Choice = () => import('@/pages/student/Round2Choice')
 const MyInvoices = () => import('@/pages/student/MyInvoices')
 const InvoicePayment = () => import('@/pages/student/InvoicePayment')
 const InvoiceDetail = () => import('@/pages/student/InvoiceDetail')
@@ -230,6 +231,7 @@ export const router = createBrowserRouter([
         { path: 'apply/review', ...page(ApplyReview) },
         { path: 'applications', ...page(MyApplications) },
         { path: 'applications/:id', ...page(ApplicationDetail) },
+        { path: 'applications/:id/round2', ...page(Round2Choice) },
         { path: 'roommate-invitation', ...page(RoommateInvitation) },
         { path: 'round-2-offer', ...page(Round2Offer) },
         { path: 'invoices', ...page(MyInvoices) },

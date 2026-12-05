@@ -69,7 +69,10 @@ class EngineFactory {
                 .collect(Collectors.toMap(Catalog.RoomTypeInfo::id, Catalog.RoomTypeInfo::beds));
 
         Map<Long, Long> takenBedStudent = new HashMap<>();
-        jdbc.sql("SELECT bed_id, student_id FROM asg_allocation WHERE term_id = :term AND status = 'ACTIVE'")
+        // HELD: committed, not yet published, still holds its Bed.
+        jdbc.sql("""
+                SELECT bed_id, student_id FROM asg_allocation WHERE term_id = :term AND status IN ('HELD', 'ACTIVE')
+                """)
                 .param("term", termId)
                 .query((rs, i) -> Map.entry(rs.getLong("bed_id"), rs.getLong("student_id"))).list()
                 .forEach(e -> takenBedStudent.put(e.getKey(), e.getValue()));
@@ -135,7 +138,7 @@ class EngineFactory {
             result.add(new AssignmentEngine.Applicant(c.applicationId(), c.studentId(), c.gender(), c.roomTypeId(),
                     c.roomClassId(), c.partnerApplicationId(), c.submittedAt(), rank,
                     p == null ? new AssignmentEngine.Profile(null, null, null, null) : profile(p), c.preferences(),
-                    ineligible));
+                    ineligible, c.fromRound1()));
         }
         return result;
     }

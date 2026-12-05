@@ -27,8 +27,8 @@ class TermWizardStore {
     static final Set<String> GENERAL_FIELDS = Set.of("name", "stayStart", "stayEnd");
     static final Set<String> TIMELINE_FIELDS = Set.of("publishAt", "requestsOpenAt", "requestsCloseAt",
             "decisionsDueAt", "reconciliationDueAt", "feesIssueAt", "feesDueAt", "registrationOpensAt",
-            "registrationClosesAt", "resultsPublishedAt", "roommateHours", "depositHours", "balanceDueAt",
-            "checkInStart", "checkInEnd", "checkOutBy");
+            "registrationClosesAt", "resultsPublishedAt", "round2ClosesAt", "round2ResultsBy", "roommateHours",
+            "depositHours", "balanceDueAt", "checkInStart", "checkInEnd", "checkOutBy");
     static final Set<String> ROOM_FIELDS = Set.of("blocks", "excludedRooms", "roomTypes", "roomClasses",
             "reservedNewPercent");
     static final Set<String> INFORMATION_FIELDS = Set.of("houseRules", "faq");
@@ -88,6 +88,8 @@ class TermWizardStore {
         deadlines.put("reconciliationDueAt", "requestsOpenAt");
         deadlines.put("feesDueAt", "feesIssueAt");
         deadlines.put("registrationClosesAt", "registrationOpensAt");
+        deadlines.put("round2ClosesAt", "resultsPublishedAt");
+        deadlines.put("round2ResultsBy", "round2ClosesAt");
         deadlines.put("balanceDueAt", "resultsPublishedAt");
         deadlines.put("checkInEnd", "checkInStart");
         deadlines.put("checkOutBy", "checkInStart");
@@ -110,6 +112,8 @@ class TermWizardStore {
         v.put("registrationOpensAt", t.registrationOpensAt());
         v.put("registrationClosesAt", t.registrationClosesAt());
         v.put("resultsPublishedAt", t.resultsPublishedAt());
+        v.put("round2ClosesAt", t.round2ClosesAt());
+        v.put("round2ResultsBy", t.round2ResultsBy());
         v.put("roommateHours", t.roommateHours());
         v.put("depositHours", t.depositHours());
         v.put("balanceDueAt", t.balanceDueAt());

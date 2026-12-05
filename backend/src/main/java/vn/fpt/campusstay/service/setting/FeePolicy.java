@@ -63,4 +63,7 @@ public interface FeePolicy {
 
     /** Days after an Allocation the Balance Invoice is due (Admin › Fees). */
     int balanceDays();
+
+    /** Hours a fee issued close to (or after) its deadline can still be paid, at least: Balance and next-Term fee. */
+    int lateMinHours();
 }

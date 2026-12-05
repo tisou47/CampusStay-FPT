@@ -34,8 +34,9 @@ import { t, tr, tx } from '@/i18n'
 //   roommate: { mode, studentCode, status, preferences } | null, allocation: { room, bed, block } | null,
 //   events: [{ title, at, state: 'done'|'current'|'upcoming', note }],
 //   invoices: [{ id, type, title, amount, status, dueAt, paidAt }],
-//   canCancel, cancelPolicy, resultsPublishedAt, balanceDueAt, registrationClosesAt,
-//   waitlist: { offer: { id, expiresAt, options } | null, until, refund } | null }
+//   canCancel, cancelPolicy, cancelRefundPercent, resultsPublishedAt, balanceDueAt, registrationClosesAt,
+//   waitlist: { offer: { id, expiresAt, options } | null, until, refund } | null,
+//   notPlaced: { reason, chooseBy, depositPaid } | null }   (A-85: Round 2 at /student/applications/:id/round2)
 // POST /applications/:id/cancel { reason } · POST /applications/:id/withdraw → { applicationId, refund } (a waitlisted one, A-61)
 
 function alertFor(app) {
@@ -64,6 +65,11 @@ function alertFor(app) {
         ? t('No bed of your kind is free yet. You get Round 2 options as soon as one frees up. If none is found by {date}, the application is cancelled and your deposit of {amount} is refunded in full.', { date: formatDate(w.until), amount: formatVnd(w.refund) })
         : t('No bed of your kind is free yet. You get Round 2 options as soon as one frees up.')]
     }
+    case 'Not placed': {
+      const n = app.notPlaced
+      if (!choiceOpen(n)) return ['info', 'Not placed in Round 1', t('Round 2 registration has closed. If you did not choose, the application is cancelled and your deposit refunded in full.')]
+      return ['warning', 'No room for you in Round 1 yet', t('{reason} Choose Round 2 or a full refund of your deposit by {date}.', { reason: tr(n?.reason ?? ''), date: formatDateTime(n.chooseBy) })]
+    }
     case 'Allocated':
       return ['success', 'Room and Bed assigned', `${t('{room} · Bed {bed}, {block}.', { room: app.allocation?.room, bed: app.allocation?.bed, block: tr(app.allocation?.block) })}${balance && balance.status !== 'Paid' && balance.dueAt ? ` ${t('Pay the balance by {date} to keep it.', { date: formatDateTime(balance.dueAt) })}` : ''}`]
     case 'Rejected':
@@ -76,6 +82,11 @@ function alertFor(app) {
     default:
       return ['info', app.status, null]
   }
+}
+
+/** A Not-placed student chooses until Round 2 registration closes (spec 2026-12-04 D5). */
+function choiceOpen(notPlaced) {
+  return Boolean(notPlaced?.chooseBy) && new Date(notPlaced.chooseBy) > new Date()
 }
 
 function roommateText(app) {
@@ -279,18 +290,21 @@ function Detail({ app }) {
     invalidates: ['applications', 'home', 'invoices', 'round2-offer'],
     onSuccess: (r) => {
       setWithdrawing(false)
-      notify({ type: 'info', title: 'You left the waitlist', message: t('{amount} is refunded to your bank account after a manager approves.', { amount: formatVnd(r?.refund ?? 0) }) })
+      notify({ type: 'info', title: notPlaced ? 'Refund requested' : 'You left the waitlist', message: t('{amount} is refunded to your bank account after a manager approves.', { amount: formatVnd(r?.refund ?? 0) }) })
       navigate('/student/applications')
     },
     onError: (e) => notifyError(e, 'Could not withdraw'),
   })
   const waitlist = app.status === 'Waitlisted' ? app.waitlist : null
+  const notPlaced = app.status === 'Not placed' && choiceOpen(app.notPlaced) ? app.notPlaced : null
+  // The whole Deposit comes back when the student leaves without a Bed: the waitlist (A-61) or the Not-placed choice.
+  const refundBack = waitlist ? waitlist.refund : notPlaced ? notPlaced.depositPaid : 0
 
   const [alertType, alertTitle, alertBody] = alertFor(app)
   const unpaid = app.invoices?.find((i) => i.status === 'Unpaid' || i.status === 'Overdue')
   const allocated = app.status === 'Allocated'
-  // A paid Invoice is refunded by the rules when the Application is cancelled: the account comes first (R-19).
-  const refundable = app.invoices?.some((i) => i.status === 'Paid')
+  // A paid Invoice is refunded by the cancel rule (0 % by default): when it refunds, the account comes first (R-19).
+  const refundable = app.cancelRefundPercent > 0 && app.invoices?.some((i) => i.status === 'Paid')
   const eventsCount = app.events?.length ?? 0
   const doneEventsCount = (app.events ?? []).filter((e) => e.state === 'done').length
 
@@ -424,6 +438,29 @@ function Detail({ app }) {
             </Card>
           )}
 
+          {notPlaced && (
+            <Card padding="md" className="flex flex-col gap-3 rounded-xl shadow-xs lg:p-5">
+              <h2 className="text-h3 font-semibold text-fg">{t('What would you like to do?')}</h2>
+              <div className="flex flex-col gap-1 rounded-xl bg-brand-subtle/50 p-3.5">
+                <p className="text-sm font-semibold text-fg">{t('Go to Round 2')}</p>
+                <p className="text-xs text-fg-secondary">
+                  {t('Choose your room again; any free bed is used in Round 2. Your deposit of {amount} carries over.', { amount: formatVnd(notPlaced.depositPaid) })}
+                </p>
+                <Button variant="primary" size="sm" className="mt-1 self-start" to={`/student/applications/${app.id}/round2`}>
+                  Go to Round 2
+                </Button>
+              </div>
+              <div className="flex flex-col gap-1 rounded-xl bg-subtle/60 p-3.5">
+                <p className="text-sm font-semibold text-fg">{t('Get the deposit back')}</p>
+                <p className="text-xs text-fg-secondary">{t('{amount} is refunded in full to your bank account after a manager approves.', { amount: formatVnd(notPlaced.depositPaid) })}</p>
+                <Button variant="danger-text" size="sm" className="mt-1 self-start" onClick={() => setWithdrawing(true)}>
+                  Refund my deposit
+                </Button>
+              </div>
+              <p className="text-xs text-fg-tertiary">{t('Choose by {date}. With no answer by then, the application is cancelled and the deposit refunded in full.', { date: formatDateTime(notPlaced.chooseBy) })}</p>
+            </Card>
+          )}
+
           {allocated ? (
             <Card padding="md" className="flex flex-col items-start gap-2.5 rounded-xl shadow-xs lg:p-5">
               <div className="flex items-center gap-2">
@@ -460,21 +497,21 @@ function Detail({ app }) {
         </div>
       </div>
 
-      {waitlist && (
+      {(waitlist || notPlaced) && (
         <Modal
           open={withdrawing}
           onClose={() => setWithdrawing(false)}
           width={560}
-          title="Withdraw from the waitlist?"
+          title={notPlaced ? 'Get your deposit back?' : 'Withdraw from the waitlist?'}
           description={[app.id, tr(app.roomTypeName), tr(app.roomClassName)].filter(Boolean).join(' · ')}
           footer={
             <>
-              <Button onClick={() => setWithdrawing(false)}>Keep waiting</Button>
+              <Button onClick={() => setWithdrawing(false)}>{notPlaced ? 'Not now' : 'Keep waiting'}</Button>
               <Button
                 variant="danger"
-                disabled={withdraw.pending || account.saving || (waitlist.refund > 0 && !account.unchanged && !account.draft.accepted)}
+                disabled={withdraw.pending || account.saving || (refundBack > 0 && !account.unchanged && !account.draft.accepted)}
                 onClick={async () => {
-                  if (waitlist.refund > 0 && !(await account.save())) return
+                  if (refundBack > 0 && !(await account.save())) return
                   withdraw.run()
                 }}
               >
@@ -485,11 +522,11 @@ function Detail({ app }) {
         >
           <p className="text-base text-fg-secondary">
             {t('The application is cancelled{offer} and your deposit of {amount} is refunded in full after a manager approves. This cannot be undone.', {
-              offer: waitlist.offer ? t(', the held beds are released') : '',
-              amount: formatVnd(waitlist.refund),
+              offer: waitlist?.offer ? t(', the held beds are released') : '',
+              amount: formatVnd(refundBack),
             })}
           </p>
-          {waitlist.refund > 0 && <RefundAccountFields draft={account.draft} setDraft={account.setDraft} error={account.error} disabled={account.saving} unchanged={account.unchanged} />}
+          {refundBack > 0 && <RefundAccountFields draft={account.draft} setDraft={account.setDraft} error={account.error} disabled={account.saving} unchanged={account.unchanged} />}
         </Modal>
       )}
 

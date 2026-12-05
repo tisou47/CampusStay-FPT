@@ -1282,12 +1282,20 @@ The Manager who decides a refund may not record its transfer ⟶ Quản lý duy�
 
 # ---------- milestones (plan 2026-12) ----------
 Results come out after the last Deposit can be paid: registration close plus the Deposit payment window. ⟶ Kết quả được công bố sau khi hết hạn đóng cọc cuối cùng: lúc đóng đăng ký cộng thời hạn đóng cọc.
-The Balance is due after the results come out. ⟶ Hạn tiền phòng còn lại phải sau khi công bố kết quả.
+The Balance is due after Round 2 results come out. ⟶ Hạn tiền phòng còn lại phải sau khi công bố kết quả đợt 2.
 The Balance is due by the first Check-in day. ⟶ Hạn tiền phòng còn lại chậm nhất là ngày đầu nhận phòng.
 Results come out by the first Check-in day. ⟶ Kết quả được công bố chậm nhất là ngày đầu nhận phòng.
 The Check-out deadline is from the last day of the stay to {0} days after it. ⟶ Hạn trả phòng từ ngày cuối kỳ ở đến {0} ngày sau đó.
-Registration of {0} is still open. Commit after it closes, or give a reason. ⟶ {0} vẫn đang mở đăng ký. Hãy chốt sau khi đóng đăng ký, hoặc ghi lý do.
-{0} Applications of {1} wait for a Deposit or a decision. Settle them first, or give a reason. ⟶ {0} đơn của {1} còn chờ đóng cọc hoặc chờ duyệt. Hãy xử lý trước, hoặc ghi lý do.
+Set the Round 2 milestones of {0} before the assignment. ⟶ Hãy đặt các mốc vòng 2 của {0} trước khi xếp phòng.
+{0} has no Round 2. ⟶ {0} không có vòng 2.
+Publish Round 1 of {0} before running Round 2. ⟶ Hãy công bố kết quả vòng 1 của {0} trước khi chạy vòng 2.
+Commit every Block of {0} before publishing. ⟶ Hãy chốt mọi tòa của {0} trước khi công bố.
+Run and commit the assignment of Round {0} first. ⟶ Hãy chạy và chốt xếp phòng vòng {0} trước.
+Round {0} registration of {1} is open until {2}. Run the assignment after it closes. ⟶ Đăng ký vòng {0} của {1} còn mở đến {2}. Hãy chạy xếp phòng sau khi đóng đăng ký.
+1 Application of Round {0} still waits for a Deposit, a roommate or a decision. Settle it before the assignment. ⟶ Còn 1 đơn đợt {0} đang chờ đặt cọc, chờ bạn cùng phòng hoặc chờ xét duyệt. Hãy xử lý xong trước khi xếp phòng.
+{0} Applications of Round {1} still wait for a Deposit, a roommate or a decision. Settle them before the assignment. ⟶ Còn {0} đơn đợt {1} đang chờ đặt cọc, chờ bạn cùng phòng hoặc chờ xét duyệt. Hãy xử lý xong trước khi xếp phòng.
+Round {0} of {1} is already published. ⟶ Kết quả vòng {0} của {1} đã được công bố.
+Choose Round 1 or Round 2. ⟶ Hãy chọn vòng 1 hoặc vòng 2.
 An application changed a moment ago. Reload the page and try again. ⟶ Một đơn vừa thay đổi. Hãy tải lại trang và thử lại.
 
 # ---------- operations rules (plan 2026-12) ----------
@@ -1306,3 +1314,12 @@ Withdrawn by the student ⟶ Sinh viên đã rút
 Minutes after a Family Day time slot when students are reminded of guests still inside ⟶ Số phút sau khung giờ thăm thân thì nhắc sinh viên về khách còn trong tòa
 Earliest hour of a Family Day time slot ⟶ Giờ sớm nhất của khung thăm thân
 Latest hour of a Family Day time slot ⟶ Giờ muộn nhất của khung thăm thân
+Enter when Round 2 registration closes. ⟶ Hãy nhập thời điểm đóng đăng ký đợt 2.
+Enter when Round 2 results come out. ⟶ Hãy nhập hạn công bố kết quả đợt 2.
+Round 2 registration closes after Round 1 results are due (Round 2 opens then). ⟶ Đăng ký đợt 2 đóng sau hạn công bố kết quả đợt 1 (đợt 2 mở từ lúc đó).
+Round 2 results come out after Round 2 registration closes and the last Deposit can be paid. ⟶ Kết quả đợt 2 được công bố sau khi đóng đăng ký đợt 2 và hết hạn đóng tiền cọc cuối cùng.
+Round 2 results come out by the first Check-in day. ⟶ Kết quả đợt 2 được công bố chậm nhất là ngày đầu nhận phòng.
+Next-Term fees are due by the Round 1 results deadline, before Round 2 opens. ⟶ Hạn đóng phí kỳ sau phải trước hạn công bố kết quả đợt 1, trước khi đợt 2 mở.
+Only a Not-placed Application can move to Round 2. ⟶ Chỉ đơn "Chưa xếp được phòng" mới chuyển sang đợt 2 được.
+Round 2 registration of {0} closed on {1}. ⟶ Đăng ký đợt 2 của {0} đã đóng lúc {1}.
+Round 2 registration of {0} closed. ⟶ Đăng ký đợt 2 của {0} đã đóng.

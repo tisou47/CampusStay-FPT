@@ -42,11 +42,11 @@ public class AssignmentQueries {
 
     public record RunSummary(String id, String kind, String status, String statusTone, int stage, Instant startedAt,
             Instant finishedAt, String startedBy, String snapshot, int input, int proposed, long conflicts,
-            int waitlisted, Integer averageFit) {
+            int waitlisted, Integer averageFit, int round) {
     }
 
     public record RunRow(String id, String kind, Instant startedAt, String startedBy, int proposed, long conflicts,
-            int waitlisted, String status) {
+            int waitlisted, String status, int round) {
     }
 
     public record RuleGroup(String title, List<String> items) {
@@ -157,7 +157,7 @@ public class AssignmentQueries {
         Map<Long, MatchingCriteria.Snapshot> snapshots = new LinkedHashMap<>();
         List<RunRow> history = all.stream()
                 .map(r -> new RunRow(r.code(), RunStore.kindLabel(r.kind()), r.startedAt(), names.get(r.startedBy()),
-                        r.proposed(), conflicts(r.id()), r.waitlisted(), RunStore.statusLabel(r.status())))
+                        r.proposed(), conflicts(r.id()), r.waitlisted(), RunStore.statusLabel(r.status()), r.round()))
                 .toList();
         RunSummary current = all.isEmpty() ? null : summary(all.getFirst(), names, snapshots);
         MatchingCriteria.Snapshot snapshot = all.isEmpty() ? criteria.forTerm(term.id()) : snapshot(all.getFirst(), snapshots);
@@ -174,7 +174,7 @@ public class AssignmentQueries {
         };
         return new RunSummary(r.code(), RunStore.kindLabel(r.kind()), RunStore.statusLabel(r.status()), tone, r.stage(),
                 r.startedAt(), r.finishedAt(), names.get(r.startedBy()), snapshot(r, cache).label(), r.input(),
-                r.proposed(), conflicts(r.id()), r.waitlisted(), RunStore.percent(r.averageFit()));
+                r.proposed(), conflicts(r.id()), r.waitlisted(), RunStore.percent(r.averageFit()), r.round());
     }
 
     private MatchingCriteria.Snapshot snapshot(RunStore.Run r, Map<Long, MatchingCriteria.Snapshot> cache) {
@@ -279,7 +279,7 @@ public class AssignmentQueries {
         return new Proposal(summary(run, names, new LinkedHashMap<>()), editable, tabs, waitlisted,
                 rows, shown.size(), new CommitSummary(students,
                 AssignmentService.balanceDueAt(terms.findPublished(run.termId()).orElse(null), Instant.now(clock),
-                        fees.balanceDays())));
+                        fees.balanceDays(), fees.lateMinHours())));
     }
 
     // ---------------------------------------------------------------- one conflict

@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import vn.fpt.campusstay.service.assignment.AssignmentQueries;
 import vn.fpt.campusstay.service.assignment.AssignmentService;
+import vn.fpt.campusstay.service.assignment.RoundPublication;
 import vn.fpt.campusstay.dto.PageQuery;
 
 /**
@@ -26,7 +27,7 @@ import vn.fpt.campusstay.dto.PageQuery;
 @RestController
 class AssignmentController {
 
-    record StartRequest(Long termId, Boolean dryRun) {
+    record StartRequest(Long termId, Boolean dryRun, Integer round) {
     }
 
     record ResolveRequest(@Size(max = 40) String optionKey, Boolean waitlist) {
@@ -43,10 +44,24 @@ class AssignmentController {
 
     private final AssignmentService assignments;
     private final AssignmentQueries queries;
+    private final RoundPublication rounds;
 
-    AssignmentController(AssignmentService assignments, AssignmentQueries queries) {
+    AssignmentController(AssignmentService assignments, AssignmentQueries queries, RoundPublication rounds) {
         this.assignments = assignments;
         this.queries = queries;
+        this.rounds = rounds;
+    }
+
+    /** The Term's rounds: when each closes, its results deadline, its publication and its latest run (A-84). */
+    @GetMapping("/assignment-rounds")
+    RoundPublication.Rounds rounds(@RequestParam(required = false) Long termId) {
+        return rounds.status(termId);
+    }
+
+    /** Publishes a round: Allocations and Balances for the placed, the outcome for the rest (A-84). */
+    @PostMapping("/assignment-rounds/{termId}/{round}/publish")
+    RoundPublication.Published publish(@PathVariable long termId, @PathVariable int round) {
+        return rounds.publish(termId, round);
     }
 
     @GetMapping("/assignment-runs")
@@ -57,19 +72,7 @@ class AssignmentController {
 
     @PostMapping("/assignment-runs")
     AssignmentService.Started start(@Valid @RequestBody StartRequest body) {
-        return assignments.start(body.termId(), Boolean.TRUE.equals(body.dryRun()));
-    }
-
-    /** Round 2 of a Term (FR-APP-07): what a run would offer. */
-    @GetMapping("/round2")
-    AssignmentService.Round2Status round2(@RequestParam(required = false) Long termId) {
-        return assignments.round2(termId);
-    }
-
-    /** A Manager offers the free Beds to the waitlisted students (M8). */
-    @PostMapping("/round2/run")
-    AssignmentService.Round2Run runRound2(@RequestBody StartRequest body) {
-        return assignments.runRound2(body.termId());
+        return assignments.start(body.termId(), Boolean.TRUE.equals(body.dryRun()), body.round());
     }
 
     @GetMapping("/assignment-runs/{runId}/proposal")
@@ -93,7 +96,7 @@ class AssignmentController {
     @PostMapping("/assignment-runs/{runId}/commit")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void commit(@PathVariable String runId, @Valid @RequestBody BlockRequest body) {
-        assignments.submit(runId, body.block(), body.reason());
+        assignments.submit(runId, body.block());
     }
 
     @GetMapping("/assignment-runs/{runId}/rooms")
@@ -104,7 +107,7 @@ class AssignmentController {
 
     @PostMapping("/assignment-runs/{runId}/approve")
     AssignmentService.Approved approve(@PathVariable String runId, @Valid @RequestBody BlockRequest body) {
-        return assignments.approve(runId, body.block(), body.reason());
+        return assignments.approve(runId, body.block());
     }
 
     @PostMapping("/assignment-runs/{runId}/return")

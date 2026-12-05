@@ -79,6 +79,7 @@ Tone toneOf(String? status) => switch (status) {
   'Awaiting extension' ||
   'Awaiting consent' ||
   'Waitlisted' ||
+  'Not placed' ||
   'Pending' ||
   'Pending verification' ||
   'Assigned – unpaid' ||

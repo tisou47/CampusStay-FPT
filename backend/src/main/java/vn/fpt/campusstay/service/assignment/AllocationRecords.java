@@ -41,7 +41,8 @@ class AllocationRecords implements StudentRecords {
     public List<Item> of(long studentId, int limit) {
         List<Row> rows = jdbc.sql("""
                 SELECT id, term_id, bed_id, status, resident_at IS NOT NULL AS checked_in, allocated_at
-                FROM asg_allocation WHERE student_id = :student ORDER BY allocated_at DESC, id DESC LIMIT :limit
+                FROM asg_allocation WHERE student_id = :student AND status <> 'HELD' -- held: not published yet
+                ORDER BY allocated_at DESC, id DESC LIMIT :limit
                 """).param("student", studentId).param("limit", limit)
                 .query((rs, i) -> new Row(rs.getLong("id"), rs.getLong("term_id"), rs.getLong("bed_id"),
                         rs.getString("status"), rs.getBoolean("checked_in"), rs.getTimestamp("allocated_at").toInstant()))

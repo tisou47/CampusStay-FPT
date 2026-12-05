@@ -80,9 +80,11 @@ class TermWizardIT {
     /** Registration from yesterday to {@code closes} days from now; Check-in and the stay in {@code year}. */
     private static String timeline(int closes, String checkInStart, String checkInEnd, String checkOutBy) {
         return """
-                {"registrationOpensAt":%s,"registrationClosesAt":%s,"resultsPublishedAt":%s,"roommateHours":48,
-                 "depositHours":48,"balanceDueAt":%s,"checkInStart":"%s","checkInEnd":"%s","checkOutBy":"%s"}"""
-                .formatted(at(-1), at(closes), at(closes + 5), at(closes + 20), checkInStart, checkInEnd, checkOutBy);
+                {"registrationOpensAt":%s,"registrationClosesAt":%s,"resultsPublishedAt":%s,"round2ClosesAt":%s,
+                 "round2ResultsBy":%s,"roommateHours":48,"depositHours":48,"balanceDueAt":%s,"checkInStart":"%s",
+                 "checkInEnd":"%s","checkOutBy":"%s"}"""
+                .formatted(at(-1), at(closes), at(closes + 5), at(closes + 9), at(closes + 13), at(closes + 20),
+                        checkInStart, checkInEnd, checkOutBy);
     }
 
     /** Every price line of the wizard, with one line changed. */
@@ -324,6 +326,13 @@ class TermWizardIT {
                 .andExpect(jsonPath("$.details.fields.checkInStart").value(startsWith("Check-in starts on or after 03/09/2032")));
         send("PUT", path, admin, "{\"timeline\":" + valid.replace("2032-09-02", "2032-09-03") + "}")
                 .andExpect(status().isOk());
+        // TC-CFG-650: next-Term fees are due before Round 2 opens (two-round assignment, D14).
+        String late = valid.replace("2032-09-02", "2032-09-03").replace("{", renewal.formatted(at(0), at(1), at(2),
+                at(3), at(4), at(5), at(26)));
+        send("PUT", path, admin, "{\"timeline\":" + late + "}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details.fields.feesDueAt")
+                        .value("Next-Term fees are due by the Round 1 results deadline, before Round 2 opens."));
         jdbc.sql("DELETE FROM cfg_term WHERE code = 'SU32X'").update();
     }
 
@@ -443,6 +452,30 @@ class TermWizardIT {
                 .andExpect(jsonPath("$.code").value("RULES_FIXED"));
         mvc.perform(get("/admin/terms").header(HttpHeaders.AUTHORIZATION, admin))
                 .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].wizardStep", contains(7)));
+    }
+
+    /**
+     * TC-CFG-651: the Round-2 milestones are saved, shown by {@code GET /terms} (not yet published rounds are null),
+     * and once Round 2 has opened its registration close can only be extended (two-round assignment).
+     */
+    @Test
+    void round2MilestonesSaveAndShow() throws Exception {
+        String admin = bearer(mvc, ADMIN);
+        String id = fullDraft(admin, "Spring 2036", "2036-01-07", "2036-04-25", "2036-01-06");
+        mvc.perform(post("/admin/terms/" + id + "/publish").header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(status().isOk());
+        mvc.perform(get("/terms").header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].round2ClosesAt", contains(NOW.plus(29,
+                        ChronoUnit.DAYS).toString())))
+                .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].round2ResultsBy", contains(NOW.plus(33,
+                        ChronoUnit.DAYS).toString())))
+                .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].round1PublishedAt", contains((Object) null)));
+        jdbc.sql("UPDATE cfg_term SET registration_closes_at = now() - interval '2 hours',"
+                + " results_published_at = now() - interval '1 hour' WHERE id = :id")
+                .param("id", Long.parseLong(id)).update();
+        String wizard = json("/admin/terms/" + id + "/wizard", admin);
+        assertThat((List<String>) JsonPath.read(wizard, "$.timeline.extendOnly")).contains("round2ClosesAt");
+        assertThat((List<String>) JsonPath.read(wizard, "$.timeline.extendOnly")).doesNotContain("round2ResultsBy");
     }
 
     /**

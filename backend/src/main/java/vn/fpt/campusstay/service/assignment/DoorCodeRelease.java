@@ -129,7 +129,7 @@ public class DoorCodeRelease {
 
     /**
      * An approved late check-in waits for the student: the door code and the check-in inventory open on the day they
-     * asked to arrive (or the approved deadline, if earlier), unless Staff recorded that they arrived (V182).
+     * asked to arrive (or the approved deadline, if earlier), unless Staff recorded that they arrived (V188).
      * {@code a} is the Allocation's alias; the query binds {@code :today} (campus date).
      */
     static final String LATE_ARRIVAL_HELD = """

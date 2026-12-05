@@ -769,14 +769,14 @@ class _ApplyScreenState extends State<ApplyScreen> {
       Alert(
         tone: Tone.warning,
         title: t('Room Type and Room Class are locked after submit', 'Loại và hạng phòng bị khoá sau khi gửi'),
-        body: term?.str('registrationClosesAt') != null
+        body: registrationCloses(term) != null
             ? t(
-                'To change them, cancel this Application and apply again before ${moment(term!.str('registrationClosesAt'))}.',
-                'Để đổi, hãy huỷ đơn và đăng ký lại trước ${moment(term.str('registrationClosesAt'))}.',
+                'To change them, cancel this Application and apply again before ${moment(registrationCloses(term))}. A paid deposit may not be refunded when you cancel: see the cancellation rule.',
+                'Để đổi, hãy huỷ đơn và đăng ký lại trước ${moment(registrationCloses(term))}. Khi huỷ, tiền đặt cọc đã đóng có thể không được hoàn: xem quy định huỷ đơn.',
               )
             : t(
-                'To change them, cancel this Application and apply again while registration is open.',
-                'Để đổi, hãy huỷ đơn và đăng ký lại khi đợt đăng ký còn mở.',
+                'To change them, cancel this Application and apply again while registration is open. A paid deposit may not be refunded when you cancel: see the cancellation rule.',
+                'Để đổi, hãy huỷ đơn và đăng ký lại khi đợt đăng ký còn mở. Khi huỷ, tiền đặt cọc đã đóng có thể không được hoàn: xem quy định huỷ đơn.',
               ),
       ),
     ];

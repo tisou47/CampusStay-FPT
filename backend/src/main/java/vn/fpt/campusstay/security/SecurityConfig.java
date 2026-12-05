@@ -39,7 +39,8 @@ public class SecurityConfig {
             "/maintenance-requests/levels",
             "/maintenance-requests/{id}", "/room-changes/options", "/swap-board", "/swap-invitations/{id}" };
     private static final String[] STUDENT_POSTS = { "/applications", "/applications/roommate-check",
-            "/applications/{id}/cancel", "/applications/{id}/withdraw", "/roommate-invitations/{id}/respond",
+            "/applications/{id}/cancel", "/applications/{id}/withdraw", "/applications/{id}/round2",
+            "/roommate-invitations/{id}/respond",
             "/round2-offers/{id}/respond", "/invoices/{id}/claim", "/invoices/{id}/payment/refresh",
             "/maintenance-requests", "/maintenance-requests/{id}/confirm", "/maintenance-requests/{id}/withdraw",
             "/room-changes", "/swaps",

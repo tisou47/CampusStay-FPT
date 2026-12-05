@@ -11,7 +11,7 @@ import { ErrorState, LoadingState } from '@/components/ui/States'
 import { StatusTag } from '@/components/ui/Tag'
 import { daysFromToday, formatDate, formatDateRange, formatDateTime, formatVnd, greeting as greet } from '@/lib/format'
 import { BoardPanel, PeriodStrip } from './board'
-import { NextAction, StatusCard, StatusList, StatusRow } from './shared'
+import { NextAction, StatusCard, StatusList, StatusRow, registrationCloses } from './shared'
 import { hasDraft } from './apply/wizard'
 import { t, tr } from '@/i18n'
 
@@ -58,13 +58,14 @@ function HomeContent({ home }) {
 
   // A new student whose Term's registration has closed has nothing to apply for: say so, never a live button.
   const closed = stage === 'new' && !term?.registrationOpen
+  const closesAt = registrationCloses(term)
   const subtitle = {
     new: closed
-      ? term?.registrationClosesAt && new Date(term.registrationClosesAt) < new Date()
-        ? t('{term} registration closed on {date}.', { term: term.name, date: formatDateTime(term.registrationClosesAt) })
+      ? closesAt && new Date(closesAt) < new Date()
+        ? t('{term} registration closed on {date}.', { term: term.name, date: formatDateTime(closesAt) })
         : t('Registration is not open yet.')
-      : term?.registrationClosesAt
-        ? t('{term} registration is open until {date}.', { term: term.name, date: formatDateTime(term.registrationClosesAt) })
+      : closesAt
+        ? t('{term} registration is open until {date}.', { term: term.name, date: formatDateTime(closesAt) })
         : t('Registration is not open yet.'),
     'awaiting-deposit': t('Pay the deposit to send {id} to the dormitory office.', { id: app?.id }),
     applied: t('Your application is with the dormitory office.'),
@@ -83,7 +84,7 @@ function HomeContent({ home }) {
       </NextAction>
     )
   } else if (stage === 'new') {
-    const left = daysUntil(term?.registrationClosesAt)
+    const left = daysUntil(closesAt)
     next = (
       <NextAction
         icon={FileText}

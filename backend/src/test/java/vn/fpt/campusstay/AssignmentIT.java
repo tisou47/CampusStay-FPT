@@ -143,7 +143,8 @@ class AssignmentIT {
 
     /**
      * TC-ASG-010: the Manager approves in bulk, runs, resolves the conflict to the waitlist and commits the Block,
-     * which approves it at once (ADR-19): Allocations, Balance Invoices, notifications and My Room. Staff cannot commit.
+     * which approves it at once (ADR-19); publishing Round 1 gives the Allocations, Balance Invoices, notifications and
+     * My Room, and the student left out is Not placed. Staff cannot commit.
      */
     @Test
     void assignmentRunToAllocation() throws Exception {
@@ -167,6 +168,7 @@ class AssignmentIT {
                 WHERE student_code = 'SE190007'
                 """).update();
 
+        flow.closeRegistration(termId);
         String run = JsonPath.read(postJson("/assignment-runs", manager,
                 "{\"termId\":\"%d\",\"dryRun\":false}".formatted(termId))
                 .andExpect(status().isOk())
@@ -252,9 +254,10 @@ class AssignmentIT {
                 .andExpect(jsonPath("$.blocks[0].status").value("approved"))
                 .andExpect(jsonPath("$.total").value(2));
 
-        // The students see the outcome.
+        // The students see the outcome once the round is published.
+        Rounds.publish(mvc, manager, termId, 1);
         assertThat(flow.statuses(first)).containsExactly("Allocated");
-        assertThat(flow.statuses(third)).containsExactly("Waitlisted");
+        assertThat(flow.statuses(third)).containsExactly("Not placed");
         String room = getAs("/students/me/allocation", first)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.term.name").value(ApplyFlow.TERM_NAME))
@@ -283,7 +286,7 @@ class AssignmentIT {
         getAs("/students/me/allocation", third)
                 .andExpect(jsonPath("$.allocation").value((Object) null))
                 .andExpect(jsonPath("$.application.id").value(a3))
-                .andExpect(jsonPath("$.application.status").value("Waitlisted"));
+                .andExpect(jsonPath("$.application.status").value("Not placed"));
         getAs("/approvals/assignment?termId=" + termId, manager)
                 .andExpect(jsonPath("$.item.status").value("Approved"));
         List<String> actions = jdbc.sql("SELECT action FROM shared_audit_log ORDER BY id")

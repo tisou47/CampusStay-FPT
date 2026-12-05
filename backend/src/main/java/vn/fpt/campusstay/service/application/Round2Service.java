@@ -6,6 +6,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -80,10 +81,12 @@ public class Round2Service {
     private final Round2Placements placements;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final NoBedRefunds noBed;
 
     public Round2Service(JdbcClient jdbc, ApplicationStore applications, CurrentUser currentUser, TermCatalog terms,
             Catalog catalog, BlockDirectory blocks, Billing billing, Round2Placements placements,
-            ApplicationEventPublisher events, Clock clock) {
+            ApplicationEventPublisher events, Clock clock, NoBedRefunds noBed) {
+        this.noBed = noBed;
         this.jdbc = jdbc;
         this.applications = applications;
         this.currentUser = currentUser;
@@ -188,7 +191,19 @@ public class Round2Service {
     }
 
     /** Deposit paid, no Bed yet. */
-    private static final Set<String> NO_BED = Set.of("SUBMITTED", "UNDER_REVIEW", "APPROVED", "WAITLISTED");
+    private static final Set<String> NO_BED = Set.of("SUBMITTED", "UNDER_REVIEW", "APPROVED", "WAITLISTED",
+            "NOT_PLACED");
+
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy")
+            .withZone(TimeConfig.CAMPUS_ZONE);
+
+    /** A Not-placed student chooses Round 2 or a refund until Round-2 registration closes (spec 2026-12-04 D5). */
+    static void choiceOpen(TermSummary term, Instant now) {
+        if (term.round2ClosesAt() == null || !now.isBefore(term.round2ClosesAt())) {
+            throw ApiException.conflict("ROUND2_CLOSED", "Round 2 registration of " + term.name() + " closed"
+                    + (term.round2ClosesAt() == null ? "." : " on " + WHEN.format(term.round2ClosesAt()) + "."));
+        }
+    }
 
     /**
      * A student who is not placed gets the whole Deposit back, whatever the cancellation rules say: the
@@ -196,18 +211,7 @@ public class Round2Service {
      * no longer waiting for a Bed
      */
     private long cancelWithoutBed(ApplicationStore.Application app, String text) {
-        if (!applications.transition(app.id(), NO_BED, "CANCELLED")) {
-            return -1;
-        }
-        applications.event(app.id(), "CANCELLED", text, "The Application is cancelled; the Deposit is refunded "
-                + "after a Manager approves.", null);
-        long paid = depositPaid(app.id());
-        // Linked to the paid Deposit Invoice, so no later path can refund it again (BE-APP-BIL-08).
-        billing.invoicesOfApplication(app.id()).stream()
-                .filter(i -> i.type().equals("deposit") && i.status().equals("Paid"))
-                .forEach(i -> billing.refundInFull(i.id(), "APPLICATION_CANCEL", app.id(),
-                        text + " · Application " + app.code()));
-        return paid;
+        return noBed.cancel(app.id(), NO_BED, text);
     }
 
     /**
@@ -221,10 +225,13 @@ public class Round2Service {
                 .filter(a -> a.studentId() == me)
                 .flatMap(a -> applications.find(a.id(), true))
                 .orElseThrow(() -> ApiException.notFound("This Application does not exist."));
-        if (!app.status().equals("WAITLISTED")) {
+        boolean notPlaced = app.status().equals("NOT_PLACED");
+        if (notPlaced) {
+            choiceOpen(terms.findPublished(app.termId()).orElseThrow(), Instant.now(clock));
+        } else if (!app.status().equals("WAITLISTED")) {
             throw ApiException.conflict("NOT_WAITLISTED", "Only an Application on the waitlist can be withdrawn.");
         }
-        String text = "Withdrawn from the waitlist";
+        String text = notPlaced ? "Refund chosen instead of Round 2" : "Withdrawn from the waitlist";
         Optional<OfferRow> offer = jdbc.sql("""
                 SELECT id, application_id, expires_at FROM app_round2_offer
                 WHERE application_id = :app AND status = 'PENDING' FOR UPDATE
@@ -275,9 +282,7 @@ public class Round2Service {
     }
 
     private long depositPaid(long applicationId) {
-        return billing.invoicesOfApplication(applicationId).stream()
-                .filter(i -> i.type().equals("deposit") && i.status().equals("Paid"))
-                .mapToLong(Billing.InvoiceLine::amount).sum();
+        return noBed.depositPaid(applicationId);
     }
 
     private List<OptionRow> options(long offerId) {

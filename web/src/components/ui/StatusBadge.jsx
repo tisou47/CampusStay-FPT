@@ -52,6 +52,7 @@ const STATUS_VARIANT = {
   'Awaiting Roommate': 'pending',
   'Awaiting Deposit': 'pending',
   Waitlisted: 'pending',
+  'Not placed': 'pending',
   Submitted: 'assigned',
   'Under Review': 'in_progress',
   Approved: 'assigned',

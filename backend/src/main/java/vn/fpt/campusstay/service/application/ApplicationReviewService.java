@@ -88,7 +88,7 @@ public class ApplicationReviewService {
 
     /** The statuses the queue counts (it shows them all when no status is chosen, with Cancelled). */
     private static final List<String> COUNTED = List.of("SUBMITTED", "UNDER_REVIEW", "APPROVED", "ALLOCATED",
-            "WAITLISTED", "REJECTED", "EXPIRED", "FORFEITED");
+            "WAITLISTED", "NOT_PLACED", "REJECTED", "EXPIRED", "FORFEITED");
     private static final Set<String> REVIEWABLE = Set.of("SUBMITTED", "UNDER_REVIEW");
 
     private final JdbcClient jdbc;
@@ -306,7 +306,7 @@ public class ApplicationReviewService {
         List<Long> ids = jdbc.sql("""
                 SELECT id FROM app_application
                 WHERE student_id = :s AND term_id = :t AND status IN ('DRAFT', 'AWAITING_ROOMMATE', 'AWAITING_DEPOSIT',
-                      'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'WAITLISTED')
+                      'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'WAITLISTED', 'NOT_PLACED')
                 """).param("s", e.studentId()).param("t", e.termId()).query(Long.class).list();
         for (long id : ids) {
             applications.find(id, true).ifPresent(app -> decide(app, "REJECTED",
@@ -345,6 +345,15 @@ public class ApplicationReviewService {
             }
         }
         lifecycle.cancelPendingInvitation(app.id());
+        // A Waitlisted student's open Round-2 offer closes with the Application: its Beds go back to others at once.
+        jdbc.sql("""
+                UPDATE app_round2_option SET held = FALSE
+                WHERE offer_id IN (SELECT id FROM app_round2_offer WHERE application_id = :app AND status = 'PENDING')
+                """).param("app", app.id()).update();
+        jdbc.sql("""
+                UPDATE app_round2_offer SET status = 'WITHDRAWN', responded_at = :now, version = version + 1
+                WHERE application_id = :app AND status = 'PENDING'
+                """).param("now", now).param("app", app.id()).update();
         if (app.partnerApplicationId() != null) {
             applications.find(app.partnerApplicationId(), true)
                     .ifPresent(p -> lifecycle.dropRoommate(p, "Your roommate's Application was not approved"));

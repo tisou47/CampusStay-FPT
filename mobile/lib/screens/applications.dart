@@ -183,6 +183,24 @@ class _Detail extends StatelessWidget {
                   'Chưa có giường loại bạn chọn. Bạn sẽ nhận lựa chọn Vòng 2 ngay khi có giường trống.',
                 ),
         );
+      case 'Not placed':
+        final n = app.obj('notPlaced');
+        if (!_choiceOpen(n)) {
+          return (
+            Tone.info,
+            t('Not placed in Round 1', 'Không được xếp phòng ở đợt 1'),
+            t(
+              'Round 2 registration has closed. If you did not choose, the application is cancelled and your deposit refunded in full.',
+              'Đăng ký đợt 2 đã đóng. Nếu bạn chưa chọn, đơn bị hủy và tiền cọc được hoàn đủ.',
+            ),
+          );
+        }
+        return (
+          Tone.warning,
+          t('No room for you in Round 1 yet', 'Đợt 1 chưa xếp được phòng cho bạn'),
+          '${label(n!.str('reason'))} ${t('Choose Round 2 or a full refund of your deposit by ${moment(n.str('chooseBy'))}.', 'Hãy chọn tham gia đợt 2 hoặc nhận hoàn đủ tiền cọc trước ${moment(n.str('chooseBy'))}.')}'
+              .trim(),
+        );
       case 'Allocated':
         final due = balance != null && balance.str('status') != 'Paid' && balance.str('dueAt') != null
             ? t(
@@ -224,6 +242,9 @@ class _Detail extends StatelessWidget {
     }
   }
 
+  /// A Not-placed student chooses until `chooseBy` (Round-2 registration close); after it the choice is over.
+  static bool _choiceOpen(Json? n) => DateTime.tryParse(n?.str('chooseBy') ?? '')?.isAfter(DateTime.now()) ?? false;
+
   String _roommate() {
     if (!app.flag('twoBed')) return t('Matched automatically by gender', 'Ghép tự động theo giới tính');
     final r = app.obj('roommate');
@@ -242,8 +263,12 @@ class _Detail extends StatelessWidget {
     final unpaid = invoices.where((i) => i.str('status') == 'Unpaid' || i.str('status') == 'Overdue').firstOrNull;
     final waitlist = app.str('status') == 'Waitlisted' ? app.obj('waitlist') : null;
     final offer = waitlist?.obj('offer');
+    final notPlaced = app.str('status') == 'Not placed' && _choiceOpen(app.obj('notPlaced'))
+        ? app.obj('notPlaced')
+        : null;
     final allocated = app.str('status') == 'Allocated';
-    final refundable = invoices.any((i) => i.str('status') == 'Paid');
+    // The cancel rule refunds nothing by default: the refund account is asked only when it refunds.
+    final refundable = (app.number('cancelRefundPercent') ?? 0) > 0 && invoices.any((i) => i.str('status') == 'Paid');
     final allocation = app.obj('allocation');
     final events = app.objects('events');
     final description = joinDot([app.str('id'), label(app.str('roomTypeName')), label(app.str('roomClassName'))]);
@@ -333,6 +358,11 @@ class _Detail extends StatelessWidget {
               ? FilledButton(
                   onPressed: () => open(const Round2OfferScreen()),
                   child: Text(t('See the options', 'Xem các lựa chọn')),
+                )
+              : notPlaced != null
+              ? FilledButton(
+                  onPressed: () => open(Round2ChoiceScreen(app: app)),
+                  child: Text(t('Go to Round 2', 'Tham gia đợt 2')),
                 )
               : unpaid != null
               ? FilledButton(
@@ -535,6 +565,94 @@ class _Detail extends StatelessWidget {
                       child: Text(t('Withdraw', 'Rút đơn')),
                     ),
                   ],
+                ),
+              ),
+            ],
+          ),
+        if (notPlaced != null)
+          Section(
+            title: t('What would you like to do?', 'Bạn muốn làm gì?'),
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: Tokens.brandSubtle, borderRadius: BorderRadius.circular(12)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 6,
+                  children: [
+                    Text(t('Go to Round 2', 'Tham gia đợt 2'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text(
+                      t(
+                        'Choose your room again; any free bed is used in Round 2. Your deposit of ${money(notPlaced.number('depositPaid'))} carries over.',
+                        'Chọn lại phòng; đợt 2 dùng mọi giường còn trống. Tiền cọc ${money(notPlaced.number('depositPaid'))} của bạn được chuyển sang.',
+                      ),
+                      style: const TextStyle(color: Tokens.fgSecondary, fontSize: 13),
+                    ),
+                    FilledButton(
+                      onPressed: () => open(Round2ChoiceScreen(app: app)),
+                      child: Text(t('Go to Round 2', 'Tham gia đợt 2')),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Tokens.subtle.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 6,
+                  children: [
+                    Text(
+                      t('Get the deposit back', 'Nhận lại tiền cọc'),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      t(
+                        '${money(notPlaced.number('depositPaid'))} is refunded in full to your bank account after a Manager approves.',
+                        '${money(notPlaced.number('depositPaid'))} được hoàn đủ vào tài khoản của bạn sau khi Quản lý duyệt.',
+                      ),
+                      style: const TextStyle(color: Tokens.fgSecondary, fontSize: 13),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(foregroundColor: Tone.error.mark),
+                      onPressed: () async {
+                        final refund = notPlaced.number('depositPaid') ?? 0;
+                        final ok = await confirmWithRefundAccount(
+                          context,
+                          title: t('Get your deposit back?', 'Nhận lại tiền cọc?'),
+                          body: t(
+                            'The Application is cancelled and your Deposit of ${money(refund)} is refunded in full after a Manager approves. This cannot be undone.',
+                            'Đơn bị huỷ và tiền cọc ${money(refund)} được hoàn đủ sau khi Quản lý duyệt. Không thể hoàn tác.',
+                          ),
+                          yes: t('Cancel and request the refund', 'Hủy đơn và yêu cầu hoàn tiền'),
+                          no: t('Not now', 'Để sau'),
+                          needsAccount: refund > 0,
+                          action: () async {
+                            final r = await Api.post('/applications/${Uri.encodeComponent(app.text('id'))}/withdraw');
+                            toast(
+                              t(
+                                'Refund requested. ${money(r.number('refund') ?? refund)} is refunded after a Manager approves.',
+                                'Đã yêu cầu hoàn tiền. ${money(r.number('refund') ?? refund)} được hoàn sau khi Quản lý duyệt.',
+                              ),
+                            );
+                          },
+                        );
+                        if (ok && context.mounted) Navigator.pop(context);
+                      },
+                      child: Text(t('Refund my deposit', 'Hoàn tiền cọc cho tôi')),
+                    ),
+                  ],
+                ),
+              ),
+              Note(
+                t(
+                  'Choose by ${moment(notPlaced.str('chooseBy'))}. With no answer by then, the application is cancelled and the deposit refunded in full.',
+                  'Hãy chọn trước ${moment(notPlaced.str('chooseBy'))}. Nếu không trả lời, đơn bị hủy và tiền cọc được hoàn đủ.',
                 ),
               ),
             ],
@@ -1037,6 +1155,207 @@ class _OfferState extends State<_Offer> {
                   );
                   if (ok && context.mounted) Navigator.pop(context);
                 },
+        ),
+      ],
+    );
+  }
+}
+
+/// The Round-2 form of a Not-placed student (web Round2Choice, spec 2026-12-04 D6): Room Type, Room tier and, for
+/// 2-bed Rooms, matching preferences, prefilled from the Application; the paid Deposit carries over.
+/// `GET /catalog`, `POST /applications/{id}/round2 { roomTypeId, roomClassId, preferences? }`.
+class Round2ChoiceScreen extends StatelessWidget {
+  const Round2ChoiceScreen({super.key, required this.app});
+
+  final Json app;
+
+  @override
+  Widget build(BuildContext context) {
+    return SubPage(
+      title: t('Go to Round 2', 'Tham gia đợt 2'),
+      body: Loader<Json>(
+        fetch: () => Api.get('/catalog'),
+        builder: (context, catalog, _) => _Round2(app: app, catalog: catalog),
+      ),
+    );
+  }
+}
+
+class _Round2 extends StatefulWidget {
+  const _Round2({required this.app, required this.catalog});
+
+  final Json app;
+  final Json catalog;
+
+  @override
+  State<_Round2> createState() => _Round2State();
+}
+
+class _Round2State extends State<_Round2> {
+  String? _typeId;
+  String? _classId;
+  bool _prefsOn = false;
+  final Map<String, String> _prefs = {};
+  bool _busy = false;
+
+  List<Json> get _types => widget.catalog.objects('roomTypes');
+  List<Json> get _classes => widget.catalog.objects('roomClasses');
+  bool get _twoBed => _types.where((r) => r.str('id') == _typeId).firstOrNull?.number('beds') == 2;
+  bool get _prefsComplete => !_twoBed || !_prefsOn || ['region', 'semester', 'major'].every((k) => _prefs[k] != null);
+
+  num? _price(String? typeId, String? classId) => widget.catalog
+      .objects('prices')
+      .where((p) => p.str('roomTypeId') == typeId && p.str('roomClassId') == classId)
+      .firstOrNull
+      ?.number('termPrice');
+
+  @override
+  void initState() {
+    super.initState();
+    // Prefilled by name: the Application carries names, the catalog ids.
+    _typeId = _types.where((r) => r.str('name') == widget.app.str('roomTypeName')).firstOrNull?.str('id');
+    _classId = _classes.where((c) => c.str('name') == widget.app.str('roomClassName')).firstOrNull?.str('id');
+    final given = widget.app.obj('roommate')?.obj('preferences');
+    if (given != null) {
+      _prefsOn = true;
+      for (final e in given.entries) {
+        if (e.value is String) _prefs[e.key] = e.value as String;
+      }
+    }
+  }
+
+  Future<void> _submit() async {
+    setState(() => _busy = true);
+    try {
+      await Api.post('/applications/${Uri.encodeComponent(widget.app.text('id'))}/round2', {
+        'roomTypeId': _typeId,
+        'roomClassId': _classId,
+        if (_twoBed && _prefsOn) 'preferences': _prefs,
+      });
+      toast(
+        t(
+          'You are in Round 2. Your deposit carries over. We notify you when the Round 2 results are published.',
+          'Bạn đã tham gia đợt 2. Tiền cọc được chuyển sang. Chúng tôi sẽ báo khi có kết quả đợt 2.',
+        ),
+      );
+      if (mounted) Navigator.pop(context);
+    } on ApiException catch (e) {
+      toast(e.message, error: true);
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = widget.app.obj('notPlaced');
+    if (widget.app.str('status') != 'Not placed' || !_Detail._choiceOpen(n)) {
+      return Cards(
+        children: [
+          Alert(
+            tone: Tone.info,
+            title: t('Round 2 is not open for this application', 'Đợt 2 chưa mở cho đơn này'),
+            body: t(
+              'Only a Not-placed application can move to Round 2, until Round 2 registration closes.',
+              'Chỉ đơn chưa được xếp phòng mới chuyển sang đợt 2, cho đến khi đăng ký đợt 2 đóng.',
+            ),
+          ),
+        ],
+      );
+    }
+    final deposit = n!.number('depositPaid') ?? 0;
+    final price = _price(_typeId, _classId);
+    final options = widget.catalog.obj('preferenceOptions') ?? {};
+    return Cards(
+      children: [
+        Alert(
+          tone: Tone.info,
+          title: t('Round 2', 'Đợt 2'),
+          body: t(
+            'Round 2 fills free beds in rooms others keep, then empty rooms. Choose by ${moment(n.str('chooseBy'))}; your deposit of ${money(deposit)} carries over.',
+            'Đợt 2 xếp vào giường trống trong các phòng đã có người, rồi đến phòng trống. Hãy chọn trước ${moment(n.str('chooseBy'))}; tiền cọc ${money(deposit)} của bạn được chuyển sang.',
+          ),
+        ),
+        Section(
+          title: t('Room Type', 'Loại phòng'),
+          children: [
+            for (final rt in _types)
+              OptionTile(
+                selected: _typeId == rt.str('id'),
+                title: label(rt.str('name')),
+                lines: [if (rt.str('description') != null) label(rt.str('description'))],
+                onTap: () => setState(() {
+                  _typeId = rt.str('id');
+                  if (_price(_typeId, _classId) == null) _classId = null;
+                }),
+              ),
+          ],
+        ),
+        Section(
+          title: t('Room Class', 'Hạng phòng'),
+          children: [
+            for (final c in _classes)
+              if (_typeId != null && _price(_typeId, c.str('id')) == null)
+                OptionTile(
+                  selected: false,
+                  title: label(c.str('name')),
+                  trailing: '—',
+                  lines: [t('Not offered with this Room Type', 'Không có với loại phòng này')],
+                  onTap: null,
+                )
+              else
+                OptionTile(
+                  selected: _classId == c.str('id'),
+                  title: label(c.str('name')),
+                  trailing: _typeId == null ? null : money(_price(_typeId, c.str('id'))),
+                  lines: [if (c.objects('furniture').isNotEmpty) countLines(c.objects('furniture'))],
+                  onTap: () => setState(() => _classId = c.str('id')),
+                ),
+          ],
+        ),
+        if (_twoBed)
+          Section(
+            title: t('Roommate preferences', 'Sở thích bạn cùng phòng'),
+            subtitle: t(
+              'Optional: they raise the match score; they are not guaranteed.',
+              'Không bắt buộc: giúp tăng điểm ghép phòng, không được bảo đảm.',
+            ),
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(t('Use roommate preferences', 'Dùng sở thích bạn cùng phòng')),
+                value: _prefsOn,
+                onChanged: (v) => setState(() => _prefsOn = v),
+              ),
+              if (_prefsOn)
+                for (final (key, name) in [
+                  ('region', t('Region', 'Vùng miền')),
+                  ('semester', t('Semester', 'Kỳ học')),
+                  ('major', t('Major', 'Chuyên ngành')),
+                ])
+                  Choice<String>(
+                    name: name,
+                    values: options.strings(key),
+                    text: label,
+                    value: _prefs[key],
+                    onChanged: (v) => setState(() => v == null ? _prefs.remove(key) : _prefs[key] = v),
+                  ),
+            ],
+          ),
+        Section(
+          title: t('Summary', 'Tóm tắt'),
+          children: [
+            Line(t('Term price', 'Giá cả kỳ'), price == null ? '—' : money(price)),
+            Line(t('Deposit carried over', 'Tiền cọc được chuyển sang'), money(deposit)),
+            Line(
+              t('Balance to pay if placed', 'Số còn phải đóng nếu được xếp phòng'),
+              price == null ? '—' : money(price - deposit < 0 ? 0 : price - deposit),
+            ),
+          ],
+        ),
+        BusyButton(
+          label: t('Go to Round 2', 'Tham gia đợt 2'),
+          busy: _busy,
+          onPressed: price == null || !_prefsComplete ? null : _submit,
         ),
       ],
     );

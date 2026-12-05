@@ -7,7 +7,7 @@ import { useToast } from '@/app/toast'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { Button } from '@/components/ui/Button'
 import { Alert, Breadcrumb, Card } from '@/components/ui/Display'
-import { Field, Input, SearchInput, Textarea } from '@/components/ui/Field'
+import { Field, Input, SearchInput } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Overlay'
 import { Pagination } from '@/components/ui/Pagination'
 import { EmptyBlock, QueryState, TableStatus } from '@/components/ui/States'
@@ -74,19 +74,13 @@ function ResolveOption({ option, checked, onChange }) {
 function CommitModal({ runId, block, summary, open, onClose, onDone }) {
   const { notifyError } = useToast()
   const [typed, setTyped] = useState('')
-  const [early, setEarly] = useState(null) // the server's message: registration is not settled yet
-  const [reason, setReason] = useState('')
   useEffect(() => {
-    if (open) {
-      setTyped('')
-      setEarly(null)
-      setReason('')
-    }
+    if (open) setTyped('')
   }, [open])
-  const commit = useMutation(() => api.assignment.commit(runId, { block, reason: reason.trim() || undefined }), {
-    invalidates: ['proposal', 'assignment-runs', 'dashboard'],
+  const commit = useMutation(() => api.assignment.commit(runId, { block }), {
+    invalidates: ['proposal', 'assignment-runs', 'assignment-rounds', 'dashboard'],
     onSuccess: onDone,
-    onError: (e) => (e.code === 'ASSIGNMENT_EARLY' ? setEarly(e.message) : notifyError(e, 'Could not commit the block')),
+    onError: (e) => notifyError(e, 'Could not commit the block'),
   })
   const phrase = `COMMIT ${block}`
   return (
@@ -98,7 +92,7 @@ function CommitModal({ runId, block, summary, open, onClose, onDone }) {
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" icon={Check} disabled={typed.trim().toUpperCase() !== phrase || (early && !reason.trim()) || commit.pending} onClick={() => commit.run()}>
+          <Button variant="primary" icon={Check} disabled={typed.trim().toUpperCase() !== phrase || commit.pending} onClick={() => commit.run()}>
             {commit.pending ? t('Committing…') : t('Commit block')}
           </Button>
         </>
@@ -106,9 +100,8 @@ function CommitModal({ runId, block, summary, open, onClose, onDone }) {
     >
       <div className="flex flex-col gap-2 rounded-lg border border-line bg-subtle p-4 text-base">
         {[
-          ['Students allocated', formatNumber(summary?.students)],
-          ['Balance invoices issued', summary ? `${formatNumber(summary.students)}${summary.balanceDueAt ? ` · ${t('due {date}', { date: formatDateTime(summary.balanceDueAt) })}` : ''}` : '—'],
-          ['Notifications', summary ? t('Push and in-app to {n} students', { n: formatNumber(summary.students) }) : '—'],
+          ['Beds held', formatNumber(summary?.students)],
+          ['Balance due when published', summary?.balanceDueAt ? formatDateTime(summary.balanceDueAt) : '—'],
           ['Run', runId],
         ].map(([label, value]) => (
           <div key={label} className="flex justify-between gap-4">
@@ -118,16 +111,8 @@ function CommitModal({ runId, block, summary, open, onClose, onDone }) {
         ))}
       </div>
       <Alert type="warning" title="This cannot be undone">
-        {t('Allocations, balance invoices and notifications are created now. Unassigned applications move to Round 2. Other blocks stay in review.')}
+        {t('The beds are held now. Students see their rooms, balances and outcome only when the round is published on the Results tab. Other blocks stay in review.')}
       </Alert>
-      {early && (
-        <>
-          <Alert type="error">{early}</Alert>
-          <Field label="Reason" required hint={`${reason.length}/500`}>
-            {(id) => <Textarea id={id} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}
-          </Field>
-        </>
-      )}
       <Field label={t('Type {phrase} to confirm', { phrase })}>{(id) => <Input id={id} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={phrase} autoComplete="off" />}</Field>
     </Modal>
   )
@@ -188,18 +173,18 @@ function ConflictPanel({ runId, applicationId, block, submitted, onResolved, onC
           <div className="flex flex-col gap-2 border-t border-line pt-3 text-sm text-fg-secondary">
             <p className="font-medium text-fg">{t('What the issues mean')}</p>
             <p>
-              <span className="font-medium text-fg">{t('No Bed')}</span> · {t('No free Bed of the type and class applied for: choose another class or type, or waitlist.')}
+              <span className="font-medium text-fg">{t('No Bed')}</span> · {t('No free Bed of the type and class applied for: choose another class or type, or leave the student out.')}
             </p>
             <p>
-              <span className="font-medium text-fg">{t('Partner not ready')}</span> · {t('The invited roommate has no Bed yet: keep the Bed, take a solo Bed, or waitlist.')}
+              <span className="font-medium text-fg">{t('Partner not ready')}</span> · {t('The invited roommate has no Bed yet: keep the Bed, take a solo Bed, or leave the student out.')}
             </p>
             <p>
-              <span className="font-medium text-fg">{t('Not eligible')}</span> · {t('The student no longer meets a rule: waitlist or fix the cause first.')}
+              <span className="font-medium text-fg">{t('Not eligible')}</span> · {t('The student no longer meets a rule: leave the student out or fix the cause first.')}
             </p>
             <p>
               <span className="font-medium text-fg">{t('Low fit')}</span> · {t('Information only: it never blocks the commit.')}
             </p>
-            <p>{t('Waitlisted students are listed under Waitlisted. When the Block is committed they get no Bed now and move to Round 2, where free Beds are offered to them.')}</p>
+            <p>{t('Students left out are listed under Left out. They get no Bed in this run: when the round is published they are Not placed after Round 1, or cancelled with the Deposit refunded after Round 2.')}</p>
           </div>
         )}
       </div>
@@ -232,8 +217,8 @@ function ConflictPanel({ runId, applicationId, block, submitted, onResolved, onC
             <Button variant="primary" icon={Check} onClick={() => resolve.run({ optionKey: choice })} disabled={!choice || resolve.pending}>
               Apply
             </Button>
-            <Button tip="Leave this application without a bed for now. It can still get one in Round 2." onClick={() => resolve.run({ waitlist: true })} disabled={resolve.pending}>
-              Move to waitlist
+            <Button tip="Give this application no Bed in this run. After Round 1 the student is Not placed and may choose Round 2; after Round 2 the application is cancelled and the Deposit refunded." onClick={() => resolve.run({ waitlist: true })} disabled={resolve.pending}>
+              Leave out
             </Button>
           </div>
           <p className="flex items-center gap-1.5 text-sm text-fg-tertiary">
@@ -349,7 +334,7 @@ export default function ProposalReview() {
             })}
             {blocks.length > 0 && (
               <li className="mt-1 border-t border-line pt-1">
-                <BlockButton active={tab === 'waitlisted'} onClick={() => choose('waitlisted')} title={t('Waitlisted')} note={t('No bed of the chosen type')}>
+                <BlockButton active={tab === 'waitlisted'} onClick={() => choose('waitlisted')} title={t('Left out')} note={t('No bed of the chosen type')}>
                   <span className={cx('text-base font-semibold tabular', data?.waitlistedCount ? 'text-warning-fg' : 'text-fg-tertiary')}>{formatNumber(data?.waitlistedCount ?? 0)}</span>
                 </BlockButton>
               </li>
@@ -361,7 +346,7 @@ export default function ProposalReview() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <h2 className="mr-2 text-h3 font-semibold whitespace-nowrap text-fg">
-              {tab === 'waitlisted' ? t('Waitlisted') : tab ? t('Block {code}', { code: tab }) : ''}
+              {tab === 'waitlisted' ? t('Left out') : tab ? t('Block {code}', { code: tab }) : ''}
               {activeBlock && <span className="ml-2 text-sm font-normal text-fg-tertiary">{t('{n} students', { n: formatNumber(activeBlock.total) })}</span>}
             </h2>
             {tab !== 'waitlisted' &&
@@ -400,7 +385,7 @@ export default function ProposalReview() {
                 </tr>
               </THead>
               <TBody>
-                <TableStatus query={query} colSpan={3} emptyTitle="Nobody is waitlisted" />
+                <TableStatus query={query} colSpan={3} emptyTitle="Nobody is left out" />
                 {items.map((w) => (
                   <Tr key={w.applicationId}>
                     <Td>

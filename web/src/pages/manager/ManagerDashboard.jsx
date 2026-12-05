@@ -205,7 +205,7 @@ export default function ManagerDashboard() {
   const scope = useScopeQuery()
   const query = useQuery(['dashboard', 'manager', scope], ({ signal }) => api.dashboards.manager(scope, { signal }))
   const approvals = useQuery(['dashboard', 'approvals', scope], ({ signal }) => api.approvals.summary(scope, { signal }))
-  const round2 = useQuery(['round2', term?.id], ({ signal }) => api.assignment.round2(term?.id, { signal }), { enabled: Boolean(term) })
+  const rounds = useQuery(['assignment-rounds', term?.id], ({ signal }) => api.assignment.rounds(term?.id, { signal }), { enabled: Boolean(term) })
   const claims = useQuery(['dashboard', 'claims', scope], ({ signal }) => api.paymentClaims.list({ block: scope.block, pageSize: 1 }, { signal }))
   const staff = useQuery(['block-staff', block], ({ signal }) => api.blockStaff.list({ block: block ?? undefined }, { signal }))
 
@@ -213,7 +213,8 @@ export default function ManagerDashboard() {
   const k = d?.kpis
   const w = d?.work
   const a = approvals.data
-  const r2 = round2.data
+  // A round whose run is committed but not published: students see nothing until a Manager publishes it.
+  const toPublish = (rounds.data?.items ?? []).find((r) => r.runStatus === 'COMMITTED' && !r.publishedAt)
   const claim = claims.data?.summary
   const proposal = w?.proposal
   const routingGaps = (d?.waiting ?? []).filter((x) => x.kind === 'routing')
@@ -252,21 +253,13 @@ export default function ManagerDashboard() {
       meta: proposal.conflicts ? t('{n} conflicts to resolve before committing', { n: proposal.conflicts }) : t('{n} students proposed; commit each block to allocate them', { n: proposal.proposed }),
       action: { label: proposal.conflicts ? t('Resolve') : t('Commit'), to: `/manager/assignment/${proposal.runId}`, className: 'min-w-24 justify-center' },
     },
-    r2?.waitlisted > 0 && {
-      id: 'round2',
+    toPublish && {
+      id: 'publish-round',
       icon: Repeat2,
-      tone: 'info',
-      title: t('{n} waitlisted students without a Round 2 offer', { n: formatNumber(r2.waitlisted) }),
-      meta: r2.freeBeds ? t('{n} free beds can be offered', { n: formatNumber(r2.freeBeds) }) : t('No free bed yet: they get one when a bed frees up'),
-      action: { label: t('Round 2'), to: '/manager/assignment?tab=round2', className: 'min-w-24 justify-center' },
-    },
-    r2?.openOffers > 0 && {
-      id: 'round2-open',
-      icon: Repeat2,
-      tone: 'info',
-      title: t('{n} Round 2 offers waiting for an answer', { n: formatNumber(r2.openOffers) }),
-      meta: t('Their beds are held until each offer expires'),
-      action: { label: t('See who'), to: '/manager/assignment?tab=round2', className: 'min-w-24 justify-center' },
+      tone: 'warning',
+      title: t('Round {n} is committed but not published', { n: toPublish.round }),
+      meta: t('Students see their rooms and balances once you publish the results'),
+      action: { label: t('Publish'), to: '/manager/assignment?tab=results', className: 'min-w-24 justify-center' },
     },
     a?.lateCheckIn > 0 && {
       id: 'late',

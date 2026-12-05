@@ -534,7 +534,7 @@ class _MaintenanceFormState extends State<_MaintenanceForm> {
 
   @override
   Widget build(BuildContext context) {
-    // The Room's items the chosen category is about (V187); choosing one fills in where it stands.
+    // The Room's items the chosen category is about (V193); choosing one fills in where it stands.
     final allFurniture = widget.options.objects('furniture');
     final furniture = _category == null
         ? <Json>[]
