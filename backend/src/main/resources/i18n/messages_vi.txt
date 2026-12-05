@@ -1270,3 +1270,6 @@ Round 2 registration closes after Round 1 results are due (Round 2 opens then). 
 Round 2 results come out after Round 2 registration closes and the last Deposit can be paid. ⟶ Kết quả đợt 2 được công bố sau khi đóng đăng ký đợt 2 và hết hạn đóng tiền cọc cuối cùng.
 Round 2 results come out by the first Check-in day. ⟶ Kết quả đợt 2 được công bố chậm nhất là ngày đầu nhận phòng.
 Next-Term fees are due by the Round 1 results deadline, before Round 2 opens. ⟶ Hạn đóng phí kỳ sau phải trước hạn công bố kết quả đợt 1, trước khi đợt 2 mở.
+Only a Not-placed Application can move to Round 2. ⟶ Chỉ đơn "Chưa xếp được phòng" mới chuyển sang đợt 2 được.
+Round 2 registration of {0} closed on {1}. ⟶ Đăng ký đợt 2 của {0} đã đóng lúc {1}.
+Round 2 registration of {0} closed. ⟶ Đăng ký đợt 2 của {0} đã đóng.

@@ -21,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import tools.jackson.databind.json.JsonMapper;
 import vn.fpt.campusstay.event.ApplicationCreated;
+import vn.fpt.campusstay.event.NotPlacedExpired;
+import vn.fpt.campusstay.event.NotPlacedReminder;
 import vn.fpt.campusstay.event.ApplicationSubmitted;
 import vn.fpt.campusstay.event.RoommateInvited;
 import vn.fpt.campusstay.security.AuthenticatedUser;
@@ -81,6 +83,14 @@ public class ApplicationService {
     public record Responded(String applicationId, String depositInvoiceId) {
     }
 
+    /** The Round-2 form of a Not-placed student: every field may change (spec 2026-12-04 D6). */
+    public record Round2Choice(Long roomTypeId, Long roomClassId, Preferences preferences) {
+    }
+
+    /** @param depositPaid carried over from Round 1; the Balance is {@code termPrice} minus it */
+    public record MovedToRound2(String applicationId, long termPrice, long depositPaid) {
+    }
+
     /** A waitlisted Application is withdrawn instead, with a full refund (Round2Service.withdraw). */
     private static final Set<String> CANCELLABLE = Set.of("AWAITING_ROOMMATE", "AWAITING_DEPOSIT", "SUBMITTED",
             "UNDER_REVIEW", "APPROVED");
@@ -101,11 +111,13 @@ public class ApplicationService {
     private final ApplicationEventPublisher events;
     private final JsonMapper json;
     private final Clock clock;
+    private final NoBedRefunds noBed;
 
     public ApplicationService(JdbcClient jdbc, ApplicationStore applications, EligibilityService eligibility,
             CurrentUser currentUser, UserDirectory users, TermCatalog terms, Catalog catalog, FeePolicy fees,
             Lookups lookups, Parameters parameters, Billing billing, ApplicationEventPublisher events, JsonMapper json,
-            Clock clock) {
+            Clock clock, NoBedRefunds noBed) {
+        this.noBed = noBed;
         this.jdbc = jdbc;
         this.applications = applications;
         this.eligibility = eligibility;
@@ -175,16 +187,8 @@ public class ApplicationService {
         }
 
         FieldErrors errors = new FieldErrors();
-        Catalog.RoomTypeInfo type = cmd.roomTypeId() == null ? null : catalog.roomTypes().stream()
-                .filter(t -> t.id() == cmd.roomTypeId() && t.active()).findFirst().orElse(null);
-        errors.check(type != null, "roomTypeId", "Choose a Room Type.");
-        Catalog.RoomClassInfo roomClass = cmd.roomClassId() == null ? null : catalog.roomClasses().stream()
-                .filter(c -> c.id() == cmd.roomClassId() && c.active()).findFirst().orElse(null);
-        errors.check(roomClass != null, "roomClassId", "Choose a Room Class.");
-        if (type != null && roomClass != null) {
-            errors.check(terms.rooms(term.id()).offers(type.id(), roomClass.id()), "roomClassId",
-                    "This Room Type and Room Class are not offered.");
-        }
+        Catalog.RoomTypeInfo type = roomType(cmd.roomTypeId(), errors);
+        Catalog.RoomClassInfo roomClass = roomClass(term, type, cmd.roomClassId(), errors);
 
         Roommate roommate = cmd.roommate();
         String mode = roommate == null || roommate.mode() == null ? "auto"
@@ -195,13 +199,8 @@ public class ApplicationService {
         if (invite && type != null && !type.mutual()) {
             errors.add("roommate", "You can invite a roommate only for a 2-bed Room Type.");
         }
-        Map<String, String> preferences = null;
-        if (!invite && roommate != null && roommate.preferences() != null && type != null && type.beds() == 2) {
-            preferences = new LinkedHashMap<>();
-            preferences.put("region", code("REGION", roommate.preferences().region(), "region", errors));
-            preferences.put("semester", code("SEMESTER", roommate.preferences().semester(), "semester", errors));
-            preferences.put("major", code("MAJOR", roommate.preferences().major(), "major", errors));
-        }
+        Map<String, String> preferences = invite || roommate == null ? null
+                : preferences(type, roommate.preferences(), errors);
         Map<String, String> given = contact(cmd.contact(), errors);
         int stayTerms = stayTerms(cmd.stayTerms(), me.userId(), errors);
         Consent consent = cmd.consent();
@@ -256,23 +255,162 @@ public class ApplicationService {
     private record NewApplication(long id, String code) {
     }
 
+    private Catalog.RoomTypeInfo roomType(Long roomTypeId, FieldErrors errors) {
+        Catalog.RoomTypeInfo type = roomTypeId == null ? null : catalog.roomTypes().stream()
+                .filter(t -> t.id() == roomTypeId && t.active()).findFirst().orElse(null);
+        errors.check(type != null, "roomTypeId", "Choose a Room Type.");
+        return type;
+    }
+
+    private Catalog.RoomClassInfo roomClass(TermSummary term, Catalog.RoomTypeInfo type, Long roomClassId,
+            FieldErrors errors) {
+        Catalog.RoomClassInfo roomClass = roomClassId == null ? null : catalog.roomClasses().stream()
+                .filter(c -> c.id() == roomClassId && c.active()).findFirst().orElse(null);
+        errors.check(roomClass != null, "roomClassId", "Choose a Room Class.");
+        if (type != null && roomClass != null) {
+            errors.check(terms.rooms(term.id()).offers(type.id(), roomClass.id()), "roomClassId",
+                    "This Room Type and Room Class are not offered.");
+        }
+        return roomClass;
+    }
+
+    /** Matching preferences count only for a 2-bed Room Type; null otherwise. */
+    private Map<String, String> preferences(Catalog.RoomTypeInfo type, Preferences given, FieldErrors errors) {
+        if (given == null || type == null || type.beds() != 2) {
+            return null;
+        }
+        Map<String, String> preferences = new LinkedHashMap<>();
+        preferences.put("region", code("REGION", given.region(), "region", errors));
+        preferences.put("semester", code("SEMESTER", given.semester(), "semester", errors));
+        preferences.put("major", code("MAJOR", given.major(), "major", errors));
+        return preferences;
+    }
+
+    // ---------------------------------------------------------------- the Not-placed choice
+
+    /**
+     * A Not-placed student goes to Round 2 (spec 2026-12-04 D6): the Application is approved again for Round 2 with
+     * the form's Room Type, Class and preferences; the paid Deposit carries over and is not topped up. An invited
+     * pair is broken for both (invitations are not offered in Round 2).
+     */
+    @Transactional
+    public MovedToRound2 toRound2(String idOrCode, Round2Choice choice) {
+        AuthenticatedUser me = currentUser.require(Role.STUDENT);
+        ApplicationStore.Application app = applications.find(idOrCode)
+                .filter(a -> a.studentId() == me.userId())
+                .flatMap(a -> applications.find(a.id(), true))
+                .orElseThrow(() -> ApiException.notFound("This Application does not exist."));
+        if (!app.status().equals("NOT_PLACED")) {
+            throw ApiException.conflict("NOT_NOT_PLACED", "Only a Not-placed Application can move to Round 2.");
+        }
+        TermSummary term = terms.findPublished(app.termId()).orElseThrow();
+        Round2Service.choiceOpen(term, Instant.now(clock));
+        Round2Choice c = choice == null ? new Round2Choice(null, null, null) : choice;
+        FieldErrors errors = new FieldErrors();
+        Catalog.RoomTypeInfo type = roomType(c.roomTypeId(), errors);
+        Catalog.RoomClassInfo roomClass = roomClass(term, type, c.roomClassId(), errors);
+        Map<String, String> preferences = preferences(type, c.preferences(), errors);
+        errors.throwIfAny();
+        long termPrice = fees.termPrice(term.id(), type.id(), roomClass.id())
+                .orElseThrow(() -> FieldErrors.single("roomClassId", "This Room Type and Room Class are not offered."));
+        jdbc.sql("""
+                UPDATE app_application SET room_type_id = :type, room_class_id = :class, term_price = :price,
+                       surcharge_rate = :surcharge, roommate_preferences = CAST(:preferences AS jsonb),
+                       roommate_mode = 'AUTO', partner_application_id = NULL, status = 'APPROVED', round = 2,
+                       updated_at = :now, version = version + 1
+                WHERE id = :id AND status = 'NOT_PLACED'
+                """)
+                .param("type", type.id()).param("class", roomClass.id()).param("price", termPrice)
+                .param("surcharge", roomClass.surchargeRate())
+                .param("preferences", preferences == null ? null : json.writeValueAsString(preferences))
+                .param("now", Timestamp.from(Instant.now(clock))).param("id", app.id()).update();
+        applications.event(app.id(), "APPROVED", "Moved to Round 2", null, me.userId());
+        if (app.partnerApplicationId() != null) {
+            applications.find(app.partnerApplicationId(), true)
+                    .ifPresent(p -> dropRoommate(p, "Your roommate moved to Round 2"));
+        }
+        return new MovedToRound2(app.code(), termPrice, noBed.depositPaid(app.id()));
+    }
+
+    private record NotPlacedRow(long id, String code, long studentId, String termName, Instant chooseBy,
+            int reminders) {
+    }
+
+    private List<NotPlacedRow> notPlacedWhere(String condition, Instant now) {
+        return jdbc.sql("""
+                SELECT a.id, a.code, a.student_id, t.name, t.round2_closes_at, a.not_placed_reminders
+                FROM app_application a JOIN cfg_term t ON t.id = a.term_id
+                WHERE a.status = 'NOT_PLACED' AND t.round2_closes_at IS NOT NULL AND """ + condition + " " + """
+                ORDER BY a.id FOR UPDATE OF a SKIP LOCKED
+                """).param("now", Timestamp.from(now))
+                .query((rs, i) -> new NotPlacedRow(rs.getLong("id"), rs.getString("code"), rs.getLong("student_id"),
+                        rs.getString("name"), rs.getTimestamp("round2_closes_at").toInstant(),
+                        rs.getInt("not_placed_reminders")))
+                .list();
+    }
+
+    /**
+     * Round-2 registration closed without the student's choice: the Application is cancelled and the Deposit
+     * refunded in full (spec 2026-12-04 D5). Idempotent. @return Applications cancelled
+     */
+    @Transactional
+    public int expireNotPlaced() {
+        int expired = 0;
+        for (NotPlacedRow row : notPlacedWhere(" t.round2_closes_at <= :now", Instant.now(clock))) {
+            long refund = noBed.cancel(row.id(), Set.of("NOT_PLACED"), "No choice made before Round 2 registration closed");
+            if (refund >= 0) {
+                events.publishEvent(new NotPlacedExpired(row.id(), row.code(), row.studentId(), row.termName(), refund));
+                expired++;
+            }
+        }
+        return expired;
+    }
+
+    /**
+     * Reminds Not-placed students who have not chosen, at {@code round2.reminder_first_days} and
+     * {@code round2.reminder_second_days} before Round-2 registration closes, once each. @return reminders sent
+     */
+    @Transactional
+    public int remindNotPlaced() {
+        Instant now = Instant.now(clock);
+        int firstDays = Math.max(0, parameters.intValue("round2.reminder_first_days"));
+        int secondDays = Math.max(0, parameters.intValue("round2.reminder_second_days"));
+        int sent = 0;
+        for (NotPlacedRow row : notPlacedWhere(" t.round2_closes_at > :now", now)) {
+            Duration left = Duration.between(now, row.chooseBy());
+            int stage = left.compareTo(Duration.ofDays(secondDays)) <= 0 ? 2
+                    : left.compareTo(Duration.ofDays(firstDays)) <= 0 ? 1 : 0;
+            if (stage <= row.reminders()) {
+                continue;
+            }
+            jdbc.sql("UPDATE app_application SET not_placed_reminders = :stage WHERE id = :id")
+                    .param("stage", stage).param("id", row.id()).update();
+            events.publishEvent(new NotPlacedReminder(row.id(), row.code(), row.studentId(), row.termName(),
+                    row.chooseBy()));
+            sent++;
+        }
+        return sent;
+    }
+
     private NewApplication insert(TermSummary term, UserDirectory.StudentProfile student, long roomTypeId,
             long roomClassId, long termPrice, BigDecimal surchargeRate, long deposit, String mode,
             Map<String, String> preferences, Map<String, String> contact, Instant depositDueAt, Long partnerId,
             int stayTerms) {
-        Timestamp now = Timestamp.from(Instant.now(clock));
+        Instant at = Instant.now(clock);
+        Timestamp now = Timestamp.from(at);
+        int round = term.round2ClosesAt() != null && !at.isBefore(term.resultsPublishedAt()) ? 2 : 1;
         return jdbc.sql("""
                 WITH next AS (SELECT nextval(pg_get_serial_sequence('app_application', 'id')) AS id)
                 INSERT INTO app_application (id, code, term_id, student_id, room_type_id, room_class_id, term_price,
                                              surcharge_rate, deposit_amount, status, roommate_mode, partner_application_id,
                                              roommate_preferences, contact, consent_matching, consent_rules, consented_at,
                                              deposit_due_at, created_at, updated_at, student_name, student_code, gender,
-                                             stay_terms)
+                                             stay_terms, round)
                 OVERRIDING SYSTEM VALUE
                 SELECT id, 'APP-' || :termCode || '-' || lpad(id::text, greatest(6, length(id::text)), '0'),
                        :term, :student, :type, :class, :price, :surcharge, :deposit, 'AWAITING_DEPOSIT', :mode, :partner,
                        CAST(:preferences AS jsonb), CAST(:contact AS jsonb), TRUE, TRUE, :now, :due, :now, :now,
-                       :studentName, :studentCode, :gender, :stayTerms
+                       :studentName, :studentCode, :gender, :stayTerms, :round
                 FROM next
                 RETURNING id, code
                 """)
@@ -294,6 +432,7 @@ public class ApplicationService {
                 .param("now", now)
                 .param("due", Timestamp.from(depositDueAt))
                 .param("stayTerms", stayTerms)
+                .param("round", round)
                 .query((rs, i) -> new NewApplication(rs.getLong("id"), rs.getString("code")))
                 .single();
     }

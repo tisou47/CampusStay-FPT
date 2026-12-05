@@ -99,7 +99,14 @@ public class StudentApplicationQueries {
             String roomClassName, BigDecimal surchargeRate, boolean twoBed, RoommateView roommate,
             HomeAllocation allocation, List<Event> events, List<InvoiceView> invoices, boolean canCancel,
             String cancelPolicy, Instant resultsPublishedAt, Instant registrationClosesAt, String decisionNote,
-            int stayTerms, Waitlist waitlist) {
+            int stayTerms, Waitlist waitlist, NotPlaced notPlaced) {
+    }
+
+    /**
+     * Round 1 could not place the student (spec 2026-12-04 D4): {@code reason} why; the student chooses Round 2 or a
+     * refund of {@code depositPaid} (VND) until {@code chooseBy} (Round-2 registration close).
+     */
+    public record NotPlaced(String reason, Instant chooseBy, long depositPaid) {
     }
 
     /** The open Round-2 offer: answer it before {@code expiresAt} on the offer page. */
@@ -281,15 +288,26 @@ public class StudentApplicationQueries {
                         .orElse(null),
                 events(app, term), invoices, canCancel,
                 cancelPolicy(term), term.resultsPublishedAt(), term.registrationClosesAt(), app.decisionNote(),
-                app.stayTerms(), app.status().equals("WAITLISTED") ? waitlist(app, term) : null);
+                app.stayTerms(), app.status().equals("WAITLISTED") ? waitlist(app, term) : null,
+                app.status().equals("NOT_PLACED") ? notPlaced(app, term) : null);
     }
 
     private Waitlist waitlist(ApplicationStore.Application app, TermSummary term) {
-        OfferRef offer = openOffer(app.id()).orElse(null);
-        long refund = billing.invoicesOfApplication(app.id()).stream()
+        return new Waitlist(openOffer(app.id()).orElse(null), term.checkInStart(), depositPaid(app.id()));
+    }
+
+    private NotPlaced notPlaced(ApplicationStore.Application app, TermSummary term) {
+        String reason = jdbc.sql("""
+                SELECT note FROM app_application_event WHERE application_id = :app AND status = 'NOT_PLACED'
+                ORDER BY at DESC, id DESC LIMIT 1
+                """).param("app", app.id()).query(String.class).optional().orElse(null);
+        return new NotPlaced(reason, term.round2ClosesAt(), depositPaid(app.id()));
+    }
+
+    private long depositPaid(long applicationId) {
+        return billing.invoicesOfApplication(applicationId).stream()
                 .filter(i -> i.type().equals("deposit") && i.status().equals("Paid"))
                 .mapToLong(Billing.InvoiceLine::amount).sum();
-        return new Waitlist(offer, term.checkInStart(), refund);
     }
 
     private Optional<OfferRef> openOffer(long applicationId) {
@@ -365,6 +383,11 @@ public class StudentApplicationQueries {
                     new String[] { "Assignment results", DAY.format(term.resultsPublishedAt()) });
             case "APPROVED" -> List.<String[]>of(
                     new String[] { "Assignment results", DAY.format(term.resultsPublishedAt()) });
+            case "NOT_PLACED" -> term.round2ClosesAt() == null ? List.<String[]>of() : List.<String[]>of(
+                    new String[] { "Choose Round 2 or a refund of your Deposit",
+                            "By " + WHEN.format(term.round2ClosesAt()) },
+                    new String[] { "Round 2 results", term.round2ResultsBy() == null ? null
+                            : DAY.format(term.round2ResultsBy()) });
             // Waitlisted: choose a Round-2 option or wait; the waitlist ends when check-in starts (A-61).
             case "WAITLISTED" -> {
                 Optional<OfferRef> offer = openOffer(app.id());

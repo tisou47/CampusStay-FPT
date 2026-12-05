@@ -54,6 +54,11 @@ class ApplicationExpiryJob implements CatchUpJob.Source {
         if (ended > 0) {
             log.info("{} waitlisted Applications cancelled: check-in started", ended);
         }
-        return expired + offers + ended;
+        int notPlaced = applications.expireNotPlaced();
+        if (notPlaced > 0) {
+            log.info("{} Not-placed Applications cancelled: Round 2 registration closed without a choice", notPlaced);
+        }
+        int reminded = applications.remindNotPlaced();
+        return expired + offers + ended + notPlaced + reminded;
     }
 }

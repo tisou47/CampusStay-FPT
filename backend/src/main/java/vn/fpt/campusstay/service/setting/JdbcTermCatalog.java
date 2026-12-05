@@ -41,6 +41,14 @@ class JdbcTermCatalog implements TermCatalog {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean markRoundWarned(long termId, int round, Instant at) {
+        String column = round == 1 ? "round1_warned_at" : "round2_warned_at";
+        return jdbc.sql("UPDATE cfg_term SET " + column + " = :at WHERE id = :id AND " + column + " IS NULL")
+                .param("at", Timestamp.from(at)).param("id", termId).update() == 1;
+    }
+
+    @Override
     public List<TermSummary> publishedTerms() {
         List<Row> rows = jdbc.sql("""
                 SELECT id, code, name, stay_start, stay_end, registration_opens_at, registration_closes_at,
@@ -53,7 +61,9 @@ class JdbcTermCatalog implements TermCatalog {
         Long currentId = pickCurrent(rows, today);
         List<TermSummary> result = new ArrayList<>(rows.size());
         for (Row r : rows) {
-            boolean open = !now.isBefore(r.registrationOpensAt) && now.isBefore(r.registrationClosesAt);
+            // Round-2 registration runs from the Round-1 results deadline to its own close (spec 2026-12-04 §4).
+            boolean open = !now.isBefore(r.registrationOpensAt) && now.isBefore(r.registrationClosesAt)
+                    || r.round2ClosesAt != null && !now.isBefore(r.resultsPublishedAt) && now.isBefore(r.round2ClosesAt);
             result.add(new TermSummary(r.id, r.name, currentId != null && currentId == r.id, open, r.stayStart,
                     r.stayEnd, r.registrationOpensAt, r.registrationClosesAt, r.resultsPublishedAt, r.balanceDueAt,
                     r.checkInStart, r.checkInEnd, r.depositHours, r.code, r.roommateHours, r.round2ClosesAt, r.round2ResultsBy,

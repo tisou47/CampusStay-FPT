@@ -72,6 +72,9 @@ public interface TermCatalog {
      */
     boolean markRoundPublished(long termId, int round, Instant at);
 
+    /** Marks the Managers warned that a round's results are due, once. @return false when already warned */
+    boolean markRoundWarned(long termId, int round, Instant at);
+
     /** The renewal milestones of a published Term; empty when it has none (the first Term) or none runs before it. */
     Optional<Renewal> renewal(long termId);
 

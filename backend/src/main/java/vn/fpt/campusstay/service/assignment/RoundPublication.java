@@ -2,7 +2,9 @@ package vn.fpt.campusstay.service.assignment;
 
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -15,10 +17,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.fpt.campusstay.common.audit.AuditLog;
+import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.dto.setting.TermSummary;
 import vn.fpt.campusstay.event.AllocationCreated;
 import vn.fpt.campusstay.event.ApplicationNotPlaced;
 import vn.fpt.campusstay.event.NoBedLeft;
+import vn.fpt.campusstay.event.RoundResultsDue;
 import vn.fpt.campusstay.exception.ApiException;
 import vn.fpt.campusstay.exception.FieldErrors;
 import vn.fpt.campusstay.repository.assignment.RunStore;
@@ -28,6 +32,7 @@ import vn.fpt.campusstay.service.application.Applications;
 import vn.fpt.campusstay.service.billing.Billing;
 import vn.fpt.campusstay.service.inventory.Inventory;
 import vn.fpt.campusstay.service.setting.FeePolicy;
+import vn.fpt.campusstay.service.setting.Parameters;
 import vn.fpt.campusstay.service.setting.TermCatalog;
 
 /**
@@ -61,10 +66,12 @@ public class RoundPublication {
     private final ApplicationEventPublisher events;
     private final AuditLog audit;
     private final Clock clock;
+    private final Parameters parameters;
 
     RoundPublication(JdbcClient jdbc, CurrentUser currentUser, TermCatalog terms, Applications applications,
             Inventory inventory, FeePolicy fees, Billing billing, ApplicationEventPublisher events, AuditLog audit,
-            Clock clock) {
+            Clock clock, Parameters parameters) {
+        this.parameters = parameters;
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.terms = terms;
@@ -147,6 +154,48 @@ public class RoundPublication {
                 term.name() + " · Round " + round, Map.of("placed", placed, "notPlaced", notPlaced,
                         "cancelled", cancelled, "late", late));
         return new Published(placed, notPlaced, cancelled, late);
+    }
+
+    /** An unpublished round whose deadline is within {@code assignment.publish_warn_hours}, or null. */
+    public record DueRound(int round, Instant deadline) {
+    }
+
+    /** The first unpublished round of the Term whose results are due soon (or late), or null (spec 2026-12-04 §8). */
+    public DueRound due(TermSummary term, Instant now) {
+        if (term.round2ClosesAt() == null) {
+            return null; // a Term from before the two rounds never records a publication (spec §10)
+        }
+        Duration before = Duration.ofHours(Math.max(0, parameters.intValue("assignment.publish_warn_hours")));
+        if (term.round1PublishedAt() == null && term.resultsPublishedAt() != null
+                && !term.resultsPublishedAt().minus(before).isAfter(now)) {
+            return new DueRound(1, term.resultsPublishedAt());
+        }
+        if (term.round1PublishedAt() != null && term.round2PublishedAt() == null && term.round2ResultsBy() != null
+                && !term.round2ResultsBy().minus(before).isAfter(now)) {
+            return new DueRound(2, term.round2ResultsBy());
+        }
+        return null;
+    }
+
+    /**
+     * Warns the Managers once per round when its results are not published close to its deadline (job, every 15
+     * minutes). Terms whose stay is over are left alone. @return rounds warned
+     */
+    @Transactional
+    public int warnDue() {
+        Instant now = Instant.now(clock);
+        int warned = 0;
+        for (TermSummary term : terms.publishedTerms()) {
+            if (term.stayEnd() != null && term.stayEnd().isBefore(LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE)))) {
+                continue;
+            }
+            DueRound due = due(term, now);
+            if (due != null && terms.markRoundWarned(term.id(), due.round(), now)) {
+                events.publishEvent(new RoundResultsDue(term.id(), term.name(), due.round(), due.deadline()));
+                warned++;
+            }
+        }
+        return warned;
     }
 
     /** The round's held Beds become Allocations with Balance Invoices; Applications closed since lose theirs. */
