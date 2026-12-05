@@ -1,14 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useUnsavedChanges } from '@/app/unsaved'
 import { useNavigate, useSearchParams } from 'react-router'
-import { Bed, Building, CalendarRange, ClipboardList, DoorClosed, Hammer, MessageSquare, MessageSquareQuote, Pencil, Play, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
+import { Bed, CalendarRange, ClipboardList, Hammer, MessageSquare, MessageSquareQuote, Pencil, Play, Plus, Send, Trash2, Undo2, X } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
 import { useSession } from '@/app/session'
 import { useToast } from '@/app/toast'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { Button, IconButton } from '@/components/ui/Button'
-import { Checkbox } from '@/components/ui/Choice'
 import { Alert, Card } from '@/components/ui/Display'
 import { Field, Input, Select, Textarea } from '@/components/ui/Field'
 import { Drawer, Modal } from '@/components/ui/Overlay'
@@ -16,7 +15,7 @@ import { EmptyBlock, LoadingState, ErrorState, QueryState } from '@/components/u
 import { Table, TBody, THead, Td, Th, Tr } from '@/components/ui/Table'
 import { cx } from '@/lib/cx'
 import { formatDateRange, formatDateTime, formatNumber, formatVnd } from '@/lib/format'
-import { DifferencesTable, ExcludedRoomsField, REGISTRATION, RENEWAL, RequestStatus, showValue, TimelineFields, timelineBody, timelineForm } from './shared'
+import { DifferencesTable, REGISTRATION, RENEWAL, RequestStatus, showValue, TimelineFields, timelineBody, timelineForm } from './shared'
 import { t, tr } from '@/i18n'
 import { DatePicker } from '@/components/ui/date-time'
 
@@ -24,7 +23,7 @@ import { DatePicker } from '@/components/ui/date-time'
 // and the Admin read and comment; the Admin answers and builds the Term from a request in the wizard.
 // GET /term-requests?status&q&page&pageSize → { items: [{ id, code, termName, stayStart, stayEnd, status, requestedBy,
 //   requestedAt, updatedAt, comments, termId }], total, counts }
-// GET /term-requests/:id → { …, timeline, blocks, excludedRooms, places, prices, notes, decisionNote, term, differences,
+// GET /term-requests/:id → { …, timeline, places, prices, notes, decisionNote, term, differences,
 //   history: [{ kind, actor, note, at }], actions: { edit, comment, decide, build } }
 // POST /term-requests · PUT /term-requests/:id · POST /term-requests/:id/comments { text } ·
 // POST /term-requests/:id/decision { status, note } · POST /admin/terms/drafts { requestId } (Build the Term from this request)
@@ -47,16 +46,11 @@ const priceOf = (base, percent, step) => Math.ceil((Number(base) * (100 + Number
 const digits = (v) => String(v ?? '').replace(/\D/g, '')
 const decimal = (v) => String(v ?? '').replace(/[^\d.]/g, '')
 
-/** Ticked ids, or every option when the request offers every one (empty list). */
-const tickedOf = (sent, options) => new Set(sent?.length ? sent : options.map((o) => o.id))
-
 /**
- * The Manager's form (spec §6.3 step 1, review R-02, R-03): dates and milestones, what the Term offers (Blocks, Rooms,
- * Room Types, Room Classes), places, prices as a base price per Room Type and a surcharge per Room Class, money and
+ * The Manager's form (spec §6.3 step 1, review R-02): dates and milestones, places, prices as a base price per Room Type and a surcharge per Room Class, money and
  * information for students.
  */
 function RequestForm({ request, onClose, onSaved }) {
-  const { blocks } = useSession()
   const defaults = useQuery(['term-request-defaults'], ({ signal }) => api.termRequests.defaults(undefined, { signal }))
   if (!defaults.data) {
     return (
@@ -65,10 +59,10 @@ function RequestForm({ request, onClose, onSaved }) {
       </Drawer>
     )
   }
-  return <RequestFormBody request={request} defaults={defaults.data} blocks={blocks} onClose={onClose} onSaved={onSaved} />
+  return <RequestFormBody request={request} defaults={defaults.data} onClose={onClose} onSaved={onSaved} />
 }
 
-function RequestFormBody({ request, defaults, blocks, onClose, onSaved }) {
+function RequestFormBody({ request, defaults, onClose, onSaved }) {
   const types = defaults.roomTypes
   const classes = defaults.roomClasses
   const settings = request?.settings
@@ -77,10 +71,6 @@ function RequestFormBody({ request, defaults, blocks, onClose, onSaved }) {
     stayStart: request?.stayStart ?? '',
     stayEnd: request?.stayEnd ?? '',
     timeline: timelineForm(request?.timeline),
-    blocks: new Set(request?.blocks ?? []),
-    excludedRooms: request?.excludedRooms ?? [],
-    roomTypes: tickedOf(settings?.roomTypes?.map((x) => x.id), types),
-    roomClasses: tickedOf(settings?.roomClasses?.map((x) => x.id), classes),
     places: request?.places?.map((p) => ({ roomTypeId: p.roomTypeId, roomClassId: p.roomClassId, gender: p.gender, places: String(p.places) })) ?? [],
     basePrices: Object.fromEntries(types.map((x) => [x.id, String(request?.basePrices?.find((b) => b.roomTypeId === x.id)?.price ?? x.basePrice)])),
     surcharges: Object.fromEntries(classes.map((x) => [x.id, String(request?.surcharges?.find((c) => c.roomClassId === x.id)?.percent ?? x.surchargePercent)])),
@@ -99,19 +89,15 @@ function RequestFormBody({ request, defaults, blocks, onClose, onSaved }) {
     setForm((f) => ({ ...f, [key]: value }))
     setFields((f) => ({ ...f, [key]: undefined }))
   }
-  const offeredTypes = types.filter((x) => form.roomTypes.has(x.id))
-  const offeredClasses = classes.filter((x) => form.roomClasses.has(x.id))
-  const all = (ticked, options) => ticked.size === options.length
+  // Every term uses every room and offers every active room type and tier (spec 2026-12-05 R5).
+  const offeredTypes = types
+  const offeredClasses = classes
   const body = () => ({
     termName: form.termName.trim(),
     stayStart: form.stayStart || null,
     stayEnd: form.stayEnd || null,
     timeline: timelineBody(form.timeline),
-    blocks: blocks.filter((b) => form.blocks.has(b)),
-    excludedRooms: form.excludedRooms,
-    roomTypes: all(form.roomTypes, types) ? [] : [...form.roomTypes],
-    roomClasses: all(form.roomClasses, classes) ? [] : [...form.roomClasses],
-    places: form.places.filter((p) => p.places !== '' && form.roomTypes.has(p.roomTypeId) && form.roomClasses.has(p.roomClassId)).map((p) => ({ ...p, places: Number(p.places) })),
+    places: form.places.filter((p) => p.places !== '').map((p) => ({ ...p, places: Number(p.places) })),
     basePrices: offeredTypes.filter((x) => form.basePrices[x.id] !== '').map((x) => ({ roomTypeId: x.id, price: Number(form.basePrices[x.id]) })),
     surcharges: offeredClasses.filter((x) => form.surcharges[x.id] !== '').map((x) => ({ roomClassId: x.id, percent: Number(form.surcharges[x.id]) })),
     reservedNewPercent: form.reservedNewPercent === '' ? null : Number(form.reservedNewPercent),
@@ -126,12 +112,6 @@ function RequestFormBody({ request, defaults, blocks, onClose, onSaved }) {
     onSuccess: (res) => onSaved(res?.id ?? request?.id),
     onError: (err) => setFields(err.fields ?? {}),
   })
-  const toggle = (key, id) => {
-    const next = new Set(form[key])
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    set(key, next)
-  }
   const fieldError = (key) => fields[key] && <p className="text-sm text-error-fg">{tr(fields[key])}</p>
 
   return (
@@ -172,37 +152,6 @@ function RequestFormBody({ request, defaults, blocks, onClose, onSaved }) {
         showRenewal
         renewalNote="Fill these in when residents of the term before continue into this one; leave them empty otherwise."
       />
-      <section className="flex flex-col gap-3">
-        <h3 className="text-base font-medium text-fg-secondary">{t('What the term offers')}</h3>
-        <div className="flex flex-wrap gap-x-6 gap-y-2">
-          {blocks.map((b) => (
-            <Checkbox key={b} label={t('Block {code}', { code: b })} checked={form.blocks.has(b)} onChange={() => toggle('blocks', b)} />
-          ))}
-        </div>
-        <p className="text-sm text-fg-tertiary">{t('No block ticked: every block.')}</p>
-        {fieldError('blocks')}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-fg-secondary">{t('Room types offered')}</span>
-            <div className="flex flex-wrap gap-x-6 gap-y-2">
-              {types.map((x) => (
-                <Checkbox key={x.id} label={tr(x.name)} checked={form.roomTypes.has(x.id)} onChange={() => toggle('roomTypes', x.id)} />
-              ))}
-            </div>
-            {fieldError('roomTypes')}
-          </div>
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-fg-secondary">{t('Room tiers offered')}</span>
-            <div className="flex flex-wrap gap-x-6 gap-y-2">
-              {classes.map((x) => (
-                <Checkbox key={x.id} label={tr(x.name)} checked={form.roomClasses.has(x.id)} onChange={() => toggle('roomClasses', x.id)} />
-              ))}
-            </div>
-            {fieldError('roomClasses')}
-          </div>
-        </div>
-        <ExcludedRoomsField label="Rooms to leave out" helper="One column of room codes in an Excel or CSV file; the assignment and Round 2 never use these rooms." codes={form.excludedRooms} onChange={(v) => set('excludedRooms', v)} error={fields.excludedRooms} />
-      </section>
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <h3 className="text-base font-medium text-fg-secondary">{t('Places for new students')}</h3>
@@ -399,14 +348,12 @@ function ValueRow({ label, value, today }) {
   )
 }
 
-/** What the Term offers and the money and information the Manager proposed (review R-03). */
+/** The money and information the Manager proposed (review R-03). */
 function SettingsList({ settings: s }) {
   if (!s) return <p className="text-sm text-fg-tertiary">—</p>
   return (
     <div className="flex flex-col gap-3">
       <ul className="flex flex-col divide-y divide-line">
-        <ValueRow label="Room Types offered" value={s.roomTypes.length ? s.roomTypes.map((x) => tr(x.name)).join(', ') : t('All')} />
-        <ValueRow label="Room Classes offered" value={s.roomClasses.length ? s.roomClasses.map((x) => tr(x.name)).join(', ') : t('All')} />
         <ValueRow label="Deposit" value={s.depositPercent != null ? percent(s.depositPercent) : null} today={percent(s.defaultDepositPercent)} />
         <ValueRow label="Utility Deposit" value={s.utilityDeposit != null ? formatVnd(s.utilityDeposit) : null} today={formatVnd(s.defaultUtilityDeposit)} />
         <ValueRow label="Beds kept for new students" value={s.reservedNewPercent != null ? percent(s.reservedNewPercent) : null} today={percent(s.defaultReservedNewPercent)} />
@@ -589,16 +536,9 @@ function RequestDetail({ id, onEdit }) {
         </Alert>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1.3fr_0.8fr_0.9fr_1.2fr]">
+      <div className="grid grid-cols-2 gap-3">
         <Fact icon={CalendarRange} label="Stay" value={formatDateRange(r.stayStart, r.stayEnd)} />
-        <Fact icon={Building} label="Blocks" value={r.blocks?.length ? r.blocks.map((b) => t('Block {code}', { code: b })).join(', ') : t('Every block')} />
         <Fact icon={Bed} label="Places" value={totalPlaces ? formatNumber(totalPlaces) : t('Not proposed')} />
-        <Fact
-          icon={DoorClosed}
-          label="Rooms left out"
-          value={r.excludedRooms?.length ? formatNumber(r.excludedRooms.length) : t('None')}
-          note={r.excludedRooms?.length ? r.excludedRooms.join(', ') : null}
-        />
       </div>
 
       {r.notes && (

@@ -64,12 +64,9 @@ public class StudentCatalogService {
                 .or(terms::openForRegistration)
                 .or(() -> terms.publishedTerms().stream().filter(TermSummary::current).findFirst())
                 .map(TermSummary::id).orElse(null);
-        TermCatalog.TermRooms offer = term == null ? null : terms.rooms(term);
         List<Catalog.RoomTypeInfo> types = catalog.roomTypes().stream().filter(Catalog.RoomTypeInfo::active)
-                .filter(t -> offer == null || offer.roomTypeIds().isEmpty() || offer.roomTypeIds().contains(t.id()))
                 .toList();
         List<Catalog.RoomClassInfo> classes = catalog.roomClasses().stream().filter(Catalog.RoomClassInfo::active)
-                .filter(c -> offer == null || offer.roomClassIds().isEmpty() || offer.roomClassIds().contains(c.id()))
                 .toList();
         List<Price> prices = new ArrayList<>();
         for (Catalog.RoomTypeInfo t : types) {

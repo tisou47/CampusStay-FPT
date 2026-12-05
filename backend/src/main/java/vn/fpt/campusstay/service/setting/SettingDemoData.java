@@ -28,11 +28,7 @@ class SettingDemoData implements DemoData {
     public void clear() {
         jdbc.execute("DELETE FROM cfg_term_request_event");
         jdbc.execute("DELETE FROM cfg_term_request");
-        jdbc.execute("DELETE FROM cfg_term_room_excluded");
         jdbc.execute("DELETE FROM cfg_term_price");
-        jdbc.execute("DELETE FROM cfg_term_block");
-        jdbc.execute("DELETE FROM cfg_term_room_type");
-        jdbc.execute("DELETE FROM cfg_term_room_class");
         jdbc.execute("DELETE FROM cfg_term");
     }
 

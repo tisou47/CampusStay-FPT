@@ -117,9 +117,7 @@ class TermWizardIT {
                 .formatted(name, stayStart, stayEnd)).andExpect(status().isOk());
         send("PUT", base + "timeline", admin, "{\"timeline\":" + timeline(20, checkIn, checkIn, stayEnd) + "}")
                 .andExpect(status().isOk());
-        String blocks = String.join(",", jdbc.sql("SELECT '\"' || id || '\"' FROM inv_building WHERE status = 'ACTIVE'")
-                .query(String.class).list());
-        send("PUT", base + "rooms", admin, "{\"blockIds\":[" + blocks + "],\"excludedRooms\":[],\"reservedNewPercent\":10}")
+        send("PUT", base + "rooms", admin, "{\"reservedNewPercent\":10}")
                 .andExpect(status().isOk());
         String wizard = json("/admin/terms/" + id + "/wizard", admin);
         send("PUT", base + "prices", admin, "{\"prices\":" + prices(wizard, fourBed(), standard(), 7_200_000)
@@ -133,7 +131,7 @@ class TermWizardIT {
     }
 
     /**
-     * TC-CFG-019: the Admin builds the Draft from a Manager's request: it holds the request's dates, Blocks, Rooms and
+     * TC-CFG-019: the Admin builds the Draft from a Manager's request: it holds the request's dates, places and
      * prices, the request is In progress (the Manager is told) and building again opens the same Draft; a price that
      * differs from the request needs a reason, which the request then shows next to the difference.
      */
@@ -143,7 +141,7 @@ class TermWizardIT {
         String admin = bearer(mvc, ADMIN);
         String request = """
                 {"termName":"Summer 2032","stayStart":"2032-05-10","stayEnd":"2032-08-20",
-                 "timeline":%s,"blocks":["A"],"excludedRooms":["A-101"],
+                 "timeline":%s,
                  "places":[{"roomTypeId":"%s","roomClassId":"%s","gender":"M","places":20}],
                  "prices":[{"roomTypeId":"%s","roomClassId":"%s","price":7500000}]}"""
                 .formatted(timeline(20, "2032-05-07", "2032-05-09", "2032-08-21"), fourBed(), standard(), fourBed(),
@@ -167,8 +165,6 @@ class TermWizardIT {
         assertThat((String) JsonPath.read(wizard, "$.request.code")).isEqualTo("RP-" + requestId);
         assertThat((String) JsonPath.read(wizard, "$.general.stayStart")).isEqualTo("2032-05-10");
         assertThat((String) JsonPath.read(wizard, "$.timeline.values.checkInStart")).isEqualTo("2032-05-07");
-        assertThat((List<String>) JsonPath.read(wizard, "$.rooms.excludedRooms")).containsExactly("A-101");
-        assertThat((List<Boolean>) JsonPath.read(wizard, "$.rooms.blocks[?(@.code == 'B')].used")).containsExactly(false);
         String line = "$.prices.rows[?(@.roomType == '4-bed' && @.roomClass == 'Standard')]";
         assertThat((List<Integer>) JsonPath.read(wizard, line + ".price")).containsExactly(7_500_000);
         assertThat((List<Integer>) JsonPath.read(wizard, line + ".requested")).containsExactly(7_500_000);
@@ -197,11 +193,12 @@ class TermWizardIT {
 
     /**
      * TC-CFG-030: the Manager proposes prices as a base price per Room Type and a surcharge per Room Class (BR-10: the
-     * request computes each line, rounded up), offers one Room Type and one Room Class, and proposes the Deposit,
+     * request computes each line, rounded up) and proposes the Deposit,
      * Utility Deposit, the share for new students and the house rules (review R-02, R-03), starting from the defaults
      * ({@code /term-requests/defaults}). The Draft built from it
-     * holds them all; the Admin's different Deposit needs a reason and is listed for the Manager; a surcharge above
-     * 500% is refused.
+     * holds them all and still offers every active Room Type and Room Class (spec 2026-12-05 R5: a Term uses every Room);
+     * the Admin's different Deposit needs a reason and is listed for the Manager; a surcharge above 500% and a share for
+     * new students above 100% are refused.
      */
     @Test
     void buildsTheOfferAndMoneyTheManagerProposed() throws Exception {
@@ -209,7 +206,6 @@ class TermWizardIT {
         String admin = bearer(mvc, ADMIN);
         String body = """
                 {"termName":"Spring 2034","stayStart":"2034-01-10","stayEnd":"2034-04-20","timeline":%s,
-                 "roomTypes":["%s"],"roomClasses":["%s"],
                  "basePrices":[{"roomTypeId":"%s","price":6100123}],
                  "surcharges":[{"roomClassId":"%s","percent":%s}],
                  "reservedNewPercent":15,"depositPercent":25,"utilityDeposit":700000,
@@ -222,11 +218,11 @@ class TermWizardIT {
                 .andExpect(jsonPath("$.roomClasses[?(@.name == 'Standard')].surchargePercent", hasSize(1)))
                 .andExpect(jsonPath("$.depositPercent").isNumber())
                 .andExpect(jsonPath("$.utilityDeposit").isNumber());
-        send("POST", "/term-requests", manager, body.formatted(timeline, fourBed(), standard(), fourBed(), standard(),
+        send("POST", "/term-requests", manager, body.formatted(timeline, fourBed(), standard(),
                 "600")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.fields.surcharges").value("Enter a surcharge from 0% to 500%."));
         String requestId = JsonPath.read(send("POST", "/term-requests", manager, body.formatted(timeline, fourBed(),
-                standard(), fourBed(), standard(), "15.5")).andExpect(status().isCreated()).andReturn().getResponse()
+                standard(), "15.5")).andExpect(status().isCreated()).andReturn().getResponse()
                 .getContentAsString(), "$.id");
         mvc.perform(get("/term-requests/" + requestId).header(HttpHeaders.AUTHORIZATION, manager))
                 .andExpect(jsonPath("$.prices", hasSize(1)))
@@ -235,8 +231,6 @@ class TermWizardIT {
                 .andExpect(jsonPath("$.basePrices[0].defaultPrice").value(base))
                 .andExpect(jsonPath("$.surcharges[0].percent").value(15.5))
                 .andExpect(jsonPath("$.surcharges[0].defaultPercent").isNumber())
-                .andExpect(jsonPath("$.settings.roomTypes[*].name", contains("4-bed")))
-                .andExpect(jsonPath("$.settings.roomClasses[*].name", contains("Standard")))
                 .andExpect(jsonPath("$.settings.depositPercent").value(25))
                 .andExpect(jsonPath("$.settings.utilityDeposit").value(700_000))
                 .andExpect(jsonPath("$.settings.reservedNewPercent").value(15))
@@ -245,14 +239,13 @@ class TermWizardIT {
         String termId = JsonPath.read(send("POST", "/admin/terms/drafts", admin, "{\"requestId\":\"" + requestId + "\"}")
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
         String wizard = json("/admin/terms/" + termId + "/wizard", admin);
-        assertThat((List<String>) JsonPath.read(wizard, "$.rooms.roomTypes[?(@.used == true)].name"))
-                .containsExactly("4-bed");
-        assertThat((List<String>) JsonPath.read(wizard, "$.rooms.roomClasses[?(@.used == true)].name"))
-                .containsExactly("Standard");
-        assertThat((List<Object>) JsonPath.read(wizard, "$.rooms.supply[?(@.roomType != '4-bed')]")).isEmpty();
+        assertThat((List<Object>) JsonPath.read(wizard, "$.rooms.supply[?(@.roomType != '4-bed')]")).isNotEmpty();
         assertThat(JsonPath.read(wizard, "$.rooms.reservedNewPercent").toString()).isIn("15", "15.0");
-        assertThat((List<Object>) JsonPath.read(wizard, "$.prices.rows")).hasSize(1);
-        assertThat((Integer) JsonPath.read(wizard, "$.prices.rows[0].price")).isEqualTo(7_046_000);
+        long active = jdbc.sql("SELECT (SELECT count(*) FROM cfg_room_type WHERE status = 'ACTIVE') * "
+                + "(SELECT count(*) FROM cfg_room_class WHERE status = 'ACTIVE')").query(Long.class).single();
+        assertThat((List<Object>) JsonPath.read(wizard, "$.prices.rows")).hasSize((int) active);
+        assertThat((List<Integer>) JsonPath.read(wizard, "$.prices.rows[?(@.roomType == '4-bed' && @.roomClass == "
+                + "'Standard')].price")).containsExactly(7_046_000);
         assertThat((Integer) JsonPath.read(wizard, "$.prices.utilityDeposit")).isEqualTo(700_000);
         assertThat(JsonPath.read(wizard, "$.prices.depositPercent").toString()).isEqualTo("25");
         assertThat((String) JsonPath.read(wizard, "$.information.houseRules")).isEqualTo("No pets.");
@@ -268,12 +261,9 @@ class TermWizardIT {
                 prices.formatted(",\"reasons\":{\"depositPercent\":\"The same Deposit for every Term.\"}"))
                 .andExpect(status().isOk());
         send("PUT", "/admin/terms/" + termId + "/wizard/rooms", admin,
-                "{\"blockIds\":[],\"excludedRooms\":[],\"reservedNewPercent\":15,\"roomTypeIds\":[],"
-                        + "\"roomClassIds\":[\"" + standard() + "\"]}")
+                "{\"reservedNewPercent\":150}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.details.fields.roomTypeIds").value("Choose at least one active Room Type."))
-                // WEB-ADM-22: no Block chosen is refused, not saved as "every Block".
-                .andExpect(jsonPath("$.details.fields.blockIds").value("Choose at least one Block."));
+                .andExpect(jsonPath("$.details.fields.reservedNewPercent").value("Enter a share from 0 to 100%."));
         mvc.perform(get("/term-requests/" + requestId).header(HttpHeaders.AUTHORIZATION, manager))
                 .andExpect(jsonPath("$.differences", hasSize(1)))
                 .andExpect(jsonPath("$.differences[0].label").value("Deposit"))

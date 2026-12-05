@@ -25,13 +25,11 @@ import vn.fpt.campusstay.common.i18n.Messages;
 import vn.fpt.campusstay.security.CurrentUser;
 import vn.fpt.campusstay.security.Permission;
 import vn.fpt.campusstay.service.auth.UserDirectory;
-import vn.fpt.campusstay.service.setting.TermWizardService.BlockOption;
 import vn.fpt.campusstay.service.setting.TermWizardService.Check;
 import vn.fpt.campusstay.service.setting.TermWizardService.Editable;
 import vn.fpt.campusstay.service.setting.TermWizardService.General;
 import vn.fpt.campusstay.service.setting.TermWizardService.Information;
 import vn.fpt.campusstay.service.setting.TermWizardService.Milestones;
-import vn.fpt.campusstay.service.setting.TermWizardService.OfferOption;
 import vn.fpt.campusstay.service.setting.TermWizardService.PriceRow;
 import vn.fpt.campusstay.service.setting.TermWizardService.Prices;
 import vn.fpt.campusstay.service.setting.TermWizardService.RefundRuleView;
@@ -130,13 +128,6 @@ public class TermWizardView {
     // ---------------------------------------------------------------- parts of the wizard
 
     private Rooms rooms(TermDrafts.Term t, TermPlan.Proposal proposal) {
-        List<TermSupply.Block> blocks = supply.blocks();
-        boolean all = t.blocks().isEmpty();
-        List<BlockOption> options = blocks.stream()
-                .map(b -> new BlockOption(String.valueOf(b.id()), b.code(), b.name(), b.gender(), b.rooms(), b.beds(),
-                        all || t.blocks().contains(b.id())))
-                .toList();
-        List<String> excluded = supply.roomCodes(t.excludedRooms()).values().stream().sorted().toList();
         Map<Long, String> types = store.typeNames();
         Map<Long, String> classes = store.classNames();
         Map<String, Integer> requested = new HashMap<>();
@@ -147,8 +138,7 @@ public class TermWizardView {
         StudentTerms demand = studentTerms.getIfAvailable();
         Map<String, Long> applications = demand == null ? Map.of() : demand.liveApplicationsByChoice(t.id());
         Map<String, int[]> totals = new LinkedHashMap<>();
-        for (TermSupply.Row r : supply.supply(t.id(), new TermCatalog.TermRooms(t.blocks(), t.excludedRooms(),
-                t.roomTypes(), t.roomClasses()))) {
+        for (TermSupply.Row r : supply.supply(t.id())) {
             int[] sum = totals.computeIfAbsent(r.roomTypeId() + ":" + r.roomClassId() + ":" + r.gender(),
                     k -> new int[3]);
             sum[0] += r.rooms();
@@ -177,16 +167,7 @@ public class TermWizardView {
         int beds = rows.stream().mapToInt(SupplyRow::beds).sum();
         int reserved = BigDecimal.valueOf(beds).multiply(t.reservedNewPercent()).divide(TermWizardStore.HUNDRED, 0, RoundingMode.HALF_UP)
                 .intValue();
-        List<OfferOption> typeOptions = store.activeTypes().stream()
-                .map(x -> new OfferOption(String.valueOf(x.id()), x.name(),
-                        t.roomTypes().isEmpty() || t.roomTypes().contains(x.id())))
-                .toList();
-        List<OfferOption> classOptions = store.activeClasses().stream()
-                .map(x -> new OfferOption(String.valueOf(x.id()), x.name(),
-                        t.roomClasses().isEmpty() || t.roomClasses().contains(x.id())))
-                .toList();
-        return new Rooms(options, all, excluded, Decimals.plain(t.reservedNewPercent()), rows, beds, reserved,
-                typeOptions, classOptions, !t.draft());
+        return new Rooms(Decimals.plain(t.reservedNewPercent()), rows, beds, reserved);
     }
 
     private Prices prices(TermDrafts.Term t, TermDrafts.Term previous, TermPlan.Proposal proposal, boolean locked) {
@@ -195,8 +176,8 @@ public class TermWizardView {
             proposal.prices().forEach(p -> requested.put(p.roomTypeId() + ":" + p.roomClassId(), p.price()));
         }
         List<PriceRow> rows = new ArrayList<>();
-        for (Catalog.RoomTypeInfo type : TermWizardStore.offered(store.activeTypes(), t.roomTypes(), Catalog.RoomTypeInfo::id)) {
-            for (Catalog.RoomClassInfo c : TermWizardStore.offered(store.activeClasses(), t.roomClasses(), Catalog.RoomClassInfo::id)) {
+        for (Catalog.RoomTypeInfo type : store.activeTypes()) {
+            for (Catalog.RoomClassInfo c : store.activeClasses()) {
                 String key = type.id() + ":" + c.id();
                 OptionalLong standard = fees.defaultTermPrice(type.id(), c.id());
                 Long price = t.prices().get(key);
