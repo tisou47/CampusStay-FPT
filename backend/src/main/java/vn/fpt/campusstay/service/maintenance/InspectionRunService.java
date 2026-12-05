@@ -53,7 +53,8 @@ public class InspectionRunService {
     }
 
     /**
-     * @param status Open (Staff fill it in) or Submitted (read only); {@code mine}: assigned to the user
+     * @param status Open (Staff fill it in), Paused (its schedule is paused: read only until resumed) or Submitted
+     *               (read only); {@code mine}: assigned to the user
      */
     public record RunView(String id, LocalDate date, Instant dueAt, String scheduleName, String scope, int rooms,
             int inspected, int failed, int unreachable, String inspectorName, ChecklistView checklist, String status,
@@ -74,25 +75,50 @@ public class InspectionRunService {
     /**
      * @param result    Pass, Fail or Not checked
      * @param condition for a furniture check: Good, Worn, Damaged or Missing (sets the result: Good and Worn pass)
-     * @param restock   for a Missing item: plan a spare of its type from the Block store
+     * @param restock   for a Damaged or Missing item: replace it with a spare of its type from the Block store
+     * @param spareId   with {@code restock}: the store item Staff chose (from {@code GET …/spares}); none = the first
+     *                  free one
      */
-    public record Result(String itemId, String result, String note, String condition, Boolean restock) {
+    public record Result(String itemId, String result, String note, String condition, Boolean restock,
+            String requestCode, String requestStatus, Instant repairedAt, String spareId) {
+
+        public Result(String itemId, String result, String note, String condition, Boolean restock, String spareId) {
+            this(itemId, result, note, condition, restock, null, null, null, spareId);
+        }
+
+        public Result(String itemId, String result, String note, String condition, Boolean restock) {
+            this(itemId, result, note, condition, restock, null, null, null, null);
+        }
 
         public Result(String itemId, String result, String note) {
-            this(itemId, result, note, null, null);
+            this(itemId, result, note, null, null, null, null, null, null);
         }
     }
 
     /**
      * A check of the Room itself, answered like a checklist item ({@link Result#itemId()} = {@code id}).
      *
-     * @param id       {@code people}, or {@code furniture-<item id>}
-     * @param kind     {@code people} or {@code furniture}
-     * @param expected for {@code people}: the residents the Room has now
-     * @param bed      for a personal item: the label of its Bed; null for a shared item
+     * @param id         {@code people}, or {@code furniture-<item id>}
+     * @param kind       {@code people} or {@code furniture}
+     * @param expected   for {@code people}: the residents the Room has now
+     * @param bed        for a personal item: the label of its Bed; null for a shared item
+     * @param replacedBy the item was replaced in this inspection by this spare (asset code) and went to the store
+     * @param replaces   the item came from the store in this inspection to replace this one (asset code)
      */
     public record RoomCheck(String id, String kind, Integer expected, String assetCode, String type, String typeVi,
-            String bed) {
+            String bed, String replacedBy, String replaces) {
+
+        RoomCheck(String id, String kind, Integer expected, String assetCode, String type, String typeVi, String bed) {
+            this(id, kind, expected, assetCode, type, typeVi, bed, null, null);
+        }
+    }
+
+    /** A free item of the Block store that can replace a Room's item of the same type. */
+    public record SpareView(String id, String assetCode, String type, String typeVi, String condition, String note,
+            String block) {
+    }
+
+    public record SparesPage(List<SpareView> items) {
     }
 
     /** The Room's meters read in the inspection; {@code replaced}: a new meter (the reading may be lower). */
@@ -130,7 +156,7 @@ public class InspectionRunService {
     private record NewRequest(long id, String code) {
     }
 
-    private record Choice(String result, String note, String condition, boolean restock) {
+    private record Choice(String result, String note, String condition, boolean restock, Long spareId) {
     }
 
     /** Furniture conditions (V75): Good and Worn pass, Damaged and Missing fail. */
@@ -142,10 +168,6 @@ public class InspectionRunService {
         CONDITIONS.put("DAMAGED", "Damaged");
         CONDITIONS.put("MISSING", "Missing");
     }
-
-    /** Priority of the Maintenance Request a failed item creates, by the item's severity. */
-    private static final Map<String, String> PRIORITY = Map.of("CRITICAL", "HIGH", "MAJOR", "MEDIUM", "MINOR", "LOW",
-            "TRIVIAL", "LOW");
 
     private static final java.math.BigDecimal READING_MAX = new java.math.BigDecimal("99999999");
     private static final int NOTE_MAX = 500;
@@ -166,11 +188,13 @@ public class InspectionRunService {
     private final Clock clock;
     private final RequestAudience audience;
     private final InspectionRunStore store;
+    private final MaintenanceLevels levels;
 
     public InspectionRunService(JdbcClient jdbc, CurrentUser currentUser, UserDirectory users, Inventory inventory,
             TermCatalog terms, ChecklistService checklists, RequestStore requests, Billing billing,
             ApplicationEventPublisher events, AuditLog audit, Clock clock, RequestAudience audience,
-            InspectionRunStore store) {
+            InspectionRunStore store, MaintenanceLevels levels) {
+        this.levels = levels;
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.users = users;
@@ -201,7 +225,7 @@ public class InspectionRunService {
     public Saved saveRoom(String id, String roomCode, List<Result> input, Meters meters) {
         AuthenticatedUser me = currentUser.require(Permission.PROCESS_MAINTENANCE);
         Run run = store.run(id, true);
-        InspectionRunStore.open(run);
+        store.open(run);
         RoomRow room = store.room(run, roomCode);
         if (!room.status().equals("PENDING")) {
             throw ApiException.conflict("ROOM_DONE", "This Room is already "
@@ -211,7 +235,9 @@ public class InspectionRunService {
         checklists.items(List.of(run.checklistId())).getOrDefault(run.checklistId(), List.of())
                 .forEach(i -> items.put(i.id(), i));
         Map<String, RoomCheck> checks = new LinkedHashMap<>();
-        store.checks(room.roomId(), store.preArrival(run)).forEach(c -> checks.put(c.id(), c));
+        store.roomChecks(room.roomId(), store.preArrival(run),
+                store.checkResults(List.of(room.id())).getOrDefault(room.id(), List.of()))
+                .forEach(c -> checks.put(c.id(), c));
         Map<Long, Choice> chosen = new LinkedHashMap<>();
         Map<String, Choice> chosenChecks = new LinkedHashMap<>();
         for (Result r : input == null ? List.<Result>of() : input) {
@@ -230,7 +256,7 @@ public class InspectionRunService {
             if (note != null && note.length() > NOTE_MAX) {
                 throw FieldErrors.single("results", "Keep each note under " + NOTE_MAX + " characters.");
             }
-            chosen.put(itemId, new Choice(result, note, null, false));
+            chosen.put(itemId, new Choice(result, note, null, false, null));
         }
         Meters read = meters(room, meters);
         Map<Long, Stored> before = store.results(List.of(room.id())).getOrDefault(room.id(), List.of()).stream()
@@ -247,7 +273,7 @@ public class InspectionRunService {
             String note = e.getValue().note();
             Long requestId = before.containsKey(item.id()) ? before.get(item.id()).requestId() : null;
             if (result.equals("FAIL") && requestId == null && createRequests && info != null) {
-                NewRequest request = createRequest(run, info, item, note, me.userId(), inspector(me), now);
+                NewRequest request = createRequest(run, info, item, note, me.userId(), inspector(me, run), now);
                 requestId = request.id();
                 created.add(request.code());
             }
@@ -263,49 +289,66 @@ public class InspectionRunService {
                 .stream().collect(Collectors.toMap(c -> InspectionRunStore.checkId(c.key()), c -> c));
         Map<Long, Inventory.FurnitureLine> lines = new HashMap<>();
         inventory.furnitureLines(room.roomId()).forEach(l -> lines.put(l.id(), l));
+        String runCode = InspectionScheduleService.code(run.id());
         for (Map.Entry<String, Choice> e : chosenChecks.entrySet()) {
             RoomCheck check = checks.get(e.getKey());
             Choice choice = e.getValue();
             String result = choice.result();
             String note = choice.note();
             StoredCheck previous = checksBefore.get(check.id());
+            if (previous != null && previous.spareItemId() != null) {
+                continue; // already replaced by a spare from the store: the item left the Room, its answer stays
+            }
             Long requestId = previous != null ? previous.requestId() : null;
             boolean handled = previous != null && Objects.equals(previous.condition(), choice.condition());
-            if (check.kind().equals("furniture") && "MISSING".equals(choice.condition()) && choice.restock() && !handled) {
-                long itemId = Long.parseLong(check.id().substring("furniture-".length()));
+            boolean furniture = check.kind().equals("furniture");
+            Long itemId = furniture ? Long.parseLong(check.id().substring("furniture-".length())) : null;
+            // Damaged or Missing with "take a spare" (user decision 01/12/2026): the spare Staff chose from the Block
+            // store replaces the item at once; the item still gets its Maintenance Request, which says so.
+            Inventory.Spare spare = null;
+            if (furniture && choice.restock() && !handled
+                    && ("MISSING".equals(choice.condition()) || "DAMAGED".equals(choice.condition()))) {
                 Inventory.FurnitureLine line = lines.get(itemId);
-                Optional<String> spare = line == null ? Optional.empty()
-                        : inventory.planRestock(room.roomId(), line.typeId(), "Missing in inspection "
-                                + InspectionScheduleService.code(run.id()) + " (" + check.assetCode() + ")", me.userId());
-                if (spare.isPresent()) {
-                    note = (note == null ? "" : note + " · ") + "Spare " + spare.get() + " planned from the store";
-                    handled = true;
+                List<Inventory.Spare> free = line == null ? List.of() : inventory.spares(room.roomId(), line.typeId());
+                if (choice.spareId() != null) {
+                    spare = free.stream().filter(s -> s.id() == choice.spareId()).findFirst()
+                            .orElseThrow(() -> ApiException.conflict("SPARE_NOT_AVAILABLE",
+                                    "This spare is no longer free in the Block store. Choose another one."));
+                } else if (!free.isEmpty()) {
+                    spare = free.getFirst();
+                }
+                if (spare != null) {
+                    String swap = "Replaced by " + spare.assetCode() + " from the Block " + spare.block() + " store";
+                    note = note == null ? swap : note + " · " + swap;
                 }
             }
-            if (result.equals("FAIL") && requestId == null && !handled && createRequests && info != null
-                    && check.kind().equals("furniture")) {
-                NewRequest request = furnitureRequest(run, info, check, note, me.userId(), inspector(me), now);
+            // Worn ("partly damaged") opens a repair too (user decision 27/11/2026): the item stays a pass, and once the
+            // request is done the report shows it Good like a repaired Damaged item (ReportOneRepairs).
+            boolean needsRepair = result.equals("FAIL") || "WORN".equals(choice.condition());
+            if (needsRepair && requestId == null && !handled && createRequests && info != null && furniture) {
+                Inventory.FurnitureLine found = lines.get(itemId);
+                NewRequest request = furnitureRequest(run, info, check, found == null ? null : found.typeId(), note,
+                        choice.condition(), me.userId(), inspector(me, run), now);
                 requestId = request.id();
                 created.add(request.code());
             }
-            jdbc.sql("""
-                    INSERT INTO mnt_inspection_room_check (inspection_room_id, check_key, result, note, created_request_id,
-                                                           condition)
-                    VALUES (:room, :key, :result, :note, :request, :condition)
-                    ON CONFLICT (inspection_room_id, check_key) DO UPDATE SET result = EXCLUDED.result,
-                           note = EXCLUDED.note, created_request_id = EXCLUDED.created_request_id,
-                           condition = EXCLUDED.condition
-                    """).param("room", room.id()).param("key", checkKey(check.id())).param("result", result)
-                    .param("note", note == null || note.length() <= NOTE_MAX ? note : note.substring(0, NOTE_MAX))
-                    .param("request", requestId).param("condition", choice.condition()).update();
+            String requestCode = requestId == null ? null : jdbc.sql("SELECT code FROM mnt_request WHERE id = :id")
+                    .param("id", requestId).query(String.class).single();
+            saveCheck(room.id(), checkKey(check.id()), result, note, requestId, choice.condition(),
+                    spare == null ? null : spare.id());
             // Published when the condition changes, so saving a Room again adds no duplicate history (BE-OPS-16).
             boolean sameCondition = previous != null && Objects.equals(previous.condition(), choice.condition());
-            if (check.kind().equals("furniture") && choice.condition() != null && !sameCondition) {
-                long itemId = Long.parseLong(check.id().substring("furniture-".length()));
+            if (furniture && choice.condition() != null && !sameCondition) {
                 events.publishEvent(new vn.fpt.campusstay.event.FurnitureDamaged(itemId, choice.condition(),
-                        "Inspection " + InspectionScheduleService.code(run.id())
-                                + (note == null || note.isBlank() ? "" : ": " + note),
+                        "Inspection " + runCode + (note == null || note.isBlank() ? "" : ": " + note),
                         me.userId()));
+            }
+            if (spare != null) {
+                String reason = "Inspection " + runCode + (requestCode == null ? "" : " · " + requestCode);
+                inventory.replaceFromStore(room.roomId(), itemId, spare.id(), reason, me.userId());
+                // The spare is checked in the same visit: it arrives Good, and the Room shows it in the item's place.
+                saveCheck(room.id(), "FURNITURE:" + spare.id(), "PASS",
+                        "Taken from the Block " + spare.block() + " store for " + check.assetCode(), null, "GOOD", null);
             }
         }
         if (read != null) {
@@ -337,11 +380,34 @@ public class InspectionRunService {
         return new Saved(created);
     }
 
+    /**
+     * The free items of the Block store that can replace a furniture item of a Room of the run ({@code itemId}
+     * "furniture-<id>"): same type, In store, no planned move; Good ones first.
+     */
+    @Transactional(readOnly = true)
+    public SparesPage spares(String id, String roomCode, String itemId) {
+        currentUser.require(Permission.PROCESS_MAINTENANCE);
+        Run run = store.run(id, false);
+        RoomRow room = store.room(run, roomCode);
+        String value = itemId == null ? "" : itemId.trim();
+        long item = value.startsWith("furniture-")
+                ? InspectionScheduleService.parse(value.substring("furniture-".length()))
+                        .orElseThrow(() -> FieldErrors.single("itemId", "Choose a furniture item of this Room."))
+                : -1;
+        Inventory.FurnitureLine line = inventory.furnitureLines(room.roomId()).stream().filter(l -> l.id() == item)
+                .findFirst().orElseThrow(() -> FieldErrors.single("itemId", "Choose a furniture item of this Room."));
+        return new SparesPage(inventory.spares(room.roomId(), line.typeId()).stream()
+                .map(s -> new SpareView(String.valueOf(s.id()), s.assetCode(), s.type(), s.typeVi(),
+                        s.condition() == null ? null : CONDITIONS.getOrDefault(s.condition(), s.condition()), s.note(),
+                        s.block()))
+                .toList());
+    }
+
     @Transactional
     public void unreachable(String id, String roomCode) {
         currentUser.require(Permission.PROCESS_MAINTENANCE);
         Run run = store.run(id, true);
-        InspectionRunStore.open(run);
+        store.open(run);
         RoomRow room = store.room(run, roomCode);
         if (room.status().equals("INSPECTED")) {
             throw ApiException.conflict("ROOM_DONE", "This Room is already inspected.");
@@ -365,7 +431,7 @@ public class InspectionRunService {
     public void submit(String id, boolean confirmed) {
         currentUser.require(Permission.PROCESS_MAINTENANCE);
         Run run = store.run(id, true);
-        InspectionRunStore.open(run);
+        store.open(run);
         List<RoomRow> rows = store.roomRows(run.id());
         long inspected = rows.stream().filter(r -> r.status().equals("INSPECTED")).count();
         long unfinished = rows.stream().filter(r -> r.status().equals("PENDING")).count();
@@ -411,7 +477,7 @@ public class InspectionRunService {
     public void reopenRoom(String id, String roomCode) {
         currentUser.require(Permission.PROCESS_MAINTENANCE);
         Run run = store.run(id, true);
-        InspectionRunStore.open(run);
+        store.open(run);
         RoomRow room = store.room(run, roomCode);
         if (room.status().equals("PENDING")) {
             throw ApiException.conflict("ROOM_OPEN", "This Room is still open.");
@@ -460,7 +526,26 @@ public class InspectionRunService {
         if (note != null && note.length() > NOTE_MAX) {
             throw FieldErrors.single("results", "Keep each note under " + NOTE_MAX + " characters.");
         }
-        return new Choice(result, note, condition, Boolean.TRUE.equals(r.restock()));
+        Long spareId = null;
+        if (r.spareId() != null && !r.spareId().isBlank()) {
+            spareId = InspectionScheduleService.parse(r.spareId().trim())
+                    .orElseThrow(() -> FieldErrors.single("results", "Choose a spare from the Block store."));
+        }
+        return new Choice(result, note, condition, Boolean.TRUE.equals(r.restock()), spareId);
+    }
+
+    private void saveCheck(long inspectionRoomId, String key, String result, String note, Long requestId,
+            String condition, Long spareItemId) {
+        jdbc.sql("""
+                INSERT INTO mnt_inspection_room_check (inspection_room_id, check_key, result, note, created_request_id,
+                                                       condition, spare_item_id)
+                VALUES (:room, :key, :result, :note, :request, :condition, :spare)
+                ON CONFLICT (inspection_room_id, check_key) DO UPDATE SET result = EXCLUDED.result,
+                       note = EXCLUDED.note, created_request_id = EXCLUDED.created_request_id,
+                       condition = EXCLUDED.condition, spare_item_id = EXCLUDED.spare_item_id
+                """).param("room", inspectionRoomId).param("key", key).param("result", result)
+                .param("note", note == null || note.length() <= NOTE_MAX ? note : note.substring(0, NOTE_MAX))
+                .param("request", requestId).param("condition", condition).param("spare", spareItemId).update();
     }
 
     /**
@@ -506,20 +591,26 @@ public class InspectionRunService {
                 .map(TermSummary::id).orElse(null);
     }
 
-    private NewRequest furnitureRequest(Run run, Inventory.BedSlot room, RoomCheck check, String note, long reporter,
-            Long assignee, Instant now) {
+    private NewRequest furnitureRequest(Run run, Inventory.BedSlot room, RoomCheck check, Long typeId, String note,
+            String condition, long reporter, Long assignee, Instant now) {
+        // Admin › Maintenance levels: the rule for the item's type and condition, urgent when that level is.
+        String priority = levels.priorityForFurniture(typeId, condition);
+        String urgency = levels.urgencyOf(priority);
         String code = InspectionScheduleService.code(run.id());
         long itemId = Long.parseLong(check.id().substring("furniture-".length()));
-        String title = check.type() + " " + check.assetCode() + " needs a repair";
+        // A Missing ("completely damaged") item says so (user decision 01/12/2026), the others need a repair.
+        String title = check.type() + " " + check.assetCode()
+                + ("MISSING".equals(condition) ? " is missing" : " needs a repair");
         NewRequest row = jdbc.sql("""
                 WITH next AS (SELECT nextval(pg_get_serial_sequence('mnt_request', 'id')) AS id)
                 INSERT INTO mnt_request (id, code, term_id, room_id, building_id, room_code, reporter_id, source, title,
                                          description, category, location, urgency, priority, staff_may_enter,
-                                         reported_at, furniture_item_id, assignee_id, status)
+                                         reported_at, furniture_item_id, assignee_id, status, rule_condition)
                 OVERRIDING SYSTEM VALUE
                 SELECT id, 'MR-' || lpad(id::text, greatest(6, length(id::text)), '0'), :term, :room, :building, :roomCode,
-                       :reporter, 'INSPECTION', :title, :description, 'FURNITURE', 'ROOM', 'NORMAL', 'MEDIUM', TRUE, :now,
-                       :item, :assignee, CASE WHEN :assignee::bigint IS NULL THEN 'SUBMITTED' ELSE 'ASSIGNED' END
+                       :reporter, 'INSPECTION', :title, :description, 'FURNITURE', 'ROOM', :urgency, :priority, TRUE, :now,
+                       :item, :assignee, CASE WHEN :assignee::bigint IS NULL THEN 'SUBMITTED' ELSE 'ASSIGNED' END,
+                       :ruleCondition
                 FROM next
                 RETURNING id, code
                 """)
@@ -528,27 +619,33 @@ public class InspectionRunService {
                 .param("reporter", reporter).param("title", title.length() > 150 ? title.substring(0, 150) : title)
                 .param("description", note != null ? note : "Failed in inspection " + code + ".")
                 .param("now", Timestamp.from(now)).param("item", itemId).param("assignee", assignee)
+                .param("urgency", urgency).param("priority", priority)
+                .param("ruleCondition", MaintenanceLevels.ruleCondition(condition))
                 .query((rs, i) -> new NewRequest(rs.getLong("id"), rs.getString("code"))).single();
         requests.event(row.id(), reporter, "STAFF", "Created from inspection " + code, null, false, now);
         assignedToInspector(row.id(), assignee, now);
         tellResidents(row, room, title, assignee, code);
-        events.publishEvent(new MaintenanceReported(row.id(), row.code(), room.buildingId(), "FURNITURE", "NORMAL"));
+        events.publishEvent(new MaintenanceReported(row.id(), row.code(), room.buildingId(), "FURNITURE", urgency));
         events.publishEvent(new FurnitureRepairLogged(itemId, row.code(), title, "Reported", reporter));
         return row;
     }
 
     private NewRequest createRequest(Run run, Inventory.BedSlot room, ChecklistService.VersionItem item, String note,
             long reporter, Long assignee, Instant now) {
+        // Admin › Maintenance levels: the severity's priority, urgent when that level is.
+        String priority = levels.priorityForSeverity(item.severity());
+        String urgency = levels.urgencyOf(priority);
         String code = InspectionScheduleService.code(run.id());
         NewRequest row = jdbc.sql("""
                 WITH next AS (SELECT nextval(pg_get_serial_sequence('mnt_request', 'id')) AS id)
                 INSERT INTO mnt_request (id, code, term_id, room_id, building_id, room_code, reporter_id, source, title,
                                          description, category, location, urgency, priority, staff_may_enter,
-                                         reported_at, assignee_id, status)
+                                         reported_at, assignee_id, status, rule_severity)
                 OVERRIDING SYSTEM VALUE
                 SELECT id, 'MR-' || lpad(id::text, greatest(6, length(id::text)), '0'), :term, :room, :building, :roomCode,
                        :reporter, 'INSPECTION', :title, :description, :category, 'ROOM', :urgency, :priority, TRUE, :now,
-                       :assignee, CASE WHEN :assignee::bigint IS NULL THEN 'SUBMITTED' ELSE 'ASSIGNED' END
+                       :assignee, CASE WHEN :assignee::bigint IS NULL THEN 'SUBMITTED' ELSE 'ASSIGNED' END,
+                       :ruleSeverity
                 FROM next
                 RETURNING id, code
                 """)
@@ -557,15 +654,15 @@ public class InspectionRunService {
                 .param("reporter", reporter).param("title", item.label().length() > 150 ? item.label().substring(0, 150)
                         : item.label())
                 .param("description", note != null ? note : "Failed in inspection " + code + ".")
-                .param("category", item.category()).param("urgency", item.severity().equals("CRITICAL") ? "URGENT" : "NORMAL")
-                .param("priority", PRIORITY.get(item.severity())).param("now", Timestamp.from(now))
-                .param("assignee", assignee)
+                .param("category", item.category()).param("urgency", urgency)
+                .param("priority", priority).param("now", Timestamp.from(now))
+                .param("assignee", assignee).param("ruleSeverity", item.severity())
                 .query((rs, i) -> new NewRequest(rs.getLong("id"), rs.getString("code"))).single();
         requests.event(row.id(), reporter, "STAFF", "Created from inspection " + code, null, false, now);
         assignedToInspector(row.id(), assignee, now);
         tellResidents(row, room, item.label(), assignee, code);
         events.publishEvent(new MaintenanceReported(row.id(), row.code(), room.buildingId(), item.category(),
-                item.severity().equals("CRITICAL") ? "URGENT" : "NORMAL"));
+                urgency));
         return row;
     }
 
@@ -578,10 +675,11 @@ public class InspectionRunService {
 
     /**
      * Who a request the inspection creates goes to: the Staff member who inspected the Room does the repair (the
-     * Block's routing rule is not asked). A Manager's inspection leaves it to the routing rule.
+     * Block's routing rule is not asked). When a Manager records it, the run's inspector does (user decision
+     * 03/12/2026: report 1's codes go to the Staff member of the inspection); a run with none is left to routing.
      */
-    private static Long inspector(AuthenticatedUser me) {
-        return me.role() == Role.STAFF ? me.userId() : null;
+    private static Long inspector(AuthenticatedUser me, Run run) {
+        return me.role() == Role.STAFF ? me.userId() : run.inspectorId();
     }
 
     private void assignedToInspector(long requestId, Long assignee, Instant now) {

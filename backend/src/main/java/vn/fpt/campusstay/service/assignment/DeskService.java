@@ -20,6 +20,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import vn.fpt.campusstay.event.CheckInReportReminded;
 import vn.fpt.campusstay.event.CheckOutCompleted;
 import vn.fpt.campusstay.event.FurnitureDamaged;
 import vn.fpt.campusstay.event.ResidentLeftRoom;
@@ -58,7 +59,9 @@ public class DeskService {
 
     /** A student of the desk's side lists; {@code studentCode} opens them at the desk. */
     public record Recent(String name, String studentCode, String bed, Instant at, String handoverId,
-            String handoverStatus, String handoverComparison, boolean doorCodeReleased, Instant utilityFrom) {
+            String handoverStatus, String handoverComparison, boolean doorCodeReleased, Instant utilityFrom,
+            String lateStatus, LocalDate lateDeadline, LocalDate lateRequestedFor, boolean unpaid,
+            LocalDate lateArrivalOn) {
     }
 
     /**
@@ -69,7 +72,8 @@ public class DeskService {
     public record Today(LocalDate date, String block, long expected, long checkedIn, long waiting, long blocked,
             List<Recent> recent, String termId, String termName, LocalDate checkInStart, LocalDate checkInEnd,
             String window, List<Recent> waitingList, List<Recent> blockedList, long inProgress,
-            List<Recent> inProgressList, List<Recent> checkedInList) {
+            List<Recent> inProgressList, List<Recent> checkedInList, long lateCheckIn,
+            List<Recent> lateCheckInList) {
     }
 
     /** {@code hint}: what to do while the check is not passed (null when nothing to add). */
@@ -83,15 +87,24 @@ public class DeskService {
     public record Owes(long balance, long utilityDeposit) {
     }
 
-    /** {@code status}: ready, blocked, checked-in or not-allocated. */
+    /**
+     * {@code status}: ready, blocked, late (an approved late check-in whose arrival day has not come: the door code and
+     * the check-in inventory wait for {@code lateArrivalOn}), checked-in or not-allocated.
+     */
     public record Person(String name, String studentCode, String room, String bed, String block, Integer floor,
             String status, List<Check> checks, Owes owes, Instant checkedInAt, List<String> handOverItems,
             String handoverId, String handoverStatus, String handoverComparison, String handoverSource,
             boolean doorCodeReleased, Instant doorCodeReleasedAt, Instant utilityFrom, BigDecimal electricity,
-            BigDecimal water) {
+            BigDecimal water, String lateStatus, LocalDate lateDeadline, LocalDate lateRequestedFor,
+            String lateReason,
+            LocalDate lateArrivalOn) {
     }
 
     public record Lookup(Person student) {
+    }
+
+    /** {@code sent}: students reminded; {@code skipped}: codes asked for that have nothing to file now. */
+    public record RemindersSent(int sent, int skipped) {
     }
 
     public record CheckedIn(Instant checkedInAt) {
@@ -383,7 +396,10 @@ public class DeskService {
         Map<Long, Inventory.FurnitureLine> byId = new HashMap<>();
         inventory.furnitureLines(roomId).forEach(l -> byId.put(l.id(), l));
         List<HandoverReportItem> items = jdbc.sql("""
-                SELECT furniture_item_id, coalesce(verified_condition, condition, baseline_condition) AS cond,
+                SELECT furniture_item_id,
+                       CASE WHEN verified_condition IS NULL AND baseline_repaired_at IS NOT NULL
+                                 AND coalesce(condition, baseline_condition) = baseline_condition THEN 'GOOD'
+                            ELSE coalesce(verified_condition, condition, baseline_condition) END AS cond,
                        note, pre_existing
                 FROM asg_handover_item
                 WHERE handover_id = :h

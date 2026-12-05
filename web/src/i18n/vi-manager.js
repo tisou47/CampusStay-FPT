@@ -140,7 +140,6 @@ export default {
   "Your reason is written to the audit log for admin review.": "Lý do của bạn được ghi vào nhật ký kiểm tra để Admin xem lại.",
   "Reason for the exception": "Lý do ngoại lệ",
   "No refund requests": "Không có yêu cầu hoàn tiền",
-  "Reminder sent": "Đã gửi nhắc nhở",
   "{name} got an email and an in-app reminder for {id}.": "{name} đã nhận email và thông báo nhắc thanh toán {id}.",
   "Could not send the reminder": "Không gửi được nhắc nhở",
   "Reminded {date}": "Đã nhắc {date}",
@@ -680,7 +679,7 @@ export default {
   "told when the round is published": "được báo khi công bố đợt",
   "Round {n} is committed but not published": "Đợt {n} đã chốt nhưng chưa công bố",
   "Students see their rooms and balances once you publish the results": "Sinh viên thấy phòng và khoản cần thanh toán khi bạn công bố kết quả",
-  "Room changes and swaps": "Đổi phòng và hoán đổi",
+  "Room changes and swaps": "Đổi/hoán đổi phòng",
   "Room-change requests and swaps": "Yêu cầu đổi phòng và hoán đổi",
   "The next-term list of room changes and swaps, decided in bulk": "Danh sách đổi phòng và hoán đổi của học kỳ sau, duyệt hàng loạt",
 }

@@ -37,9 +37,11 @@ export function hasFinal(detail) {
 
 /**
  * @param detail GET /handovers/:id
- * @returns {{ meters: Array, items: Array, diffCount: number, final: boolean }}
- *   meters: [{ key, label, unit, base, student, final, delta, isDiff, note }]
- *   items:  [{ key, label, bed, base, student, final, isDiff, raw }]
+ * @returns {{ meters: Array, items: Array, diffCount: number, finalDiffCount: number, final: boolean }}
+ *   meters: [{ key, label, unit, base, student, final, delta, finalDelta, isDiff, note }]
+ *   items:  [{ key, label, bed, base, student, final, isDiff, finalDiff, raw }]
+ *   isDiff / diffCount: report 2 against report 1 (the backend's comparison); finalDiff / finalDiffCount: report 3
+ *   against report 1.
  */
 export function diffReports(detail) {
   const final = hasFinal(detail)
@@ -55,25 +57,44 @@ export function diffReports(detail) {
       unit: m.unit,
       base,
       student,
-      final: final ? (num(v.verified) ?? student) : null,
+      // Report 3 is never blank: the reading taken in the Room, else the student's (accepted by Staff), else report
+      // 1's. A late check-in's meters are report 1's whatever the student sent (metersFromReportOne).
+      final: final ? (num(v.verified) ?? (detail?.metersFromReportOne ? base : (student ?? base))) : null,
       baseAt: v.baselineAt ?? null,
       delta: base != null && student != null ? Math.round((student - base) * 1000) / 1000 : null,
       isDiff: note != null,
       note,
     }
   })
-  const items = (detail?.items ?? []).map((i) => ({
-    key: String(i.itemId),
-    label: i.type ?? '',
-    bed: i.bed ?? null,
-    base: i.baseline ?? null,
-    student: i.condition ?? null,
-    final: final ? (i.verified ?? i.condition ?? null) : null,
-    isDiff: Boolean(i.differs),
-    raw: i,
-  }))
+  const items = (detail?.items ?? []).map((i) => {
+    // Report 1 follows its repairs (02/12/2026): an item it found damaged is Good once the request it opened was done.
+    // Report 2 is compared with report 1 as it stood when the student filed, report 3 as it stood at the Final.
+    const repairedForFinal = i.verified == null && Boolean(i.recordRepairedAt) && i.finalCondition === 'Good'
+    const finalValue = final ? (i.verified ?? (repairedForFinal ? 'Good' : (i.condition ?? null))) : null
+    const baseAtFinal = i.recordAtFinal ?? i.recordNow ?? i.baseline ?? null
+    return {
+      key: String(i.itemId),
+      label: i.type ?? '',
+      bed: i.bed ?? null,
+      base: i.recordNow ?? i.baseline ?? null,
+      baseMade: i.baseline ?? null,
+      baseAtFiling: i.recordAtFiling ?? i.baseline ?? null,
+      baseAtFinal,
+      repaired: Boolean(i.recordRepairedAt),
+      student: i.condition ?? null,
+      final: finalValue,
+      isDiff: Boolean(i.differs),
+      // Report 3 is compared with report 1 (the Room's record), not with the student's report: any other condition.
+      finalDiff: finalValue != null && baseAtFinal != null && finalValue !== baseAtFinal,
+      raw: i,
+    }
+  })
+  for (const m of meters) {
+    m.finalDelta = m.base != null && m.final != null ? Math.round((m.final - m.base) * 1000) / 1000 : null
+  }
   const diffCount = meters.filter((m) => m.isDiff).length + items.filter((i) => i.isDiff).length
-  return { meters, items, diffCount, final }
+  const finalDiffCount = items.filter((i) => i.finalDiff).length
+  return { meters, items, diffCount, finalDiffCount, final }
 }
 
 /** The differences only: meters first, then items (the order of the summary strip and the evidence list). */
@@ -152,7 +173,7 @@ export function itemLabel(raw) {
 /** One difference in words: "Wardrobe · Bed B: Good → Missing" or "Electricity +45 kWh". */
 export function diffText(x) {
   if (x.unit) return `${t(x.label)} ${signedDelta(x.delta, x.unit) ?? '—'}`
-  return `${itemLabel(x.raw)}: ${conditionName(x.base) || t('No record')} → ${conditionName(x.student)}`
+  return `${itemLabel(x.raw)}: ${conditionName(x.baseAtFiling ?? x.base) || t('No record')} → ${conditionName(x.student)}`
 }
 
 /* ------------------------------------------------------------------------------------------------- API hooks */
@@ -180,11 +201,12 @@ export function useReportsBase() {
 }
 
 /** One page of a queue tab. Large pages: the queue is short (one Term, the user's Blocks). */
-export function useQueue(tabKey, { comparison, pageSize = 100, page = 1 } = {}) {
+export function useQueue(tabKey, { comparison, q, pageSize = 100, page = 1 } = {}) {
   const scope = useScopeQuery()
   const tab = tabOf(tabKey)
-  const query = useQuery(['handovers', 'list', scope, tab.status, comparison ?? null, page, pageSize], ({ signal }) =>
-    api.handover.list({ ...scope, status: tab.status, comparison: comparison || undefined, page, pageSize }, { signal }),
+  // q: a student code or name, a Room or a report code (searched by the API).
+  const query = useQuery(['handovers', 'list', scope, tab.status, comparison ?? null, q || null, page, pageSize], ({ signal }) =>
+    api.handover.list({ ...scope, status: tab.status, comparison: comparison || undefined, q: q || undefined, page, pageSize }, { signal }),
   )
   const rows = useMemo(() => queueOrder(query.data?.items ?? []), [query.data])
   return { query, rows, total: query.data?.total ?? 0, counts: query.data?.counts ?? {} }

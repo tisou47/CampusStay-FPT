@@ -67,7 +67,7 @@ export function Textarea({ size = 'md', invalid, className, rows = 4, placeholde
     <textarea
       rows={rows}
       placeholder={tx(placeholder)}
-      className={cx(controlClasses({ size, invalid }), 'h-auto resize-y py-2', size === 'lg' ? 'py-2.5' : 'py-1.5', className)}
+      className={cx(controlClasses({ size, invalid }), 'h-auto lg:h-auto min-h-24 resize-y leading-relaxed', size === 'lg' ? 'py-2.5' : 'py-2', className)}
       aria-invalid={invalid || undefined}
       {...props}
     />
@@ -120,7 +120,7 @@ export function Select({ size = 'md', invalid, options = [], className, wrapperC
 }
 
 /** Search box used in filter bars: 16 px search glyph, tertiary placeholder. */
-export function SearchInput({ size = 'md', className, wrapperClassName, placeholder, ...props }) {
+export function SearchInput({ size = 'md', className, wrapperClassName, placeholder, ref, ...props }) {
   return (
     <div className={cx('relative min-w-0', wrapperClassName)}>
       <Search
@@ -128,7 +128,7 @@ export function SearchInput({ size = 'md', className, wrapperClassName, placehol
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-tertiary"
       />
-      <input type="search" className={cx(controlClasses({ size }), 'pl-9', className)} placeholder={tx(placeholder)} {...props} />
+      <input ref={ref} type="search" className={cx(controlClasses({ size }), 'pl-9', className)} placeholder={tx(placeholder)} {...props} />
     </div>
   )
 }

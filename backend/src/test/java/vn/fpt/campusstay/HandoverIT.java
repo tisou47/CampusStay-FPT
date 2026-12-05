@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -32,6 +33,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import vn.fpt.campusstay.service.assignment.DoorCodeRelease;
 import vn.fpt.campusstay.service.assignment.HandoverJobService;
 import vn.fpt.campusstay.service.billing.FinanceService;
 
@@ -56,11 +58,12 @@ class HandoverIT {
     @Autowired
     HandoverJobService jobs;
 
-    @Autowired
-    vn.fpt.campusstay.service.assignment.DoorCodeRelease release;
 
     @Autowired
     FinanceService finance;
+
+    @Autowired
+    DoorCodeRelease release;
 
     StayFlow stay;
 
@@ -276,6 +279,45 @@ class HandoverIT {
     }
 
     /**
+     * TC-ASG-077: on the check-in day a paid new resident receives the door code without a start step (user decision
+     * 25/11/2026): the release opens their check-in inventory (report 1) and tells them; the start is no longer
+     * needed, and Utility waits for the inventory as before.
+     */
+    @Test
+    void checkInDayReleasesTheCodeAndOpensTheInventory() throws Exception {
+        long allocation = newcomer(38, "A-204", "A");
+        String student = bearer(mvc, StayFlow.student(38));
+        doorCode("A-204");
+        assertThat(release.releaseDue()).isGreaterThanOrEqualTo(1);
+
+        record Row(boolean released, boolean counted, String handover) {
+        }
+        Row row = jdbc.sql("""
+                SELECT a.code_released_at IS NOT NULL, a.utility_from IS NOT NULL,
+                       (SELECT h.status FROM asg_handover h WHERE h.allocation_id = a.id AND h.status <> 'CANCELLED')
+                FROM asg_allocation a WHERE a.id = :id
+                """).param("id", allocation)
+                .query((rs, i) -> new Row(rs.getBoolean(1), rs.getBoolean(2), rs.getString(3))).single();
+        assertThat(row.released()).isTrue();
+        assertThat(row.counted()).isFalse();
+        assertThat(row.handover()).isEqualTo("DRAFT");
+        mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("Draft"));
+        send(post("/students/me/handover/start"), student, "").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVENTORY_STARTED"));
+        // Staff find it by student code or Room.
+        String desk = bearer(mvc, STAFF_A);
+        mvc.perform(get("/handovers?status=All&q=SE190038").header(HttpHeaders.AUTHORIZATION, desk))
+                .andExpect(jsonPath("$.total").value(1));
+        mvc.perform(get("/handovers?status=All&q=a-204").header(HttpHeaders.AUTHORIZATION, desk))
+                .andExpect(jsonPath("$.items[*].room").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("A-204"))));
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM ntf_notification n JOIN auth_user u ON u.id = n.user_id
+                WHERE u.email = :e AND n.event_key = 'CHECK_IN_AVAILABLE'
+                """).param("e", StayFlow.student(38)).query(Long.class).single()).isEqualTo(1);
+    }
+
+    /**
      * TC-ASG-060: while the check-in inventory is on, the desk does not check in a new resident who has not filed it;
      * once the inventory is final the student is checked in by it.
      */
@@ -323,7 +365,7 @@ class HandoverIT {
 
     /**
      * TC-ASG-055: an inventory that matches the Room's record is final at once: Utility counts from the student's
-     * reading and the desk check-in is recorded; a reading lower than the Room's is refused.
+     * reading and the desk check-in is recorded.
      */
     @Test
     void matchingInventoryIsFinalAtOnce() throws Exception {
@@ -334,8 +376,6 @@ class HandoverIT {
         send(post("/students/me/handover/start"), student, "").andExpect(status().isOk());
         String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
 
-        send(post("/students/me/handover/submit"), student, answers(view, "Good", 150, 20))
-                .andExpect(status().isBadRequest());
         send(post("/students/me/handover/submit"), student, answers(view, "Good", 201, 20))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("Final"))
                 .andExpect(jsonPath("$.source").value("As you filed it"));
@@ -349,9 +389,9 @@ class HandoverIT {
     }
 
     /**
-     * TC-ASG-063: Report 1 (Staff's inspection before arrival) bounds the student's meters even when Billing's latest
-     * reading is lower: a reading below it is refused, one far above the accepted use is refused as a typo, and one
-     * within the misreading allowance matches.
+     * TC-ASG-063: Report 1 (Staff's inspection before arrival) is what the student's meters are compared with, even when
+     * Billing's latest reading is lower: a reading below it is not refused (user decision 01/12/2026), it is submitted as
+     * a Major difference that Staff check in the Room.
      */
     @Test
     void readingsAreBoundedByReportOne() throws Exception {
@@ -366,16 +406,93 @@ class HandoverIT {
         String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
 
         send(post("/students/me/handover/submit"), student, answers(view, "Good", 1450, 45))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.details.fields.electricity").isString());
-        send(post("/students/me/handover/submit"), student, answers(view, "Good", 1703, 40))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.details.fields.water").isString());
-        send(post("/students/me/handover/submit"), student, answers(view, "Good", 9000, 45))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.details.fields.electricity").isString());
-        send(post("/students/me/handover/submit"), student, answers(view, "Good", 1703, 45))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("Final"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("Submitted"));
+        assertThat(jdbc.sql("SELECT comparison FROM asg_handover WHERE id = :id")
+                .param("id", Long.parseLong(id.replace("HO-", ""))).query(String.class).single()).isEqualTo("MAJOR");
+    }
+
+    /**
+     * TC-ASG-706 (user decision 03/12/2026): report 2 alone opens no Maintenance Request. A student files an item
+     * Damaged and the inventory is final as filed: the item is recorded as there before the student, but no request
+     * names it (only report 3, checked in the Room with the student, opens one).
+     */
+    @Test
+    void reportTwoAloneOpensNoRequest() throws Exception {
+        newcomer(38, "A-206", "A");
+        doorCode("A-206");
+        meterCut("A-206", 500, 50);
+        String student = bearer(mvc, StayFlow.student(38));
+        String id = JsonPath.read(json(send(post("/students/me/handover/start"), student, "")), "$.id");
+        String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
+        List<String> items = JsonPath.read(view, "$.items[*].itemId");
+        String damaged = items.getFirst();
+        String list = String.join(",", items.stream().map(item -> "{\"itemId\":\"" + item + "\",\"condition\":\""
+                + (item.equals(damaged) ? "Damaged" : "Good") + "\",\"note\":\"Cracked\"}").toList());
+        send(post("/students/me/handover/submit"), student, "{\"items\":[" + list + "],\"electricity\":500,\"water\":50}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("Final"))
+                .andExpect(jsonPath("$.source").value("As you filed it"));
+        long itemId = Long.parseLong(damaged.replaceAll("[^0-9]", ""));
+        assertThat(jdbc.sql("SELECT status FROM asg_handover WHERE id = :id")
+                .param("id", Long.parseLong(id.replace("HO-", ""))).query(String.class).single()).isEqualTo("FINAL");
+        assertThat(jdbc.sql("SELECT count(*) FROM mnt_request WHERE furniture_item_id = :item")
+                .param("item", itemId).query(Long.class).single()).isZero();
+    }
+
+    /**
+     * TC-ASG-707 (user decision 03/12/2026): an item the inventory found Missing is replaced by Staff with a spare of
+     * its type from the Block store: the spare moves into the Room at once, the item goes to the store, it gets a
+     * Maintenance Request, and the inventory shows which spare replaced it. An item is not replaced twice.
+     */
+    @Test
+    void missingItemIsReplacedFromTheStore() throws Exception {
+        newcomer(38, "A-206", "A");
+        doorCode("A-206");
+        meterCut("A-206", 500, 50);
+        String student = bearer(mvc, StayFlow.student(38));
+        String id = JsonPath.read(json(send(post("/students/me/handover/start"), student, "")), "$.id");
+        String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
+        List<String> items = JsonPath.read(view, "$.items[*].itemId");
+        String missing = items.getFirst();
+        String list = String.join(",", items.stream().map(item -> "{\"itemId\":\"" + item + "\",\"condition\":\""
+                + (item.equals(missing) ? "Missing" : "Good") + "\",\"note\":\"Not in the Room\"}").toList());
+        send(post("/students/me/handover/submit"), student, "{\"items\":[" + list + "],\"electricity\":500,\"water\":50}")
+                .andExpect(status().isOk());
+        long itemId = Long.parseLong(missing.replaceAll("[^0-9]", ""));
+        long roomId = jdbc.sql("SELECT id FROM inv_room WHERE code = 'A-206'").query(Long.class).single();
+        jdbc.sql("""
+                INSERT INTO inv_furniture_item (asset_code, furniture_type_id, status, store_building_id)
+                SELECT 'TC707-ASTORE-1', i.furniture_type_id, 'IN_STORE', r.building_id
+                FROM inv_furniture_item i JOIN inv_room r ON r.id = i.room_id WHERE i.id = :item
+                """).param("item", itemId).update();
+        long spareId = jdbc.sql("SELECT id FROM inv_furniture_item WHERE asset_code = 'TC707-ASTORE-1'")
+                .query(Long.class).single();
+
+        String staff = bearer(mvc, STAFF_A);
+        String base = "/handovers/" + id + "/items/";
+        mvc.perform(get(base + missing + "/spares").header(HttpHeaders.AUTHORIZATION, staff))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].assetCode", hasItem("TC707-ASTORE-1")));
+        send(post(base + missing + "/replace"), staff, "{\"spareId\":\"" + spareId + "\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.itemId == '%s')].replacedBy".formatted(missing),
+                        hasItem("TC707-ASTORE-1")))
+                .andExpect(jsonPath("$.items[?(@.itemId == '%s')].assetCode".formatted(missing)).isNotEmpty());
+        send(post(base + missing + "/replace"), staff, "{\"spareId\":\"" + spareId + "\"}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ALREADY_REPLACED"));
+
+        assertThat(jdbc.sql("SELECT room_id FROM inv_furniture_item WHERE id = :id").param("id", spareId)
+                .query(Long.class).single()).isEqualTo(roomId);
+        assertThat(jdbc.sql("SELECT room_id IS NULL AND store_building_id IS NOT NULL FROM inv_furniture_item"
+                + " WHERE id = :id").param("id", itemId).query(Boolean.class).single()).isTrue();
+        assertThat(jdbc.sql("""
+                SELECT description FROM mnt_request WHERE furniture_item_id = :item AND status NOT IN ('RESOLVED', 'CLOSED')
+                """).param("item", itemId).query(String.class).single())
+                .contains("Replaced by TC707-ASTORE-1 from the Block A store");
+        // The Staff member who replaced it takes the request at once (no request left "Unassigned").
+        assertThat(jdbc.sql("""
+                SELECT status || ':' || (assignee_id IS NOT NULL) FROM mnt_request
+                WHERE furniture_item_id = :item AND status NOT IN ('RESOLVED', 'CLOSED')
+                """).param("item", itemId).query(String.class).single()).isEqualTo("ASSIGNED:true");
     }
 
     /** TC-ASG-705: a roommate's cut taken meanwhile, higher than the student's reading by the misreading accepted. */
@@ -729,7 +846,7 @@ class HandoverIT {
 
     /**
      * TC-ASG-700 (owner decision 25/11/2026): once check-in is open, a paid newcomer receives the door code without
-     * starting the check-in inventory; the inventory is still expected.
+     * starting anything, and the release opens their check-in inventory (report 2) at once.
      */
     @Test
     void paidNewcomerGetsTheCodeWithoutTheInventory() throws Exception {
@@ -739,13 +856,13 @@ class HandoverIT {
         assertThat(jdbc.sql("SELECT code_released_at IS NOT NULL AND resident_at IS NOT NULL AND handover_needed "
                 + "FROM asg_allocation WHERE id = :id").param("id", allocation).query(Boolean.class).single()).isTrue();
         assertThat(jdbc.sql("SELECT count(*) FROM asg_handover WHERE allocation_id = :id").param("id", allocation)
-                .query(Long.class).single()).isZero();
+                .query(Long.class).single()).isEqualTo(1L);
         mvc.perform(get("/students/me/door-code").header(HttpHeaders.AUTHORIZATION, bearer(mvc, StayFlow.student(37))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("Ready"));
     }
 
     /**
-     * TC-ASG-701 (owner decision 25/11/2026): a resident who never opened the inventory is closed by the deadline with
+     * TC-ASG-701 (owner decision 25/11/2026): a resident who never filed the inventory is closed by the deadline with
      * the Room's record: final, check-in recorded, Utility from the code's release.
      */
     @Test
@@ -758,11 +875,172 @@ class HandoverIT {
                 .param("a", allocation).update();
         jdbc.sql("UPDATE asg_allocation SET code_released_at = now() - interval '3 days', "
                 + "resident_at = now() - interval '3 days' WHERE id = :a").param("a", allocation).update();
+        // The inventory opened with the code and its deadline, the end of check-in, has passed.
+        jdbc.sql("UPDATE asg_handover SET opened_at = now() - interval '3 days', due_at = now() - interval '1 hour' "
+                + "WHERE allocation_id = :a").param("a", allocation).update();
         assertThat(jobs.closeDue()).isGreaterThanOrEqualTo(1);
         assertThat(jdbc.sql("""
                 SELECT h.status = 'FINAL' AND h.source = 'AUTO' AND a.checked_in_at IS NOT NULL
                        AND a.utility_from = a.code_released_at
                 FROM asg_allocation a JOIN asg_handover h ON h.allocation_id = a.id WHERE a.id = :id
                 """).param("id", allocation).query(Boolean.class).single()).isTrue();
+    }
+
+    /**
+     * TC-ASG-095: past the late check-in timeline the student files the furniture only: no meter is asked, stored or
+     * shown to them; Utility counts from the first check-in day with report 1's readings, which Staff see.
+     */
+    @Test
+    void overdueLateArrivalTakesTheMetersFromReportOne() throws Exception {
+        long allocation = newcomer(44, "A-203", "A");
+        jdbc.sql("""
+                UPDATE asg_allocation SET allocated_at = (SELECT check_in_start FROM cfg_term WHERE id = :t)
+                WHERE id = :a
+                """).param("t", stay.termId()).param("a", allocation).update();
+        jdbc.sql("UPDATE asg_late_check_in SET deadline = current_date + 400 WHERE allocation_id = :a")
+                .param("a", allocation).update();
+        doorCode("A-203");
+        meterCut("A-203", 300, 30);
+        String student = bearer(mvc, StayFlow.student(44));
+        String id = JsonPath.read(json(send(post("/students/me/handover/start"), student, "")), "$.id");
+        jdbc.sql("UPDATE asg_handover SET baseline_electricity = 300, baseline_water = 30 WHERE id = :id")
+                .param("id", Long.parseLong(id.replace("HO-", ""))).update();
+        String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student))
+                .andExpect(jsonPath("$.metersRequired").value(false))
+                .andExpect(jsonPath("$.electricity").value((Object) null)));
+
+        // Readings sent anyway are ignored.
+        send(post("/students/me/handover/submit"), student, answers(view, "Good", 999, 99))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("Final"))
+                .andExpect(jsonPath("$.electricity").value((Object) null));
+        assertThat(jdbc.sql("SELECT electricity IS NULL AND water IS NULL FROM asg_handover WHERE allocation_id = :a")
+                .param("a", allocation).query(Boolean.class).single()).isTrue();
+        assertThat(jdbc.sql("""
+                SELECT electricity = 300 AND water = 30 FROM bil_meter_cut
+                WHERE allocation_id = :a AND reason = 'CHECK_IN'
+                """).param("a", allocation).query(Boolean.class).single()).isTrue();
+        mvc.perform(get("/handovers/" + id).header(HttpHeaders.AUTHORIZATION, bearer(mvc, STAFF_A)))
+                .andExpect(jsonPath("$.metersFromReportOne").value(true))
+                .andExpect(jsonPath("$.electricity.baseline").value(300.0));
+    }
+
+    /** A request report 1 opened on the item before the inventory opened, assigned to Staff A; returns its code. */
+    private String reportOneRequest(String room, long itemId) {
+        return jdbc.sql("""
+                INSERT INTO mnt_request (code, room_id, building_id, room_code, reporter_id, source, title, description,
+                                         category, location, urgency, priority, staff_may_enter, reported_at,
+                                         assignee_id, status, furniture_item_id)
+                SELECT 'MR-T705-' || :item, r.id, r.building_id, r.code, u.id, 'INSPECTION', 'TC-ASG-705 repair',
+                       'Found in the inspection before arrival.', 'FURNITURE', 'ROOM', 'NORMAL', 'MEDIUM', TRUE,
+                       now() - interval '2 days', u.id, 'ASSIGNED', :item
+                FROM inv_room r, auth_user u WHERE r.code = :room AND u.email = :staff
+                RETURNING code
+                """).param("room", room).param("item", itemId).param("staff", STAFF_A).query(String.class).single();
+    }
+
+    /** The resident flow: Staff plan the visit, work and resolve it; the student confirms the fix (closed). */
+    private void repair(String code, String staff, String student) throws Exception {
+        String visit = java.time.LocalDate.now(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE).plusDays(1)
+                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        send(patch("/maintenance-requests/" + code), staff,
+                "{\"status\":\"In progress\",\"visitWindow\":\"%s 09:00 - 10:00\"}".formatted(visit))
+                .andExpect(status().isNoContent());
+        send(patch("/maintenance-requests/" + code), staff, "{\"status\":\"Resolved\"}")
+                .andExpect(status().isNoContent());
+        send(post("/maintenance-requests/" + code + "/confirm"), student, "{\"fixed\":true}")
+                .andExpect(status().isNoContent());
+    }
+
+    private static Object field(String detail, long itemId, String name) {
+        List<Object> values = JsonPath.read(detail, "$.items[?(@.itemId == 'furniture-" + itemId + "')]." + name);
+        return values.getFirst();
+    }
+
+    /**
+     * TC-ASG-705 (user decision 02/12/2026): report 1 follows its repairs across the three reports. Report 1 found two
+     * items Damaged and opened a request on each. The student lives in the Room from the start, so each repair is planned, resolved and confirmed by them. The first is repaired before the student files: report 1 shows it
+     * Good with the request and the time, and the student's Good is no difference. The second is still open when the
+     * student files Damaged: report 2 keeps Damaged, the Final keeps that request linked (no second request is
+     * opened, nothing new for the repaired item); repaired after the Final, report 1 shows it Good while the Final
+     * stays as it was signed.
+     */
+    @Test
+    void reportOneFollowsItsRepairs() throws Exception {
+        // A second item in the Room for the test: the store's air conditioner, put back at the end.
+        jdbc.sql("""
+                UPDATE inv_furniture_item SET room_id = (SELECT id FROM inv_room WHERE code = 'A-207'),
+                       store_building_id = NULL, status = 'IN_USE'
+                WHERE asset_code = 'AC-ASTORE-1'
+                """).update();
+        try {
+            repairsAcrossTheReports();
+        } finally {
+            jdbc.sql("""
+                    UPDATE inv_furniture_item SET room_id = NULL, status = 'IN_STORE',
+                           store_building_id = (SELECT id FROM inv_building WHERE code = 'A')
+                    WHERE asset_code = 'AC-ASTORE-1'
+                    """).update();
+        }
+    }
+
+    private void repairsAcrossTheReports() throws Exception {
+        newcomer(37, "A-207", "A");
+        doorCode("A-207");
+        meterCut("A-207", 200, 20);
+        String student = bearer(mvc, StayFlow.student(37));
+        String id = JsonPath.read(json(send(post("/students/me/handover/start"), student, "")), "$.id");
+        long ho = Long.parseLong(id.replace("HO-", ""));
+        List<Long> items = jdbc.sql("""
+                SELECT furniture_item_id FROM asg_handover_item WHERE handover_id = :h ORDER BY furniture_item_id LIMIT 2
+                """).param("h", ho).query(Long.class).list();
+        long fixedFirst = items.get(0);
+        long fixedLater = items.get(1);
+        jdbc.sql("""
+                UPDATE asg_handover_item SET baseline_condition = 'DAMAGED', baseline_source = 'INSPECTION'
+                WHERE handover_id = :h AND furniture_item_id IN (:items)
+                """).param("h", ho).param("items", items).update();
+        String first = reportOneRequest("A-207", fixedFirst);
+        String later = reportOneRequest("A-207", fixedLater);
+        String staff = bearer(mvc, STAFF_A);
+
+        // Repaired before the student files: report 1 shows it Good, repaired by its request.
+        repair(first, staff, student);
+        String detail = json(mvc.perform(get("/handovers/" + id).header(HttpHeaders.AUTHORIZATION, staff)));
+        assertThat(field(detail, fixedFirst, "baseline")).isEqualTo("Damaged");
+        assertThat(field(detail, fixedFirst, "recordNow")).isEqualTo("Good");
+        assertThat(field(detail, fixedFirst, "recordRequestCode")).isEqualTo(first);
+        assertThat(field(detail, fixedFirst, "recordRepairedAt")).isNotNull();
+        assertThat(field(detail, fixedLater, "recordNow")).isEqualTo("Damaged");
+        assertThat(field(detail, fixedLater, "recordRequestCode")).isEqualTo(later);
+        assertThat(field(detail, fixedLater, "recordRequestStatus")).isEqualTo("Assigned");
+
+        // Report 2: Good for the repaired item, Damaged for the open one: both match the record as it stood.
+        String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
+        String body = answers(view, "Good", 201, 20).replace(
+                "{\"itemId\":\"furniture-" + fixedLater + "\",\"condition\":\"Good\"}",
+                "{\"itemId\":\"furniture-" + fixedLater + "\",\"condition\":\"Damaged\"}");
+        send(post("/students/me/handover/submit"), student, body)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("Final"));
+
+        detail = json(mvc.perform(get("/handovers/" + id).header(HttpHeaders.AUTHORIZATION, staff)));
+        assertThat(field(detail, fixedFirst, "differs")).isEqualTo(false);
+        assertThat(field(detail, fixedFirst, "recordAtFiling")).isEqualTo("Good");
+        assertThat(field(detail, fixedFirst, "finalCondition")).isEqualTo("Good");
+        assertThat(field(detail, fixedFirst, "maintenanceCode")).isEqualTo(first);
+        assertThat(field(detail, fixedLater, "recordAtFiling")).isEqualTo("Damaged");
+        assertThat(field(detail, fixedLater, "finalCondition")).isEqualTo("Damaged");
+        // The Final keeps report 1's open request linked, and opens no second one.
+        assertThat(field(detail, fixedLater, "maintenanceCode")).isEqualTo(later);
+        assertThat(jdbc.sql("SELECT count(*) FROM mnt_request WHERE furniture_item_id IN (:items)")
+                .param("items", items).query(Long.class).single()).isEqualTo(2);
+
+        // Repaired after the Final: report 1 shows it, the Final stays as it was signed and shows the repair.
+        repair(later, staff, student);
+        detail = json(mvc.perform(get("/handovers/" + id).header(HttpHeaders.AUTHORIZATION, staff)));
+        assertThat(field(detail, fixedLater, "recordNow")).isEqualTo("Good");
+        assertThat(field(detail, fixedLater, "recordAtFinal")).isEqualTo("Damaged");
+        assertThat(field(detail, fixedLater, "finalCondition")).isEqualTo("Damaged");
+        assertThat(field(detail, fixedLater, "maintenanceCode")).isEqualTo(later);
+        assertThat(field(detail, fixedLater, "maintenanceCondition")).isEqualTo("Good");
     }
 }

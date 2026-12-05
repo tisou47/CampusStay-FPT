@@ -50,6 +50,9 @@ class LateCheckInIT {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    vn.fpt.campusstay.service.assignment.DoorCodeRelease release;
+
     StayFlow stay;
     long termId;
 
@@ -79,7 +82,8 @@ class LateCheckInIT {
 
     /**
      * TC-ASG-030: Staff record the request with evidence; the Block Manager approves a deadline, after which
-     * the desk lets the student check in even though the Term's window is closed.
+     * the desk lets the student check in even though the Term's window is closed. Until the day the student asked
+     * for, the door code waits and the desk shows them as a late check-in; Staff open it when they arrive early (V192).
      */
     @Test
     void approvedLateCheckIn() throws Exception {
@@ -120,9 +124,29 @@ class LateCheckInIT {
                 .andExpect(jsonPath("$.items[0].decision.deadline").value(day(3)));
 
         String until = LocalDate.parse(day(3)).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String arrives = LocalDate.parse(day(2)).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        // The student asked to come in 2 days: the door code and the inventory wait for that day (V192).
         mvc.perform(get("/check-in/lookup?termId=" + termId + "&q=SE190018").header(HttpHeaders.AUTHORIZATION, staff))
-                .andExpect(jsonPath("$.student.status").value("ready"))
-                .andExpect(jsonPath("$.student.checks[3].label").value("Late check-in approved until " + until));
+                .andExpect(jsonPath("$.student.status").value("late"))
+                .andExpect(jsonPath("$.student.lateArrivalOn").value(day(2)))
+                .andExpect(jsonPath("$.student.checks[3].label").value("Late check-in: arrives on " + arrives))
+                .andExpect(jsonPath("$.student.checks[3].passed").value(false));
+        release.releaseDue();
+        assertThat(jdbc.sql("""
+                SELECT a.code_released_at IS NULL FROM asg_allocation a JOIN auth_student s ON s.user_id = a.student_id
+                WHERE s.student_code = 'SE190018' AND a.status = 'ACTIVE'
+                """).query(Boolean.class).single()).isTrue();
+        // The student turned up early: Staff open the check-in now.
+        stay.postJson("/check-in/late-arrival", staff, "{\"termId\":\"%s\",\"studentCode\":\"SE190018\"}".formatted(termId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.student.lateArrivalOn").value((Object) null))
+                .andExpect(jsonPath("$.student.checks[3].label").value("Late check-in approved until " + until))
+                .andExpect(jsonPath("$.student.checks[3].passed").value(true));
+        stay.postJson("/check-in/late-arrival", staff, "{\"termId\":\"%s\",\"studentCode\":\"SE190018\"}".formatted(termId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NOT_WAITING_FOR_ARRIVAL"));
+        mvc.perform(get("/check-in/lookup?termId=" + termId + "&q=SE190018").header(HttpHeaders.AUTHORIZATION, staff))
+                .andExpect(jsonPath("$.student.status").value("ready"));
         mvc.perform(get("/notifications").header(HttpHeaders.AUTHORIZATION, bearer(mvc, student(18))))
                 .andExpect(jsonPath("$.items[0].title").value("Late check-in decision"));
     }
@@ -167,7 +191,7 @@ class LateCheckInIT {
                 .andExpect(jsonPath("$.latestDay").value("2031-01-19"))
                 .andExpect(jsonPath("$.request").value((Object) null));
         mvc.perform(multipart("/students/me/late-check-in").param("reason", "Visa interview")
-                .param("requestedFor", "2031-01-20").header(HttpHeaders.AUTHORIZATION, auth))
+                .param("requestedFor", "2031-06-01").header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.fields.requestedFor").isString())
                 .andExpect(jsonPath("$.details.fields.evidence").isString());
@@ -197,9 +221,9 @@ class LateCheckInIT {
                 .andExpect(jsonPath("$.items[?(@.id == '%s')].source".formatted(id), hasItem("Online")))
                 .andExpect(jsonPath("$.items[?(@.id == '%s')].receivedBy".formatted(id), hasItem((Object) null)));
         stay.postJson("/late-check-ins/" + id + "/decision", manager,
-                "{\"decision\":\"Approved\",\"deadline\":\"2031-01-25\"}")
+                "{\"decision\":\"Approved\",\"deadline\":\"2031-06-01\"}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.details.fields.deadline").value("Choose a day up to 19/01/2031."));
+                .andExpect(jsonPath("$.details.fields.deadline").value("Choose a day up to 27/04/2031."));
         stay.postJson("/late-check-ins/" + id + "/decision", manager,
                 "{\"decision\":\"Approved\",\"deadline\":\"2031-01-12\"}").andExpect(status().isNoContent());
         mvc.perform(get("/students/me/late-check-in").header(HttpHeaders.AUTHORIZATION, auth))

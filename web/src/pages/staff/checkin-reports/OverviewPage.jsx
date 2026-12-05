@@ -6,7 +6,7 @@ import { invalidate } from '@/api/hooks'
 import { useToast } from '@/app/toast'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { Button } from '@/components/ui/Button'
-import { FilterSelect } from '@/components/ui/Field'
+import { FilterSelect, SearchInput } from '@/components/ui/Field'
 import { Tabs } from '@/components/ui/Tabs'
 import { EmptyBlock } from '@/components/ui/States'
 import { t } from '@/i18n'
@@ -37,7 +37,9 @@ function QueueView({ base }) {
 
   const tab = tabOf(params.get('tab')).key
   const severity = params.get('severity') ?? ''
-  const sort = params.get('sort') ?? 'severity'
+  // Final inventories open newest first (user request 03/12/2026); the queues to work on, major differences first.
+  const defaultSort = tab === 'done' ? 'newest' : 'severity'
+  const sort = params.get('sort') ?? defaultSort
   const set = (patch) =>
     setParams((p) => {
       const next = new URLSearchParams(p)
@@ -45,14 +47,24 @@ function QueueView({ base }) {
       return next
     })
 
-  const { query, rows } = useQueue(tab, { comparison: severity === 'minor' ? 'Minor' : severity === 'major' ? 'Major' : undefined })
+  const [text, setText] = useState(params.get('q') ?? '')
+  const [q, setQ] = useState(text.trim())
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(text.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [text])
+  const { query, rows } = useQueue(tab, { q, comparison: severity === 'minor' ? 'Minor' : severity === 'major' ? 'Major' : undefined })
   const { counts } = useCounts()
   const review = useQueue('review')
   const sorted = useMemo(() => {
-    if (sort !== 'waiting') return rows
     const since = (r) => new Date(r.submittedAt ?? r.openedAt ?? 0).getTime()
-    return [...rows].sort((a, b) => since(a) - since(b))
-  }, [rows, sort])
+    if (sort === 'waiting') return [...rows].sort((a, b) => since(a) - since(b))
+    // The server lists Final inventories newest first and the other tabs major first: re-sort only the other way.
+    if (sort === 'newest') return tab === 'done' ? rows : [...rows].sort((a, b) => since(b) - since(a))
+    if (tab !== 'done') return rows
+    const rank = (r) => ({ 'Major difference': 0, 'Minor difference': 1 })[r.comparison] ?? 2
+    return [...rows].sort((a, b) => rank(a) - rank(b))
+  }, [rows, sort, tab])
 
   const total = counts.review + counts.visit + counts.live + counts.done
   const firstToReview = review.rows[0]?.id
@@ -89,6 +101,7 @@ function QueueView({ base }) {
       <Tabs label={t('Inventory queues')} value={tab} onChange={(key) => set({ tab: key === 'review' ? null : key, severity: null })} items={TABS.map((x) => ({ ...x, count: counts[x.key] }))} />
 
       <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <SearchInput wrapperClassName="w-72" aria-label={t('Search')} placeholder="Student code, name or room" value={text} onChange={(e) => setText(e.target.value)} />
         {/* An attribute of the rows, so a dropdown like every list's filters (Final reports: Comparison). */}
         <FilterSelect
           size="sm"
@@ -106,8 +119,9 @@ function QueueView({ base }) {
           icon={ArrowUpDown}
           aria-label={t('Sort')}
           value={sort}
-          onChange={(v) => set({ sort: v === 'severity' ? null : v })}
+          onChange={(v) => set({ sort: v === defaultSort ? null : v })}
           options={[
+            { value: 'newest', label: 'Newest first' },
             { value: 'severity', label: 'Major first' },
             { value: 'waiting', label: 'Longest waiting first' },
           ]}
@@ -179,9 +193,11 @@ function BulkView({ base }) {
     setHidden((h) => new Set([...h, ...ids]))
     setPending(null)
     const failed = []
+    const createdCodes = []
     for (const id of ids) {
       try {
-        await api.handover.confirm(id, {})
+        const res = await api.handover.confirm(id, {})
+        if (res?.createdRequests?.length) createdCodes.push(...res.createdRequests)
       } catch (e) {
         failed.push({ id, e })
       }
@@ -195,9 +211,13 @@ function BulkView({ base }) {
       notifyError(failed[0].e, t('Could not accept {n} of {total}', { n: failed.length, total: ids.length }))
     }
     if (failed.length < ids.length) {
-      notify({ title: t('Accepted {n} inventories', { n: ids.length - failed.length }), message: t('They are final: Utility counts from the students’ readings.') })
+      const mntMsg = createdCodes.length ? ` ${t('{ids} created in maintenance.', { ids: [...new Set(createdCodes)].join(', ') })}` : ''
+      notify({
+        title: t('Accepted {n} inventories', { n: ids.length - failed.length }),
+        message: `${t('They are final: Utility counts from the students’ readings.')}${mntMsg}`,
+      })
     }
-    invalidate('handovers', 'check-in')
+    invalidate('handovers', 'check-in', 'maintenance', 'furniture')
   }
 
   // Leaving the page during the countdown sends what was accepted (only Undo cancels it).

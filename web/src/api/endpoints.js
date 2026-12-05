@@ -146,6 +146,10 @@ export const api = {
   maintenance: {
     /** Form options (categories, locations, priorities, staff). */
     options: g('/maintenance-requests/options'),
+    /** Admin-configured priority and severity levels with their Vietnamese names and colours. */
+    levels: g('/maintenance-requests/levels'),
+    /** Staff, Managers, Admins: every level with its criteria and what gives a request each one (read only). */
+    levelGuide: g('/maintenance-requests/level-guide'),
     /** Student or Staff creates a request (multipart: fields + photos[]). */
     create: (formData) => http.post('/maintenance-requests', formData),
     get: (id, opts) => http.get(`/maintenance-requests/${id}`, undefined, opts),
@@ -288,7 +292,11 @@ export const api = {
     checkInToday: g('/check-in/today'),
     /** Find a student by code, name or QR pass payload. */
     checkInLookup: g('/check-in/lookup'),
+    /** The student of an approved late check-in arrived early: { termId, studentCode } → { student }. */
+    lateArrival: (body) => http.post('/check-in/late-arrival', body),
     checkIn: (body) => http.post('/check-in', body),
+    // Reminds students to file the check-in inventory: studentCodes, or every one of the Blocks still to file.
+    checkInReminders: (body) => http.post('/check-in/reminders', body),
     /** Multipart studentCode, reason, requestedFor (YYYY-MM-DD), termId?, evidence? → { id }; the Block Manager decides it. */
     recordLateCheckIn: (formData) => http.post('/late-check-ins', formData),
     checkOutList: g('/check-out'),
@@ -319,15 +327,21 @@ export const api = {
     close: (periodId) => http.post(`/meter-periods/${periodId}/close`),
   },
   inspections: {
+    /** ?block&room&q&page&pageSize → { items: [{ runId, room, block, floor, name, kind, status, inspectedAt, inspector, failed, submitted, submittedAt }], total }: every finished Room report. */
+    reports: g('/inspection-reports'),
     // Staff runs
     current: g('/inspection-runs/current'),
     /** ?block → { items: [run view + status Open | Submitted, block, mine, overdue] }: open runs, then the ones sent lately. */
     runs: g('/inspection-runs'),
+    /** One run by its code → { run: run view } (the Block's Staff may read another's run, read only). */
+    run: (runId, opts) => http.get(`/inspection-runs/${runId}`, undefined, opts),
     /** multipart: photo, itemId ("furniture-<id>"; none = the meters) → { id, itemId, url }. */
     addPhoto: (runId, room, formData) => http.post(`/inspection-runs/${runId}/rooms/${room}/photos`, formData),
     upcoming: g('/inspection-runs/upcoming'),
     rooms: (runId, query, opts) => http.get(`/inspection-runs/${runId}/rooms`, query, opts),
     saveRoom: (runId, room, body) => http.put(`/inspection-runs/${runId}/rooms/${room}`, body),
+    /** itemId "furniture-<id>" → { items: [{ id, assetCode, type, typeVi, condition, note, block }] }: free store items of its type. */
+    spares: (runId, room, itemId, opts) => http.get(`/inspection-runs/${runId}/rooms/${room}/spares`, { itemId }, opts),
     unreachable: (runId, room) => http.post(`/inspection-runs/${runId}/rooms/${room}/unreachable`),
     reopenRoom: (runId, room) => http.post(`/inspection-runs/${runId}/rooms/${room}/reopen`),
     /** { confirmed: true } once the inspector reviewed the results and committed to them. */
@@ -336,6 +350,8 @@ export const api = {
     schedules: g('/inspection-schedules'),
     createSchedule: (body) => http.post('/inspection-schedules', body),
     updateSchedule: (id, body) => http.put(`/inspection-schedules/${id}`, body),
+    // A run of an active schedule now (its next date stays) → { runId, rooms }.
+    runScheduleNow: (id) => http.post(`/inspection-schedules/${id}/run`, {}),
     // Admin checklists
     checklists: g('/inspection-checklists'),
     createChecklist: (body) => http.post('/inspection-checklists', body),
@@ -599,6 +615,14 @@ export const api = {
       bulkRooms: (id, body) => http.post(`/admin/buildings/${id}/rooms/bulk`, body),
       floorRooms: (id, floor, opts) => http.get(`/admin/buildings/${id}/floors/${floor}/rooms`, undefined, opts),
     },
+    /** Admin › Maintenance levels: priority levels, severity levels and priority rules. */
+    maintenanceLevels: {
+      get: g('/admin/maintenance-levels'),
+      setPriorities: (body) => http.put('/admin/maintenance-levels/priorities', body),
+      setSeverities: (body) => http.put('/admin/maintenance-levels/severities', body),
+      setRules: (body) => http.put('/admin/maintenance-levels/rules', body),
+      setSigns: (body) => http.put('/admin/maintenance-levels/signs', body),
+    },
     furnitureTypes: {
       list: g('/admin/furniture-types'),
       create: (body) => http.post('/admin/furniture-types', body),
@@ -643,6 +667,10 @@ export const api = {
     verification: (id, body) => http.put(`/handovers/${id}/verification`, body),
     cancel: (id, body) => http.post(`/handovers/${id}/cancel`, body),
     acceptLate: (id, body) => http.post(`/handovers/${id}/late`, body),
+    /** → { items: [{ id, assetCode, type, typeVi, condition, note, block, planned }] }: the Block store's spares of the item's type. */
+    spares: (id, itemId, opts) => http.get(`/handovers/${id}/items/${itemId}/spares`, undefined, opts),
+    /** { spareId } → detail: Staff bring the spare into the Room in the Missing (Damaged) item's place; the item gets a request. */
+    replace: (id, itemId, body) => http.post(`/handovers/${id}/items/${itemId}/replace`, body),
   },
   checkOutFurniture: {
     view: (allocationId, opts) => http.get(`/check-outs/${allocationId}/furniture`, undefined, opts),

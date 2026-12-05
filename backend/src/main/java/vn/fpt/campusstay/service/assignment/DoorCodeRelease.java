@@ -39,7 +39,9 @@ import vn.fpt.campusstay.service.setting.TermCatalog;
  * then (spec §6.14); the desk check-in only records the hand-over. A first release starts the student's Stay; the
  * release of a next-Term Allocation ends the Allocation of the Term before (turnover, spec §5.1 M9). It runs when a
  * Balance or next-Term fee is paid, when Staff confirm a Room's code and every 15 minutes (the check-in start). A
- * terminated student past the move-out date is never released a code.
+ * terminated student past the move-out date is never released a code. A new resident who must file a check-in
+ * inventory receives the code the same way (user decision 25/11/2026): the inventory opens with it, so the student
+ * enters and files report 1 without a start step.
  */
 @Component
 public class DoorCodeRelease {
@@ -57,9 +59,12 @@ public class DoorCodeRelease {
     private final AuditLog audit;
     private final Clock clock;
     private final Parameters parameters;
+    private final HandoverCore handovers;
 
     DoorCodeRelease(JdbcClient jdbc, JdbcStays stays, Billing billing, Inventory inventory, TermCatalog terms,
-            ApplicationEventPublisher events, AuditLog audit, Clock clock, Parameters parameters) {
+            ApplicationEventPublisher events, AuditLog audit, Clock clock, Parameters parameters,
+            HandoverCore handovers) {
+        this.handovers = handovers;
         this.parameters = parameters;
         this.jdbc = jdbc;
         this.stays = stays;
@@ -122,6 +127,40 @@ public class DoorCodeRelease {
         return release("allocation_id_list", List.of(allocationId), allocationId) > 0;
     }
 
+    /**
+     * An approved late check-in waits for the student: the door code and the check-in inventory open on the day they
+     * asked to arrive (or the approved deadline, if earlier), unless Staff recorded that they arrived (V192).
+     * {@code a} is the Allocation's alias; the query binds {@code :today} (campus date).
+     */
+    static final String LATE_ARRIVAL_HELD = """
+            EXISTS (SELECT 1 FROM asg_late_check_in l WHERE l.allocation_id = a.id AND l.status = 'APPROVED'
+                      AND l.arrived_at IS NULL
+                      AND least(l.requested_for, coalesce(l.deadline, l.requested_for)) > :today)""";
+
+    /** The day an approved late check-in opens the Allocation's door code and inventory, while it still waits. */
+    Optional<LocalDate> lateArrivalHeldUntil(long allocationId) {
+        LocalDate today = LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE));
+        return jdbc.sql("""
+                SELECT least(l.requested_for, coalesce(l.deadline, l.requested_for)) FROM asg_late_check_in l
+                WHERE l.allocation_id = :id AND l.status = 'APPROVED' AND l.arrived_at IS NULL
+                  AND least(l.requested_for, coalesce(l.deadline, l.requested_for)) > :today
+                ORDER BY l.created_at DESC, l.id DESC LIMIT 1
+                """).param("id", allocationId).param("today", today).query(LocalDate.class).optional();
+    }
+
+    /**
+     * The student of an approved late check-in arrived before their day (Staff at the desk): the wait ends and the
+     * code is released if everything else holds. Runs in the caller's transaction. @return codes released
+     */
+    int lateArrived(long allocationId, long staffId) {
+        jdbc.sql("""
+                UPDATE asg_late_check_in SET arrived_at = :now, arrived_by = :by, version = version + 1
+                WHERE allocation_id = :id AND status = 'APPROVED' AND arrived_at IS NULL
+                """).param("now", Timestamp.from(Instant.now(clock))).param("by", staffId).param("id", allocationId)
+                .update();
+        return release("allocation_id_list", List.of(allocationId));
+    }
+
     /** Hours from now to the end of the Term's last check-in day (at least 1), for the "file your inventory" notice. */
     static int hoursUntilCheckInEnd(Optional<TermSummary> term, Instant now) {
         LocalDate end = term.map(TermSummary::checkInEnd).orElse(null);
@@ -166,7 +205,10 @@ public class DoorCodeRelease {
                 FROM asg_allocation a
                 WHERE a.status = 'ACTIVE' AND a.code_released_at IS NULL
                   AND NOT EXISTS (SELECT 1 FROM asg_termination t WHERE t.allocation_id = a.id AND t.status = 'OVERDUE')
-                  AND NOT (""" + BED_OCCUPIED + ")" + filter + " ORDER BY a.id FOR UPDATE OF a SKIP LOCKED");
+                  AND NOT EXISTS (SELECT 1 FROM asg_late_check_in l WHERE l.allocation_id = a.id AND l.status IN ('PENDING', 'REJECTED'))
+                  AND NOT """ + " " + LATE_ARRIVAL_HELD + " AND NOT (" + BED_OCCUPIED + ")" + filter
+                + " ORDER BY a.id FOR UPDATE OF a SKIP LOCKED");
+        spec = spec.param("today", LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE)));
         if (by != null) {
             spec = spec.param("ids", ids);
         }
@@ -200,18 +242,15 @@ public class DoorCodeRelease {
             if (bed == null || !ready.contains(bed.roomId())) {
                 continue;
             }
-            if (!Long.valueOf(w.id()).equals(forced) && needsInventory(w.previousBedId(), w.bedId())) {
-                // Owner decision 25/11/2026: a paid resident gets the code when check-in opens, with or without the
-                // check-in inventory. The inventory stays expected until the last check-in day (HandoverCore.dueFor);
-                // without it the Room's record is final and Utility counts from this release.
-                if (!w.eligible()) {
-                    jdbc.sql("""
-                            UPDATE asg_allocation SET eligible_at = :now, handover_needed = TRUE, version = version + 1
-                            WHERE id = :id
-                            """).param("now", Timestamp.from(now)).param("id", w.id()).update();
-                    events.publishEvent(new CheckInAvailable(w.studentId(), bed.roomCode(),
-                            hoursUntilCheckInEnd(termsById.get(w.termId()), now)));
-                }
+            boolean needsReport = needsInventory(w.previousBedId(), w.bedId());
+            if (needsReport && !Long.valueOf(w.id()).equals(forced)) {
+                // Check-in day and everything paid (user decision 25/11/2026): the new resident receives the code at
+                // once and their check-in inventory (report 1) opens; they file it in the Room and Staff review it.
+                jdbc.sql("""
+                        UPDATE asg_allocation SET eligible_at = coalesce(eligible_at, :now), handover_needed = TRUE,
+                               version = version + 1
+                        WHERE id = :id
+                        """).param("now", Timestamp.from(now)).param("id", w.id()).update();
             }
             if (Long.valueOf(w.id()).equals(forced)) {
                 jdbc.sql("UPDATE asg_allocation SET handover_needed = TRUE, eligible_at = coalesce(eligible_at, :now) "
@@ -228,6 +267,13 @@ public class DoorCodeRelease {
                 endPreviousTerm(w, bed, now);
             } else {
                 stays.joinStay(w.id(), now);
+            }
+            if (needsReport && !Long.valueOf(w.id()).equals(forced) && handovers.ofAllocation(w.id(), false).isEmpty()) {
+                handovers.allocation(w.id()).ifPresent(a -> {
+                    long id = handovers.open(a, bed, now);
+                    events.publishEvent(new CheckInAvailable(w.studentId(), bed.roomCode(),
+                            handovers.byId(id, false).orElseThrow().dueAt()));
+                });
             }
             byRoom.computeIfAbsent(bed.roomCode(), r -> new ArrayList<>()).add(w.studentId());
         }

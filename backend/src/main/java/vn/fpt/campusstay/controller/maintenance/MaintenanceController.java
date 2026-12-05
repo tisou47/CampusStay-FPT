@@ -74,8 +74,10 @@ class MaintenanceController {
             @RequestParam(required = false) String block, @RequestParam(required = false) String q,
             @RequestParam(required = false) String status, @RequestParam(required = false) String priority,
             @RequestParam(required = false) String category, @RequestParam(required = false) String assigneeId,
+            @RequestParam(required = false) String sort,
             @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer pageSize) {
-        return desk.queue(new MaintenanceDeskService.Filter(termId, block, q, status, priority, category, assigneeId),
+        return desk.queue(
+                new MaintenanceDeskService.Filter(termId, block, q, status, priority, category, assigneeId, sort),
                 PageQuery.of(page, pageSize));
     }
 

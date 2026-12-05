@@ -22,8 +22,10 @@ class InventoryDemoData implements DemoData {
 
     private final JdbcTemplate jdbc;
     private final DoorCodeCipher cipher;
+    private final FurnitureBeds beds;
 
-    InventoryDemoData(JdbcTemplate jdbc, DoorCodeCipher cipher) {
+    InventoryDemoData(JdbcTemplate jdbc, DoorCodeCipher cipher, FurnitureBeds beds) {
+        this.beds = beds;
         this.jdbc = jdbc;
         this.cipher = cipher;
     }
@@ -36,9 +38,30 @@ class InventoryDemoData implements DemoData {
     @Override
     public void clear() {
         jdbc.execute("DELETE FROM inv_furniture_move WHERE status = 'PLANNED'");
+        // Items moved while trying a stage (a spare taken from the store in an inspection, an Admin move) go back where
+        // the base data put them: the place their first move left (the base data has no move).
+        jdbc.execute("""
+                UPDATE inv_furniture_item i SET room_id = f.from_room_id, store_building_id = f.from_store_building_id,
+                       bed_id = NULL, condition = 'GOOD',
+                       status = CASE WHEN i.status = 'DISPOSED' THEN 'DISPOSED'
+                                     WHEN f.from_room_id IS NULL THEN 'IN_STORE' ELSE 'IN_USE' END,
+                       updated_at = app_now(), version = i.version + 1
+                FROM (SELECT DISTINCT ON (item_id) item_id, from_room_id, from_store_building_id
+                      FROM inv_furniture_move WHERE status = 'DONE' ORDER BY item_id, closed_at, id) f
+                WHERE i.id = f.item_id
+                """);
+        jdbc.execute("""
+                DELETE FROM inv_furniture_event WHERE kind = 'MOVED'
+                  AND item_id IN (SELECT item_id FROM inv_furniture_move WHERE status = 'DONE')
+                """);
+        boolean moved = Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM inv_furniture_move)", Boolean.class));
+        jdbc.execute("DELETE FROM inv_furniture_move");
         jdbc.execute("DELETE FROM inv_door_code_task");
         jdbc.execute("DELETE FROM inv_door_code");
         jdbc.execute("DELETE FROM inv_room_class_term");
+        // Furniture history (status changes, repairs) is business data: the base data has none.
+        jdbc.execute("DELETE FROM inv_furniture_event WHERE kind IN ('STATUS', 'REPAIR')");
         // Damage recorded while trying a stage (inspections, inventories, check-outs) goes with the business data:
         // the base data has no broken item.
         jdbc.execute("""
@@ -46,6 +69,9 @@ class InventoryDemoData implements DemoData {
                        condition = 'GOOD', updated_at = app_now(), version = version + 1
                 WHERE status IN ('BROKEN', 'IN_REPAIR') OR condition <> 'GOOD'
                 """);
+        if (moved) {
+            beds.relink(null); // personal items back in their Room take their Bed again
+        }
     }
 
     @Override
@@ -75,7 +101,23 @@ class InventoryDemoData implements DemoData {
         });
         if ("D".equals(stage.code())) {
             rotateForCheckIn();
+        } else {
+            awaitA901Code();
         }
+    }
+
+    /**
+     * Stages A–C: A-901 waits for a new door code (its last resident left), so S40, paid with an approved late arrival,
+     * does not receive the Room yet. Once staffa01 inspects A-901 and confirms its new code, the release gives S40 the
+     * code and opens their check-in inventory by itself (user decision 25/11/2026: no start button).
+     */
+    private void awaitA901Code() {
+        jdbc.update("""
+                INSERT INTO inv_door_code_task (room_id, reason, created_at)
+                SELECT r.id, 'CHECK_OUT', t.now - interval '1 day' FROM inv_room r CROSS JOIN demo_t t
+                WHERE r.code = 'A-901'
+                  AND NOT EXISTS (SELECT 1 FROM inv_door_code_task k WHERE k.room_id = r.id AND k.done_at IS NULL)
+                """);
     }
 
     /**

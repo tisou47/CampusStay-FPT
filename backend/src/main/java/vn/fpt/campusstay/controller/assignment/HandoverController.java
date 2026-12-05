@@ -50,6 +50,9 @@ class HandoverController {
             @DecimalMax(value = "99999999", message = "Enter a valid reading.") java.math.BigDecimal water, Boolean send, Boolean finalizeOnSite) {
     }
 
+    record ReplaceRequest(@Size(max = 30) String spareId) {
+    }
+
     record LateRequest(@Size(max = 100) List<HandoverDeskService.VerifyItem> items) {
     }
 
@@ -110,8 +113,10 @@ class HandoverController {
     @GetMapping("/handovers")
     HandoverDeskService.Page list(@RequestParam(required = false) String block,
             @RequestParam(required = false) String status, @RequestParam(required = false) String comparison,
-            @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer pageSize) {
-        return desk.list(block, status, comparison, PageQuery.of(page, pageSize));
+            @RequestParam(required = false) String room, @RequestParam(required = false) String q,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer pageSize) {
+        return desk.list(block, status, comparison, room, q, PageQuery.of(page, pageSize));
     }
 
     @GetMapping("/handovers/{id}")
@@ -144,6 +149,17 @@ class HandoverController {
     @PostMapping("/handovers/{id}/late")
     HandoverDeskService.Detail acceptLate(@PathVariable String id, @Valid @RequestBody LateRequest body) {
         return desk.acceptLate(id, body.items());
+    }
+
+    @GetMapping("/handovers/{id}/items/{itemId}/spares")
+    HandoverDeskService.Spares spares(@PathVariable String id, @PathVariable String itemId) {
+        return desk.spares(id, itemId);
+    }
+
+    @PostMapping("/handovers/{id}/items/{itemId}/replace")
+    HandoverDeskService.Detail replace(@PathVariable String id, @PathVariable String itemId,
+            @Valid @RequestBody ReplaceRequest body) {
+        return desk.replaceFromStore(id, itemId, body.spareId());
     }
 
     private static byte[] bytes(MultipartFile file) {

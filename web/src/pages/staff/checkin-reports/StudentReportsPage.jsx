@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowRight, CalendarClock, ChevronLeft, ChevronRight, CircleCheck, Columns3, Eye, FileText, ImageOff, Images, Lock } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarClock, ChevronLeft, ChevronRight, CircleCheck, Columns3, Eye, FileText, ImageOff, Images, Lock, Wrench } from 'lucide-react'
 import { Button, IconButton } from '@/components/ui/Button'
 import { Alert, Avatar } from '@/components/ui/Display'
 import { ErrorState } from '@/components/ui/States'
@@ -8,7 +8,8 @@ import { t, tr, tx } from '@/i18n'
 import { cx } from '@/lib/cx'
 import { formatDate, formatDateTime, formatDuration, formatNumber } from '@/lib/format'
 import { SeverityBadge, StatusBadge } from './components/Badges'
-import { useReportActions } from './components/ReportUI'
+import { MaintenanceCode } from './components/MaintenanceCode'
+import { LateMetersNote, useReportActions } from './components/ReportUI'
 import { differences, itemLabel, photoCount, signedDelta, tabOf, usePhotoCaptureConfig, useQueuePosition, useReport, useReportsBase, useShortcuts } from './checkinReports'
 
 // Staff › Check-in inventories › one student: the three reports side by side (GET /handovers/:id).
@@ -41,6 +42,26 @@ function StudentHeaderCard({ detail, severity, actions, footer }) {
               <Tag tone="neutral" dot={false}>
                 {row.status}
               </Tag>
+              {detail.createdRequests?.length > 0 && (
+                <Tag tone="warning" dot={false}>
+                  <Wrench size={12} aria-hidden="true" className="shrink-0" />
+                  <span className="inline-flex flex-wrap items-center gap-1">
+                    <span>{t('Maintenance requests: {ids}', { ids: '' })}</span>
+                    {detail.createdRequests.map((code, idx) => {
+                      const matched = (detail.items ?? []).find((x) => x.maintenanceCode === code || x.recordRequestCode === code)
+                      const isMaint = matched?.maintenanceCode === code
+                      const assigneeId = isMaint ? matched?.maintenanceAssigneeId : matched?.recordAssigneeId
+                      const assignee = isMaint ? matched?.maintenanceAssignee : matched?.recordAssignee
+                      return (
+                        <span key={code} className="inline-flex items-center">
+                          <MaintenanceCode code={code} icon={false} assigneeId={assigneeId} assignee={assignee} />
+                          {idx < detail.createdRequests.length - 1 ? ',' : ''}
+                        </span>
+                      )
+                    })}
+                  </span>
+                </Tag>
+              )}
             </div>
             <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-fg-secondary">
               {metaParts.map((part, idx) => (
@@ -152,13 +173,14 @@ function MeterBox({ label, unit, value, extra, warn }) {
 function ReportColumnCard({ kind, kicker, title, meta, to, diff, value, footer, photosTo, photoTotal }) {
   const meter = (m) => {
     const v = kind === 'base' ? m.base : kind === 'student' ? m.student : m.final
+    const delta = kind === 'student' ? m.delta : kind === 'final' ? m.finalDelta : null
     const extra =
-      kind === 'student' && m.delta != null
-        ? t('{delta} vs. the record', { delta: signedDelta(m.delta, m.unit) })
+      delta != null
+        ? t('{delta} vs. the record', { delta: signedDelta(delta, m.unit) })
         : kind === 'base' && m.baseAt
           ? formatDate(m.baseAt)
           : null
-    return <MeterBox key={m.key} label={m.label} unit={m.unit} value={v} extra={extra} warn={kind !== 'base' && m.isDiff} />
+    return <MeterBox key={m.key} label={m.label} unit={m.unit} value={v} extra={extra} warn={kind === 'student' && m.isDiff} />
   }
   return (
     <section className={cx('flex h-full min-w-0 flex-col gap-3 rounded-lg border bg-surface p-4', ACCENT[kind])}>
@@ -177,20 +199,52 @@ function ReportColumnCard({ kind, kicker, title, meta, to, diff, value, footer, 
       </header>
       <div className="grid grid-cols-2 gap-2">{diff.meters.map(meter)}</div>
       <ul className="flex flex-col">
-        {diff.items.map((i) => (
-          <li
-            key={i.key}
-            className={cx(
-              'flex items-center justify-between gap-2 border-b border-line py-2 last:border-b-0',
-              kind !== 'base' && i.isDiff && '-mx-2 border-l-2 border-l-amber-500 bg-warning-bg/40 px-2',
-            )}
-          >
-            <span className="min-w-0 truncate text-sm text-fg" title={itemLabel(i.raw)}>
-              {itemLabel(i.raw)}
-            </span>
-            <StatusBadge value={value(i)} />
-          </li>
-        ))}
+        {diff.items.map((i) => {
+          // Report 1: the request it opened on the item (repaired → Good, with when); the Final: the item's request.
+          const base = kind === 'base'
+          const mCode = base ? i.raw?.recordRequestCode : kind === 'final' ? i.raw?.maintenanceCode : null
+          const mRepairedAt = base ? i.raw?.recordRepairedAt : kind === 'final' ? i.raw?.maintenanceRepairedAt : null
+          const mCond = base ? (i.repaired ? 'Good' : null) : kind === 'final' ? i.raw?.maintenanceCondition : null
+          const mStatus = base ? i.raw?.recordRequestStatus : i.raw?.maintenanceStatus
+          const mFixed = base ? i.repaired : Boolean(mRepairedAt) || mStatus === 'Closed'
+          return (
+            <li
+              key={i.key}
+              className={cx(
+                'flex flex-col gap-1 border-b border-line py-2 last:border-b-0',
+                (kind === 'student' ? i.isDiff : kind === 'final' && i.finalDiff) && '-mx-2 border-l-2 border-l-amber-500 bg-warning-bg/40 px-2',
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate text-sm text-fg" title={itemLabel(i.raw)}>
+                  {itemLabel(i.raw)}
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <StatusBadge value={value(i)} />
+                  {mFixed && mCond && mCond !== value(i) && (
+                    <>
+                      <ArrowRight size={12} aria-hidden="true" className="text-fg-tertiary" />
+                      <StatusBadge value={mCond} />
+                    </>
+                  )}
+                </div>
+              </div>
+              {mCode && (
+                <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-fg-secondary">
+                  <span className="inline-flex items-center gap-1">
+                    <MaintenanceCode
+                      code={mCode}
+                      assigneeId={base ? (i.raw?.recordAssigneeId ?? (i.raw?.maintenanceCode === mCode ? i.raw?.maintenanceAssigneeId : null)) : i.raw?.maintenanceAssigneeId}
+                      assignee={base ? (i.raw?.recordAssignee ?? (i.raw?.maintenanceCode === mCode ? i.raw?.maintenanceAssignee : null)) : i.raw?.maintenanceAssignee}
+                    />
+                    <span>· {mFixed ? t('Repaired') : tr(mStatus ?? 'In progress')}</span>
+                  </span>
+                  {mRepairedAt && <span className="tabular-nums">{formatDateTime(mRepairedAt)}</span>}
+                </div>
+              )}
+            </li>
+          )
+        })}
       </ul>
       <footer className="mt-auto flex items-center gap-1.5 border-t border-line pt-3 text-xs text-fg-secondary">
         {photosTo && photoTotal > 0 ? (
@@ -257,18 +311,24 @@ export default function StudentReportsPage() {
   })
 
   const tabLabel = tabOf(position.from).label
+  const backUrl = `${base}?tab=${position.from}`
   const breadcrumb = (
-    <nav aria-label={t('Breadcrumb')} className="flex flex-wrap items-center gap-1.5 text-sm text-fg-secondary">
-      <Link to={base} className="hover:text-fg-brand">
-        {t('Check-in inventories')}
-      </Link>
-      <span aria-hidden="true">/</span>
-      <Link to={`${base}?tab=${position.from}`} className="hover:text-fg-brand">
-        {t(tabLabel)}
-      </Link>
-      <span aria-hidden="true">/</span>
-      <span className="text-fg">{detail?.row?.studentName ?? '…'}</span>
-    </nav>
+    <div className="flex flex-wrap items-center gap-3">
+      <Button variant="secondary" size="sm" icon={ArrowLeft} to={backUrl}>
+        {t('Back')}
+      </Button>
+      <nav aria-label={t('Breadcrumb')} className="flex flex-wrap items-center gap-1.5 text-sm text-fg-secondary">
+        <Link to={base} className="hover:text-fg-brand">
+          {t('Check-in inventories')}
+        </Link>
+        <span aria-hidden="true">/</span>
+        <Link to={backUrl} className="hover:text-fg-brand">
+          {t(tabLabel)}
+        </Link>
+        <span aria-hidden="true">/</span>
+        <span className="text-fg">{detail?.row?.studentName ?? '…'}</span>
+      </nav>
+    </div>
   )
 
   return (
@@ -350,6 +410,7 @@ export default function StudentReportsPage() {
             }
           />
           <DiffSummaryStrip diff={diff} hideMatch={detail.row.status === 'Final'} />
+          {detail.metersFromReportOne && <LateMetersNote detail={detail} />}
           {detail.lateNote && (
             <Alert type="info" title="Late report from the student">
               {detail.lateNote}
@@ -369,7 +430,7 @@ export default function StudentReportsPage() {
               meta={detail.electricity?.baselineAt ? t('Recorded {date}', { date: formatDateTime(detail.electricity.baselineAt) }) : t('Recorded before check-in')}
               to={`${here}/report/1${from}`}
               diff={diff}
-              value={(i) => i.base}
+              value={(i) => (i.repaired ? i.baseMade : i.base)}
               footer="Recorded as text · no photos"
             />
             <ReportColumnCard

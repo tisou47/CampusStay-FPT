@@ -43,6 +43,9 @@ Future<void> openLink(BuildContext context, String? link) async {
     'invoices' when p.length > 2 && at(2) == 'pay' => InvoiceScreen(id: at(1)),
     'invoices' when p.length > 1 => InvoiceDetailScreen(id: at(1)),
     'requests' when at(1) == 'maintenance' && at(2) == 'new' => const NewMaintenanceScreen(),
+    // A maintenance notification (`/student/requests?request=MR-…`) opens that request, as on the web.
+    'requests' when p.length == 1 && (uri.queryParameters['request'] ?? '').isNotEmpty =>
+      MaintenanceScreen(id: uri.queryParameters['request']!),
     'requests' when at(1) == 'room-change' => const NewRoomChangeScreen(),
     'requests' when at(1) == 'swap' && at(2) == 'invitations' && p.length > 3 => SwapInvitationScreen(id: at(3)),
     'requests' when at(1) == 'swap' => const SwapScreen(),

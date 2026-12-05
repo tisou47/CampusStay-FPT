@@ -115,8 +115,23 @@ class CheckOutCharges {
         Map<Long, String> start = new HashMap<>();
         Map<Long, Boolean> pre = new HashMap<>();
         jdbc.sql("""
-                SELECT i.furniture_item_id, coalesce(i.verified_condition, i.condition, i.baseline_condition) AS c,
-                       i.pre_existing
+                SELECT i.furniture_item_id,
+                       CASE WHEN EXISTS (
+                           SELECT 1 FROM mnt_request mr
+                           WHERE mr.furniture_item_id = i.furniture_item_id
+                             AND mr.reported_at >= h.opened_at
+                             AND mr.status IN ('RESOLVED', 'CLOSED')
+                       ) OR (i.baseline_repaired_at IS NOT NULL
+                           AND coalesce(i.verified_condition, i.condition, i.baseline_condition) = i.baseline_condition)
+                       THEN 'GOOD' ELSE coalesce(i.verified_condition, i.condition, i.baseline_condition) END AS c,
+                       CASE WHEN EXISTS (
+                           SELECT 1 FROM mnt_request mr
+                           WHERE mr.furniture_item_id = i.furniture_item_id
+                             AND mr.reported_at >= h.opened_at
+                             AND mr.status IN ('RESOLVED', 'CLOSED')
+                       ) OR (i.baseline_repaired_at IS NOT NULL
+                           AND coalesce(i.verified_condition, i.condition, i.baseline_condition) = i.baseline_condition)
+                       THEN FALSE ELSE i.pre_existing END AS pre_existing
                 FROM asg_handover_item i JOIN asg_handover h ON h.id = i.handover_id
                 WHERE h.allocation_id = :a AND h.status = 'FINAL'
                 """).param("a", allocationId).query((rs, i) -> {

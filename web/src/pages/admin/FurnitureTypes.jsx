@@ -27,7 +27,7 @@ const toPrice = (s) => {
   return digits ? Number(digits) : null
 }
 
-function EditDrawer({ item, categories, uses, onClose }) {
+function EditDrawer({ item, categories, uses, maintenanceCategories = [], maintenanceLocations = [], onClose }) {
   const { notify } = useToast()
   const isNew = !item.id
   const [form, setForm] = useState({
@@ -39,11 +39,19 @@ function EditDrawer({ item, categories, uses, onClose }) {
     status: item.status ?? 'Active',
     use: item.use ?? '',
     price: item.price != null ? formatNumber(item.price) : '',
+    maintenanceCategories: item.maintenanceCategories ?? ['Other'],
+    maintenanceLocation: item.maintenanceLocation ?? maintenanceLocations[0] ?? 'Sleeping and study area',
   })
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const toggleMaintCat = (cat) =>
+    setForm((f) => {
+      const has = f.maintenanceCategories.includes(cat)
+      const next = has ? f.maintenanceCategories.filter((x) => x !== cat) : [...f.maintenanceCategories, cat]
+      return { ...f, maintenanceCategories: next }
+    })
   const body = () => ({ ...form, use: form.use || undefined, price: toPrice(form.price) })
   const save = useMutation(() => (isNew ? api.admin.furnitureTypes.create(body()) : api.admin.furnitureTypes.update(item.id, body())), {
-    invalidates: ['admin-furniture-types', 'admin-requirements'],
+    invalidates: ['admin-furniture-types', 'admin-requirements', 'maintenance-options'],
     onSuccess: () => {
       notify({ title: t('{name} saved', { name: form.name.trim() }), message: isNew ? 'Register its items in Manager › Furniture.' : 'Changes are written to the audit log.' })
       onClose()
@@ -104,6 +112,36 @@ function EditDrawer({ item, categories, uses, onClose }) {
         checked={form.definesClass}
         onChange={(e) => setForm((x) => ({ ...x, definesClass: e.target.checked }))}
       />
+      {maintenanceCategories.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-lg border border-line bg-subtle/40 p-3.5">
+          <div className="flex flex-col gap-1">
+            <span className="text-base font-medium text-fg">{t('Maintenance request categories')}</span>
+            <span className="text-sm text-fg-secondary">{t('Which categories show this item when a student submits a maintenance request.')}</span>
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            {maintenanceCategories.map((c) => (
+              <Checkbox
+                key={c}
+                label={tr(c)}
+                checked={form.maintenanceCategories.includes(c)}
+                onChange={() => toggleMaintCat(c)}
+              />
+            ))}
+          </div>
+          {maintenanceLocations.length > 0 && (
+            <Field label="Default area in room" helper="Auto-filled on the student form when this item is selected.">
+              {(id) => (
+                <Select
+                  id={id}
+                  value={form.maintenanceLocation}
+                  onChange={set('maintenanceLocation')}
+                  options={maintenanceLocations.map((l) => ({ value: l, label: tr(l) }))}
+                />
+              )}
+            </Field>
+          )}
+        </div>
+      )}
     </Drawer>
   )
 }
@@ -223,6 +261,7 @@ export default function FurnitureTypes() {
             <Th className="w-24">Code</Th>
             <Th>Name</Th>
             <Th className="w-32">Category</Th>
+            <Th className="w-52">Maintenance categories</Th>
             <Th className="w-28">Used by</Th>
             <Th className="w-48">Role</Th>
             <Th className="w-36" align="right">
@@ -238,7 +277,7 @@ export default function FurnitureTypes() {
           </tr>
         </THead>
         <TBody>
-          <TableStatus query={query} colSpan={9} rows={items} emptyIcon={Package} emptyTitle="No furniture types yet" />
+          <TableStatus query={query} colSpan={10} rows={items} emptyIcon={Package} emptyTitle="No furniture types yet" />
           {items.map((x) => (
             <Tr key={x.id} className="[&>td]:h-12">
               <Td className="font-medium">{x.code}</Td>
@@ -249,6 +288,13 @@ export default function FurnitureTypes() {
                 </div>
               </Td>
               <Td>{tr(x.category)}</Td>
+              <Td>
+                <div className="flex flex-wrap gap-1">
+                  {(x.maintenanceCategories ?? []).map((mc) => (
+                    <Tag key={mc}>{tr(mc)}</Tag>
+                  ))}
+                </div>
+              </Td>
               <Td>{x.use === 'Shared' ? <Tag tone="info">Shared</Tag> : <Tag>Personal</Tag>}</Td>
               <Td>{x.definesClass ? <Tag tone="brand">Defines the room tier</Tag> : <Tag>Standard</Tag>}</Td>
               <Td align="right" className="tabular">
@@ -269,7 +315,17 @@ export default function FurnitureTypes() {
           ))}
         </TBody>
       </Table>
-      {editing && <EditDrawer key={editing.id ?? 'new'} item={editing} categories={query.data?.categories ?? []} uses={query.data?.uses ?? ['Personal', 'Shared']} onClose={() => setEditing(null)} />}
+      {editing && (
+        <EditDrawer
+          key={editing.id ?? 'new'}
+          item={editing}
+          categories={query.data?.categories ?? []}
+          uses={query.data?.uses ?? ['Personal', 'Shared']}
+          maintenanceCategories={query.data?.maintenanceCategories ?? []}
+          maintenanceLocations={query.data?.maintenanceLocations ?? []}
+          onClose={() => setEditing(null)}
+        />
+      )}
       {levels && <ConditionsDrawer conditions={conditions} onClose={() => setLevels(false)} />}
     </>
   )

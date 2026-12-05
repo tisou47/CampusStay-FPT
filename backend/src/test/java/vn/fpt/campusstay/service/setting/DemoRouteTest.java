@@ -11,9 +11,9 @@ import org.junit.jupiter.api.Test;
 class DemoRouteTest {
 
     @Test
-    void readsSeventeenSteps() {
+    void readsEighteenSteps() {
         List<DemoRoute.Row> rows = DemoRoute.read();
-        assertThat(rows).hasSize(17);
+        assertThat(rows).hasSize(18);
         DemoRoute.Row m7 = rows.get(7);
         assertThat(m7.step()).isEqualTo(8);
         assertThat(m7.kind()).isEqualTo("milestone");

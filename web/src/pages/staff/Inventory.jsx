@@ -7,7 +7,7 @@ import { useSession } from '@/app/session'
 import { useToast } from '@/app/toast'
 import { Button, IconButton } from '@/components/ui/Button'
 import { Alert, Note } from '@/components/ui/Display'
-import { Field, FilterSelect, SearchInput, Select, Textarea } from '@/components/ui/Field'
+import { Field, SearchInput, Select, Textarea } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Overlay'
 import { EmptyBlock, QueryState } from '@/components/ui/States'
 import { Tag } from '@/components/ui/Tag'
@@ -19,6 +19,7 @@ import { useRoleBase } from '@/lib/useRoleBase'
 import { saveXlsx } from '@/lib/xlsx'
 import { inventoryWorkbook } from './inventoryWorkbook'
 import { DoorCodeButton } from './inventory/DoorCodeButton'
+import { RoomReportList, useRoomReports } from './inventory/RoomReports'
 import { t, tr } from '@/i18n'
 
 // SCR-INV-10 Room and Bed Inventory (Figma 37:2075). Shared with the Manager portal.
@@ -459,6 +460,11 @@ function RoomProfile({ room, termId, prev, next, onStep, onSetOutOfService, onMa
   const residents = residentsOf(room)
   const oos = room.outOfService
   const where = t('Block {code} · Floor {n}', { code: room.block, n: room.floor })
+  // The students' reports open under their Bed (one Bed at a time); Reports below keeps the room's own inspections.
+  const reports = useRoomReports(room.code)
+  const roomOnly = { rows: reports.rows.filter((r) => !r.studentCode), loading: reports.loading }
+  const [openBed, setOpenBed] = useState(null)
+  useEffect(() => setOpenBed(null), [room.code])
 
   return (
     <article aria-label={t('Room {code} details', { code: room.code })} className="flex min-w-0 flex-col gap-5 rounded-lg border border-line bg-surface p-6 max-[720px]:p-4">
@@ -546,29 +552,65 @@ function RoomProfile({ room, termId, prev, next, onStep, onSetOutOfService, onMa
       </dl>
       {oos?.note && <Alert title="Note">{oos.note}</Alert>}
 
+      {/* A Bed with a student opens like an accordion, one at a time (user decision 26/11/2026): it lists only that
+          student's reports (their check-in inventory, and any other), so the panel keeps its size. */}
       <Section id="inventory-beds" title="Beds">
         <ul className="flex flex-col gap-2">
-          {room.beds.map((bed) => (
-            <li key={bed.id} className={cx('flex items-center gap-3 rounded-lg border px-3 py-2.5', bed.occupant ? 'border-line' : 'border-dashed border-line-strong bg-gray-25')}>
-              <span aria-hidden="true" className={cx('flex size-9 shrink-0 items-center justify-center rounded-md border text-base font-semibold', bedLook[bed.state])}>
-                {bedLetter(bed.id)}
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className={cx('text-base font-semibold break-words', bed.occupant ? 'text-fg' : 'text-fg-secondary')}>
-                  {bed.occupant ? bed.occupant.name : oos ? t('No occupant') : t('Available')}
+          {room.beds.map((bed) => {
+            const code = bed.occupant?.studentCode
+            const mine = code ? reports.rows.filter((r) => r.studentCode === code) : []
+            const open = Boolean(code) && openBed === bed.id
+            const head = (
+              <>
+                <span aria-hidden="true" className={cx('flex size-9 shrink-0 items-center justify-center rounded-md border text-base font-semibold', bedLook[bed.state])}>
+                  {bedLetter(bed.id)}
                 </span>
-                <span className="text-sm text-fg-tertiary tabular">
-                  {bed.id}
-                  {bed.occupant ? ` · ${bed.occupant.studentCode}` : ''}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className={cx('text-base font-semibold break-words', bed.occupant ? 'text-fg' : 'text-fg-secondary')}>
+                    {bed.occupant ? bed.occupant.name : oos ? t('No occupant') : t('Available')}
+                  </span>
+                  <span className="text-sm text-fg-tertiary tabular">
+                    {bed.id}
+                    {code ? ` · ${code}` : ''}
+                    {code ? ` · ${t('{n} reports', { n: formatNumber(mine.length) })}` : ''}
+                  </span>
                 </span>
-              </span>
-              <Tag tone={bedTone[bed.state]} dot={false}>
-                {t(bedLabel[bed.state] ?? bed.state)}
-              </Tag>
-            </li>
-          ))}
+                <Tag tone={bedTone[bed.state]} dot={false}>
+                  {t(bedLabel[bed.state] ?? bed.state)}
+                </Tag>
+              </>
+            )
+            return (
+              <li key={bed.id} className={cx('rounded-lg border', bed.occupant ? 'border-line' : 'border-dashed border-line-strong bg-gray-25')}>
+                {code ? (
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setOpenBed(open ? null : bed.id)}
+                    className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-subtle/60"
+                  >
+                    {head}
+                    <ChevronDown size={16} aria-hidden="true" className={cx('shrink-0 text-fg-tertiary transition-transform', open && 'rotate-180')} />
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-3 px-3 py-2.5">{head}</div>
+                )}
+                {open && (
+                  <div className="border-t border-line px-3 py-2.5">
+                    {mine.length || reports.loading ? (
+                      <RoomReportList rows={mine} loading={reports.loading} className="max-h-60" />
+                    ) : (
+                      <p className="text-sm text-fg-tertiary">{t('No report from this student yet: the check-in inventory appears here once it is opened.')}</p>
+                    )}
+                  </div>
+                )}
+              </li>
+            )
+          })}
         </ul>
       </Section>
+
+      <RoomReports reports={roomOnly} />
 
       <Section id="inventory-operations" title="Operations">
         <div className="flex flex-wrap gap-2">
@@ -591,6 +633,19 @@ function RoomProfile({ room, termId, prev, next, onStep, onSetOutOfService, onMa
   )
 }
 
+
+/**
+ * The room's own reports (report 1, other inspections) and the inventories of students no longer in its Beds, newest
+ * first; a current resident's reports are under their Bed.
+ */
+function RoomReports({ reports }) {
+  const { rows, loading } = reports
+  return (
+    <Section id="inventory-reports" title="Room inspection reports" aside={rows.length > 0 && <span className="text-sm text-fg-tertiary tabular">{formatNumber(rows.length)}</span>}>
+      <RoomReportList rows={rows} loading={loading} />
+    </Section>
+  )
+}
 function OutOfServiceModal({ room, reasons, onClose }) {
   const { notify } = useToast()
   const [reason, setReason] = useState(reasons[0] ?? '')
@@ -691,15 +746,16 @@ export default function Inventory() {
 
   // Search looks through every floor of the Block: room code, student name or code.
   const q = search.trim().toLowerCase()
+  const grouped = Boolean(q)
   const blockFloors = useQuery(
     ['inventory', 'block-floors', term?.id, block],
     ({ signal }) => api.inventory.floors({ termId: term?.id, block }, { signal }),
-    { enabled: Boolean(q && block) },
+    { enabled: Boolean(grouped && block) },
   )
   const matches = (r) =>
     r.code.toLowerCase().includes(q) || r.beds.some((b) => b.occupant && (b.occupant.name.toLowerCase().includes(q) || String(b.occupant.studentCode).toLowerCase().includes(q)))
-  const found = q ? (blockFloors.data?.items ?? []).map((f) => ({ floor: f.floor, rooms: (f.data.rooms ?? []).filter((r) => matches(r) && passes(r)) })).filter((f) => f.rooms.length) : []
-  const visible = q ? found.flatMap((f) => f.rooms) : rooms.filter(passes)
+  const found = grouped ? (blockFloors.data?.items ?? []).map((f) => ({ floor: f.floor, rooms: (f.data.rooms ?? []).filter((r) => matches(r) && passes(r)) })).filter((f) => f.rooms.length) : []
+  const visible = grouped ? found.flatMap((f) => f.rooms) : rooms.filter(passes)
   const room = visible.find((r) => r.code === selected) ?? visible.find((r) => r.outOfService) ?? visible[0]
   const at = room ? visible.indexOf(room) : -1
 
@@ -793,19 +849,8 @@ export default function Inventory() {
         <div className="flex min-w-0 items-center gap-3">
           <h1 className="text-h1 font-bold tracking-tight whitespace-nowrap text-fg">{t('Rooms and beds')}</h1>
           <InfoTip label={t('Rooms and beds in your scope. Click a room to see its details on the right.')} size={16} side="bottom" align="start" />
-          {/* The top bar already picks the Block; this picker only shows when the top bar is on every Block. */}
-          {blocks.length > 1 && (
-            <FilterSelect
-              aria-label={t('Block')}
-              value={block ?? ''}
-              onChange={(val) => {
-                const b = blocks.find((x) => x.block === val)
-                setBlock(b.block)
-                goFloor(b.floors[0])
-              }}
-              options={blocks.map((b) => ({ value: b.block, label: t('Block {code}', { code: b.block }) }))}
-            />
-          )}
+          {/* The Block comes from the top bar's Block filter (no second picker here); on every Block the page shows
+              the first one until the top bar picks another. */}
         </div>
         <div className="flex flex-wrap items-center gap-2 max-[720px]:w-full">
           <SearchInput
@@ -866,7 +911,7 @@ export default function Inventory() {
             <span>{t('Status')}</span>
           </div>
           <div className="min-h-0 overflow-y-auto [scrollbar-width:thin]">
-            {q ? (
+            {grouped ? (
               <QueryState query={blockFloors} isEmpty={() => found.length === 0} empty={noMatch}>
                 {() =>
                   found.map((f) => (
