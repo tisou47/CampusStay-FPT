@@ -122,10 +122,6 @@ export const backOffice = {
             label: 'Moves',
             icon: Repeat,
             to: '/staff/room-changes',
-            tabs: [
-              { label: 'Room changes and swaps', to: '/staff/room-changes' },
-              { label: 'Room transfers', to: '/staff/moves' },
-            ],
           },
         ],
       },
@@ -200,10 +196,6 @@ export const backOffice = {
             label: 'Moves',
             icon: Repeat,
             to: '/manager/room-changes',
-            tabs: [
-              { label: 'Room changes and swaps', to: '/manager/room-changes' },
-              { label: 'Room transfers', to: '/manager/moves' },
-            ],
           },
         ],
       },

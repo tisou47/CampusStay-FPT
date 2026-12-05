@@ -16,12 +16,11 @@ import vn.fpt.campusstay.event.NextTermRequestDecided;
 import vn.fpt.campusstay.event.RenewalWorkUndecided;
 import vn.fpt.campusstay.event.RoundResultsDue;
 import vn.fpt.campusstay.event.RequestsWindowOpened;
-import vn.fpt.campusstay.event.ResidentMoved;
 import vn.fpt.campusstay.service.auth.UserDirectory;
 
 /**
  * The Term transition (spec §10): the requests window (where a continuing resident stays, the last Term of a Stay),
- * consents asked, next-Term requests decided, a next-Term Bed released, the end-of-stay notice, an operational move
+ * consents asked, next-Term requests decided, a next-Term Bed released, the end-of-stay notice
  * and the Managers' alert before the decision deadline. In-app (and push); a released Bed and the end-of-stay notice
  * also go by email, in the student's language. Same transaction as the change.
  */
@@ -92,12 +91,6 @@ class RenewalNotificationListener {
                 "held", NumberFormat.getIntegerInstance(Locale.US).format(e.held()) + " VND"));
         notifier.notify(e.studentId(), "END_OF_STAY_NOTICE", values, "/student/room");
         email(e.studentId(), "END_OF_STAY_NOTICE", values, null);
-    }
-
-    @AfterCommit
-    void on(ResidentMoved e) {
-        notifier.notify(e.studentId(), "RESIDENT_MOVED", Map.of("room", e.room(), "bed", e.bed(), "reason", e.reason()),
-                "/student/room");
     }
 
     @AfterCommit

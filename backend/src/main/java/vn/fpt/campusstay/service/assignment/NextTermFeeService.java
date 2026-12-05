@@ -39,7 +39,7 @@ import vn.fpt.campusstay.service.setting.FeePolicy;
  * continuing resident = 100 % of the next Term's price of the Bed's Room Type × the Room's Room Class in that Term
  * (no Deposit; the Utility Deposit stays held). Possible only once filing has closed, no next-Term request is open
  * and the enrolled list was reconciled. Leavers then receive their end-of-stay notice. Next-Term Beds are frozen from
- * here on (D-31): only a Manager moves a student, through an operational move.
+ * here on (D-31): nobody moves a student any more (ADR-34).
  */
 @Service
 public class NextTermFeeService {

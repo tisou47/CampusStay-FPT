@@ -26,8 +26,10 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import vn.fpt.campusstay.service.assignment.DoorCodeRelease;
+import vn.fpt.campusstay.service.assignment.Moves;
 import vn.fpt.campusstay.service.assignment.RenewalService;
 
 /**
@@ -55,6 +57,12 @@ class RenewalIT {
 
     @Autowired
     DoorCodeRelease release;
+
+    @Autowired
+    Moves moves;
+
+    @Autowired
+    TransactionTemplate tx;
 
     ApplyFlow flow;
     StayFlow stay;
@@ -295,10 +303,13 @@ class RenewalIT {
         renewals.openDue();
         String manager = bearer(mvc, MANAGER_A);
         String staff = bearer(mvc, STAFF_A);
-        // Student 12 moves to A-210 for the next Term (a Manager's move of the next-Term Bed).
-        String moved = renewal.allocationOf(12, next);
-        postJson("/operational-moves", manager, "{\"allocationId\":\"%s\",\"bedId\":\"A-210-A\",\"reason\":\"Safety\"}"
-                .formatted(moved)).andExpect(status().isOk());
+        // Student 12 moves to A-210 for the next Term (as an approved room change does).
+        long moved = Long.parseLong(renewal.allocationOf(12, next));
+        long bed = jdbc.sql("""
+                SELECT b.id FROM inv_bed b JOIN inv_room r ON r.id = b.room_id WHERE r.code = 'A-210' AND b.label = 'A'
+                """)
+                .query(Long.class).single();
+        tx.executeWithoutResult(s -> moves.move(moved, bed, "ROOM_CHANGE", stay.userId(MANAGER_A)));
         renewal.milestone("requests_close_at", "-1 minute");
         renewals.closeDue();
         reconcile(manager, RenewalFlow.enrolled("SE190011", "SE190012", "SE190013")).andExpect(status().isOk());

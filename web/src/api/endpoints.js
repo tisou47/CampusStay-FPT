@@ -183,13 +183,6 @@ export const api = {
     /** Leavers, movers and Rooms whose residents change between two Terms. */
     turnover: g('/turnover'),
   },
-  /** Operational moves during a Term (spec §6.13): nothing is charged. */
-  operationalMoves: {
-    /** { allocationId } or { q: student code } → the student, free Beds, reasons. */
-    options: g('/operational-moves/options'),
-    move: (body) => http.post('/operational-moves', body),
-    list: g('/operational-moves'),
-  },
   /** Enrollment reconciliation of a Term (spec §6.12). */
   reconciliations: {
     overview: g('/reconciliations'),

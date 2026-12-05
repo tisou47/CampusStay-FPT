@@ -28,8 +28,6 @@ public enum Permission {
     PROCESS_MAINTENANCE("Process Maintenance Requests", Role.STAFF, Role.MANAGER),
     DECIDE_ROOM_CHANGES("Decide next-Term requests: room changes, swaps, extensions (Staff inside"
             + " their Blocks)", Role.STAFF, Role.MANAGER),
-    MOVE_RESIDENTS("Move residents during a Term for an operational reason (Staff inside their Blocks)", Role.STAFF,
-            Role.MANAGER),
     ISSUE_TERM_FEES("Issue the next-Term room fees", Role.MANAGER),
     RECONCILE_ENROLLMENT("Reconcile the enrolled list with residents and applicants", Role.MANAGER),
     DECIDE_REFUNDS("Decide refunds", Role.MANAGER),

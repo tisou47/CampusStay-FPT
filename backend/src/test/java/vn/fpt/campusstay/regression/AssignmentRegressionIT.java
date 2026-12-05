@@ -152,25 +152,6 @@ class AssignmentRegressionIT {
                 .formatted(n)).andExpect(status().isOk())), "$.id");
     }
 
-    /** TC-ASG-066 (Wave 1 regression): BE-ASG-05: a resident with an overdue termination cannot be moved (which would hand them a new Room). */
-    @Test
-    void beAsg05_moveRefusedWhileTerminationOverdue() throws Exception {
-        terminate(11, "A-107");
-        jdbc.sql("""
-                UPDATE asg_termination SET status = 'OVERDUE', overdue_at = now() WHERE allocation_id IN (
-                    SELECT a.id FROM asg_allocation a JOIN auth_user u ON u.id = a.student_id WHERE u.email = :e)
-                """).param("e", RegressionSupport.student(11)).update();
-        String allocation = jdbc.sql("""
-                SELECT a.id::text FROM asg_allocation a JOIN auth_user u ON u.id = a.student_id
-                WHERE u.email = :e AND a.status = 'ACTIVE'
-                """).param("e", RegressionSupport.student(11)).query(String.class).single();
-        var res = r.postJson("/operational-moves", r.bearer(vn.fpt.campusstay.TestAuth.STAFF_A), """
-                {"allocationId":"%s","bedId":"A-108-A","reason":"Room unusable","fromElectricity":120.5,"fromWater":10,
-                 "toElectricity":340,"toWater":22}""".formatted(allocation)).andReturn().getResponse();
-        assertThat(res.getStatus()).as("move of a resident with an OVERDUE termination: " + res.getContentAsString())
-                .isEqualTo(409);
-    }
-
     /** TC-ASG-067 (Wave 1 regression): BE-ASG-07: cancelling a termination keeps a check-out that was pending for another reason. */
     @Test
     void beAsg07_cancelledTerminationKeepsEarlierCheckOut() throws Exception {
