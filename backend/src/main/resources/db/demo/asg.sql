@@ -311,7 +311,7 @@ WHERE h.scenario = 'S45';
 
 -- ---------- check-in week (D): Term N+1 receives its residents ----------
 -- Continuing residents on the same Bed live in N+1 from the check-in start (code released automatically, no
--- inventory) and their Term N Allocation ended then; S12 moves to A-603 and files an inventory there (READY).
+-- inventory) and their Term N Allocation ended then; S12 moves to A-606 and files an inventory there (READY).
 UPDATE asg_allocation n SET status = 'ENDED', ended_at = (t.x_ci_start + TIME '08:00') AT TIME ZONE 'Asia/Ho_Chi_Minh',
                             end_reason = 'TERM_END'
 FROM demo_res d CROSS JOIN demo_t t

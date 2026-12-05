@@ -89,7 +89,7 @@ WHERE s.student_code IN ('SE210001', 'SE210002', 'SE210003', 'SE210004', 'SE2100
 -- Rooms the scenarios use: nobody else lives there in Term N, and no new student gets them in N+1.
 CREATE TEMP TABLE demo_rooms ON COMMIT DROP AS
 SELECT r.id AS room_id, r.code FROM inv_room r
-WHERE r.code IN ('A-501', 'A-502', 'A-503', 'A-505', 'A-506', 'A-507', 'A-508', 'A-509', 'A-603', 'A-605', 'A-701',
+WHERE r.code IN ('A-501', 'A-502', 'A-503', 'A-505', 'A-506', 'A-507', 'A-508', 'A-509', 'A-606', 'A-605', 'A-701',
                  'A-702', 'A-703', 'A-704', 'A-705', 'A-801', 'A-802', 'A-803', 'E-501');
 
 
@@ -195,11 +195,11 @@ FROM demo_t t WHERE t.stage IN ('B', 'C', 'D') AND r.fee = 'UNPAID';
 
 UPDATE demo_res r SET fee = 'PAID' FROM demo_t t WHERE t.stage IN ('C', 'D') AND r.fee = 'CLAIMED';
 
--- The next-Term Bed: the same one, except the approved room change of S12 (B, C, D) to A-603 and the approved swap
+-- The next-Term Bed: the same one, except the approved room change of S12 (B, C, D) to A-606 and the approved swap
 -- of S14 (B, C, D), whose two students exchange their Beds.
 UPDATE demo_res r SET x_bed_id = CASE
     WHEN r.scenario = 'S12' AND t.stage IN ('B', 'C', 'D')
-        THEN (SELECT b.id FROM inv_bed b JOIN inv_room ro ON ro.id = b.room_id WHERE ro.code = 'A-603' AND b.label = 'A')
+        THEN (SELECT b.id FROM inv_bed b JOIN inv_room ro ON ro.id = b.room_id WHERE ro.code = 'A-606' AND b.label = 'A')
     WHEN r.scenario = 'S14' AND t.stage IN ('B', 'C', 'D')
         THEN (SELECT o.bed_id FROM demo_res o WHERE o.scenario = 'S14' AND o.student_id <> r.student_id)
     ELSE r.bed_id END
@@ -383,7 +383,7 @@ SELECT r.id AS room_id,
 FROM inv_room r LEFT JOIN demo_util_room u ON u.room_id = r.id
 GROUP BY r.id;
 
--- Every new student who keeps a Bed of N+1 (and S12, who moves to A-603) and the state of their check-in inventory.
+-- Every new student who keeps a Bed of N+1 (and S12, who moves to A-606) and the state of their check-in inventory.
 -- Named cases (D1-D9) are the first student of nine Rooms of Block A; the others are spread by hash:
 --   OPENED      code received on the check-in day, nothing filed yet (READY and AUTO become OPENED below)
 --   DRAFT       started, due at the end of the check-in period
@@ -428,7 +428,7 @@ WHERE c.room_id = (SELECT room_id FROM demo_checkin WHERE named = 8);
 -- Staff hold every Room's door code, so report 1 always covers the Room (no "not reachable"): D9 filed a matching
 -- inventory that is final.
 UPDATE demo_checkin SET state = 'MATCHED' WHERE state = 'NO_RECORD';
--- Everyone in the three clean demo rooms (D1's room, S12's A-603, and the extra READY room in Block A) starts READY from scratch (no handover yet).
+-- Everyone in the three clean demo rooms (D1's room, S12's A-606, and the extra READY room in Block A) starts READY from scratch (no handover yet).
 UPDATE demo_checkin c SET state = 'READY'
 WHERE c.room_id IN (
     SELECT room_id FROM demo_checkin WHERE named = 1 OR scenario = 'S12'
