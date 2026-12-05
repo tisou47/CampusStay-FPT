@@ -282,7 +282,6 @@ class WeekScheduleIT {
         assertThat(StaffActivityService.handleOf("/check-in")).isEqualTo("DESK");
         assertThat(StaffActivityService.handleOf("/family-day-visitors/7/check-in")).isEqualTo("FAMILY_DAY");
         assertThat(StaffActivityService.handleOf("/door-codes/A-201/confirm")).isEqualTo("ROOMS");
-        assertThat(StaffActivityService.handleOf("/operational-moves")).isEqualTo("ROOM_CHANGES");
         assertThat(StaffActivityService.handleOf("/next-term-requests/decision")).isEqualTo("NEXT_TERM");
         assertThat(StaffActivityService.handleOf("/meter-periods/3/close")).isEqualTo("METER_READINGS");
         assertThat(StaffActivityService.handleOf("/announcements")).isNull();

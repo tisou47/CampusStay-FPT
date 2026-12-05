@@ -259,7 +259,7 @@ Staff see their Blocks, Managers every Block (C-43).
 - `GET /next-term-requests?termId&block&kind` → `{ items: [{ kind, id, student, studentCode, summary, status, submittedAt, dueAt, crossBlock }], total, window }` · `POST /next-term-requests/decision` `{ items: [{ kind, id }], decision, reason? }` → `{ decided, failed: [{ kind, id, message }] }` (A-44)
 - `GET /stay-requests?termId&block&kind&status&page&pageSize` → `{ items: [{ id, kind, studentName, studentCode, room, block, terms, committedTerms, termsUsed, reason, status, automatic, submittedAt, dueAt, decisionNote, decidedBy, decidedAt }], total, window }` · `POST /stay-requests/{id}/decision` `{ decision, note? }` (A-43)
 - `GET /turnover?termId&block` → `{ term, previousTerm, checkOutBy, checkInStart, counts, leavers, movers, rooms }` · `POST /turnover/meter-cuts` `{ room, electricity, water }` → `204` (A-40)
-- `GET /operational-moves/options?q|allocationId` → `{ allocationId, student, term, from, resident, nextTermAllocation, feesIssued, nextTerm, beds, reasons, meters }` (`meters`: Room code → `{ date, electricity, water }`, the latest reading of the old Room and of the offered Rooms; residents only) · `POST /operational-moves` `{ allocationId, bedId, reason, note?, nextTerm: 'follow'|'keep', fromElectricity, fromWater, toElectricity, toWater }` → `{ allocationId, room, bed, nextTerm, note }` · `GET /operational-moves?termId&block&page&pageSize` → `{ items, total, reasons }` (A-45)
+- Operational moves (`/operational-moves`, A-45) were removed: Staff and Managers no longer move residents (spec 2026-12-05 R1, ADR-34).
 
 ### Desk
 
@@ -274,7 +274,7 @@ Staff see their Blocks, Managers every Block (C-43).
 
 ### Meter readings
 
-Every final reading (check-out, operational move, inspection run, desk) is refused when lower than the last one of the Room or more than `utility.max_kwh_per_day` / `utility.max_m3_per_day` per day above it, over at least 7 days (V173, ADR-33).
+Every final reading (check-out, inspection run, desk) is refused when lower than the last one of the Room or more than `utility.max_kwh_per_day` / `utility.max_m3_per_day` per day above it, over at least 7 days (V173, ADR-33).
 
 - `GET /meter-periods?block` → `{ items: [{ id, label, closed }] }`
 - `GET /meter-periods/{id}/readings?block&status&page&pageSize` → `{ period: { id, label, closed, dueAt }, summary: { roomsDue, entered, missing, segments }, items: [{ room, roomTypeName, roomClassName, residents, electricity: { previous, current, cut: { date, value } | null }, water: { … }, status: 'Entered'|'Confirmed'|'Missing'|'Check value' }], total }`

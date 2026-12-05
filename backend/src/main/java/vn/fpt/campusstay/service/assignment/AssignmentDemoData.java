@@ -7,8 +7,8 @@ import vn.fpt.campusstay.common.demo.DemoData;
 import vn.fpt.campusstay.common.demo.DemoScripts;
 
 /**
- * Assignment's demo part: runs, Stays, Allocations, the requests window, late check-ins, terminations,
- * operational moves and check-outs.
+ * Assignment's demo part: runs, Stays, Allocations, the requests window, late check-ins, terminations
+ * and check-outs.
  */
 @Component
 class AssignmentDemoData implements DemoData {
@@ -40,7 +40,6 @@ class AssignmentDemoData implements DemoData {
         jdbc.execute("DELETE FROM asg_check_out");
         jdbc.execute("DELETE FROM asg_late_check_in");
         jdbc.execute("DELETE FROM asg_termination");
-        jdbc.execute("DELETE FROM asg_move");
         jdbc.execute("DELETE FROM asg_proposal_item");
         jdbc.execute("DELETE FROM asg_run_block");
         jdbc.execute("DELETE FROM asg_allocation");

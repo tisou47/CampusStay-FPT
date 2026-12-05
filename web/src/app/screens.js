@@ -51,7 +51,6 @@ export const screens = [
   { code: 'SCR-REQ-10', title: 'Room-Change Queue', role: 'staff', path: '/staff/room-changes' },
   { code: 'SCR-REQ-13', title: 'Room Swap Requests', role: 'staff', path: '/staff/room-changes/swaps' },
   { code: 'SCR-ASG-20', title: 'Term transition – requests window and turnover', role: 'staff', path: '/staff/next-term' },
-  { code: 'SCR-ASG-21', title: 'Operational moves', role: 'staff', path: '/staff/moves' },
   { code: 'SCR-REQ-11', title: 'Check-in Desk', role: 'staff', path: '/staff/check-in' },
   { code: 'SCR-REQ-12', title: 'Check-out Desk', role: 'staff', path: '/staff/check-out' },
   { code: 'SCR-UTL-10', title: 'Meter Readings', role: 'staff', path: '/staff/meter-readings' },

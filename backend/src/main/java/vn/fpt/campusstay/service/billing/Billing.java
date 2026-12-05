@@ -78,7 +78,7 @@ public interface Billing {
      * split by time between such cuts. Refuses a reading lower than the Room's latest one ({@code 400}, fields named
      * with {@code fieldPrefix}).
      *
-     * @param reason {@code MOVE} (an operational move) or {@code TURNOVER}
+     * @param reason {@code TURNOVER} ({@code MOVE} was the operational move, removed by ADR-34)
      */
     void recordMeterCut(long roomId, String room, BigDecimal electricity, BigDecimal water, String reason,
             Long allocationId, long recordedBy, String fieldPrefix);
