@@ -92,8 +92,8 @@ class SwapIT {
      */
     @Test
     void directSwap() throws Exception {
-        renewal.resident(8, "A-401", "A", 2);
-        renewal.resident(9, "A-402", "A", 2);
+        renewal.resident(8, "A-401", "A");
+        renewal.resident(9, "A-402", "A");
         renewals.openDue();
         String a = bearer(mvc, student(8));
         String b = bearer(mvc, student(9));
@@ -149,8 +149,8 @@ class SwapIT {
      */
     @Test
     void swapBoard() throws Exception {
-        renewal.resident(11, "A-403", "A", 2);
-        renewal.resident(12, "A-501", "A", 2);
+        renewal.resident(11, "A-403", "A");
+        renewal.resident(12, "A-501", "A");
         renewals.openDue();
         String standard = bearer(mvc, student(11));
         String premium = bearer(mvc, student(12));
@@ -204,8 +204,8 @@ class SwapIT {
      */
     @Test
     void crossBlockGoesToManager() throws Exception {
-        renewal.resident(13, "A-404", "A", 2);
-        renewal.resident(14, "A-502", "A", 2);
+        renewal.resident(13, "A-404", "A");
+        renewal.resident(14, "A-502", "A");
         renewals.openDue();
         String id = invite(bearer(mvc, student(13)), "SE190014");
         stay.postJson("/swap-invitations/" + id + "/respond", bearer(mvc, student(14)), "{\"accept\":true}")

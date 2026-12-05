@@ -421,7 +421,6 @@ class _Detail extends StatelessWidget {
               t('Room tier', 'Hạng phòng'),
               app.str('roomClassName') == null ? '—' : label(app.str('roomClassName')),
             ),
-            spec(Icons.date_range_outlined, t('Stay length', 'Thời gian ở'), terms(app.number('stayTerms') ?? 1)),
             spec(Icons.people_outline, t('Roommate', 'Bạn cùng phòng'), _roommate()),
             Container(
               padding: const EdgeInsets.fromLTRB(10, 10, 6, 10),

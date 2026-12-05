@@ -20,13 +20,13 @@ import { t, tr } from '@/i18n'
 const DECIDED = ['Approved', 'Rejected', 'Cancelled', 'Set back', 'Declined', 'Expired']
 
 // Term transition › Open requests (spec §5.1 M4: every request decided; Managers decide in bulk).
-// GET /next-term-requests?termId&block&kind → { items: [{ kind (room-change, swap, extension), id,
+// GET /next-term-requests?termId&block&kind → { items: [{ kind (room-change, swap), id,
 //   student, studentCode, summary, status, submittedAt, dueAt, crossBlock }], total, window }
 // POST /next-term-requests/decision { items: [{ kind, id }], decision: Approved | Rejected, reason }
 //   → { decided, failed: [{ kind, id, message }] } — a room change approved in bulk gets the first matching free Bed.
 
 const MAX_BULK = 200 // NextTermRequestsService.MAX_BULK
-const kindLabels = { 'room-change': 'Room change', swap: 'Swap', extension: 'Extension' }
+const kindLabels = { 'room-change': 'Room change', swap: 'Swap' }
 const kindFilters = [{ value: '', label: 'Kind: All' }, ...Object.entries(kindLabels).map(([value, label]) => ({ value, label: t('Kind: {k}', { k: t(label) }) }))]
 
 export default function OpenRequests({ termId }) {
@@ -49,7 +49,7 @@ export default function OpenRequests({ termId }) {
   const decide = useMutation(
     () => api.nextTermRequests.decide({ items: chosen.map((r) => ({ kind: r.kind, id: r.id })), decision: deciding, reason: reason.trim() || undefined }),
     {
-      invalidates: ['next-term-requests', 'renewal-overview', 'room-changes', 'swaps', 'stay-requests'],
+      invalidates: ['next-term-requests', 'renewal-overview', 'room-changes', 'swaps'],
       onSuccess: (r) => {
         notify({ title: deciding === 'Approved' ? 'Requests approved' : 'Requests rejected', message: t('{n} decided, {failed} could not be.', { n: r.decided, failed: r.failed.length }) })
         setResult(r)
@@ -61,7 +61,7 @@ export default function OpenRequests({ termId }) {
     },
   )
   const link = (r) =>
-    r.kind === 'room-change' ? `${base}/room-changes?id=${r.id}` : r.kind === 'swap' ? `${base}/room-changes/swaps` : `${base}/next-term/extensions?termId=${termId}`
+    r.kind === 'room-change' ? `${base}/room-changes?id=${r.id}` : `${base}/room-changes/swaps`
 
   return (
     <>

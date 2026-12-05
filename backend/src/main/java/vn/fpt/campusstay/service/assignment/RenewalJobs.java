@@ -11,8 +11,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * The requests windows (spec §5.1), every 15 minutes: M2 creates next-Term Allocations, M3 cancels those still awaiting
- * extension, Managers are alerted before M4, and unpaid next-Term fees past M7 cancel their Allocation. Each step is
+ * The requests windows (spec §5.1), every 15 minutes: M2 creates next-Term Allocations, M3 closes filing,
+ * Managers are alerted before M4, and unpaid next-Term fees past M7 cancel their Allocation. Each step is
  * idempotent and runs in its own transaction.
  */
 @Component
@@ -45,9 +45,9 @@ class RenewalJobs implements CatchUpJob.Source {
         if (opened > 0) {
             log.info("{} next-Term Allocations created: a requests window opened", opened);
         }
-        int notExtended = renewals.closeDue();
-        if (notExtended > 0) {
-            log.info("{} next-Term Allocations cancelled: not extended by the request deadline", notExtended);
+        int closed = renewals.closeDue();
+        if (closed > 0) {
+            log.info("Filing closed in {} requests windows", closed);
         }
         int alerted = renewals.escalateDue();
         if (alerted > 0) {
@@ -57,6 +57,6 @@ class RenewalJobs implements CatchUpJob.Source {
         if (unpaid > 0) {
             log.info("{} next-Term Allocations cancelled: next-Term fee not paid", unpaid);
         }
-        return opened + notExtended + alerted + unpaid;
+        return opened + closed + alerted + unpaid;
     }
 }

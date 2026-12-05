@@ -12,6 +12,8 @@ import static vn.fpt.campusstay.TestAuth.MANAGER_A;
 import static vn.fpt.campusstay.TestAuth.STAFF_A;
 import static vn.fpt.campusstay.TestAuth.bearer;
 
+import com.jayway.jsonpath.JsonPath;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,13 +28,15 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import vn.fpt.campusstay.service.assignment.DoorCodeRelease;
+import vn.fpt.campusstay.service.assignment.Moves;
 import vn.fpt.campusstay.service.assignment.RenewalService;
 
 /**
  * The Term transition (spec §5.1, §6.10): the requests window opens with a next-Term Allocation for every resident
- * (continuing, or awaiting extension in the Stay's last Term), M3 releases the Beds not extended, a Manager issues
+ * (continuing), M3 closes filing and releases nothing (spec 2026-12-05), a Manager issues
  * the next-Term fees once the requests are decided and the enrolled list reconciled (one fee per continuing resident,
  * never twice), M7 releases the Beds whose fee is unpaid, and the turnover hands the next Term's door codes to the paid
  * residents (TC-ASG-038…042).
@@ -55,6 +59,12 @@ class RenewalIT {
 
     @Autowired
     DoorCodeRelease release;
+
+    @Autowired
+    Moves moves;
+
+    @Autowired
+    TransactionTemplate tx;
 
     ApplyFlow flow;
     StayFlow stay;
@@ -86,17 +96,17 @@ class RenewalIT {
     }
 
     /**
-     * TC-ASG-038: M2 opens the requests window once: a resident with Terms left keeps the Bed as continuing, one in the
-     * Stay's last Term as awaiting extension; a student not living in the Room yet and a terminated resident get none.
+     * TC-ASG-038: M2 opens the requests window once: every resident keeps the Bed as continuing (there is no stay
+     * length any more); a student not living in the Room yet and a terminated resident get none.
      * My Room shows the next Term with its price, the students are told, Staff and Managers read the overview, and the
      * new students' assignment of the next Term waits for the request deadline.
      */
     @Test
     void windowOpens() throws Exception {
-        renewal.resident(1, "A-105", "A", 2);
-        renewal.resident(2, "A-105", "B", 1);
+        renewal.resident(1, "A-105", "A");
+        renewal.resident(2, "A-105", "B");
         stay.livesIn(3, "A-105", "C", false);
-        renewal.resident(4, "A-106", "A", 3);
+        renewal.resident(4, "A-106", "A");
         String manager = bearer(mvc, MANAGER_A);
         postJson("/terminations", manager, "{\"studentCode\":\"SE190004\",\"reason\":\"Manager decision\","
                 + "\"note\":\"Repeated noise.\"}").andExpect(status().isOk());
@@ -107,8 +117,7 @@ class RenewalIT {
         String first = bearer(mvc, StayFlow.student(1));
         getAs("/students/me/allocation", first)
                 .andExpect(jsonPath("$.allocation.room").value("A-105"))
-                .andExpect(jsonPath("$.stay.committedTerms").value(2))
-                .andExpect(jsonPath("$.stay.termsLeft").value(1))
+                .andExpect(jsonPath("$.stay.termsUsed").value(1))
                 .andExpect(jsonPath("$.nextTerm.term.name").value(RenewalFlow.NEXT_NAME))
                 .andExpect(jsonPath("$.nextTerm.state").value("Continuing"))
                 .andExpect(jsonPath("$.nextTerm.room").value("A-105"))
@@ -118,9 +127,9 @@ class RenewalIT {
         getAs("/notifications", first).andExpect(jsonPath("$.items[*].title",
                 hasItem("You stay in Room A-105 in " + RenewalFlow.NEXT_NAME)));
         String second = bearer(mvc, StayFlow.student(2));
-        getAs("/students/me/allocation", second).andExpect(jsonPath("$.nextTerm.state").value("Awaiting extension"));
+        getAs("/students/me/allocation", second).andExpect(jsonPath("$.nextTerm.state").value("Continuing"));
         mvc.perform(get("/notifications").header(HttpHeaders.AUTHORIZATION, second).header("Accept-Language", "vi"))
-                .andExpect(jsonPath("$.items[*].title", hasItem("Đây là kỳ cuối trong hợp đồng ở của bạn")));
+                .andExpect(jsonPath("$.items[*].title", hasItem("Bạn tiếp tục ở phòng A-105 trong " + RenewalFlow.NEXT_NAME)));
         getAs("/students/me/allocation", bearer(mvc, StayFlow.student(3))).andExpect(jsonPath("$.nextTerm").isEmpty());
         assertThat(jdbc.sql("""
                 SELECT count(*) FROM asg_allocation a JOIN auth_user u ON u.id = a.student_id
@@ -132,8 +141,8 @@ class RenewalIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.opened").value(true))
                 .andExpect(jsonPath("$.filing").value(true))
-                .andExpect(jsonPath("$.counts.continuing").value(1))
-                .andExpect(jsonPath("$.counts.awaitingExtension").value(1))
+                .andExpect(jsonPath("$.counts.continuing").value(2))
+                .andExpect(jsonPath("$.counts.awaitingExtension").doesNotExist())
                 .andExpect(jsonPath("$.milestones[0].key").value("requestsOpenAt"));
         getAs("/renewals", bearer(mvc, STAFF_A))
                 .andExpect(status().isOk())
@@ -157,52 +166,51 @@ class RenewalIT {
     }
 
     /**
-     * TC-ASG-039: M3 closes filing: a Bed still awaiting extension is released (the student is told in-app and by
-     * email, with the day to check out), a continuing one stays; the overview counts the ending.
+     * TC-ASG-039: M3 closes filing once and releases nothing (spec 2026-12-05 §3.1): every next-Term Bed stays, nobody
+     * is told their Bed is released, and the overview shows filing closed with no ending.
      */
     @Test
-    void notExtendedAtTheDeadline() throws Exception {
-        renewal.resident(5, "A-107", "A", 2);
-        renewal.resident(6, "A-107", "B", 1);
+    void filingClosesAndNothingIsReleased() throws Exception {
+        renewal.resident(5, "A-107", "A");
+        renewal.resident(6, "A-107", "B");
         renewals.openDue();
+        String manager = bearer(mvc, MANAGER_A);
+        // Other tests of the class may leave next-Term Allocations cancelled: closing filing adds none.
+        Object endingBefore = JsonPath.read(getAs("/renewals/overview?termId=" + next, manager).andReturn().getResponse()
+                .getContentAsString(), "$.counts.ending");
         renewal.milestone("requests_close_at", "-1 minute");
 
         assertThat(renewals.closeDue()).isEqualTo(1);
         assertThat(renewals.closeDue()).isZero();
 
-        String sixth = bearer(mvc, StayFlow.student(6));
-        getAs("/students/me/allocation", sixth)
-                .andExpect(jsonPath("$.nextTerm.state").value("Not continuing"))
-                .andExpect(jsonPath("$.nextTerm.endReason").value("Not extended"))
-                .andExpect(jsonPath("$.nextTerm.checkOutBy").value("2031-04-28"));
-        getAs("/notifications", sixth).andExpect(jsonPath("$.items[*].title",
-                hasItem("No Bed for " + RenewalFlow.NEXT_NAME)));
-        assertThat(jdbc.sql("SELECT count(*) FROM ntf_email_outbox WHERE to_email = :e AND subject LIKE '%released%'")
-                .param("e", StayFlow.student(6)).query(Long.class).single()).isEqualTo(1);
-        getAs("/students/me/allocation", bearer(mvc, StayFlow.student(5)))
-                .andExpect(jsonPath("$.nextTerm.state").value("Continuing"));
-        getAs("/renewals/overview?termId=" + next, bearer(mvc, MANAGER_A))
+        for (int n : new int[] { 5, 6 }) {
+            String auth = bearer(mvc, StayFlow.student(n));
+            getAs("/students/me/allocation", auth).andExpect(jsonPath("$.nextTerm.state").value("Continuing"));
+            getAs("/notifications", auth).andExpect(jsonPath("$.items[*].title",
+                    not(hasItem("No Bed for " + RenewalFlow.NEXT_NAME))));
+        }
+        getAs("/renewals/overview?termId=" + next, manager)
                 .andExpect(jsonPath("$.filing").value(false))
-                .andExpect(jsonPath("$.counts.ending['Not extended']").isNumber());
+                .andExpect(jsonPath("$.counts.continuing").value(2))
+                .andExpect(jsonPath("$.counts.ending").value(endingBefore));
     }
 
     /**
      * TC-ASG-040: Issue next-Term fees: the preview names what blocks them (filing still open, no reconciliation);
      * once filing closed and the enrolled list is reconciled a Manager issues one fee per continuing resident = 100 %
-     * of the next Term's price of the Bed (no Deposit); issuing again charges nobody twice; leavers receive the
-     * end-of-stay notice; Staff may not issue; the fee cannot be claimed while Utility is overdue; paid, the Stay
+     * of the next Term's price of the Bed (no Deposit); issuing again charges nobody twice; Staff may not issue; the fee cannot be claimed while Utility is overdue; paid, the Stay
      * counts the next Term.
      */
     @Test
     void nextTermFees() throws Exception {
-        renewal.resident(7, "A-108", "A", 2);
-        renewal.resident(8, "A-108", "B", 1);
+        renewal.resident(7, "A-108", "A");
+        renewal.resident(8, "A-108", "B");
         renewals.openDue();
         String manager = bearer(mvc, MANAGER_A);
         getAs("/next-term-fees?termId=" + next, manager)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.count").value(1))
-                .andExpect(jsonPath("$.total").value(renewal.nextPrice("4-bed", "Basic")))
+                .andExpect(jsonPath("$.count").value(2))
+                .andExpect(jsonPath("$.total").value(renewal.nextPrice("4-bed", "Basic") * 2))
                 .andExpect(jsonPath("$.blockers[*].code", hasItem("FILING_OPEN")))
                 .andExpect(jsonPath("$.blockers[*].code", hasItem("NOT_RECONCILED")));
         postJson("/next-term-fees/issue", manager, "{\"termId\":\"%d\"}".formatted(next))
@@ -216,16 +224,16 @@ class RenewalIT {
         getAs("/next-term-fees?termId=" + next, manager).andExpect(jsonPath("$.blockers").isEmpty());
         postJson("/next-term-fees/issue", manager, "{\"termId\":\"%d\"}".formatted(next))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.issued").value(1))
-                .andExpect(jsonPath("$.total").value(renewal.nextPrice("4-bed", "Basic")));
+                .andExpect(jsonPath("$.issued").value(2))
+                .andExpect(jsonPath("$.total").value(renewal.nextPrice("4-bed", "Basic") * 2));
         postJson("/next-term-fees/issue", manager, "{\"termId\":\"%d\"}".formatted(next))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.issued").value(0));
         assertThat(jdbc.sql("""
                 SELECT count(*) FROM bil_invoice WHERE type = 'TERM_FEE' AND status <> 'VOID' AND student_id IN (:s)
                 """).param("s", java.util.List.of(stay.userId(StayFlow.student(7)), stay.userId(StayFlow.student(8))))
-                .query(Long.class).single()).isEqualTo(1);
-        getAs("/next-term-fees?termId=" + next, manager).andExpect(jsonPath("$.issued.count").value(1));
+                .query(Long.class).single()).isEqualTo(2);
+        getAs("/next-term-fees?termId=" + next, manager).andExpect(jsonPath("$.issued.count").value(2));
 
         String seventh = bearer(mvc, StayFlow.student(7));
         String fee = renewal.feeOf(7);
@@ -236,8 +244,6 @@ class RenewalIT {
         // Payments of the Term the student lives in list the next-Term fee too.
         getAs("/students/me/invoices?termId=" + stay.termId(), seventh)
                 .andExpect(jsonPath("$.items[?(@.type == 'termFee')].id", hasItem(fee)));
-        getAs("/notifications", bearer(mvc, StayFlow.student(8))).andExpect(jsonPath("$.items[*].title",
-                hasItem("Your stay ends after " + ApplyFlow.TERM_NAME)));
 
         renewal.overdueUtility(7, 250_000);
         flow.claim(seventh, fee).andExpect(status().isConflict())
@@ -255,8 +261,8 @@ class RenewalIT {
      */
     @Test
     void unpaidFeesReleaseTheBed() throws Exception {
-        renewal.resident(9, "A-109", "A", 2);
-        renewal.resident(10, "A-109", "B", 2);
+        renewal.resident(9, "A-109", "A");
+        renewal.resident(10, "A-109", "B");
         renewals.openDue();
         renewal.milestone("requests_close_at", "-1 minute");
         renewals.closeDue();
@@ -289,19 +295,28 @@ class RenewalIT {
      */
     @Test
     void turnover() throws Exception {
-        renewal.resident(11, "A-110", "A", 2);
-        renewal.resident(12, "A-110", "B", 2);
-        renewal.resident(13, "A-110", "C", 1);
+        renewal.resident(11, "A-110", "A");
+        renewal.resident(12, "A-110", "B");
+        renewal.resident(13, "A-110", "C");
         renewals.openDue();
         String manager = bearer(mvc, MANAGER_A);
         String staff = bearer(mvc, STAFF_A);
-        // Student 12 moves to A-210 for the next Term (a Manager's move of the next-Term Bed).
-        String moved = renewal.allocationOf(12, next);
-        postJson("/operational-moves", manager, "{\"allocationId\":\"%s\",\"bedId\":\"A-210-A\",\"reason\":\"Safety\"}"
-                .formatted(moved)).andExpect(status().isOk());
+        // Student 12 moves to A-210 for the next Term (as an approved room change does).
+        long moved = Long.parseLong(renewal.allocationOf(12, next));
+        long bed = jdbc.sql("""
+                SELECT b.id FROM inv_bed b JOIN inv_room r ON r.id = b.room_id WHERE r.code = 'A-210' AND b.label = 'A'
+                """)
+                .query(Long.class).single();
+        tx.executeWithoutResult(s -> moves.move(moved, bed, "ROOM_CHANGE", stay.userId(MANAGER_A)));
         renewal.milestone("requests_close_at", "-1 minute");
         renewals.closeDue();
         reconcile(manager, RenewalFlow.enrolled("SE190011", "SE190012", "SE190013")).andExpect(status().isOk());
+        // Student 13 leaves at the end of the Term (as a Manager's "Not enrolled" does): no next-Term Bed.
+        jdbc.sql("""
+                UPDATE asg_allocation SET status = 'CANCELLED', ended_at = now(), end_reason = 'NOT_ENROLLED',
+                       version = version + 1
+                WHERE id = :id
+                """).param("id", Long.parseLong(renewal.allocationOf(13, next))).update();
         postJson("/next-term-fees/issue", manager, "{\"termId\":\"%d\"}".formatted(next))
                 .andExpect(jsonPath("$.issued").value(2));
         flow.pay(bearer(mvc, StayFlow.student(11)), renewal.feeOf(11));

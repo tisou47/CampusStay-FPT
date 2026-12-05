@@ -23,7 +23,7 @@ import { t, tr } from '@/i18n'
 // GET /students/me/requests?kind=maintenance|room-changes&termId&page&pageSize →
 //   { items, total, counts: { maintenance, roomChanges }, room }
 //   maintenance item: { id, title, location, category, reportedAt, status, assignee, visitWindow }
-//   room-change item (next-Term requests: room change, swap, extension, end of stay):
+//   room-change item (next-Term requests: room change, swap):
 //     { id, typeLabel, summary, submittedAt, status, decision: { note, at } | null, invoiceId, invitationId }
 // GET /maintenance-requests/:id → { …item, room, description, events: [{ who, at, message }] }
 // POST /maintenance-requests/:id/confirm { fixed, comment? } (comment: what is still wrong, read by Staff)

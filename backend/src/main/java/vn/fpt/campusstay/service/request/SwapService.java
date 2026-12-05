@@ -170,7 +170,6 @@ public class SwapService {
                 .flatMap(users::studentByCode)
                 .filter(s -> s.userId() != me.userId())
                 .flatMap(s -> stays.nextTerm(s.userId(), mine.window().termId()))
-                .filter(Stays.NextTerm::continuing)
                 .flatMap(n -> moves.placement(n.allocationId()))
                 .filter(p -> p.active() && p.gender().equals(mine.placement().gender()))
                 .orElseThrow(() -> FieldErrors.single("studentCode", CANNOT_SWAP));
@@ -556,13 +555,9 @@ public class SwapService {
 
     // ---------------------------------------------------------------- helpers
 
-    /** The student files in an open window and continues next Term (an extension comes first in the last Term). */
+    /** The student files in an open window and holds a Bed for the next Term. */
     private NextTermContext.Filing filing(long studentId) {
-        NextTermContext.Filing f = context.filing(studentId);
-        if (!f.nextTerm().continuing()) {
-            throw ApiException.conflict("EXTEND_FIRST", "This is the last Term of your stay: ask for an extension first.");
-        }
-        return f;
+        return context.filing(studentId);
     }
 
     private Swap invite(AuthenticatedUser me, NextTermContext.Filing filing, Moves.Placement other, String kind,
@@ -601,7 +596,7 @@ public class SwapService {
     private List<Check> checks(Moves.Placement a, Moves.Placement b) {
         boolean hold = a != null && b != null && a.active() && b.active();
         Map<Long, Stays.NextTerm> next = hold ? stays.nextTerms(List.of(a.allocationId(), b.allocationId())) : Map.of();
-        boolean continuing = hold && next.size() == 2 && next.values().stream().allMatch(Stays.NextTerm::continuing);
+        boolean continuing = hold && next.size() == 2;
         boolean noOverdue = a != null && b != null && !billing.hasOverdueInvoice(a.studentId())
                 && !billing.hasOverdueInvoice(b.studentId());
         return List.of(new Check("Both students still hold their next-Term Beds", hold),

@@ -36,7 +36,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.service.assignment.RenewalService;
 
-/** Field and id checks of moves, terminations, late check-ins, room readings and check-out charges (TC-ASG-710…715). */
+/** Field and id checks of terminations, late check-ins, room readings and check-out charges (TC-ASG-711…715). */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -83,40 +83,6 @@ class AssignmentRulesIT {
 
     private ResultActions refused(ResultActions result, String field) throws Exception {
         return result.andExpect(status().isBadRequest()).andExpect(jsonPath("$.details.fields." + field).exists());
-    }
-
-    /** TC-ASG-710: an operational move checks the Bed, the reason, the note and what happens to the next-Term Bed. */
-    @Test
-    void operationalMoveFields() throws Exception {
-        renewal.resident(3, "A-101", "A", 2);
-        renewals.openDue();
-        String allocation = JsonPath.read(getAs("/operational-moves/options?q=SE190003", staff)
-                .andReturn().getResponse().getContentAsString(), "$.allocationId");
-        getAs("/operational-moves/options", staff).andExpect(status().is4xxClientError());
-        getAs("/operational-moves/options?q=SE199999", staff).andExpect(status().isNotFound());
-        String move = "{\"allocationId\":\"" + allocation + "\",\"bedId\":%s,\"reason\":\"Safety\",\"note\":%s,"
-                + "\"nextTerm\":%s,\"fromElectricity\":10,\"fromWater\":1,\"toElectricity\":20,\"toWater\":2}";
-        for (String bad : NOT_IDS) {
-            stay.postJson("/operational-moves", staff, "{\"allocationId\":" + bad
-                    + ",\"bedId\":\"A-102-A\",\"reason\":\"Safety\"}").andExpect(status().is4xxClientError());
-        }
-        for (String bad : new String[] { "null", "\" \"" }) {
-            refused(stay.postJson("/operational-moves", staff, move.formatted(bad, "null", "null")), "bedId");
-        }
-        refused(stay.postJson("/operational-moves", staff, move.formatted("\"A-102-A\"", "\"" + "x".repeat(501) + "\"",
-                "null")), "note");
-        refused(stay.postJson("/operational-moves", staff, move.formatted("\"A-102-A\"", "null", "\"maybe\"")), "nextTerm");
-        // Not a Bed of another free Room.
-        stay.postJson("/operational-moves", staff, move.formatted("\"A-101-B\"", "null", "null"))
-                .andExpect(status().is4xxClientError());
-        stay.postJson("/operational-moves", staff, move.formatted("\"Z-999-Z\"", "null", "null"))
-                .andExpect(status().is4xxClientError());
-        stay.postJson("/operational-moves", staff, move.formatted("\"a-102-a\"", "\"Water leak\"", "\"keep\""))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.nextTerm").value("Kept"));
-        getAs("/students/me/allocation", bearer(mvc, student(3)))
-                .andExpect(jsonPath("$.allocation.room").value("A-102"))
-                .andExpect(jsonPath("$.nextTerm.room").value("A-101"));
-        getAs("/operational-moves?termId=" + stay.termId(), staff).andExpect(jsonPath("$.total").value(1));
     }
 
     /** TC-ASG-711: a termination checks its reason and note, and can only be cancelled by its own id. */

@@ -39,7 +39,7 @@ public class ApplicationStore {
             long termPrice, BigDecimal surchargeRate, long depositAmount, String status, String roommateMode,
             Long partnerApplicationId, String preferences, String contact, Instant depositDueAt, Instant submittedAt,
             String decisionNote, Instant createdAt, String studentName, String studentCode, String gender,
-            int stayTerms, int round, boolean fromRound1) {
+            int round, boolean fromRound1) {
 
         public boolean live() {
             return LIVE.contains(status);
@@ -50,7 +50,7 @@ public class ApplicationStore {
             id, code, term_id, student_id, room_type_id, room_class_id, term_price, surcharge_rate, deposit_amount,
             status, roommate_mode, partner_application_id, roommate_preferences::text AS preferences,
             contact::text AS contact, deposit_due_at, submitted_at, decision_note, created_at, student_name, student_code,
-            gender, stay_terms, round,
+            gender, round,
             EXISTS (SELECT 1 FROM app_application_event e WHERE e.application_id = app_application.id
                     AND e.status = 'NOT_PLACED') AS from_round1
             """;
@@ -147,7 +147,7 @@ public class ApplicationStore {
                 rs.getString("preferences"), rs.getString("contact"), instant(rs, "deposit_due_at"),
                 instant(rs, "submitted_at"), rs.getString("decision_note"), instant(rs, "created_at"),
                 rs.getString("student_name"), rs.getString("student_code"), rs.getString("gender").trim(),
-                rs.getInt("stay_terms"), rs.getInt("round"), rs.getBoolean("from_round1"));
+                rs.getInt("round"), rs.getBoolean("from_round1"));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

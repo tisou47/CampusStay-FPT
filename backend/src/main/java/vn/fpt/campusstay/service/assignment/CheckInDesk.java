@@ -67,7 +67,7 @@ public class CheckInDesk {
     private record LateInfo(long allocationId, String status, LocalDate requestedFor, LocalDate deadline,
             String reason, Instant arrivedAt) {
 
-        /** The day the door code and the inventory open, while an approved late check-in still waits (V189). */
+        /** The day the door code and the inventory open, while an approved late check-in still waits (V191). */
         Optional<LocalDate> heldUntil(LocalDate today) {
             if (!"APPROVED".equals(status) || arrivedAt != null || requestedFor == null) {
                 return Optional.empty();

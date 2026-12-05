@@ -42,10 +42,10 @@ public class StaffActivityService {
             HANDLE_BY_PATH.put(p, "DESK");
         }
         HANDLE_BY_PATH.put("/family-day-visitors", "FAMILY_DAY");
-        for (String p : List.of("/room-changes", "/swaps", "/swap-board", "/moves", "/operational-moves")) {
+        for (String p : List.of("/room-changes", "/swaps", "/swap-board")) {
             HANDLE_BY_PATH.put(p, "ROOM_CHANGES");
         }
-        for (String p : List.of("/stay-requests", "/next-term-requests")) {
+        for (String p : List.of("/next-term-requests")) {
             HANDLE_BY_PATH.put(p, "NEXT_TERM");
         }
         for (String p : List.of("/door-codes", "/inventory/rooms/", "/furniture")) {

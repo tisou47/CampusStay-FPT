@@ -237,7 +237,6 @@ class StaffWorkloadIT {
                 .andExpect(jsonPath("$.queue[?(@.type == 'SWAP_WAITING_STAFF')].count").value(contains(before + 1)))
                 .andExpect(jsonPath("$.queue[?(@.type == 'SWAP_WAITING_STAFF')].link")
                         .value(contains("/manager/room-changes/swaps")))
-                .andExpect(jsonPath("$.queue[?(@.type == 'NEXT_TERM_WAITING')].count").isNotEmpty())
                 .andExpect(jsonPath("$.summary.open").value((int) open));
     }
 

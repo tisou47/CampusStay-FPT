@@ -193,14 +193,14 @@ class Wave3QaLoadIT {
                 INSERT INTO app_application (code, term_id, student_id, room_type_id, room_class_id, term_price,
                                              surcharge_rate, deposit_amount, status, roommate_mode, contact,
                                              consent_matching, consent_rules, consented_at, deposit_due_at, submitted_at,
-                                             reviewed_at, student_name, student_code, gender, stay_terms)
+                                             reviewed_at, student_name, student_code, gender)
                 SELECT 'APP-LD-' || lpad(g.n::text, 6, '0'), :t, u.id, p.room_type_id, p.room_class_id, p.price,
                        0, 1200000, 'APPROVED', 'NONE',
                        jsonb_build_object('phone', s.phone, 'email', NULL, 'emergencyName', s.emergency_name,
                                           'relationship', s.emergency_relationship, 'emergencyPhone', s.emergency_phone),
                        TRUE, TRUE, now() - interval '20 days', now() - interval '18 days',
                        now() - interval '20 days' + g.n * interval '1 minute', now() - interval '2 days',
-                       u.display_name, s.student_code, s.gender, 1
+                       u.display_name, s.student_code, s.gender
                 FROM generate_series(1, :count) AS g(n)
                 JOIN auth_user u ON u.email = 'load' || lpad(g.n::text, 5, '0') || '@student.campusstay.test'
                 JOIN auth_student s ON s.user_id = u.id

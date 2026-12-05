@@ -40,7 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
 import vn.fpt.campusstay.event.FurnitureFoundDamaged;
 import vn.fpt.campusstay.service.maintenance.MaintenanceLevels;
 
-/** Admin › Maintenance levels: priority levels, severity levels and priority rules (V188, V193; TC-MNT-501…510). */
+/** Admin › Maintenance levels: priority levels, severity levels and priority rules (V190, V195; TC-MNT-501…510). */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -75,7 +75,7 @@ class MaintenanceLevelsIT {
 
     private final JsonMapper mapper = JsonMapper.builder().build();
 
-    /** The levels as each test found them (the V188/V190 seeds), put back after it. */
+    /** The levels as each test found them (the V190/V192 seeds), put back after it. */
     private String snapshot;
 
     @BeforeEach
@@ -285,7 +285,7 @@ class MaintenanceLevelsIT {
     /**
      * TC-MNT-506: a student's request is ranked by its repair category (the category's rule wins over any category);
      * saving the rules re-applies them to the open requests, with a line in their history, and to the finished ones
-     * without one (V193: every request shows the levels Admin configured).
+     * without one (V195: every request shows the levels Admin configured).
      */
     @Test
     void rulesByCategoryApplyToOpenRequests() throws Exception {

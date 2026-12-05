@@ -14,7 +14,6 @@ import vn.fpt.campusstay.security.Role;
 import vn.fpt.campusstay.service.auth.UserDirectory;
 import vn.fpt.campusstay.service.billing.Billing;
 import vn.fpt.campusstay.service.setting.EligibilityRules;
-import vn.fpt.campusstay.service.setting.Parameters;
 import vn.fpt.campusstay.service.setting.TermCatalog;
 import vn.fpt.campusstay.dto.setting.TermSummary;
 import vn.fpt.campusstay.service.inventory.Buildings;
@@ -34,8 +33,7 @@ public class EligibilityService {
     public record Check(String title, String detail, boolean passed) {
     }
 
-    /** @param maxStayTerms the most Terms (stay length) the student may choose on the wizard */
-    public record Eligibility(TermView term, boolean eligible, List<Check> checks, int maxStayTerms) {
+    public record Eligibility(TermView term, boolean eligible, List<Check> checks) {
     }
 
     /** Result of the checks for one student and Term. */
@@ -58,11 +56,9 @@ public class EligibilityService {
     private final Billing billing;
     private final Buildings buildings;
     private final StudentAllocations allocations;
-    private final Parameters parameters;
 
     public EligibilityService(CurrentUser currentUser, UserDirectory users, TermCatalog terms, EligibilityRules rules,
-            ApplicationStore applications, Billing billing, Buildings buildings, StudentAllocations allocations,
-            Parameters parameters) {
+            ApplicationStore applications, Billing billing, Buildings buildings, StudentAllocations allocations) {
         this.currentUser = currentUser;
         this.users = users;
         this.terms = terms;
@@ -71,20 +67,6 @@ public class EligibilityService {
         this.billing = billing;
         this.buildings = buildings;
         this.allocations = allocations;
-        this.parameters = parameters;
-    }
-
-    /**
-     * Stay length (spec §6.6, D-13): 1 to {@code stay.max_terms}, capped by the semesters the student has left in the
-     * programme ({@code stay.program_semesters}) when the directory knows the current semester.
-     */
-    int maxStayTerms(UserDirectory.StudentProfile profile) {
-        int max = Math.max(1, parameters.intValue("stay.max_terms"));
-        Integer semester = profile.semesterNo();
-        if (semester != null && semester > 0) {
-            max = Math.min(max, parameters.intValue("stay.program_semesters") - semester + 1);
-        }
-        return Math.max(1, max);
     }
 
     /** @param termId the Term the app shows; null = the Term open for registration */
@@ -92,8 +74,7 @@ public class EligibilityService {
     public Eligibility forCurrentStudent(Long termId) {
         long student = currentUser.require(Role.STUDENT).userId();
         Result r = check(student, registrationTerm(termId).orElse(null));
-        return new Eligibility(TermView.of(r.term()), r.eligible(), r.checks(),
-                users.studentProfile(student).map(this::maxStayTerms).orElse(1));
+        return new Eligibility(TermView.of(r.term()), r.eligible(), r.checks());
     }
 
     /** The Term asked for (must be published), or else the one open for registration. */

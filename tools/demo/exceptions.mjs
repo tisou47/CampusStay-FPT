@@ -54,7 +54,7 @@ const WORKFLOWS = [
   ['Trả phòng và tiền đền nội thất', /CheckOutFurniture|CheckOut/],
   ['Chấm dứt chỗ ở', /Termination/],
   ['Yêu cầu kỳ sau, phí kỳ sau và chuyển kỳ', /NextTerm|StayRequest|JdbcStays|Renewal|Turnover/],
-  ['Đổi phòng và hoán đổi giường', /RoomChange|Swap|JdbcMoves|OperationalMove|Round2Placements/],
+  ['Đổi phòng và hoán đổi giường', /RoomChange|Swap|JdbcMoves|Round2Placements/],
   ['Điện nước và nợ', /Meter|Utility/],
   ['Sửa chữa, SLA và leo thang', /Maintenance|Escalation/],
   ['Kiểm tra phòng', /Inspection|Checklist/],

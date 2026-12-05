@@ -162,15 +162,6 @@ export const api = {
     addUpdate: (id, body) => http.post(`/maintenance-requests/${id}/updates`, body),
   },
   /* ---------------------------------------------------------------- Term transition (Change Spec v2 phase 6) */
-  /** Extension and end of stay (spec §6.10). */
-  stay: {
-    /** { terms, reason } → { id, status, automatic, note }. */
-    extend: (body) => http.post('/students/me/stay/extension', body),
-    /** { reason } → { id, status, automatic, note }: the Bed kept for the next Term is released. */
-    end: (body) => http.post('/students/me/stay/end', body),
-    requests: g('/stay-requests'),
-    decide: (id, body) => http.post(`/stay-requests/${id}/decision`, body),
-  },
   /** Every open next-Term request of a window, decided in bulk: { items: [{ kind, id }], decision, reason }. */
   nextTermRequests: {
     list: g('/next-term-requests'),
@@ -186,13 +177,6 @@ export const api = {
     issueFees: (body) => http.post('/next-term-fees/issue', body),
     /** Leavers, movers and Rooms whose residents change between two Terms. */
     turnover: g('/turnover'),
-  },
-  /** Operational moves during a Term (spec §6.13): nothing is charged. */
-  operationalMoves: {
-    /** { allocationId } or { q: student code } → the student, free Beds, reasons. */
-    options: g('/operational-moves/options'),
-    move: (body) => http.post('/operational-moves', body),
-    list: g('/operational-moves'),
   },
   /** Enrollment reconciliation of a Term (spec §6.12). */
   reconciliations: {

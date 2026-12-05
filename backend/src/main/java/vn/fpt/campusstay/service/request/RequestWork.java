@@ -37,9 +37,6 @@ class RequestWork implements WorkSource {
                         SELECT NULL::timestamptz AS due, agreed_at AS since FROM req_swap
                         WHERE status = 'PENDING' AND (a_building_id IN (:b) OR b_building_id IN (:b))""", b, now)
                         .ifPresent(out::add);
-                WorkSource.tally(jdbc, "next-term-request", "/staff/next-term", """
-                        SELECT sla_due_at AS due, submitted_at AS since FROM req_stay_request
-                        WHERE status = 'SUBMITTED' AND building_id IN (:b)""", b, now).ifPresent(out::add);
             }
         }
         if (asker.manager()) {

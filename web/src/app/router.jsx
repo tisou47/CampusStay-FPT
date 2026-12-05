@@ -70,7 +70,6 @@ const MaintenanceQueue = () => import('@/pages/staff/MaintenanceQueue')
 const MaintenanceDetail = () => import('@/pages/staff/MaintenanceDetail')
 const RoomChangeQueue = () => import('@/pages/staff/RoomChangeQueue')
 const SwapRequests = () => import('@/pages/staff/SwapRequests')
-const OperationalMoves = () => import('@/pages/staff/OperationalMoves')
 const TermTransition = () => import('@/pages/transition/TermTransition')
 const CheckInDesk = () => import('@/pages/staff/CheckInDesk')
 const CheckOutOverview = () => import('@/pages/staff/check-out/OverviewPage')
@@ -273,7 +272,6 @@ export const router = createBrowserRouter([
         { path: 'room-changes/swaps', ...page(SwapRequests) },
         { path: 'next-term', ...page(TermTransition) },
         { path: 'next-term/:tab', ...page(TermTransition) },
-        { path: 'moves', ...page(OperationalMoves) },
         { path: 'check-in', ...page(CheckInDesk) },
         ...checkinReportRoutes,
         { path: 'final-reports', ...page(FinalReports) },
@@ -316,7 +314,6 @@ export const router = createBrowserRouter([
         { path: 'room-changes/swaps', ...page(SwapRequests) },
         { path: 'next-term', ...page(TermTransition) },
         { path: 'next-term/:tab', ...page(TermTransition) },
-        { path: 'moves', ...page(OperationalMoves) },
         { path: 'reconciliation', ...page(Reconciliation) },
         { path: 'inventory', ...page(Inventory) },
         { path: 'rooms/:code', ...page(RoomHub) },

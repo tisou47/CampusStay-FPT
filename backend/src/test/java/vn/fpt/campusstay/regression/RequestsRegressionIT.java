@@ -92,13 +92,13 @@ class RequestsRegressionIT {
                 .update();
     }
 
-    /** A resident of N whose Stay commits two Terms, then the window opens (M2): they hold a next-Term Bed. */
+    /** A resident of N, then the window opens (M2): they hold a next-Term Bed. */
     private void continuingResident(int n, String room) {
         r.livesIn(n, room, "A", true);
         jdbc.sql("""
                 WITH s AS (
-                    INSERT INTO asg_stay (student_id, first_term_id, last_term_id, committed_terms, terms_used, started_at)
-                    SELECT u.id, :t, :t, 2, 1, now() FROM auth_user u WHERE u.email = :email
+                    INSERT INTO asg_stay (student_id, first_term_id, last_term_id, terms_used, started_at)
+                    SELECT u.id, :t, :t, 1, now() FROM auth_user u WHERE u.email = :email
                     RETURNING id, student_id)
                 UPDATE asg_allocation a SET stay_id = s.id FROM s
                 WHERE a.student_id = s.student_id AND a.term_id = :t AND a.status = 'ACTIVE'
@@ -226,16 +226,13 @@ class RequestsRegressionIT {
                 .as("cancel OVERDUE → HTTP %d, next-Term Beds now %d", cancel, nextTermBeds(13)).isTrue();
     }
 
-    /** TC-ASG-074: My Room shows the longest stay allowed, so the extension options come from the server (WEB-STU-06). */
+    /** TC-ASG-074: My Room no longer shows a stay length (spec 2026-12-05 R3). */
     @Test
-    void allocationStayShowsMaxTerms() throws Exception {
+    void allocationStayHasNoLength() throws Exception {
         openNextTermWindow();
         continuingResident(16, "A-403");
-        int max = Integer.parseInt(jdbc.sql("SELECT value FROM cfg_parameter WHERE key = 'stay.max_terms'")
-                .query(String.class).single());
         String json = RegressionSupport.body(r.getAs("/students/me/allocation", r.bearer(RegressionSupport.student(16))));
-        assertThat((Integer) JsonPath.read(json, "$.stay.maxTerms")).isEqualTo(max);
-        assertThat((Integer) JsonPath.read(json, "$.stay.committedTerms")).isEqualTo(2);
+        assertThat(json).doesNotContain("maxTerms").doesNotContain("committedTerms").contains("\"termsUsed\":1");
     }
 
     /** TC-ASG-072 (Wave 1 regression): BE-ASG-09: a resident whose Bed is already taken in the next Term at M2 is told (not only an audit line). */

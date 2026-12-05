@@ -220,7 +220,6 @@ public class RoomChangeService {
         boolean open = openRequest(me, f.window().termId());
         boolean filingNow = f.window().filing(Instant.now(clock));
         String unavailable = !filingNow ? "Next-Term requests closed on " + NextTermContext.when(f.window().closesAt()) + "."
-                : !f.nextTerm().continuing() ? "This is the last Term of your stay: ask for an extension first."
                 : open ? "You already have an open room change request." : null;
         return new Options(room, typeOptions, classOptions, priceList, window(f.window()), labels("ROOM_CHANGE_REASON"),
                 open, unavailable == null, unavailable);
@@ -232,9 +231,6 @@ public class RoomChangeService {
         NextTermContext.Filing f = context.filing(me);
         if (cmd.termId() != null && cmd.termId() != f.window().termId()) {
             throw FieldErrors.single("termId", "Room changes are asked for " + f.window().termName() + ".");
-        }
-        if (!f.nextTerm().continuing()) {
-            throw ApiException.conflict("EXTEND_FIRST", "This is the last Term of your stay: ask for an extension first.");
         }
         Moves.Placement p = f.placement();
         if (utility.blockChangesWhenOverdue() && billing.hasOverdueInvoice(me)) {

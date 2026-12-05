@@ -69,9 +69,8 @@ public class ApplicationService {
     public record Consent(Boolean matching, Boolean rules) {
     }
 
-    /** @param stayTerms stay length (1 to the student's maximum); null = 1 */
     public record CreateCommand(Long termId, Long roomTypeId, Long roomClassId, Roommate roommate, Contact contact,
-            Consent consent, Integer stayTerms) {
+            Consent consent) {
     }
 
     public record Created(String id, String depositInvoiceId, Instant depositDueAt) {
@@ -202,7 +201,6 @@ public class ApplicationService {
         Map<String, String> preferences = invite || roommate == null ? null
                 : preferences(type, roommate.preferences(), errors);
         Map<String, String> given = contact(cmd.contact(), errors);
-        int stayTerms = stayTerms(cmd.stayTerms(), me.userId(), errors);
         Consent consent = cmd.consent();
         errors.check(consent != null && Boolean.TRUE.equals(consent.matching()) && Boolean.TRUE.equals(consent.rules()),
                 "consent", "Tick both consent boxes to apply.");
@@ -222,7 +220,7 @@ public class ApplicationService {
         UserDirectory.StudentProfile student = users.studentProfile(me.userId()).orElseThrow();
         Map<String, String> contact = given != null ? given : profileContact(student);
         NewApplication created = insert(term, student, type.id(), roomClass.id(), termPrice, roomClass.surchargeRate(),
-                deposit, invite ? "INVITE" : "AUTO", preferences, contact, depositDueAt, null, stayTerms);
+                deposit, invite ? "INVITE" : "AUTO", preferences, contact, depositDueAt, null);
         Billing.IssuedInvoice invoice = billing.issueDeposit(new Billing.DepositRequest(term.id(), me.userId(),
                 created.id(), created.code(), termPrice, deposit, depositDueAt));
         applications.event(created.id(), "AWAITING_DEPOSIT", "Application created", null, me.userId());
@@ -390,8 +388,7 @@ public class ApplicationService {
 
     private NewApplication insert(TermSummary term, UserDirectory.StudentProfile student, long roomTypeId,
             long roomClassId, long termPrice, BigDecimal surchargeRate, long deposit, String mode,
-            Map<String, String> preferences, Map<String, String> contact, Instant depositDueAt, Long partnerId,
-            int stayTerms) {
+            Map<String, String> preferences, Map<String, String> contact, Instant depositDueAt, Long partnerId) {
         Instant at = Instant.now(clock);
         Timestamp now = Timestamp.from(at);
         int round = term.roundAt(at);
@@ -401,12 +398,12 @@ public class ApplicationService {
                                              surcharge_rate, deposit_amount, status, roommate_mode, partner_application_id,
                                              roommate_preferences, contact, consent_matching, consent_rules, consented_at,
                                              deposit_due_at, created_at, updated_at, student_name, student_code, gender,
-                                             stay_terms, round)
+                                             round)
                 OVERRIDING SYSTEM VALUE
                 SELECT id, 'APP-' || :termCode || '-' || lpad(id::text, greatest(6, length(id::text)), '0'),
                        :term, :student, :type, :class, :price, :surcharge, :deposit, 'AWAITING_DEPOSIT', :mode, :partner,
                        CAST(:preferences AS jsonb), CAST(:contact AS jsonb), TRUE, TRUE, :now, :due, :now, :now,
-                       :studentName, :studentCode, :gender, :stayTerms, :round
+                       :studentName, :studentCode, :gender, :round
                 FROM next
                 RETURNING id, code
                 """)
@@ -427,7 +424,6 @@ public class ApplicationService {
                 .param("contact", json.writeValueAsString(contact))
                 .param("now", now)
                 .param("due", Timestamp.from(depositDueAt))
-                .param("stayTerms", stayTerms)
                 .param("round", round)
                 .query((rs, i) -> new NewApplication(rs.getLong("id"), rs.getString("code")))
                 .single();
@@ -435,9 +431,8 @@ public class ApplicationService {
 
     // ---------------------------------------------------------------- invitation answer
 
-    /** @param stayTerms the invitee's stay length when accepting; null = 1 */
     @Transactional
-    public Responded respond(long invitationId, boolean accept, Integer stayTerms) {
+    public Responded respond(long invitationId, boolean accept) {
         AuthenticatedUser me = currentUser.require(Role.STUDENT);
         record Invitation(long id, long termId, long inviterApplicationId, Instant expiresAt) {
         }
@@ -468,15 +463,12 @@ public class ApplicationService {
             throw ApiException.conflict("NOT_ELIGIBLE", "You cannot apply for " + term.name() + ". " + check.reasons());
         }
         UserDirectory.StudentProfile profile = users.studentProfile(me.userId()).orElseThrow();
-        FieldErrors errors = new FieldErrors();
-        int terms = stayTerms(stayTerms, me.userId(), errors);
-        errors.throwIfAny();
         Map<String, String> contact = profileContact(profile);
         Instant depositDueAt = byClose(term, now, Duration.ofHours(term.depositWindowHours()));
         // Accepting the invitation on its screen is the consent to matching and the rules (it states both).
         NewApplication created = insert(term, profile, inviter.roomTypeId(), inviter.roomClassId(),
                 inviter.termPrice(), inviter.surchargeRate(), inviter.depositAmount(), "INVITE", null, contact,
-                depositDueAt, inviter.id(), terms);
+                depositDueAt, inviter.id());
         Billing.IssuedInvoice invoice = billing.issueDeposit(new Billing.DepositRequest(term.id(), me.userId(),
                 created.id(), created.code(), inviter.termPrice(), inviter.depositAmount(), depositDueAt));
         jdbc.sql("UPDATE app_application SET partner_application_id = :partner, updated_at = :now WHERE id = :id")
@@ -686,16 +678,6 @@ public class ApplicationService {
     }
 
     // ---------------------------------------------------------------- helpers
-
-    /** Stay length: 1 when not given; else 1 to the student's maximum. */
-    private int stayTerms(Integer value, long studentId, FieldErrors errors) {
-        if (value == null) {
-            return 1;
-        }
-        int max = users.studentProfile(studentId).map(eligibility::maxStayTerms).orElse(1);
-        errors.check(value >= 1 && value <= max, "stayTerms", "Choose from 1 to " + max + " Terms.");
-        return Math.max(1, Math.min(value, max));
-    }
 
     /** The pair is off: the remaining Application is matched automatically and, if paid, submitted. */
     void dropRoommate(ApplicationStore.Application app, String text) {

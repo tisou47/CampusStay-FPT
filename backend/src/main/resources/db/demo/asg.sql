@@ -32,19 +32,15 @@ SELECT t.x_id, 'REAL', 'COMMITTED', 5, (SELECT max(id) FROM cfg_matching_snapsho
        (SELECT count(*) FROM demo_app WHERE round = 2 AND status IN ('ALLOCATED', 'FORFEITED')), 0, 0, 0.7740, 2
 FROM demo_t t WHERE t.stage IN ('C', 'D');
 
--- Stays: the Terms committed (stay length, grown by an approved extension) and used.
-INSERT INTO asg_stay (student_id, first_term_id, last_term_id, committed_terms, terms_used, status, end_kind, started_at,
-                      ended_at)
-SELECT d.student_id, t.n_id, t.n_id,
-       d.committed + CASE WHEN d.fate = 'LAST' AND d.x_state IN ('CONTINUING', 'FEE_NOT_PAID')
-                          THEN CASE WHEN d.scenario = 'S10' THEN 2 ELSE 1 END ELSE 0 END,
-       1, CASE WHEN d.leave = 'CHECKED_OUT' THEN 'ENDED' ELSE 'ACTIVE' END,
+-- Stays: the Terms used.
+INSERT INTO asg_stay (student_id, first_term_id, last_term_id, terms_used, status, end_kind, started_at, ended_at)
+SELECT d.student_id, t.n_id, t.n_id, 1, CASE WHEN d.leave = 'CHECKED_OUT' THEN 'ENDED' ELSE 'ACTIVE' END,
        CASE WHEN d.leave = 'CHECKED_OUT' THEN 'COMPLETED' END, (t.n_start + TIME '09:00') AT TIME ZONE 'Asia/Ho_Chi_Minh',
        CASE WHEN d.leave = 'CHECKED_OUT' THEN ((t.out_base - (1 + d.h % 3)) + TIME '08:30' + interval '13 minutes' * (d.h % 37)) AT TIME ZONE 'Asia/Ho_Chi_Minh' END
 FROM demo_res d CROSS JOIN demo_t t;
 
-INSERT INTO asg_stay (student_id, first_term_id, last_term_id, committed_terms, terms_used, started_at)
-SELECT a.student_id, t.x_id, t.x_id, ap.stay_terms, 1, CASE WHEN a.round = 2 THEN t.x_r2_results ELSE t.x_results END
+INSERT INTO asg_stay (student_id, first_term_id, last_term_id, terms_used, started_at)
+SELECT a.student_id, t.x_id, t.x_id, 1, CASE WHEN a.round = 2 THEN t.x_r2_results ELSE t.x_results END
 FROM demo_app a CROSS JOIN demo_t t JOIN app_application ap ON ap.term_id = t.x_id AND ap.student_id = a.student_id
 WHERE a.status = 'ALLOCATED';
 
@@ -67,10 +63,10 @@ JOIN app_application ap ON ap.term_id = t.n_id AND ap.student_id = d.student_id
 JOIN asg_stay s ON s.student_id = d.student_id AND s.first_term_id = t.n_id;
 
 -- The requests window of N+1 (opened at M2; closed at M3, Managers alerted, fees issued at M6 and closed at M7).
-INSERT INTO asg_renewal (term_id, previous_term_id, opened_at, continuing, awaiting, closed_at, escalated_at,
+INSERT INTO asg_renewal (term_id, previous_term_id, opened_at, continuing, closed_at, escalated_at,
                          fees_issued_at, fees_issued_by, fees_closed_at)
 SELECT t.x_id, t.n_id, t.x_m2,
-       (SELECT count(*) FROM demo_res WHERE fate = 'CONTINUING'), (SELECT count(*) FROM demo_res WHERE fate = 'LAST'),
+       (SELECT count(*) FROM demo_res WHERE fate = 'CONTINUING'),
        CASE WHEN t.stage IN ('B', 'C', 'D') THEN t.x_m3 + interval '5 minutes' END,
        CASE WHEN t.stage IN ('B', 'C', 'D') THEN t.x_m4 - interval '48 hours' END,
        CASE WHEN t.stage IN ('B', 'C', 'D') THEN t.x_m6 END,
@@ -78,19 +74,16 @@ SELECT t.x_id, t.n_id, t.x_m2,
        CASE WHEN t.stage IN ('B', 'C', 'D') THEN t.x_m7 + interval '5 minutes' END
 FROM demo_t t;
 
--- Next-Term Allocations: the same Bed (S12 moved by its approved room change), Continuing or Awaiting extension;
--- released ones are cancelled with the reason.
+-- Next-Term Allocations: the same Bed (S12 moved by its approved room change), Continuing;
+-- released ones (fee not paid) are cancelled with the reason.
 INSERT INTO asg_allocation (term_id, student_id, bed_id, status, source, previous_allocation_id, allocated_at,
                             ended_at, end_reason, stay_id, renewal, fee_paid_at)
 SELECT t.x_id, d.student_id, d.x_bed_id,
-       CASE WHEN d.x_state IN ('CONTINUING', 'AWAITING') THEN 'ACTIVE' ELSE 'CANCELLED' END,
+       CASE WHEN d.x_state = 'CONTINUING' THEN 'ACTIVE' ELSE 'CANCELLED' END,
        CASE WHEN d.x_bed_id <> d.bed_id THEN 'ROOM_CHANGE' ELSE 'RENEWAL' END, n.id, t.x_m2,
-       CASE d.x_state WHEN 'NOT_EXTENDED' THEN t.x_m3 + interval '5 minutes'
-                      WHEN 'END_OF_STAY' THEN t.x_m2 + interval '6 hours'
-                      WHEN 'FEE_NOT_PAID' THEN t.x_m7 + interval '5 minutes' END,
-       CASE WHEN d.x_state IN ('NOT_EXTENDED', 'END_OF_STAY', 'FEE_NOT_PAID') THEN d.x_state END,
-       n.stay_id,
-       CASE WHEN d.x_state IN ('AWAITING', 'NOT_EXTENDED') THEN 'AWAITING_EXTENSION' ELSE 'CONTINUING' END,
+       CASE WHEN d.x_state = 'FEE_NOT_PAID' THEN t.x_m7 + interval '5 minutes' END,
+       CASE WHEN d.x_state = 'FEE_NOT_PAID' THEN d.x_state END,
+       n.stay_id, 'CONTINUING',
        CASE WHEN d.fee = 'PAID' THEN least(t.x_m6 + interval '1 hour' * (2 + d.h), t.now - interval '1 hour') END
 FROM demo_res d CROSS JOIN demo_t t
 JOIN asg_allocation n ON n.term_id = t.n_id AND n.student_id = d.student_id
@@ -198,8 +191,8 @@ WHERE p.building_id IS NOT NULL;
 -- meter far above the Room's record (Major difference, for Staff to review); S43 is S42's roommate whose
 -- inventory is final (it prefills S42's shared items); S44's inventory waits for Staff's visit today; S45 has lived
 -- in A-905 since the start of the Term and is asked to confirm damage to a shared item.
-INSERT INTO asg_stay (student_id, first_term_id, last_term_id, committed_terms, terms_used, started_at)
-SELECT h.student_id, t.n_id, t.n_id, 1, 1, t.now - interval '20 days' FROM demo_handover h CROSS JOIN demo_t t;
+INSERT INTO asg_stay (student_id, first_term_id, last_term_id, terms_used, started_at)
+SELECT h.student_id, t.n_id, t.n_id, 1, t.now - interval '20 days' FROM demo_handover h CROSS JOIN demo_t t;
 
 INSERT INTO asg_allocation (term_id, application_id, student_id, bed_id, status, source, allocated_at, allocated_by, resident_at,
                             code_released_at, eligible_at, handover_needed, utility_from, checked_in_at, stay_id)
@@ -219,21 +212,21 @@ JOIN (SELECT d.student_id,
       FROM demo_handover d CROSS JOIN demo_t t2) w ON w.student_id = h.student_id;
 
 -- The renewal job keeps every resident's Bed for N+1 at M2, and while filing is open (A) adds who became a resident
--- since (NEXT_TERM_BEDS_ADDED): the floor-9 residents of that time hold theirs, awaiting extension (a one-Term
--- Stay), so the job finds nothing to add. Past M3 (B, C) they did not extend: released then, as the job does.
+-- since (NEXT_TERM_BEDS_ADDED): the floor-9 residents of that time hold theirs, so the job
+-- finds nothing to add. Past M7 they did not pay: released then, as the job does.
 INSERT INTO asg_allocation (term_id, student_id, bed_id, status, source, previous_allocation_id, allocated_at,
                             ended_at, end_reason, stay_id, renewal)
-SELECT t.x_id, al.student_id, al.bed_id, CASE WHEN t.now < t.x_m3 THEN 'ACTIVE' ELSE 'CANCELLED' END, 'RENEWAL', al.id,
+SELECT t.x_id, al.student_id, al.bed_id, CASE WHEN t.now < t.x_m7 THEN 'ACTIVE' ELSE 'CANCELLED' END, 'RENEWAL', al.id,
        greatest(al.resident_at, t.x_m2),
-       CASE WHEN t.now >= t.x_m3 THEN t.x_m3 + interval '5 minutes' END,
-       CASE WHEN t.now >= t.x_m3 THEN 'NOT_EXTENDED' END,
-       al.stay_id, 'AWAITING_EXTENSION'
+       CASE WHEN t.now >= t.x_m7 THEN t.x_m7 + interval '5 minutes' END,
+       CASE WHEN t.now >= t.x_m7 THEN 'FEE_NOT_PAID' END,
+       al.stay_id, 'CONTINUING'
 FROM demo_handover h CROSS JOIN demo_t t JOIN asg_allocation al ON al.student_id = h.student_id AND al.term_id = t.n_id
 WHERE al.resident_at < t.x_m3;
 
-UPDATE asg_renewal r SET awaiting = r.awaiting + (SELECT count(*) FROM asg_allocation x
-                                                  JOIN demo_handover h ON h.student_id = x.student_id
-                                                  WHERE x.term_id = t.x_id)
+UPDATE asg_renewal r SET continuing = r.continuing + (SELECT count(*) FROM asg_allocation x
+                                                      JOIN demo_handover h ON h.student_id = x.student_id
+                                                      WHERE x.term_id = t.x_id)
 FROM demo_t t WHERE r.term_id = t.x_id;
 
 -- S40 asked online for a late arrival; a Manager approved it until the day after tomorrow.
@@ -438,7 +431,7 @@ SET code_released_at = NULL, resident_at = NULL, eligible_at = NULL, handover_ne
 FROM asg_late_check_in l
 WHERE l.allocation_id = a.id AND l.status IN ('PENDING', 'REJECTED');
 
--- An APPROVED late check-in whose arrival day has not come waits too (V189, user decision 02/12/2026): no door code
+-- An APPROVED late check-in whose arrival day has not come waits too (V191, user decision 02/12/2026): no door code
 -- and no check-in inventory until that day, or until Staff record that the student arrived.
 DELETE FROM asg_handover_item WHERE handover_id IN (
     SELECT ho.id FROM asg_handover ho JOIN asg_late_check_in l ON l.allocation_id = ho.allocation_id, demo_t t

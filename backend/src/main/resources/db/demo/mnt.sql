@@ -598,6 +598,6 @@ JOIN inv_furniture_item i ON i.room_id = ir.room_id AND i.status <> 'DISPOSED'
 WHERE ru.status = 'SUBMITTED'
   AND (s.name = 'Kiểm tra an ninh & khóa mã cửa · Tòa A' OR s.name = 'Kiểm tra nhà vệ sinh & nhà tắm · Tòa A');
 
--- Every request above takes its priority from Admin › Maintenance levels, as a real one does (V193, user decision
+-- Every request above takes its priority from Admin › Maintenance levels, as a real one does (V195, user decision
 -- 03/12/2026): its basis (category and urgency, severity, or the furniture item's condition) gives the level.
 SELECT mnt_apply_priority_rules();

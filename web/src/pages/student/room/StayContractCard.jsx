@@ -9,10 +9,10 @@ import { InfoRow } from './RoomAccessAndFinance'
 
 /**
  * Thẻ thông tin Hợp đồng lưu trú KTX hiện tại của sinh viên:
- * Hiển thị số hợp đồng/mã đơn, thời hạn hợp đồng, số kỳ cam kết, giá phòng, và các điều khoản cơ bản.
+ * Hiển thị số hợp đồng/mã đơn, thời hạn hợp đồng, số kỳ đã ở, giá phòng, và các điều khoản cơ bản.
  */
 export function StayContractCard({ data }) {
-  const { allocation: a, term: tm, balance, stay, stayTerms, application: app } = data
+  const { allocation: a, term: tm, balance, stay, application: app } = data
   if (!a) return null
 
   // The Application id is the real reference; a number built here would look official but match nothing (WEB-STU-23).
@@ -71,16 +71,8 @@ export function StayContractCard({ data }) {
         />
         <InfoRow
           icon={Clock}
-          label="Stay commitment"
-          value={
-            stay
-              ? stay.termsLeft != null
-                ? t('{used} of {total} terms used · {left} terms left', { used: stay.termsUsed ?? 1, total: stay.committedTerms ?? 1, left: stay.termsLeft })
-                : t('{used} of {total} terms used', { used: stay.termsUsed ?? 1, total: stay.committedTerms ?? 1 })
-              : stayTerms
-                ? t('{n} terms', { n: stayTerms })
-                : t('{n} terms', { n: 1 })
-          }
+          label="Terms stayed"
+          value={t('{n} terms', { n: stay?.termsUsed ?? 1 })}
         />
       </div>
 

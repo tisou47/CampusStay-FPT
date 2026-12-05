@@ -80,8 +80,8 @@ class RoomChangeIT {
      */
     @Test
     void studentAsks() throws Exception {
-        renewal.resident(3, "A-301", "A", 2);
-        renewal.resident(4, "A-304", "A", 1);
+        renewal.resident(3, "A-301", "A");
+        renewal.resident(4, "A-304", "A");
         stay.livesIn(8, "A-304", "B", false);
         renewals.openDue();
         String auth = bearer(mvc, student(3));
@@ -123,9 +123,6 @@ class RoomChangeIT {
                 .andExpect(jsonPath("$.items[0].summary", containsString(RenewalFlow.NEXT_NAME)))
                 .andExpect(jsonPath("$.items[0].summary", containsString("4-bed · Standard")));
 
-        stay.postJson("/room-changes", bearer(mvc, student(4)), "{\"kind\":\"same\",\"reason\":\"Health\"}")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("EXTEND_FIRST"));
         stay.postJson("/room-changes", bearer(mvc, student(8)), "{\"kind\":\"same\",\"reason\":\"Health\"}")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("NO_NEXT_TERM_BED"));
@@ -138,7 +135,7 @@ class RoomChangeIT {
      */
     @Test
     void staffApprove() throws Exception {
-        renewal.resident(5, "A-302", "A", 3);
+        renewal.resident(5, "A-302", "A");
         renewals.openDue();
         String auth = bearer(mvc, student(5));
         String id = ask(auth, "type", "4-bed", "Standard", "Price");
@@ -183,7 +180,7 @@ class RoomChangeIT {
     /** TC-REQ-003: a rejection needs a listed reason; the student sees it; students may not decide. */
     @Test
     void staffReject() throws Exception {
-        renewal.resident(7, "A-401", "A", 2);
+        renewal.resident(7, "A-401", "A");
         renewals.openDue();
         String auth = bearer(mvc, student(7));
         String id = ask(auth, "type", "6-bed", "Standard", "Price");

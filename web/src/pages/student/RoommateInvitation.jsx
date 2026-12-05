@@ -9,7 +9,6 @@ import { StudentContainer } from '@/components/layout/StudentLayout'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Choice'
 import { Card, DetailRows, Note } from '@/components/ui/Display'
-import { Select } from '@/components/ui/Field'
 import { EmptyBlock, ErrorState, LoadingState } from '@/components/ui/States'
 import { formatDate, formatDateRange, formatDateTime, formatDuration, formatVnd } from '@/lib/format'
 import { t, tr } from '@/i18n'
@@ -18,9 +17,8 @@ import { PrivacyNotice } from './apply/ApplyPersonal'
 // SCR-APP-04 Roommate Invitation (Figma 40:1439) — centred 720 px card.
 // GET /students/me/roommate-invitation → { invitation: { id, fromName, expiresAt, termName, stayStart, stayEnd,
 //   roomTypeName, roomClassName, surchargeRate, termPrice, deposit, depositWindowHours, registrationClosesAt } | null }
-// POST /roommate-invitations/:id/respond { accept, stayTerms } → { applicationId, depositInvoiceId }
-// Accepting needs the same consents as applying (WEB-STU-02) and a stay length up to maxStayTerms of
-// GET /applications/eligibility (WEB-STU-01; the invitation's Term is the one open for registration).
+// POST /roommate-invitations/:id/respond { accept } → { applicationId, depositInvoiceId }
+// Accepting needs the same consents as applying (WEB-STU-02).
 
 const steps = [
   [FileText, 'Confirm your contact details and matching consent'],
@@ -44,13 +42,10 @@ function Invitation({ inv }) {
   const { notify, notifyError } = useToast()
   const left = useTimeLeft(inv.expiresAt)
   const firstName = inv.fromName?.trim().split(/\s+/).at(-1)
-  const eligibility = useQuery(['eligibility'], ({ signal }) => api.applications.eligibility(undefined, { signal }))
-  const maxTerms = eligibility.data?.maxStayTerms ?? 1
-  const [stayTerms, setStayTerms] = useState(1)
   const [consent, setConsent] = useState({ matching: false, rules: false })
   const [privacyOpen, setPrivacyOpen] = useState(false)
   const consented = consent.matching && consent.rules
-  const respond = useMutation((accept) => api.roommateInvitations.respond(inv.id, accept ? { accept, stayTerms: Math.min(stayTerms, maxTerms) } : { accept }), {
+  const respond = useMutation((accept) => api.roommateInvitations.respond(inv.id, { accept }), {
     invalidates: ['home', 'applications', 'invoices', 'notifications'],
     onSuccess: (result, accept) => {
       if (accept) {
@@ -114,17 +109,6 @@ function Invitation({ inv }) {
           </li>
         ))}
       </ol>
-
-      <div className="flex flex-col gap-2">
-        <p className="text-base font-medium text-fg">{t('How long do you want to stay?')}</p>
-        <Select
-          wrapperClassName="w-full lg:w-60"
-          aria-label={t('Stay length')}
-          value={String(Math.min(stayTerms, maxTerms))}
-          onChange={(e) => setStayTerms(Number(e.target.value))}
-          options={Array.from({ length: maxTerms }, (_, i) => ({ value: String(i + 1), label: t(i === 0 ? '{n} term' : '{n} terms', { n: i + 1 }) }))}
-        />
-      </div>
 
       <div className="flex flex-col items-start gap-2">
         <Checkbox
