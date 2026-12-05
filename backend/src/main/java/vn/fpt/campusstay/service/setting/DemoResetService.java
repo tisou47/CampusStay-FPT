@@ -133,12 +133,15 @@ public class DemoResetService {
             new StageInfo("A", "Requests window and registration open",
                     "Term N is in stay; Term N+1 is published: continuing residents file room changes, swaps, Room Class "
                             + "changes, extensions and end of stay, and new students register and pay their Deposit."),
-            new StageInfo("B", "Next-Term fees issued",
-                    "Requests are decided and the enrolled list reconciled; next-Term fees are issued and partly paid, "
-                            + "before their deadline (M7). New students are assigned and pay their Balance."),
+            new StageInfo("B", "Round 1 published",
+                    "Requests are decided and the enrolled list reconciled; next-Term fees were due three days ago (M7): "
+                            + "unpaid ones released their Beds, claims still wait for a Manager. Round 1 is published: "
+                            + "most new students are assigned and pay their Balance, a few are Not placed and choose "
+                            + "Round 2 or a refund while Round-2 registration is open."),
             new StageInfo("C", "Turnover week",
-                    "Term N ends in three days: leavers check out, movers change Rooms, door codes are rotated, unpaid "
-                            + "fees released their Beds and Round 2 can fill the free Beds."),
+                    "Term N ends in three days: leavers check out, movers change Rooms, door codes are rotated. Round 2 "
+                            + "is published; Not-placed students who did not choose were cancelled and their Deposit "
+                            + "refund waits for a Manager."),
             new StageInfo("D", "Check-in week",
                     "Term N is over: leavers checked out by its deadline (one is overdue), Staff inspected the Rooms new "
                             + "residents receive and rotated their door codes, and Term N+1's check-in opened three days ago. "
@@ -408,7 +411,7 @@ public class DemoResetService {
                     UNION
                     SELECT student_id FROM app_application
                     WHERE term_id = :term AND status IN ('AWAITING_DEPOSIT', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED',
-                                                         'WAITLISTED', 'ALLOCATED')),
+                                                         'WAITLISTED', 'NOT_PLACED', 'ALLOCATED')),
                 picked AS (
                     SELECT p.student_id, row_number() OVER (ORDER BY md5('enrolled' || s.student_code)) AS n
                     FROM people p JOIN auth_student s ON s.user_id = p.student_id

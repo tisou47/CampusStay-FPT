@@ -12,7 +12,7 @@
 -- =====================================================================
 
 -- ---------- timeline ----------
--- k: days of the cycle already gone (A 0, B 25, C 42, D 51); e: days left in Term N (D: Term N ended 6 days ago).
+-- k: days of the cycle already gone (A 0, B 30, C 42, D 51); e: days left in Term N (D: Term N ended 6 days ago).
 -- Every Term follows the rules of the wizard (TermTimelines): Term N's stay ends on n_end and its residents leave by
 -- the next day (check-out by n_end + 1); Staff inspect the Rooms new residents will receive on n_end + 1 and n_end + 2
 -- (pre-arrival inspection); Term N+1 starts with its check-in window on n_end + 3 (check-in start = stay start, never
@@ -20,8 +20,8 @@
 CREATE TEMP TABLE demo_t ON COMMIT DROP AS
 WITH p AS (
     SELECT {{stage}}::text AS stage, {{now}} AS now, {{today}} AS today,
-           CASE {{stage}} WHEN 'A' THEN 0 WHEN 'B' THEN 25 WHEN 'C' THEN 42 ELSE 51 END AS k,
-           CASE {{stage}} WHEN 'A' THEN 45 WHEN 'B' THEN 20 WHEN 'C' THEN 3 ELSE -6 END AS e),
+           CASE {{stage}} WHEN 'A' THEN 0 WHEN 'B' THEN 30 WHEN 'C' THEN 42 ELSE 51 END AS k,
+           CASE {{stage}} WHEN 'A' THEN 45 WHEN 'B' THEN 15 WHEN 'C' THEN 3 ELSE -6 END AS e),
 d AS (
     SELECT p.*, p.today + p.e - 111 AS n_start, p.today + p.e AS n_end, p.today + p.e + 3 AS x_start,
            p.today + p.e + 114 AS x_end
@@ -60,11 +60,15 @@ SELECT c.stage, c.now, c.today, c.n_start, c.n_end, c.x_start, c.x_end,
        ((c.today + 13 - c.k) + TIME '17:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS x_m4,
        ((c.today + 17 - c.k) + TIME '17:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS x_m5,
        ((c.today + 19 - c.k) + TIME '09:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS x_m6,
-       ((c.today + 30 - c.k) + TIME '17:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS x_m7,
+       ((c.today + 27 - c.k) + TIME '17:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS x_m7,
+       -- the two rounds (spec 2026-12-04 §4): Round 1's results deadline opens Round-2 registration; each round is
+       -- published on its deadline (B on: Round 1, C on: Round 2)
        ((c.today - 4 - c.k) + TIME '08:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS x_reg_open,
        ((c.today + 9 - c.k) + TIME '17:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS x_reg_close,
-       ((c.today + 15 - c.k) + TIME '09:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS x_results,
-       ((c.today + 28 - c.k) + TIME '17:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS x_balance_due,
+       ((c.today + 28 - c.k) + TIME '09:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS x_results,
+       ((c.today + 35 - c.k) + TIME '17:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS x_r2_close,
+       ((c.today + 38 - c.k) + TIME '09:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS x_r2_results,
+       ((c.today + 40 - c.k) + TIME '17:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS x_balance_due,
        NULL::bigint AS n_id, NULL::bigint AS x_id
 FROM c;
 
@@ -172,7 +176,7 @@ JOIN inv_bed b ON b.id = e.bed_id JOIN inv_room r ON r.id = b.room_id JOIN inv_b
 
 -- What the next-Term Allocation is at this stage:
 --   AWAITING (A only), CONTINUING, NOT_EXTENDED (released at M3), END_OF_STAY (approved when filed), FEE_NOT_PAID
---   (C, at M7).
+--   (from B, at M7).
 UPDATE demo_res r SET x_state = CASE
     WHEN r.fate = 'NONE' THEN NULL
     -- An end of stay is approved when it is filed (M2 + 6 hours), so from stage A on (StayRequestService.end).
@@ -183,18 +187,19 @@ UPDATE demo_res r SET x_state = CASE
     ELSE 'CONTINUING' END
 FROM demo_t t;
 
--- The next-Term fee (B and C): PAID, CLAIMED (awaiting confirmation) or UNPAID. B is before M7 (60 % paid, 10 %
--- claimed); by C 90 % paid and the rest released their Bed at M7.
+-- The next-Term fee (from B): PAID, CLAIMED (awaiting confirmation) or UNPAID. B is three days after M7: 80 % paid,
+-- 10 % claimed (a claim waiting keeps the Bed until a Manager decides), the rest released their Bed at M7; by C the
+-- claims were confirmed.
 UPDATE demo_res r SET fee = CASE
     WHEN r.scenario IN ('S08') THEN 'PAID'
     WHEN r.scenario IN ('S19', 'S20', 'S22') THEN 'UNPAID'
     WHEN r.scenario = 'S23' THEN 'CLAIMED'
-    WHEN t.stage = 'B' AND r.h < 60 THEN 'PAID' WHEN t.stage = 'B' AND r.h < 70 THEN 'CLAIMED'
+    WHEN t.stage = 'B' AND r.h < 80 THEN 'PAID' WHEN t.stage = 'B' AND r.h < 90 THEN 'CLAIMED'
     WHEN t.stage IN ('C', 'D') AND r.h < 90 THEN 'PAID' ELSE 'UNPAID' END
 FROM demo_t t WHERE t.stage IN ('B', 'C', 'D') AND r.x_state = 'CONTINUING';
 
 UPDATE demo_res r SET x_state = 'FEE_NOT_PAID'
-FROM demo_t t WHERE t.stage IN ('C', 'D') AND r.fee = 'UNPAID';
+FROM demo_t t WHERE t.stage IN ('B', 'C', 'D') AND r.fee = 'UNPAID';
 
 UPDATE demo_res r SET fee = 'PAID' FROM demo_t t WHERE t.stage IN ('C', 'D') AND r.fee = 'CLAIMED';
 
@@ -213,7 +218,7 @@ UPDATE demo_res r SET leave = CASE
 FROM demo_t t WHERE t.stage IN ('C', 'D') AND (r.x_state IS NULL OR r.x_state <> 'CONTINUING') AND r.scenario IS DISTINCT FROM 'S21';
 
 -- ---------- new students applying for Term N+1 ----------
--- status at this stage; balance (B, C) PAID or UNPAID; late check-in PENDING or APPROVED.
+-- status and round at this stage; balance (from B) PAID or UNPAID; late check-in PENDING or APPROVED.
 CREATE TEMP TABLE demo_app ON COMMIT DROP AS
 WITH scen (code, scenario) AS (VALUES
     ('SE220002', 'S03'), ('SE220008', 'S04'), ('SE220003', 'S05'), ('SE220009', 'S06'), ('SE220004', 'S07'),
@@ -232,8 +237,20 @@ everyone AS (
 SELECT e.student_id, s.student_code AS code, u.display_name AS name, s.gender, e.scenario,
        abs(hashtext('apply' || e.student_id)) % 100 AS h,
        NULL::text AS status, NULL::text AS balance, NULL::text AS late, NULL::bigint AS x_bed_id,
-       NULL::bigint AS room_type_id, NULL::bigint AS room_class_id
+       NULL::bigint AS room_type_id, NULL::bigint AS room_class_id, 1::smallint AS round, FALSE AS left_out
 FROM everyone e JOIN auth_student s ON s.user_id = e.student_id JOIN auth_user u ON u.id = e.student_id;
+
+-- The two rounds (from B, Round 1 published): left_out = Round 1 found them no Room (Not placed). Not placed
+-- students choose until Round-2 registration closes: S34 and h ≥ 85 still choosing in B (in C S34's SE220012 went
+-- to Round 2, SE220013 took the refund, the others never chose: cancelled and refunded); h 80–84 already moved to
+-- Round 2; h 76–79 applied new in Round 2 (B: Submitted). Round 2 is published in C.
+UPDATE demo_app a SET left_out = TRUE
+FROM demo_t t WHERE t.stage <> 'A' AND (a.scenario = 'S34' OR (a.scenario IS NULL AND a.h >= 80));
+
+UPDATE demo_app a SET round = 2
+FROM demo_t t
+WHERE t.stage <> 'A' AND ((a.scenario IS NULL AND a.h BETWEEN 76 AND 84)
+                          OR (t.stage IN ('C', 'D') AND a.code = 'SE220012'));
 
 UPDATE demo_app a SET status = CASE
     WHEN t.stage = 'A' THEN CASE
@@ -243,8 +260,10 @@ UPDATE demo_app a SET status = CASE
         WHEN a.scenario = 'S17' THEN 'SUBMITTED'
         WHEN a.h < 15 THEN 'AWAITING_DEPOSIT' WHEN a.h < 50 THEN 'SUBMITTED' WHEN a.h < 70 THEN 'UNDER_REVIEW'
         ELSE 'APPROVED' END
-    WHEN a.scenario = 'S34' THEN 'WAITLISTED'
-    WHEN a.scenario IS NULL AND a.h >= 80 THEN 'WAITLISTED'
+    WHEN t.stage = 'B' AND a.left_out AND a.round = 1 THEN 'NOT_PLACED'
+    WHEN t.stage = 'B' AND a.left_out THEN 'APPROVED'
+    WHEN t.stage = 'B' AND a.round = 2 THEN 'SUBMITTED'
+    WHEN a.left_out AND a.round = 1 THEN 'CANCELLED'
     ELSE 'ALLOCATED' END
 FROM demo_t t;
 
@@ -255,12 +274,12 @@ UPDATE demo_app a SET balance = CASE
                 WHEN a.scenario = 'S17' THEN 'APPROVED' END
 FROM demo_t t WHERE a.status = 'ALLOCATED';
 
--- C: Balances not paid by their deadline were forfeited (the approved late check-in moved S17's deadline).
+-- C, D: Balances (of both rounds) not paid by their deadline were forfeited (the approved late check-in moved S17's deadline).
 UPDATE demo_app a SET status = 'FORFEITED'
 FROM demo_t t WHERE t.stage IN ('C', 'D') AND a.status = 'ALLOCATED' AND a.balance = 'UNPAID' AND a.late IS DISTINCT FROM 'APPROVED';
 
--- Beds for the Round-1 assignment: free in N+1 once the requests window closed (not held by a continuing
--- resident, not a scenario Room), matched by gender. Forfeited Allocations had a Bed too.
+-- Beds for the two rounds: free in N+1 once the requests window closed (not held by a continuing resident, not a
+-- scenario Room), matched by gender, Round 1 first. Forfeited Allocations had a Bed too.
 WITH held AS (
     SELECT x_bed_id AS bed_id FROM demo_res WHERE x_state IN ('CONTINUING', 'FEE_NOT_PAID')),
 free AS (
@@ -269,7 +288,7 @@ free AS (
     WHERE r.status = 'IN_SERVICE' AND b.status = 'IN_SERVICE' AND r.id NOT IN (SELECT room_id FROM demo_rooms)
       AND b.id NOT IN (SELECT bed_id FROM held)),
 assigned AS (
-    SELECT a.student_id, a.gender, row_number() OVER (PARTITION BY a.gender ORDER BY a.scenario NULLS LAST, a.h, a.student_id) AS n
+    SELECT a.student_id, a.gender, row_number() OVER (PARTITION BY a.gender ORDER BY a.round, a.scenario NULLS LAST, a.h, a.student_id) AS n
     FROM demo_app a WHERE a.status IN ('ALLOCATED', 'FORFEITED'))
 UPDATE demo_app a SET x_bed_id = f.bed_id
 FROM assigned s JOIN free f ON f.gender = s.gender AND f.n = s.n

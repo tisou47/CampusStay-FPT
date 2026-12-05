@@ -1278,7 +1278,7 @@ export default {
   "Leavers": "Sinh viên rời đi",
   "Issue next-Term fees": "Phát hành phí học kỳ sau",
   "Issue {n} next-Term fees, {total}": "Phát hành {n} phí học kỳ sau, {total}",
-  "Next-Term fees issued": "Đã phát hành phí học kỳ sau",
+  "Round 1 published": "Đã công bố kết quả đợt 1",
   "Next-term fees issued": "Đã phát hành phí học kỳ sau",
   "100 % of the next Term's price": "100 % giá của học kỳ sau",
   "Next-Term fee": "Phí học kỳ sau",
@@ -1632,4 +1632,5 @@ export default {
   "Not enough students chose this kind of Room to fill one.": "Không đủ sinh viên chọn loại phòng này để lấp đầy một phòng.",
   "No empty Room of this kind is left.": "Không còn phòng trống loại này.",
   "No free Bed of the chosen kind was left.": "Không còn giường trống loại đã chọn.",
+  "Round 2 results": "Kết quả đợt 2",
 }

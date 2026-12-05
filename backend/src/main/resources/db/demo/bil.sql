@@ -143,7 +143,8 @@ SELECT s.id, 'INV-' || t.x_code || '-' || lpad(s.id::text, greatest(6, length(s.
        CASE WHEN s.status <> 'AWAITING_DEPOSIT' THEN 'TRANSFER' END, s.student_name, s.student_code, s.gender
 FROM src s CROSS JOIN demo_t t;
 
--- Their Balances (B, C): paid, unpaid until the deadline (S17's moved to its approved arrival day), or void when forfeited.
+-- Their Balances (from B), issued when their round was published: paid, unpaid until the deadline (S17's moved to its
+-- approved arrival day), or void when forfeited.
 INSERT INTO bil_invoice (id, code, term_id, student_id, application_id, allocation_id, building_id, type, title, amount,
                          utility_deposit, status, transfer_content, issued_at, due_at, paid_at, payment_method,
                          voided_reason, student_name, student_code, gender)
@@ -157,10 +158,11 @@ SELECT s.id, 'INV-' || t.x_code || '-' || lpad(s.id::text, greatest(6, length(s.
        s.student_id, s.application_id, s.allocation_id, s.building_id, 'BALANCE', 'Balance · ' || t.x_name,
        ap.term_price - ap.deposit_amount + cfg.utility_deposit, cfg.utility_deposit,
        CASE WHEN s.status = 'FORFEITED' THEN 'VOID' WHEN s.balance = 'PAID' THEN 'PAID' ELSE 'UNPAID' END,
-       'CSTAY' || lpad(s.id::text, greatest(6, length(s.id::text)), '0'), t.x_results,
+       'CSTAY' || lpad(s.id::text, greatest(6, length(s.id::text)), '0'), CASE WHEN s.round = 2 THEN t.x_r2_results ELSE t.x_results END,
        CASE WHEN s.late = 'APPROVED' THEN ((t.x_ci_end + 6) + TIME '17:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
             ELSE t.x_balance_due END,
-       CASE WHEN s.balance = 'PAID' THEN least(t.x_results + interval '1 hour' * (5 + s.h * 2), t.now - interval '1 hour') END,
+       CASE WHEN s.balance = 'PAID' THEN least(CASE WHEN s.round = 2 THEN t.x_r2_results ELSE t.x_results END
+                                               + interval '1 hour' * (5 + s.h % 40), t.now - interval '1 hour') END,
        CASE WHEN s.balance = 'PAID' THEN 'TRANSFER' END,
        CASE WHEN s.status = 'FORFEITED' THEN 'Balance not paid by its deadline' END, s.name, s.code, s.gender
 FROM src s CROSS JOIN demo_t t JOIN cfg_term cfg ON cfg.id = t.x_id JOIN app_application ap ON ap.id = s.application_id;
@@ -216,6 +218,20 @@ WHERE a.scenario = 'S05' AND i.type = 'DEPOSIT' AND i.term_id = t.x_id;
 INSERT INTO bil_payment (invoice_id, amount, method, status, reference, paid_at, confirmed_by, claim_id)
 SELECT c.invoice_id, i.amount, 'TRANSFER', 'CONFIRMED', c.reference, i.paid_at, c.decided_by, c.id
 FROM bil_payment_claim c JOIN bil_invoice i ON i.id = c.invoice_id WHERE c.status = 'CONFIRMED';
+
+-- Not-placed students cancelled in C, D (the refund chosen, or no choice before Round-2 registration closed) get the
+-- whole Deposit back, waiting for a Manager (as NoBedRefunds asks it).
+INSERT INTO bil_refund (term_id, student_id, invoice_id, source_type, source_id, reason, paid_amount, amount, status,
+                        created_at, student_name, student_code, gender)
+SELECT t.x_id, i.student_id, i.id, 'APPLICATION_CANCEL', ap.id,
+       CASE WHEN d.code = 'SE220013' THEN 'Refund chosen instead of Round 2'
+            ELSE 'No choice made before Round 2 registration closed' END || ' · Application ' || ap.code,
+       i.amount, i.amount, 'PENDING', e.at, i.student_name, i.student_code, i.gender
+FROM demo_app d CROSS JOIN demo_t t
+JOIN app_application ap ON ap.term_id = t.x_id AND ap.student_id = d.student_id
+JOIN app_application_event e ON e.application_id = ap.id AND e.status = 'CANCELLED'
+JOIN bil_invoice i ON i.application_id = ap.id AND i.type = 'DEPOSIT' AND i.status = 'PAID'
+WHERE d.status = 'CANCELLED';
 
 -- Payment reminders already sent for the unpaid Balances and next-Term fees, as the hourly job would have (so a
 -- reset does not send them all at once).

@@ -423,6 +423,19 @@ class TwoRoundStudentIT {
                 .andExpect(jsonPath("$.events[?(@.title == 'Assignment results')]").isEmpty());
     }
 
+    /** TC-APP-045: a Round-2 Application's results date is Round 2's, not Round 1's (the "Approved" notice). */
+    @Test
+    void round2DetailShowsRound2ResultsDate() throws Exception {
+        inRoundTwoRegistration();
+        String[] app = approved(40, "2-bed", "Standard");
+        java.time.Instant round2 = jdbc.sql("SELECT round2_results_by FROM cfg_term WHERE id = :t").param("t", termId)
+                .query(java.time.OffsetDateTime.class).single().toInstant();
+        String body = mvc.perform(get("/applications/" + app[1]).header(HttpHeaders.AUTHORIZATION, app[0]))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String given = com.jayway.jsonpath.JsonPath.read(body, "$.resultsPublishedAt");
+        assertThat(java.time.Instant.parse(given)).isEqualTo(round2);
+    }
+
     /** TC-RPT-022: the occupancy report counts Not-placed students with the waitlisted, and says what they do next. */
     @Test
     void occupancyCountsNotPlaced() throws Exception {

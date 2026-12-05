@@ -287,7 +287,9 @@ public class StudentApplicationQueries {
                         .map(p -> new HomeAllocation(p.room(), p.bed(), "Block " + p.block(), p.floor()))
                         .orElse(null),
                 events(app, term), invoices, canCancel,
-                cancelPolicy(term), term.resultsPublishedAt(), term.registrationClosesAt(), app.decisionNote(),
+                cancelPolicy(term),
+                app.round() == 2 && term.round2ResultsBy() != null ? term.round2ResultsBy() : term.resultsPublishedAt(),
+                term.registrationClosesAt(), app.decisionNote(),
                 app.stayTerms(), app.status().equals("WAITLISTED") ? waitlist(app, term) : null,
                 app.status().equals("NOT_PLACED") ? notPlaced(app, term) : null);
     }

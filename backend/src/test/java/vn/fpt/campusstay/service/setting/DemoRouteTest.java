@@ -11,14 +11,17 @@ import org.junit.jupiter.api.Test;
 class DemoRouteTest {
 
     @Test
-    void readsFourteenSteps() {
+    void readsSeventeenSteps() {
         List<DemoRoute.Row> rows = DemoRoute.read();
-        assertThat(rows).hasSize(14);
-        DemoRoute.Row m7 = rows.get(8);
-        assertThat(m7.step()).isEqualTo(9);
+        assertThat(rows).hasSize(17);
+        DemoRoute.Row m7 = rows.get(7);
+        assertThat(m7.step()).isEqualTo(8);
         assertThat(m7.kind()).isEqualTo("milestone");
         assertThat(m7.term()).isEqualTo("N1");
         assertThat(m7.column()).isEqualTo("fees_due_at");
+        // two rounds (spec 2026-12-04 §4): M7 <= Round 1 results < Round 2 registration closes < Round 2 results
+        assertThat(rows.subList(8, 11)).extracting(DemoRoute.Row::column)
+                .containsExactly("results_published_at", "round2_closes_at", "round2_results_by");
         assertThat(rows.getFirst().stage()).isEqualTo("0");
         assertThat(rows.getLast().stage()).isEqualTo("E");
     }
