@@ -1,0 +1,27 @@
+$kind: http-request
+name: '/room-changes/{id}'
+method: PUT
+url: '{{baseUrl}}/room-changes/:id'
+order: 14500
+description: |-
+  `PUT /room-changes/{id}` (same body as `POST /room-changes`) → `{ id }`: the student changes their Submitted request until M3; its SLA stays; afterwards `409 NOT_EDITABLE`
+
+  Contract: `tools/postman/api-contract.md` › Student › My Room and requests
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "termId": "{{termId}}",
+      "kind": "",
+      "roomTypeId": "",
+      "roomClassId": "",
+      "reason": "",
+      "details": ""
+    }
+pathVariables:
+  - key: id
+    value: ''
+    description: 'The record id or code (Applications APP-…, Invoices INV-…, Maintenance Requests MR-…)'

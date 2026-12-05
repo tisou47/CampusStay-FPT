@@ -1,0 +1,13 @@
+$kind: http-request
+name: '/room-changes/{id}/cancel'
+method: POST
+url: '{{baseUrl}}/room-changes/:id/cancel'
+order: 14600
+description: |-
+  `POST /room-changes/{id}/cancel` → `204`: the student cancels it until M3 (`409 NOT_EDITABLE` after); it still counts as their one room change of the Term
+
+  Contract: `tools/postman/api-contract.md` › Student › My Room and requests
+pathVariables:
+  - key: id
+    value: ''
+    description: 'The record id or code (Applications APP-…, Invoices INV-…, Maintenance Requests MR-…)'

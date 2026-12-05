@@ -37,7 +37,6 @@ export const screens = [
   { code: 'SCR-MNT-02', title: 'New Maintenance Request', role: 'student', path: '/student/requests/maintenance/new' },
   { code: 'SCR-REQ-02', title: 'New Room-Change Request (next Term)', role: 'student', path: '/student/requests/room-change/new' },
   { code: 'SCR-REQ-03', title: 'Room Swap – Specific Student', role: 'student', path: '/student/requests/swap/new' },
-  { code: 'SCR-REQ-04', title: 'Swap Board', role: 'student', path: '/student/requests/swap/board' },
 
   // 06 Web – Staff
   { code: 'SCR-HOME-02', title: 'Staff Dashboard', role: 'staff', path: '/staff' },

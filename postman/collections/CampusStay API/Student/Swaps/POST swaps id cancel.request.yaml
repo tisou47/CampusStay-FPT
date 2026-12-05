@@ -1,10 +1,10 @@
 $kind: http-request
-name: '/swap-board/posts/{id}/request'
+name: '/swaps/{id}/cancel'
 method: POST
-url: '{{baseUrl}}/swap-board/posts/:id/request'
-order: 4000
+url: '{{baseUrl}}/swaps/:id/cancel'
+order: 1500
 description: |-
-  `POST /swap-board/posts/{id}/request` → `{ id }`
+  `POST /swaps/{id}/cancel` → `204`: the sender cancels it until M3, accepted or not (`409 NOT_EDITABLE` after); it still counts as their one invitation
 
   Contract: `tools/postman/api-contract.md` › Student › Swaps
 pathVariables:

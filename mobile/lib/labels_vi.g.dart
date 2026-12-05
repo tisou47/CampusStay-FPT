@@ -829,7 +829,6 @@ const apiLabels = <String, String>{
   'Sunday': 'Chủ nhật',
   'Suspended': 'Tạm ngừng học',
   'Swap': 'Hoán đổi',
-  'Swap board post valid for (days)': 'Bài đăng trên bảng hoán đổi có hiệu lực trong (ngày)',
   'Swap invitation valid for (hours)': 'Lời mời hoán đổi có hiệu lực trong (giờ)',
   'Swaps waiting for Staff': 'Hoán đổi chờ nhân viên duyệt',
   'System': 'Hệ thống',

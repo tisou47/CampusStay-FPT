@@ -5,8 +5,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 
 import com.jayway.jsonpath.JsonPath;
@@ -150,10 +148,12 @@ class RequestsRegressionIT {
                 """).update();
         continuingResident(4, "A-304");
         String code = roomChange(4);
-        Instant due = jdbc.sql("SELECT sla_due_at FROM req_room_change WHERE code = :c").param("c", code)
-                .query(java.sql.Timestamp.class).single().toInstant();
-        assertThat(due).as("deadline of a Room-Change Request with a 24-hour timer")
-                .isBefore(Instant.now().plus(Duration.ofHours(25)));
+        // The timer runs from M3, when decisions open (spec 2026-12-05 §3.2), and never past M4.
+        assertThat(jdbc.sql("""
+                SELECT r.sla_due_at = least(t.requests_close_at + interval '24 hours', t.decisions_due_at)
+                FROM req_room_change r JOIN cfg_term t ON t.id = r.term_id WHERE r.code = :c
+                """).param("c", code).query(Boolean.class).single())
+                .as("deadline of a Room-Change Request with a 24-hour timer").isTrue();
     }
 
     /** TC-REQ-025 (Wave 1 regression): BE-OPS-04: routing rules can only be created for kinds that are routed (Maintenance, Room change). */

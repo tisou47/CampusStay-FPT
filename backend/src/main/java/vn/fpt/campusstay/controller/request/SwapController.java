@@ -7,7 +7,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -16,15 +15,12 @@ import org.springframework.web.bind.annotation.RestController;
 import vn.fpt.campusstay.service.request.SwapService;
 import vn.fpt.campusstay.dto.PageQuery;
 
-/** Bed swaps: direct invitations, the swap board, the invited student's answer and the Staff/Manager decision. */
+/** Bed swaps: direct invitations (cancelled by the sender until M3), the invited student's answer and the Staff/Manager decision. */
 @RestController
 class SwapController {
 
     record DirectRequest(@Size(max = 20) String studentCode,
             @Size(max = 500, message = "Keep the reason under 500 characters.") String reason) {
-    }
-
-    record PostRequest(Long termId, @Size(max = 10) String block, Long roomTypeId, Long roomClassId) {
     }
 
     record RespondRequest(Boolean accept) {
@@ -45,21 +41,11 @@ class SwapController {
         return swaps.direct(body.studentCode(), body.reason());
     }
 
-    @GetMapping("/swap-board")
-    SwapService.Board board(@RequestParam(required = false) Long termId) {
-        return swaps.board(termId);
-    }
-
-    /** Without {@code roomTypeId} the student's post is taken down. */
-    @PutMapping("/swap-board/my-post")
+    /** The sender cancels their invitation until M3, accepted or not. */
+    @PostMapping("/swaps/{id}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void myPost(@Valid @RequestBody PostRequest body) {
-        swaps.putMyPost(body.termId(), body.block(), body.roomTypeId(), body.roomClassId());
-    }
-
-    @PostMapping("/swap-board/posts/{id}/request")
-    SwapService.Created request(@PathVariable String id) {
-        return swaps.requestPost(id);
+    void cancel(@PathVariable String id) {
+        swaps.cancel(id);
     }
 
     @GetMapping("/swap-invitations/{id}")

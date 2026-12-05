@@ -194,10 +194,13 @@ FROM demo_t t WHERE t.stage IN ('B', 'C', 'D') AND r.fee = 'UNPAID';
 
 UPDATE demo_res r SET fee = 'PAID' FROM demo_t t WHERE t.stage IN ('C', 'D') AND r.fee = 'CLAIMED';
 
--- The next-Term Bed: the same one, except the approved room change of S12 (B, C) to A-603.
+-- The next-Term Bed: the same one, except the approved room change of S12 (B, C, D) to A-603 and the approved swap
+-- of S14 (B, C, D), whose two students exchange their Beds.
 UPDATE demo_res r SET x_bed_id = CASE
     WHEN r.scenario = 'S12' AND t.stage IN ('B', 'C', 'D')
         THEN (SELECT b.id FROM inv_bed b JOIN inv_room ro ON ro.id = b.room_id WHERE ro.code = 'A-603' AND b.label = 'A')
+    WHEN r.scenario = 'S14' AND t.stage IN ('B', 'C', 'D')
+        THEN (SELECT o.bed_id FROM demo_res o WHERE o.scenario = 'S14' AND o.student_id <> r.student_id)
     ELSE r.bed_id END
 FROM demo_t t WHERE r.x_state IS NOT NULL;
 

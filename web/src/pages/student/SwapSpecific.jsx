@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Alert, Card } from '@/components/ui/Display'
 import { Field, Input } from '@/components/ui/Field'
 import { StudentPage } from './shared'
-import { SwapModePicker, YourRoomNow } from './swap'
+import { YourRoomNow } from './swap'
 import { t } from '@/i18n'
 
 // SCR-REQ-03 Room Swap – Specific Student (Figma 104:2080): a swap of next-Term Beds in the requests window (spec §6.10)
@@ -16,7 +16,9 @@ const rules = [
   'Same gender, both keep their beds for the next term',
   'No overdue invoices for either student',
   'No price difference: each pays the next-term fee of the bed they get',
-  'Your partner must accept before the invitation expires (at the latest the request deadline)',
+  'Your partner must accept before the request deadline, when the invitation expires',
+  'One invitation per term: you can cancel it before the request deadline, but not send another',
+  'A swap or a room change, not both',
 ]
 
 export default function SwapSpecific() {
@@ -38,7 +40,6 @@ export default function SwapSpecific() {
       <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1 lg:flex-row lg:items-stretch lg:gap-6">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           <Card padding="lg" className="flex flex-1 flex-col gap-4">
-            <SwapModePicker value="specific" />
             {send.error && (
               <Alert type="error" title="This swap cannot be requested">
                 {send.error.message}
@@ -58,7 +59,7 @@ export default function SwapSpecific() {
               ))}
             </ul>
             <Alert type="info" title="One message for every problem">
-              {t('If the code cannot be used for any reason, you see the same message: “This swap cannot be requested. Check the code or try the swap board.”')}
+              {t('If the code cannot be used for any reason, you see the same message: “This student cannot swap with you.”')}
             </Alert>
           </Card>
           <div className="flex shrink-0 justify-end gap-3">

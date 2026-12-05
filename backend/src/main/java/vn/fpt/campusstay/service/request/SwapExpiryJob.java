@@ -10,7 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Every few minutes: unanswered swap invitations expire and old swap-board posts come down. */
+/** Every few minutes: swap invitations still unanswered at M3 expire. */
 @Component
 class SwapExpiryJob implements CatchUpJob.Source {
 

@@ -289,6 +289,46 @@ class RenewalIT {
     }
 
     /**
+     * TC-ASG-749: an approved swap where one student does not pay: at M7 the unpaid student's next-Term Bed is
+     * released and they leave at the end of the Term, while the other keeps the Bed they swapped for and moves to it at
+     * the turnover (spec 2026-12-05 §3.3).
+     */
+    @Test
+    void swapPartnerUnpaidAtM7() throws Exception {
+        renewal.resident(14, "A-203", "A");
+        renewal.resident(15, "A-204", "A");
+        renewals.openDue();
+        String a = bearer(mvc, StayFlow.student(14));
+        String b = bearer(mvc, StayFlow.student(15));
+        String swap = JsonPath.read(postJson("/swaps", a, "{\"studentCode\":\"SE190015\"}").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        postJson("/swap-invitations/" + swap + "/respond", b, "{\"accept\":true}").andExpect(status().isNoContent());
+        renewal.milestone("requests_close_at", "-1 minute");
+        renewals.closeDue();
+        postJson("/swaps/" + swap + "/decision", bearer(mvc, STAFF_A), "{\"decision\":\"Approved\"}")
+                .andExpect(status().isNoContent());
+        String manager = bearer(mvc, MANAGER_A);
+        reconcile(manager, RenewalFlow.enrolled("SE190014", "SE190015")).andExpect(status().isOk());
+        postJson("/next-term-fees/issue", manager, "{\"termId\":\"%d\"}".formatted(next))
+                .andExpect(jsonPath("$.issued").value(2));
+        flow.pay(a, renewal.feeOf(14));
+        jdbc.sql("UPDATE bil_invoice SET due_at = now() - interval '1 minute' WHERE type = 'TERM_FEE' AND student_id IN (:s)")
+                .param("s", java.util.List.of(stay.userId(StayFlow.student(14)), stay.userId(StayFlow.student(15))))
+                .update();
+
+        assertThat(renewals.cancelUnpaidFees()).isEqualTo(1);
+        getAs("/students/me/allocation", b)
+                .andExpect(jsonPath("$.nextTerm.state").value("Not continuing"))
+                .andExpect(jsonPath("$.nextTerm.endReason").value("Next-Term fee not paid"));
+        getAs("/students/me/allocation", a)
+                .andExpect(jsonPath("$.nextTerm.state").value("Continuing"))
+                .andExpect(jsonPath("$.nextTerm.room").value("A-204"));
+        getAs("/turnover?termId=" + next, bearer(mvc, STAFF_A))
+                .andExpect(jsonPath("$.leavers[*].student.studentCode", hasItem("SE190015")))
+                .andExpect(jsonPath("$.movers[?(@.student.studentCode == 'SE190014')].to", hasItem("A-204-A")));
+    }
+
+    /**
      * TC-ASG-042: the turnover: from the next Term's check-in start a paid continuing resident receives the Room's code
      * and lives in the next Term (the current Term's Allocation ends); a mover's old Room needs a new code; the
      * turnover list shows leavers, movers and the Rooms whose residents change, and Staff record their meter readings.

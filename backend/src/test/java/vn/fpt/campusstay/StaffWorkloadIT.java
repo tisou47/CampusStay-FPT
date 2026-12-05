@@ -223,9 +223,9 @@ class StaffWorkloadIT {
         stay.livesIn(30, "A-201", "A", true);
         stay.livesIn(31, "A-201", "B", true);
         jdbc.sql("""
-                INSERT INTO req_swap (term_id, kind, a_allocation_id, b_allocation_id, status, cross_block, expires_at,
-                                      agreed_at, a_building_id, b_building_id)
-                SELECT :t, 'DIRECT', a.id, b.id, 'PENDING', FALSE, now() + interval '1 day', now(), r.building_id,
+                INSERT INTO req_swap (term_id, kind, a_student_id, a_allocation_id, b_allocation_id, status, cross_block,
+                                      expires_at, agreed_at, a_building_id, b_building_id)
+                SELECT :t, 'DIRECT', a.student_id, a.id, b.id, 'PENDING', FALSE, now() + interval '1 day', now(), r.building_id,
                        r.building_id
                 FROM asg_allocation a, asg_allocation b, inv_room r
                 WHERE a.term_id = :t AND b.term_id = :t AND r.code = 'A-201'
