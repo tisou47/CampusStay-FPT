@@ -113,7 +113,7 @@ public class RegistrationPeriodService {
             case "Opens soon" -> t.registrationOpensAt();
             default -> null;
         };
-        int places = supply.supply(t.id(), terms.rooms(t.id())).stream().mapToInt(TermSupply.Row::beds).sum();
+        int places = supply.supply(t.id()).stream().mapToInt(TermSupply.Row::beds).sum();
         Long fromPrice = prices(t.id()).stream().map(Price::price).min(Long::compare).orElse(null);
         return new Current(new Card(String.valueOf(t.id()), t.name(), status, t.registrationOpensAt(),
                 t.registrationClosesAt(), countdown, t.stayStart(), t.stayEnd(), places, fromPrice));
@@ -145,7 +145,7 @@ public class RegistrationPeriodService {
         String gender = me.role() == Role.STUDENT
                 ? users.studentProfile(me.userId()).map(UserDirectory.StudentProfile::gender).orElse("") : null;
         Map<String, Integer> places = new HashMap<>();
-        for (TermSupply.Row r : supply.supply(termId, terms.rooms(termId))) {
+        for (TermSupply.Row r : supply.supply(termId)) {
             if (gender == null || gender.equals(r.gender())) {
                 places.merge(r.roomTypeId() + ":" + r.roomClassId(), r.beds(), Integer::sum);
             }
@@ -165,13 +165,12 @@ public class RegistrationPeriodService {
 
     private List<Price> prices(long termId) {
         List<Price> result = new ArrayList<>();
-        TermCatalog.TermRooms offer = terms.rooms(termId);
         for (Catalog.RoomTypeInfo type : catalog.roomTypes()) {
             if (!type.active()) {
                 continue;
             }
             for (Catalog.RoomClassInfo c : catalog.roomClasses()) {
-                if (!c.active() || !offer.offers(type.id(), c.id())) {
+                if (!c.active()) {
                     continue;
                 }
                 fees.termPrice(termId, type.id(), c.id()).ifPresent(price -> result.add(new Price(

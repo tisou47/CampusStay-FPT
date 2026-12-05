@@ -3,13 +3,9 @@ package vn.fpt.campusstay.service.setting;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
@@ -22,11 +18,9 @@ import org.springframework.stereotype.Component;
 class TermDifferences {
 
     private final Catalog catalog;
-    private final TermSupply supply;
 
-    TermDifferences(Catalog catalog, TermSupply supply) {
+    TermDifferences(Catalog catalog) {
         this.catalog = catalog;
-        this.supply = supply;
     }
 
     List<TermPlan.Difference> of(TermDrafts.Term term, String proposedName, LocalDate proposedStart,
@@ -57,29 +51,6 @@ class TermDifferences {
         add(result, reasons, "checkInEnd", text(p.checkInEnd()), text(b.checkInEnd()));
         add(result, reasons, "checkOutBy", text(p.checkOutBy()), text(b.checkOutBy()));
 
-        Map<Long, String> blockCodes = supply.blocks().stream()
-                .collect(Collectors.toMap(TermSupply.Block::id, TermSupply.Block::code));
-        if (proposal.blocks() != null && !proposal.blocks().isEmpty()) {
-            add(result, reasons, "blocks", codes(proposal.blocks()),
-                    term.blocks().isEmpty() ? "All Blocks" : codes(term.blocks().stream().map(blockCodes::get).toList()));
-        }
-        if (proposal.excludedRooms() != null && !proposal.excludedRooms().isEmpty()) {
-            add(result, reasons, "excludedRooms", codes(proposal.excludedRooms()),
-                    codes(supply.roomCodes(term.excludedRooms()).values()));
-        }
-        Map<Long, String> types = catalog.roomTypes().stream()
-                .collect(Collectors.toMap(Catalog.RoomTypeInfo::id, Catalog.RoomTypeInfo::name));
-        Map<Long, String> classes = catalog.roomClasses().stream()
-                .collect(Collectors.toMap(Catalog.RoomClassInfo::id, Catalog.RoomClassInfo::name));
-        if (proposal.roomTypes() != null && !proposal.roomTypes().isEmpty()) {
-            add(result, reasons, "roomTypes", names(proposal.roomTypes().stream().map(Long::valueOf).toList(), types),
-                    term.roomTypes().isEmpty() ? "All Room Types" : names(term.roomTypes(), types));
-        }
-        if (proposal.roomClasses() != null && !proposal.roomClasses().isEmpty()) {
-            add(result, reasons, "roomClasses",
-                    names(proposal.roomClasses().stream().map(Long::valueOf).toList(), classes),
-                    term.roomClasses().isEmpty() ? "All Room Classes" : names(term.roomClasses(), classes));
-        }
         if (proposal.reservedNewPercent() != null) {
             add(result, reasons, "reservedNewPercent", percent(proposal.reservedNewPercent()),
                     percent(term.reservedNewPercent()));
@@ -92,6 +63,10 @@ class TermDifferences {
         if (proposal.faq() != null && !proposal.faq().equals(term.faq())) {
             add(result, reasons, "faq", proposal.faq().size() + " questions", term.faq().size() + " questions (changed)");
         }
+        Map<Long, String> types = catalog.roomTypes().stream()
+                .collect(Collectors.toMap(Catalog.RoomTypeInfo::id, Catalog.RoomTypeInfo::name));
+        Map<Long, String> classes = catalog.roomClasses().stream()
+                .collect(Collectors.toMap(Catalog.RoomClassInfo::id, Catalog.RoomClassInfo::name));
         for (TermPlan.Price price : proposal.prices() == null ? List.<TermPlan.Price>of() : proposal.prices()) {
             if (price.price() == null) {
                 continue;
@@ -120,20 +95,7 @@ class TermDifferences {
         return value == null ? null : Decimals.plain(value).toPlainString();
     }
 
-    /** Names in catalog order. */
-    private static String names(Collection<Long> ids, Map<Long, String> names) {
-        return names.entrySet().stream().filter(e -> ids.contains(e.getKey())).map(Map.Entry::getValue)
-                .collect(Collectors.joining(", "));
-    }
-
     private static String text(Object value) {
         return value == null ? null : String.valueOf(value);
-    }
-
-    /** {@code [a-102, A-101]} → {@code A-101, A-102}. */
-    static String codes(Collection<String> codes) {
-        Set<String> sorted = new TreeSet<>();
-        codes.stream().filter(Objects::nonNull).map(c -> c.trim().toUpperCase(Locale.ROOT)).forEach(sorted::add);
-        return sorted.isEmpty() ? "None" : String.join(", ", sorted);
     }
 }

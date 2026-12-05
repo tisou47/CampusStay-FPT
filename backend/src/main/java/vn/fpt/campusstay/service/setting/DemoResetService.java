@@ -93,9 +93,7 @@ public class DemoResetService {
             new FileInfo("meter-readings", "demo-meter-readings-block-a.csv", "Meter readings of Block A, this month",
                     "Staff (staffa01) › Utility › Meter readings › Import CSV."),
             new FileInfo("door-codes", "demo-door-codes-block-a.csv", "New door codes of Block A",
-                    "Staff (staffa01) › Door codes › Import: the Rooms whose code must change."),
-            new FileInfo("rooms-left-out", "demo-rooms-left-out.csv", "Rooms a Term leaves out",
-                    "Manager › Registration-period request, or Admin › Term wizard › Rooms: Import Excel or CSV."));
+                    "Staff (staffa01) › Door codes › Import: the Rooms whose code must change."));
 
     /** Students of the scenarios: kept out of the special lines of the enrolled list. */
     private static final List<String> SCENARIO_CODES = List.of("SE210001", "SE210002", "SE210003", "SE210004", "SE210006",
@@ -115,14 +113,6 @@ public class DemoResetService {
             SE229907,Bui Van Tai,se229901@fpt.edu.vn,Male,2008-07-14,SE,K22,1,Hue,CENTRAL,Enrolled,FIRST_YEAR
             """;
 
-    // A-509 does not match its Room Class; Z-999 is no Room (the import lists it apart).
-    private static final String ROOMS_LEFT_OUT = """
-            Mã phòng
-            A-509
-            A-1012
-            E-1012
-            Z-999
-            """;
     private static final String ACTION = "DEMO_DATA_RESET";
     private static final Logger log = LoggerFactory.getLogger(DemoResetService.class);
 
@@ -391,7 +381,6 @@ public class DemoResetService {
                 .orElseThrow(() -> ApiException.notFound("This demo file does not exist."));
         String csv = switch (kind) {
             case "student-list" -> STUDENT_LIST;
-            case "rooms-left-out" -> ROOMS_LEFT_OUT;
             case "enrolled-list" -> enrolledList();
             case "meter-readings" -> meterReadings();
             default -> doorCodes();

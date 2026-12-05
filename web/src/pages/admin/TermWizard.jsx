@@ -7,7 +7,6 @@ import { useToast } from '@/app/toast'
 import { useUnsavedChanges } from '@/app/unsaved'
 import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { Button, IconButton } from '@/components/ui/Button'
-import { Checkbox } from '@/components/ui/Choice'
 import { Alert, Card } from '@/components/ui/Display'
 import { Field, Input, Textarea } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Overlay'
@@ -18,7 +17,7 @@ import { cx } from '@/lib/cx'
 import { formatDate, formatDateRange, formatNumber, formatVnd } from '@/lib/format'
 import { parseDecimal } from '@/lib/numbers'
 import { STEPS } from './termSteps'
-import { DifferencesTable, ExcludedRoomsField, ReasonInput, TimelineFields, TimelineStrip, timelineBody, timelineForm } from '../registration/shared'
+import { DifferencesTable, ReasonInput, TimelineFields, TimelineStrip, timelineBody, timelineForm } from '../registration/shared'
 import { termTone } from './Terms'
 import { t, tr } from '@/i18n'
 
@@ -33,36 +32,7 @@ import { t, tr } from '@/i18n'
 const GENDER = { M: 'Male', F: 'Female' }
 
 /** Fields of the request that other steps than the Timeline answer for. */
-const NOT_TIMELINE = ['name', 'stayStart', 'stayEnd', 'blocks', 'excludedRooms', 'roomTypes', 'roomClasses', 'reservedNewPercent', 'depositPercent', 'utilityDeposit', 'houseRules', 'faq']
-
-/** Ids of the ticked options, sorted; '' when every option is ticked (the Term offers every one). */
-const offerKey = (options, ticked) => (ticked.size === options.length ? '' : [...ticked].sort().join(','))
-
-/** Room Types or Room Classes the Term offers (review R-03). */
-function OfferField({ title, options, ticked, onChange, disabled, error }) {
-  return (
-    <section className="flex flex-col gap-2.5">
-      <h3 className="text-base font-semibold text-fg">{t(title)}</h3>
-      <div className="flex flex-wrap gap-x-6 gap-y-2.5">
-        {options.map((o) => (
-          <Checkbox
-            key={o.id}
-            disabled={disabled}
-            label={tr(o.name)}
-            checked={ticked.has(o.id)}
-            onChange={() => {
-              const next = new Set(ticked)
-              if (next.has(o.id)) next.delete(o.id)
-              else next.add(o.id)
-              onChange(next)
-            }}
-          />
-        ))}
-      </div>
-      {error && <p className="text-sm text-error-fg">{tr(error)}</p>}
-    </section>
-  )
-}
+const NOT_TIMELINE = ['name', 'stayStart', 'stayEnd', 'reservedNewPercent', 'depositPercent', 'utilityDeposit', 'houseRules', 'faq']
 
 /** Saves one step; field errors stay with the form. */
 function useStep(w, step, onSaved) {
@@ -298,128 +268,39 @@ function TimelineStep({ w, onSaved, onPrev, stepIndex }) {
 
 /* ---------------------------------------------------------------- 3 Rooms and places */
 
+// Every term uses every room of every active block (spec 2026-12-05 R5): this step keeps the share of beds for new
+// students and shows supply next to demand.
 function RoomsStep({ w, onSaved, onPrev, stepIndex }) {
   const { save, fields } = useStep(w, 'rooms', onSaved)
-  const [used, setUsed] = useState(() => new Set(w.rooms.blocks.filter((b) => b.used).map((b) => b.id)))
-  const [excluded, setExcluded] = useState(w.rooms.excludedRooms)
   const [reserved, setReserved] = useState(String(w.rooms.reservedNewPercent ?? 0))
-  const [types, setTypes] = useState(() => new Set(w.rooms.roomTypes.filter((x) => x.used).map((x) => x.id)))
-  const [classes, setClasses] = useState(() => new Set(w.rooms.roomClasses.filter((x) => x.used).map((x) => x.id)))
   const [reasons, setReasons] = useState(reasonsOf(w))
   const [changeReason, setChangeReason] = useState('')
-  useEdited([used, excluded, reserved, types, classes, reasons, changeReason], save)
+  useEdited([reserved, reasons, changeReason], save)
   const proposal = w.request?.proposal
-  const offerDiffers = (asked, options, ticked) => asked?.length > 0 && [...asked].sort().join(',') !== offerKey(options, ticked)
-  const typesDiffer = offerDiffers(proposal?.roomTypes, w.rooms.roomTypes, types)
-  const classesDiffer = offerDiffers(proposal?.roomClasses, w.rooms.roomClasses, classes)
   const reservedDiffers = proposal?.reservedNewPercent != null && Number(proposal.reservedNewPercent) !== Number(reserved || 0)
-  const offerFixed = w.rooms.offerFixed || !w.editable.rooms
-  const names = (ids, options) => options.filter((o) => ids.includes(o.id)).map((o) => tr(o.name)).join(', ')
-  const codes = (list) => [...list].map((c) => c.trim().toUpperCase()).filter(Boolean).sort().join(', ')
-  const chosenCodes = w.rooms.blocks.filter((b) => used.has(b.id)).map((b) => b.code)
-  const blocksDiffer = proposal?.blocks?.length > 0 && codes(proposal.blocks) !== (used.size === w.rooms.blocks.length ? codes(w.rooms.blocks.map((b) => b.code)) : codes(chosenCodes))
-  const roomsDiffer = proposal?.excludedRooms?.length > 0 && codes(proposal.excludedRooms) !== codes(excluded)
   const supply = w.rooms.supply
 
   return (
     <>
       <SaveError save={save} />
-      <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-base font-semibold text-fg">{t('Blocks used')}</h3>
-            <p className="text-sm text-fg-tertiary">{t('Select the dormitory buildings available for this term.')}</p>
-          </div>
-          <Tag tone={used.size > 0 ? 'brand' : 'warning'}>
-            {t('{n} of {total} blocks selected', { n: used.size, total: w.rooms.blocks.length })}
-          </Tag>
-        </div>
-        {used.size === 0 && <p className="text-sm text-error-fg">{t('Choose at least one block.')}</p>}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
-          {w.rooms.blocks.map((b) => (
-            <div
-              key={b.id}
-              className={cx(
-                'rounded-lg border p-3 transition-colors',
-                used.has(b.id) ? 'border-primary/50 bg-brand-subtle/30' : 'border-line bg-canvas/50',
-              )}
-            >
-              <Checkbox
-                disabled={!w.editable.rooms}
-                label={`${b.name} · ${t(GENDER[b.gender])}`}
-                description={t('{rooms} rooms · {beds} beds', { rooms: formatNumber(b.rooms), beds: formatNumber(b.beds) })}
-                checked={used.has(b.id)}
-                onChange={() =>
-                  setUsed((s) => {
-                    const next = new Set(s)
-                    if (next.has(b.id)) next.delete(b.id)
-                    else next.add(b.id)
-                    return next
-                  })
-                }
-              />
-            </div>
-          ))}
-        </div>
-        {fields.blockIds && <p className="text-sm text-error-fg">{tr(fields.blockIds)}</p>}
-        {blocksDiffer && (
-          <div className="mt-2 rounded-lg border border-warning/20 bg-warning-bg p-3">
-            <p className="text-sm text-fg-tertiary">{t('The request asked for Blocks {codes}.', { codes: codes(proposal.blocks) })}</p>
-            <ReasonInput value={reasons.blocks} onChange={(v) => setReasons((r) => ({ ...r, blocks: v }))} error={fields.blocks} />
-          </div>
-        )}
+      <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 md:max-w-md">
+        <h3 className="text-base font-semibold text-fg">{t('New student reservation')}</h3>
+        <p className="text-sm text-fg-tertiary">{t('The term uses every room of every active block.')}</p>
+        <Field
+          label="Beds kept for new students (%)"
+          helper={reservedDiffers ? t('The request asked for {value}%.', { value: proposal.reservedNewPercent }) : t('{n} of {beds} beds now.', { n: formatNumber(w.rooms.reservedBeds), beds: formatNumber(w.rooms.beds) })}
+          error={Number.isNaN(parseDecimal(reserved)) ? t('Enter a number, e.g. 12,5') : fields.reservedNewPercent}
+        >
+          {(id) => <Input id={id} inputMode="decimal" value={reserved} disabled={!w.editable.rooms} onChange={(e) => setReserved(e.target.value)} />}
+        </Field>
+        {reservedDiffers && <ReasonInput value={reasons.reservedNewPercent} onChange={(v) => setReasons((r) => ({ ...r, reservedNewPercent: v }))} />}
       </section>
-
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-          <OfferField title="Room types offered" options={w.rooms.roomTypes} ticked={types} onChange={setTypes} disabled={offerFixed} error={fields.roomTypeIds} />
-          {typesDiffer && (
-            <div className="rounded-lg border border-warning/20 bg-warning-bg p-3">
-              <p className="text-sm text-fg-tertiary">{t('The request asked for {names}.', { names: names(proposal.roomTypes, w.rooms.roomTypes) })}</p>
-              <ReasonInput value={reasons.roomTypes} onChange={(v) => setReasons((r) => ({ ...r, roomTypes: v }))} error={fields.roomTypes} />
-            </div>
-          )}
-        </div>
-        <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-          <OfferField title="Room tiers offered" options={w.rooms.roomClasses} ticked={classes} onChange={setClasses} disabled={offerFixed} error={fields.roomClassIds} />
-          {classesDiffer && (
-            <div className="rounded-lg border border-warning/20 bg-warning-bg p-3">
-              <p className="text-sm text-fg-tertiary">{t('The request asked for {names}.', { names: names(proposal.roomClasses, w.rooms.roomClasses) })}</p>
-              <ReasonInput value={reasons.roomClasses} onChange={(v) => setReasons((r) => ({ ...r, roomClasses: v }))} error={fields.roomClasses} />
-            </div>
-          )}
-        </div>
-      </div>
-      {w.rooms.offerFixed && <p className="text-sm text-fg-tertiary">{t('A published term keeps the room types and room tiers it offers.')}</p>}
-
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-          <ExcludedRoomsField label="Rooms left out" helper="One column of room codes in an Excel or CSV file; the assignment and Round 2 never use these rooms." codes={excluded} disabled={!w.editable.rooms} onChange={setExcluded} error={fields.excludedRooms} />
-          {roomsDiffer && (
-            <div className="rounded-lg border border-warning/20 bg-warning-bg p-3">
-              <p className="text-sm text-fg-tertiary">{t('The request asked to leave out {codes}.', { codes: codes(proposal.excludedRooms) })}</p>
-              <ReasonInput value={reasons.excludedRooms} onChange={(v) => setReasons((r) => ({ ...r, excludedRooms: v }))} error={fields.excludedRooms} />
-            </div>
-          )}
-        </div>
-        <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-          <h3 className="text-base font-semibold text-fg">{t('New student reservation')}</h3>
-          <Field
-            label="Beds kept for new students (%)"
-            helper={reservedDiffers ? t('The request asked for {value}%.', { value: proposal.reservedNewPercent }) : t('{n} of {beds} beds now.', { n: formatNumber(w.rooms.reservedBeds), beds: formatNumber(w.rooms.beds) })}
-            error={Number.isNaN(parseDecimal(reserved)) ? t('Enter a number, e.g. 12,5') : fields.reservedNewPercent}
-          >
-            {(id) => <Input id={id} inputMode="decimal" value={reserved} disabled={!w.editable.rooms} onChange={(e) => setReserved(e.target.value)} />}
-          </Field>
-          {reservedDiffers && <ReasonInput value={reasons.reservedNewPercent} onChange={(v) => setReasons((r) => ({ ...r, reservedNewPercent: v }))} />}
-        </div>
-      </div>
 
       <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
         <div className="flex items-end justify-between gap-3">
           <div className="flex flex-col gap-0.5">
             <h3 className="text-base font-semibold text-fg">{t('Supply and demand')}</h3>
-            <p className="text-sm text-fg-tertiary">{t('Beds the term offers with the room tier of each room in this term (Managers set them in room tiers by term), next to the places asked for and the applications so far. Saved blocks and rooms count.')}</p>
+            <p className="text-sm text-fg-tertiary">{t('Beds the term offers with the room tier of each room in this term (Managers set them in room tiers by term), next to the places asked for and the applications so far.')}</p>
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -462,16 +343,11 @@ function RoomsStep({ w, onSaved, onPrev, stepIndex }) {
         next
         onPrev={onPrev}
         stepIndex={stepIndex}
-        // No Block chosen would be saved as "every Block" (WEB-ADM-22): the server refuses it too.
-        disabled={!w.editable.rooms || used.size === 0 || Number.isNaN(parseDecimal(reserved))}
+        disabled={!w.editable.rooms || Number.isNaN(parseDecimal(reserved))}
         onSave={() =>
           save.run({
-            blockIds: [...used],
-            excludedRooms: excluded,
             reservedNewPercent: parseDecimal(reserved) ?? 0,
-            roomTypeIds: [...types],
-            roomClassIds: [...classes],
-            reasons: pick(reasons, ['blocks', 'excludedRooms', 'roomTypes', 'roomClasses', 'reservedNewPercent']),
+            reasons: pick(reasons, ['reservedNewPercent']),
             changeReason,
           })
         }
@@ -839,7 +715,7 @@ function ReviewStep({ w, goTo, onPrev, stepIndex }) {
         <Card className="flex flex-col gap-1.5 p-4">
           <span className="text-xs font-semibold text-fg-tertiary">{t('Places')}</span>
           <span className="text-base font-bold text-fg">{t('{n} beds', { n: formatNumber(beds) })}</span>
-          <span className="text-sm text-fg-secondary">{w.rooms.allBlocks ? t('Every block') : w.rooms.blocks.filter((b) => b.used).map((b) => b.code).join(', ')}</span>
+          <span className="text-sm text-fg-secondary">{t('Every block')}</span>
         </Card>
         <Card className="flex flex-col gap-1.5 p-4">
           <span className="text-xs font-semibold text-fg-tertiary">{t('Prices per bed')}</span>

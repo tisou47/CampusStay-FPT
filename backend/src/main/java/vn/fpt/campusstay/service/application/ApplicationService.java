@@ -188,7 +188,7 @@ public class ApplicationService {
 
         FieldErrors errors = new FieldErrors();
         Catalog.RoomTypeInfo type = roomType(cmd.roomTypeId(), errors);
-        Catalog.RoomClassInfo roomClass = roomClass(term, type, cmd.roomClassId(), errors);
+        Catalog.RoomClassInfo roomClass = roomClass(cmd.roomClassId(), errors);
 
         Roommate roommate = cmd.roommate();
         String mode = roommate == null || roommate.mode() == null ? "auto"
@@ -262,15 +262,11 @@ public class ApplicationService {
         return type;
     }
 
-    private Catalog.RoomClassInfo roomClass(TermSummary term, Catalog.RoomTypeInfo type, Long roomClassId,
+    private Catalog.RoomClassInfo roomClass(Long roomClassId,
             FieldErrors errors) {
         Catalog.RoomClassInfo roomClass = roomClassId == null ? null : catalog.roomClasses().stream()
                 .filter(c -> c.id() == roomClassId && c.active()).findFirst().orElse(null);
         errors.check(roomClass != null, "roomClassId", "Choose a Room Class.");
-        if (type != null && roomClass != null) {
-            errors.check(terms.rooms(term.id()).offers(type.id(), roomClass.id()), "roomClassId",
-                    "This Room Type and Room Class are not offered.");
-        }
         return roomClass;
     }
 
@@ -308,7 +304,7 @@ public class ApplicationService {
         Round2Choice c = choice == null ? new Round2Choice(null, null, null) : choice;
         FieldErrors errors = new FieldErrors();
         Catalog.RoomTypeInfo type = roomType(c.roomTypeId(), errors);
-        Catalog.RoomClassInfo roomClass = roomClass(term, type, c.roomClassId(), errors);
+        Catalog.RoomClassInfo roomClass = roomClass(c.roomClassId(), errors);
         Map<String, String> preferences = preferences(type, c.preferences(), errors);
         errors.throwIfAny();
         long termPrice = fees.termPrice(term.id(), type.id(), roomClass.id())

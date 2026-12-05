@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import vn.fpt.campusstay.event.FurnitureRepaired;
 
 /**
- * Report 1 of a check-in inventory follows its repairs (user decision 02/12/2026, ADR-36): when the Maintenance Request
+ * Report 1 of a check-in inventory follows its repairs (user decision 02/12/2026, ADR-37): when the Maintenance Request
  * filed on an item before the inventory opened (so it came from the Room's record) is done, the item records the
  * request and the time. The snapshot {@code baseline_condition} stays as the record was made; what each report shows
  * from it is in {@link HandoverCore.ItemRow}. Same transaction as the repair.

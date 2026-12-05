@@ -186,7 +186,7 @@ class DecisionRulesIT {
         String created = RegressionSupport.body(save(path, staff, answer(furniture.get(0), "\"condition\":\"Damaged\",\"note\":\"Cover broken\"") + ","
                 + answer(furniture.get(1), "\"condition\":\"Worn\",\"note\":\"Scratched\""), null).andExpect(status().isOk()));
         List<String> requests = JsonPath.read(created, "$.createdRequests");
-        // Worn opens a repair too (user decision 27/11/2026, ADR-39): one request for each item.
+        // Worn opens a repair too (user decision 27/11/2026, ADR-40): one request for each item.
         assertThat(requests).as("the damaged and the worn item").hasSize(2);
         // The same conditions again create nothing twice; a changed one does.
         save(path, staff, answer(furniture.get(0), "\"condition\":\"DAMAGED\"") + ","

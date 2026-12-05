@@ -15,7 +15,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
@@ -61,9 +60,8 @@ public class TermRequestService {
      * with only {@code prices} (before review R-02) is still read.
      */
     public record Body(String termName, LocalDate stayStart, LocalDate stayEnd, TermPlan.Timeline timeline,
-            List<String> blocks, List<String> excludedRooms, List<TermPlan.Places> places, List<TermPlan.Price> prices,
-            List<TermPlan.BasePrice> basePrices, List<TermPlan.Surcharge> surcharges, List<String> roomTypes,
-            List<String> roomClasses, BigDecimal reservedNewPercent, BigDecimal depositPercent, Long utilityDeposit,
+            List<TermPlan.Places> places, List<TermPlan.Price> prices, List<TermPlan.BasePrice> basePrices,
+            List<TermPlan.Surcharge> surcharges, BigDecimal reservedNewPercent, BigDecimal depositPercent, Long utilityDeposit,
             String houseRules, List<TermPlan.Faq> faq, String notes) {
     }
 
@@ -84,14 +82,10 @@ public class TermRequestService {
     public record SurchargeRow(String roomClassId, String roomClass, BigDecimal percent, BigDecimal defaultPercent) {
     }
 
-    public record Named(String id, String name) {
-    }
-
     /**
      * The Term's other settings the Manager proposed (review R-03), each null when not proposed, with today's defaults.
-     * {@code roomTypes}, {@code roomClasses}: what the Term offers; empty = every active one.
      */
-    public record Settings(List<Named> roomTypes, List<Named> roomClasses, BigDecimal reservedNewPercent,
+    public record Settings(BigDecimal reservedNewPercent,
             BigDecimal depositPercent, Long utilityDeposit, String houseRules, List<TermPlan.Faq> faq,
             BigDecimal defaultReservedNewPercent, BigDecimal defaultDepositPercent, long defaultUtilityDeposit) {
     }
@@ -125,7 +119,7 @@ public class TermRequestService {
 
     public record Detail(String id, String code, String termName, LocalDate stayStart, LocalDate stayEnd, String status,
             String requestedById, String requestedBy, Instant requestedAt, Instant updatedAt, String notes,
-            TermPlan.Timeline timeline, List<String> blocks, List<String> excludedRooms, List<PlacesRow> places,
+            TermPlan.Timeline timeline, List<PlacesRow> places,
             List<PriceRow> prices, List<BasePriceRow> basePrices, List<SurchargeRow> surcharges, Settings settings,
             String decisionNote, TermLink term, List<TermPlan.Difference> differences,
             List<HistoryItem> history, Actions actions) {
@@ -158,7 +152,6 @@ public class TermRequestService {
     private final CurrentUser currentUser;
     private final UserDirectory users;
     private final Catalog catalog;
-    private final TermSupply supply;
     private final FeePolicy fees;
     private final TermDrafts drafts;
     private final TermDifferences differences;
@@ -168,14 +161,13 @@ public class TermRequestService {
     private final Clock clock;
 
     public TermRequestService(JdbcClient jdbc, JsonMapper json, CurrentUser currentUser, UserDirectory users,
-            Catalog catalog, TermSupply supply, FeePolicy fees, TermDrafts drafts, TermDifferences differences,
+            Catalog catalog, FeePolicy fees, TermDrafts drafts, TermDifferences differences,
             Parameters parameters, AuditLog audit, ApplicationEventPublisher events, Clock clock) {
         this.jdbc = jdbc;
         this.json = json;
         this.currentUser = currentUser;
         this.users = users;
         this.catalog = catalog;
-        this.supply = supply;
         this.fees = fees;
         this.drafts = drafts;
         this.differences = differences;
@@ -294,7 +286,6 @@ public class TermRequestService {
                 })
                 .toList();
         Settings settings = new Settings(
-                named(proposal.roomTypes(), types), named(proposal.roomClasses(), classes),
                 proposal.reservedNewPercent() == null ? null : Decimals.plain(proposal.reservedNewPercent()),
                 proposal.depositPercent() == null ? null : Decimals.plain(proposal.depositPercent()),
                 proposal.utilityDeposit(), proposal.houseRules(), proposal.faq(),
@@ -334,7 +325,7 @@ public class TermRequestService {
                 open, admin && open, admin && (r.status().equals("SUBMITTED") || r.status().equals("IN_PROGRESS")));
         return new Detail(String.valueOf(r.id()), r.code(), r.termName(), r.stayStart(), r.stayEnd(),
                 STATUS.get(r.status()), String.valueOf(r.requestedBy()), names.get(r.requestedBy()), r.createdAt(),
-                r.updatedAt(), r.notes(), proposal.timeline(), proposal.blocks(), proposal.excludedRooms(), places,
+                r.updatedAt(), r.notes(), proposal.timeline(), places,
                 prices, basePrices, surcharges, settings, r.decisionNote(), term, changed, history, actions);
     }
 
@@ -545,23 +536,6 @@ public class TermRequestService {
         TermTimelines.check(timeline, body.stayStart(), body.stayEnd(),
                 drafts.previous(body.stayStart(), null).orElse(null), false, errors);
 
-        Map<String, TermSupply.Block> blocks = new LinkedHashMap<>();
-        supply.blocks().forEach(b -> blocks.put(b.code().toUpperCase(Locale.ROOT), b));
-        List<String> blockCodes = new ArrayList<>();
-        for (String code : body.blocks() == null ? List.<String>of() : body.blocks()) {
-            String c = code == null ? "" : code.trim().toUpperCase(Locale.ROOT);
-            if (!blocks.containsKey(c)) {
-                errors.add("blocks", "Block " + code + " does not exist.");
-            } else if (!blockCodes.contains(blocks.get(c).code())) {
-                blockCodes.add(blocks.get(c).code());
-            }
-        }
-        List<String> rooms = body.excludedRooms() == null ? List.of() : body.excludedRooms().stream()
-                .filter(c -> c != null && !c.isBlank()).map(c -> c.trim().toUpperCase(Locale.ROOT)).distinct().toList();
-        Map<String, TermSupply.Room> known = supply.roomsByCode(rooms);
-        for (String code : rooms) {
-            errors.check(known.containsKey(code), "excludedRooms", "Room " + code + " does not exist.");
-        }
         Set<Long> types = catalog.roomTypes().stream().filter(Catalog.RoomTypeInfo::active)
                 .map(Catalog.RoomTypeInfo::id).collect(Collectors.toSet());
         Set<Long> classes = catalog.roomClasses().stream().filter(Catalog.RoomClassInfo::active)
@@ -589,17 +563,6 @@ public class TermRequestService {
                 continue;
             }
             places.add(new TermPlan.Places(String.valueOf(type), String.valueOf(roomClass), gender, p.places()));
-        }
-        // What the Term offers (R-03): the ids sent, empty when every active one is ticked.
-        List<String> offeredTypes = offer(body.roomTypes(), types, "roomTypes", "Choose active Room Types only.", errors);
-        List<String> offeredClasses = offer(body.roomClasses(), classes, "roomClasses",
-                "Choose active Room Classes only.", errors);
-        for (TermPlan.Places p : places) {
-            if (!offeredTypes.isEmpty() && !offeredTypes.contains(p.roomTypeId())
-                    || !offeredClasses.isEmpty() && !offeredClasses.contains(p.roomClassId())) {
-                errors.add("places", "Ask for places only in the Room Types and Room Classes the Term offers.");
-                break;
-            }
         }
 
         List<TermPlan.Price> prices = new ArrayList<>();
@@ -632,16 +595,9 @@ public class TermRequestService {
                     errors.add("surcharges", "List each Room Class once.");
                 }
             }
-            base.forEach((type, price) -> {
-                if (offeredTypes.isEmpty() || offeredTypes.contains(String.valueOf(type))) {
-                    basePrices.add(new TermPlan.BasePrice(String.valueOf(type), price));
-                }
-            });
-            surcharge.forEach((roomClass, percent) -> {
-                if (offeredClasses.isEmpty() || offeredClasses.contains(String.valueOf(roomClass))) {
-                    surcharges.add(new TermPlan.Surcharge(String.valueOf(roomClass), Decimals.plain(percent)));
-                }
-            });
+            base.forEach((type, price) -> basePrices.add(new TermPlan.BasePrice(String.valueOf(type), price)));
+            surcharge.forEach((roomClass, percent) ->
+                    surcharges.add(new TermPlan.Surcharge(String.valueOf(roomClass), Decimals.plain(percent))));
             for (TermPlan.BasePrice b : basePrices) {
                 for (TermPlan.Surcharge c : surcharges) {
                     prices.add(new TermPlan.Price(b.roomTypeId(), c.roomClassId(),
@@ -717,32 +673,11 @@ public class TermRequestService {
         if (published) {
             throw ApiException.conflict("TERM_EXISTS", "A Term named " + name + " is already published.");
         }
-        return new Clean(name, new TermPlan.Proposal(timeline, blockCodes, rooms, places, prices,
-                byRule ? basePrices : null, byRule ? surcharges : null, offeredTypes, offeredClasses,
+        return new Clean(name, new TermPlan.Proposal(timeline, places, prices,
+                byRule ? basePrices : null, byRule ? surcharges : null,
                 reserved == null ? null : Decimals.plain(reserved.setScale(2, RoundingMode.HALF_UP)),
                 deposit == null ? null : Decimals.plain(deposit.setScale(2, RoundingMode.HALF_UP)),
                 body.utilityDeposit(), houseRules, faq), notes);
-    }
-
-    /** Active ids sent, sorted; empty when none or every active one is sent. */
-    private static List<String> offer(List<String> sent, Set<Long> active, String field, String message,
-            FieldErrors errors) {
-        Set<Long> ids = new TreeSet<>();
-        for (String raw : sent == null ? List.<String>of() : sent) {
-            Long value = id(raw);
-            if (value == null || !active.contains(value)) {
-                errors.add(field, message);
-            } else {
-                ids.add(value);
-            }
-        }
-        return ids.containsAll(active) ? List.of() : ids.stream().map(String::valueOf).toList();
-    }
-
-    private static List<Named> named(List<String> ids, Map<Long, String> names) {
-        return ids == null ? List.of() : ids.stream()
-                .filter(i -> names.containsKey(Long.valueOf(i)))
-                .map(i -> new Named(i, names.get(Long.valueOf(i)))).toList();
     }
 
     /** Active users of the role, without {@code except}. */

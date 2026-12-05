@@ -438,7 +438,7 @@ SET code_released_at = NULL, resident_at = NULL, eligible_at = NULL, handover_ne
 FROM asg_late_check_in l
 WHERE l.allocation_id = a.id AND l.status IN ('PENDING', 'REJECTED');
 
--- An APPROVED late check-in whose arrival day has not come waits too (V188, user decision 02/12/2026): no door code
+-- An APPROVED late check-in whose arrival day has not come waits too (V189, user decision 02/12/2026): no door code
 -- and no check-in inventory until that day, or until Staff record that the student arrived.
 DELETE FROM asg_handover_item WHERE handover_id IN (
     SELECT ho.id FROM asg_handover ho JOIN asg_late_check_in l ON l.allocation_id = ho.allocation_id, demo_t t

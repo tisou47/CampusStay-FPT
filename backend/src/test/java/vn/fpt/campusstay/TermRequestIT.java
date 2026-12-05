@@ -59,10 +59,9 @@ class TermRequestIT {
                 {"termName":"%s","stayStart":"2033-01-10","stayEnd":"2033-04-30",
                  "timeline":{"registrationOpensAt":"2032-11-01T01:00:00Z","registrationClosesAt":"2032-11-25T16:59:00Z",
                              "resultsPublishedAt":"2032-12-01T01:00:00Z"},
-                 "blocks":["A"],"excludedRooms":["a-101"],
                  "places":[{"roomTypeId":"%s","roomClassId":"%s","gender":"M","places":40}],
                  "prices":[{"roomTypeId":"%s","roomClassId":"%s","price":7500000}],
-                 "notes":"Standard Rooms of Block A only"%s}"""
+                 "notes":"Standard Rooms only"%s}"""
                 .formatted(name, id("cfg_room_type", "name", "4-bed"), id("cfg_room_class", "name", "Standard"),
                         id("cfg_room_type", "name", "4-bed"), id("cfg_room_class", "name", "Standard"), extra);
     }
@@ -96,8 +95,6 @@ class TermRequestIT {
                 .andExpect(jsonPath("$.code").value("RP-" + id))
                 .andExpect(jsonPath("$.status").value("Submitted"))
                 .andExpect(jsonPath("$.termName").value("Spring 2033"))
-                .andExpect(jsonPath("$.blocks", contains("A")))
-                .andExpect(jsonPath("$.excludedRooms", contains("A-101")))
                 .andExpect(jsonPath("$.places[0].roomType").value("4-bed"))
                 .andExpect(jsonPath("$.places[0].gender").value("M"))
                 .andExpect(jsonPath("$.prices[0].price").value(7500000))
@@ -122,7 +119,7 @@ class TermRequestIT {
     }
 
     /**
-     * TC-CFG-017 (negative): missing fields and an unknown Block are named per field; a second open request for the
+     * TC-CFG-017 (negative): missing fields and an unknown Room Type are named per field; a second open request for the
      * same Term is refused; Staff and students cannot file or read requests.
      */
     @Test
@@ -133,9 +130,11 @@ class TermRequestIT {
                 .andExpect(jsonPath("$.details.fields.termName").exists())
                 .andExpect(jsonPath("$.details.fields.stayStart").value("Enter the first day of the stay."))
                 .andExpect(jsonPath("$.details.fields.registrationOpensAt").value("Enter when registration opens."));
-        send("POST", "/term-requests", manager, body("Fall 2033", "").replace("[\"A\"]", "[\"Z\"]"))
+        send("POST", "/term-requests", manager, body("Fall 2033", "")
+                        .replaceFirst("\"roomTypeId\":\"\\d+\"", "\"roomTypeId\":\"999999\""))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.details.fields.blocks").value("Block Z does not exist."));
+                .andExpect(jsonPath("$.details.fields.places")
+                        .value("Choose an active Room Type and Room Class for each line of places."));
         send("POST", "/term-requests", manager, body("Fall 2033", "")).andExpect(status().isCreated());
         send("POST", "/term-requests", bearer(mvc, MANAGER_B), body("fall 2033", ""))
                 .andExpect(status().isConflict())

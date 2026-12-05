@@ -64,13 +64,6 @@ public class TermWizardService {
             LocalDate previousCheckOutBy, List<String> fixed, List<String> extendOnly) {
     }
 
-    public record BlockOption(String id, String code, String name, String gender, int rooms, int beds, boolean used) {
-    }
-
-    /** A Room Type or Room Class the Term may offer; {@code used}: it does. */
-    public record OfferOption(String id, String name, boolean used) {
-    }
-
     /**
      * Supply and demand of one Room Type × Room Class × gender (spec §6.4 step 3).
      *
@@ -83,12 +76,10 @@ public class TermWizardService {
     }
 
     /**
-     * {@code reservedBeds}: Beds kept for new students (D-29). {@code roomTypes}, {@code roomClasses}: what the Term
-     * offers (review R-03); {@code offerFixed}: it is published and keeps them.
+     * Every Room of every active Block, by Room Type × Room Class × gender (spec 2026-12-05 R5: a Term uses them all).
+     * {@code reservedBeds}: Beds kept for new students (D-29).
      */
-    public record Rooms(List<BlockOption> blocks, boolean allBlocks, List<String> excludedRooms,
-            BigDecimal reservedNewPercent, List<SupplyRow> supply, int beds, int reservedBeds,
-            List<OfferOption> roomTypes, List<OfferOption> roomClasses, boolean offerFixed) {
+    public record Rooms(BigDecimal reservedNewPercent, List<SupplyRow> supply, int beds, int reservedBeds) {
     }
 
     public record PriceRow(String roomTypeId, String roomType, String roomClassId, String roomClass, long price,
@@ -145,8 +136,7 @@ public class TermWizardService {
      * @param changeReason why a published Term changes (shown in the change announcement)
      */
     public record StepBody(String name, LocalDate stayStart, LocalDate stayEnd, TermPlan.Timeline timeline,
-            List<String> blockIds, List<String> excludedRooms, BigDecimal reservedNewPercent,
-            List<String> roomTypeIds, List<String> roomClassIds, List<TermPlan.Price> prices, BigDecimal depositPercent, Long utilityDeposit, String houseRules,
+            BigDecimal reservedNewPercent, List<TermPlan.Price> prices, BigDecimal depositPercent, Long utilityDeposit, String houseRules,
             List<TermPlan.Faq> faq, List<TermPlan.Document> documents, Map<String, String> reasons,
             String changeReason) {
     }
@@ -244,17 +234,14 @@ public class TermWizardService {
                 .param("reserved", reservedNew)
                 .query(Long.class).single();
         drafts.writeTimeline(id, timeline);
-        Set<Long> offeredTypes = proposal == null ? Set.of() : ids(proposal.roomTypes(), store.typeNames().keySet());
-        Set<Long> offeredClasses = proposal == null ? Set.of() : ids(proposal.roomClasses(), store.classNames().keySet());
-        drafts.writeOffer(id, offeredTypes, offeredClasses);
 
         Map<String, Long> requested = new HashMap<>();
         if (proposal != null && proposal.prices() != null) {
             proposal.prices().forEach(p -> requested.put(p.roomTypeId() + ":" + p.roomClassId(), p.price()));
         }
         Map<String, Long> prices = new LinkedHashMap<>();
-        for (Catalog.RoomTypeInfo t : TermWizardStore.offered(store.activeTypes(), offeredTypes, Catalog.RoomTypeInfo::id)) {
-            for (Catalog.RoomClassInfo c : TermWizardStore.offered(store.activeClasses(), offeredClasses, Catalog.RoomClassInfo::id)) {
+        for (Catalog.RoomTypeInfo t : store.activeTypes()) {
+            for (Catalog.RoomClassInfo c : store.activeClasses()) {
                 String key = t.id() + ":" + c.id();
                 Long price = requested.get(key);
                 if (price == null && previous.isPresent()) {
@@ -274,16 +261,6 @@ public class TermWizardService {
                         : fees.depositRate().movePointRight(2),
                 proposal != null && proposal.utilityDeposit() != null ? proposal.utilityDeposit() : fees.utilityDeposit());
 
-        if (proposal != null) {
-            Map<String, Long> blockIds = supply.blocks().stream()
-                    .collect(Collectors.toMap(b -> b.code().toUpperCase(Locale.ROOT), TermSupply.Block::id));
-            Set<Long> blocks = new LinkedHashSet<>();
-            (proposal.blocks() == null ? List.<String>of() : proposal.blocks())
-                    .forEach(c -> Optional.ofNullable(blockIds.get(c.toUpperCase(Locale.ROOT))).ifPresent(blocks::add));
-            Set<Long> rooms = supply.roomsByCode(proposal.excludedRooms() == null ? List.of() : proposal.excludedRooms())
-                    .values().stream().map(TermSupply.Room::id).collect(Collectors.toCollection(LinkedHashSet::new));
-            drafts.writeRooms(id, blocks, rooms, reservedNew);
-        }
         String houseRules = proposal != null && proposal.houseRules() != null ? proposal.houseRules()
                 : previous.map(TermDrafts.Term::houseRules).orElse(null);
         List<TermPlan.Faq> faq = proposal != null && proposal.faq() != null ? proposal.faq()
@@ -309,7 +286,7 @@ public class TermWizardService {
             throw ApiException.notFound("This wizard step does not exist.");
         }
         StepBody b = body == null ? new StepBody(null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null) : body;
+                null, null) : body;
         TermDrafts.Term before = drafts.lock(id);
         Instant now = Instant.now(clock);
         boolean published = !before.draft();
@@ -372,46 +349,11 @@ public class TermWizardService {
             }
             case 3 -> {
                 stepFields = TermWizardStore.ROOM_FIELDS;
-                Map<Long, TermSupply.Block> blocks = supply.blocks().stream()
-                        .collect(Collectors.toMap(TermSupply.Block::id, Function.identity()));
-                Set<Long> used = new LinkedHashSet<>();
-                // No Block chosen must not be saved as "every Block" (WEB-ADM-22).
-                errors.check(b.blockIds() != null && !b.blockIds().isEmpty(), "blockIds", "Choose at least one Block.");
-                for (String raw : b.blockIds() == null ? List.<String>of() : b.blockIds()) {
-                    Long blockId = id(raw);
-                    if (blockId == null || !blocks.containsKey(blockId)) {
-                        errors.add("blockIds", "Choose active Blocks only.");
-                    } else {
-                        used.add(blockId);
-                    }
-                }
-                if (used.size() == blocks.size()) {
-                    used.clear(); // every Block: stored as "all", so new Blocks join too
-                }
-                List<String> codes = b.excludedRooms() == null ? List.of() : b.excludedRooms().stream()
-                        .filter(c -> c != null && !c.isBlank()).map(c -> c.trim().toUpperCase(Locale.ROOT)).distinct()
-                        .toList();
-                Map<String, TermSupply.Room> known = supply.roomsByCode(codes);
-                codes.forEach(c -> errors.check(known.containsKey(c), "excludedRooms", "Room " + c + " does not exist."));
                 BigDecimal reserved = b.reservedNewPercent() == null ? BigDecimal.ZERO : b.reservedNewPercent();
                 errors.check(reserved.signum() >= 0 && reserved.compareTo(TermWizardStore.HUNDRED) <= 0, "reservedNewPercent",
                         "Enter a share from 0 to 100%.");
-                Set<Long> activeTypeIds = store.activeTypes().stream().map(Catalog.RoomTypeInfo::id)
-                        .collect(Collectors.toSet());
-                Set<Long> activeClassIds = store.activeClasses().stream().map(Catalog.RoomClassInfo::id)
-                        .collect(Collectors.toSet());
-                Set<Long> offeredTypes = offerIds(b.roomTypeIds(), activeTypeIds, "roomTypeIds",
-                        "Choose at least one active Room Type.", errors);
-                Set<Long> offeredClasses = offerIds(b.roomClassIds(), activeClassIds, "roomClassIds",
-                        "Choose at least one active Room Class.", errors);
-                if (published && (!offeredTypes.equals(before.roomTypes())
-                        || !offeredClasses.equals(before.roomClasses()))) {
-                    errors.add("roomTypeIds", "A published Term keeps the Room Types and Room Classes it offers.");
-                }
                 errors.throwIfAny();
-                drafts.writeOffer(id, offeredTypes, offeredClasses);
-                drafts.writeRooms(id, used, known.values().stream().map(TermSupply.Room::id)
-                        .collect(Collectors.toCollection(LinkedHashSet::new)), reserved.setScale(2, RoundingMode.HALF_UP));
+                drafts.writeReserved(id, reserved.setScale(2, RoundingMode.HALF_UP));
             }
             case 4 -> {
                 category = "FINANCE";
@@ -421,8 +363,8 @@ public class TermWizardService {
                 }
                 Map<String, Long> prices = new LinkedHashMap<>();
                 Set<String> wanted = new LinkedHashSet<>();
-                TermWizardStore.offered(store.activeTypes(), before.roomTypes(), Catalog.RoomTypeInfo::id)
-                        .forEach(t -> TermWizardStore.offered(store.activeClasses(), before.roomClasses(), Catalog.RoomClassInfo::id)
+                store.activeTypes()
+                        .forEach(t -> store.activeClasses()
                                 .forEach(c -> wanted.add(t.id() + ":" + c.id())));
                 for (TermPlan.Price p : b.prices() == null ? List.<TermPlan.Price>of() : b.prices()) {
                     String key = id(p.roomTypeId()) + ":" + id(p.roomClassId());
@@ -546,8 +488,8 @@ public class TermWizardService {
         }
         // The money the Term opens with: lines added since the prices step take the default price.
         Map<String, Long> prices = new LinkedHashMap<>();
-        for (Catalog.RoomTypeInfo type : TermWizardStore.offered(store.activeTypes(), t.roomTypes(), Catalog.RoomTypeInfo::id)) {
-            for (Catalog.RoomClassInfo c : TermWizardStore.offered(store.activeClasses(), t.roomClasses(), Catalog.RoomClassInfo::id)) {
+        for (Catalog.RoomTypeInfo type : store.activeTypes()) {
+            for (Catalog.RoomClassInfo c : store.activeClasses()) {
                 String key = type.id() + ":" + c.id();
                 if (t.prices().containsKey(key)) {
                     prices.put(key, t.prices().get(key));
@@ -602,8 +544,7 @@ public class TermWizardService {
         TermDrafts.Term withReasons = new TermDrafts.Term(t.id(), t.code(), t.name(), t.status(), t.stayStart(),
                 t.stayEnd(), t.timeline(), t.reservedNewPercent(), t.depositPercent(), t.utilityDeposit(),
                 t.matchingSnapshotId(), t.eligibilityKeys(), t.priorityGroupKeys(), t.houseRules(), t.faq(),
-                t.documents(), t.wizardStep(), reasons, t.publishedAt(), t.blocks(), t.excludedRooms(), t.prices(),
-                t.roomTypes(), t.roomClasses());
+                t.documents(), t.wizardStep(), reasons, t.publishedAt(), t.prices());
         List<TermPlan.Difference> changed = differences.of(withReasons, r.termName(), r.stayStart(), r.stayEnd(),
                 r.proposal());
         Set<String> differing = changed.stream().map(TermPlan.Difference::field).collect(Collectors.toSet());
@@ -653,17 +594,8 @@ public class TermWizardService {
                 old.keySet().forEach(field -> change(out, field, old.get(field), neu.get(field)));
             }
             case 3 -> {
-                Map<Long, String> codes = supply.blocks().stream()
-                        .collect(Collectors.toMap(TermSupply.Block::id, TermSupply.Block::code));
-                change(out, "blocks", blockText(before.blocks(), codes), blockText(after.blocks(), codes));
-                change(out, "excludedRooms", TermDifferences.codes(supply.roomCodes(before.excludedRooms()).values()),
-                        TermDifferences.codes(supply.roomCodes(after.excludedRooms()).values()));
                 change(out, "reservedNewPercent", Decimals.plain(before.reservedNewPercent()),
                         Decimals.plain(after.reservedNewPercent()));
-                change(out, "roomTypes", offerText(before.roomTypes(), store.typeNames(), "All Room Types"),
-                        offerText(after.roomTypes(), store.typeNames(), "All Room Types"));
-                change(out, "roomClasses", offerText(before.roomClasses(), store.classNames(), "All Room Classes"),
-                        offerText(after.roomClasses(), store.classNames(), "All Room Classes"));
             }
             case 4 -> {
                 Map<Long, String> types = store.typeNames();
@@ -714,48 +646,9 @@ public class TermWizardService {
         return value == null || value.length() <= 200 ? value : value.substring(0, 200) + "…";
     }
 
-    private static String blockText(Set<Long> blocks, Map<Long, String> codes) {
-        return blocks.isEmpty() ? "All Blocks"
-                : TermDifferences.codes(blocks.stream().map(codes::get).filter(Objects::nonNull).toList());
-    }
-
     @SuppressWarnings("unchecked")
     private static int compare(Object a, Object b) {
         return ((Comparable<Object>) a).compareTo(b);
-    }
-
-    /** Ids of a proposal that still exist, empty when none. */
-    private static Set<Long> ids(List<String> values, Set<Long> known) {
-        Set<Long> out = new LinkedHashSet<>();
-        (values == null ? List.<String>of() : values).forEach(v -> {
-            Long value = id(v);
-            if (value != null && known.contains(value)) {
-                out.add(value);
-            }
-        });
-        return out;
-    }
-
-    /** The ids ticked; empty (= every active one, so new ones join) when all are ticked. */
-    private static Set<Long> offerIds(List<String> values, Set<Long> active, String field, String message,
-            FieldErrors errors) {
-        if (values == null) {
-            return new LinkedHashSet<>();
-        }
-        Set<Long> out = new java.util.TreeSet<>();
-        values.forEach(v -> {
-            Long value = id(v);
-            if (value != null && active.contains(value)) {
-                out.add(value);
-            }
-        });
-        errors.check(!out.isEmpty(), field, message);
-        return out.containsAll(active) ? new LinkedHashSet<>() : out;
-    }
-
-    private static String offerText(Set<Long> ids, Map<Long, String> names, String all) {
-        return ids.isEmpty() ? all : names.entrySet().stream().filter(e -> ids.contains(e.getKey()))
-                .map(Map.Entry::getValue).collect(Collectors.joining(", "));
     }
 
     private static String text(String value) {

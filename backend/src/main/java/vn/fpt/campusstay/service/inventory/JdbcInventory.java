@@ -84,21 +84,13 @@ class JdbcInventory implements Inventory {
         return ofBuilding(currentTerm(), buildingId);
     }
 
-    /**
-     * Also only the Blocks the Term uses, without the Rooms it leaves out (ADR-20, spec §6.4 step 3), and only the Room
-     * Types and Classes it offers.
-     */
+    /** In-service Beds of in-service Rooms of active Blocks: every Term uses every Room (spec 2026-12-05 R5). */
     private List<BedSlot> assignable(Long termId) {
         List<BedSlot> beds = jdbc.sql(SLOT + """
                 WHERE b.status = 'IN_SERVICE' AND r.status = 'IN_SERVICE' AND bu.status = 'ACTIVE'
                 ORDER BY r.code, b.label
                 """).param("term", termId).query(JdbcInventory::slot).list();
-        if (termId == null) {
-            return beds;
-        }
-        TermCatalog.TermRooms rooms = terms.rooms(termId);
-        return rooms.all() ? beds : beds.stream()
-                .filter(b -> rooms.uses(b.buildingId(), b.roomId(), b.roomTypeId(), b.roomClassId())).toList();
+        return beds;
     }
 
     private Map<Long, BedSlot> byId(Long termId, Collection<Long> bedIds) {
