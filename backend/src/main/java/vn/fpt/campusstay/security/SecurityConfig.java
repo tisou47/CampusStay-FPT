@@ -36,14 +36,14 @@ public class SecurityConfig {
     /** Student actions on resources shared with the back office (the services still check owner and role). */
     private static final String[] STUDENT_GETS = { "/applications/eligibility", "/applications/{id}",
             "/invoices/{id}", "/invoices/{id}/payment", "/invoices/{id}/receipt", "/maintenance-requests/options",
-            "/maintenance-requests/{id}", "/room-changes/options", "/swap-board", "/swap-invitations/{id}" };
+            "/maintenance-requests/{id}", "/room-changes/options", "/swap-invitations/{id}" };
     private static final String[] STUDENT_POSTS = { "/applications", "/applications/roommate-check",
             "/applications/{id}/cancel", "/applications/{id}/withdraw", "/applications/{id}/round2",
             "/roommate-invitations/{id}/respond",
             "/round2-offers/{id}/respond", "/invoices/{id}/claim", "/invoices/{id}/payment/refresh",
             "/maintenance-requests", "/maintenance-requests/{id}/confirm", "/maintenance-requests/{id}/withdraw",
-            "/room-changes", "/swaps",
-            "/swap-board/posts/{id}/request", "/swap-invitations/{id}/respond" };
+            "/room-changes", "/room-changes/{id}/cancel", "/swaps", "/swaps/{id}/cancel",
+            "/swap-invitations/{id}/respond" };
 
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, SessionService sessions) throws Exception {
@@ -80,7 +80,7 @@ public class SecurityConfig {
                         .authenticated()
                         .requestMatchers(HttpMethod.GET, STUDENT_GETS).authenticated()
                         .requestMatchers(HttpMethod.POST, STUDENT_POSTS).authenticated()
-                        .requestMatchers(HttpMethod.PUT, "/swap-board/my-post").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/room-changes/{id}").authenticated()
                         // Default deny for students (BE-AUTH-08): a new endpoint is back office until listed above.
                         .anyRequest().hasAnyRole("STAFF", "MANAGER", "ADMIN"))
                 .addFilterBefore(new BearerTokenFilter(sessions), UsernamePasswordAuthenticationFilter.class);

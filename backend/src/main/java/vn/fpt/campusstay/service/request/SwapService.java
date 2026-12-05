@@ -4,9 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -33,11 +31,9 @@ import vn.fpt.campusstay.security.Role;
 import vn.fpt.campusstay.service.auth.UserDirectory;
 import vn.fpt.campusstay.service.billing.Billing;
 import vn.fpt.campusstay.service.setting.FeePolicy;
-import vn.fpt.campusstay.service.setting.Parameters;
 import vn.fpt.campusstay.service.setting.TermCatalog;
 import vn.fpt.campusstay.dto.setting.TermSummary;
 import vn.fpt.campusstay.service.setting.UtilityPolicy;
-import vn.fpt.campusstay.service.inventory.Buildings;
 import vn.fpt.campusstay.event.SwapDecided;
 import vn.fpt.campusstay.event.SwapInvited;
 import vn.fpt.campusstay.common.audit.AuditLog;
@@ -46,28 +42,19 @@ import vn.fpt.campusstay.exception.FieldErrors;
 import vn.fpt.campusstay.dto.PageQuery;
 
 /**
- * Next-Term Bed swaps (spec §6.10): two continuing residents of the same gender agree to exchange their next-Term
- * Beds, by a direct invitation (student code) or a match on the anonymous swap board of the requests window. The
- * invited student accepts; Staff decide a swap inside their Block, and one across Blocks then goes to a Manager. The
- * two next-Term Allocations exchange Beds; each student pays the next Term's price of the Bed they get, so there is
- * no price difference, charge or credit (spec §8). Swaps are addressed as {@code SW-000012}.
+ * Next-Term Bed swaps (spec §6.10, spec 2026-12-05 §3.3): two continuing residents of the same gender agree to
+ * exchange their next-Term Beds by a direct invitation (student code) between M2 and M3. A student sends one
+ * invitation per Term (any outcome) and cannot change it; the sender may cancel it until M3, accepted or not. A student
+ * may receive any number and accept one: the others to them close and their own invitation is cancelled. A student
+ * never holds a live swap and a live room change together. Invitations still unanswered expire at M3. Staff decide from
+ * M3 a swap inside their Block, and one across Blocks then goes to a Manager. The two next-Term Allocations exchange
+ * Beds; each student pays the next Term's price of the Bed they get, so there is no price difference, charge or credit
+ * (spec §8). Swaps are addressed as {@code SW-000012}.
  */
 @Service
 public class SwapService {
 
     public record Created(String id) {
-    }
-
-    public record MyPost(String block, String roomTypeId, String roomClassId, Instant expiresAt) {
-    }
-
-    public record BoardItem(String id, String offeredRoomTypeName, String offeredRoomClassName, int floor, String block,
-            String wants, long termPrice, boolean requested, boolean crossBlock) {
-    }
-
-    /** @param window the requests window the board belongs to, null without one */
-    public record Board(List<String> blocks, MyPost myPost, List<BoardItem> items,
-            RoomChangeService.Window window) {
     }
 
     /** @param termPrice the next Term's price of the Bed (what its holder pays for the next Term) */
@@ -95,7 +82,7 @@ public class SwapService {
     public record SwapPage(List<SwapItem> items, long total, RoomChangeService.Window window) {
     }
 
-    record Swap(long id, long termId, String kind, Long postId, long aAllocationId, long bAllocationId, String status,
+    record Swap(long id, long termId, String kind, long aStudentId, long aAllocationId, long bAllocationId, String status,
             boolean crossBlock, String reason, Instant expiresAt, Instant agreedAt,
             Long decidedBy, Instant decidedAt, String decisionReason, long aBuildingId, long bBuildingId,
             Instant createdAt) {
@@ -109,24 +96,21 @@ public class SwapService {
         }
     }
 
-    private record Post(long id, long termId, long allocationId, Long wantedBuildingId, long wantedTypeId,
-            long wantedClassId, long buildingId, Instant expiresAt) {
-    }
-
     private static final Map<String, String> STATUSES = Map.of("INVITED", "Invited", "DECLINED", "Declined",
             "EXPIRED", "Expired", "PENDING", "Waiting for Staff", "TO_MANAGER", "To Manager", "APPROVED", "Approved",
             "REJECTED", "Rejected", "CANCELLED", "Cancelled");
-    private static final Map<String, String> KINDS = Map.of("DIRECT", "Direct", "BOARD", "Board match");
+    private static final Map<String, String> KINDS = Map.of("DIRECT", "Direct");
+    private static final String ONE_SENT = "You already sent a swap invitation this Term. Only one is allowed.";
+    private static final String ROOM_CHANGE_FIRST = "You have a room change in progress. Cancel it before you swap.";
+    private static final String ALREADY_AGREED = "You already agreed to a swap this Term.";
     private static final String CANNOT_SWAP = "This student cannot swap with you.";
 
     private final JdbcClient jdbc;
     private final CurrentUser currentUser;
     private final BlockScope blockScope;
-    private final Buildings buildings;
     private final TermCatalog terms;
     private final FeePolicy fees;
     private final UtilityPolicy utility;
-    private final Parameters parameters;
     private final Moves moves;
     private final Stays stays;
     private final UserDirectory users;
@@ -137,18 +121,16 @@ public class SwapService {
     private final AuditLog audit;
     private final Clock clock;
 
-    public SwapService(JdbcClient jdbc, CurrentUser currentUser, BlockScope blockScope, Buildings buildings,
-            TermCatalog terms, FeePolicy fees, UtilityPolicy utility, Parameters parameters, Moves moves, Stays stays,
+    public SwapService(JdbcClient jdbc, CurrentUser currentUser, BlockScope blockScope, TermCatalog terms,
+            FeePolicy fees, UtilityPolicy utility, Moves moves, Stays stays,
             UserDirectory users, Billing billing, NextTermContext context, RoomChangeService roomChanges,
             ApplicationEventPublisher events, AuditLog audit, Clock clock) {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.blockScope = blockScope;
-        this.buildings = buildings;
         this.terms = terms;
         this.fees = fees;
         this.utility = utility;
-        this.parameters = parameters;
         this.moves = moves;
         this.stays = stays;
         this.users = users;
@@ -176,117 +158,39 @@ public class SwapService {
         if (reason != null && reason.length() > 500) {
             throw FieldErrors.single("reason", "Keep the reason under 500 characters.");
         }
-        return new Created(invite(me, mine, other, "DIRECT", null,
-                reason == null || reason.isBlank() ? null : reason.trim()).code());
+        long term = mine.window().termId();
+        if (sent(me.userId(), term)) {
+            throw ApiException.conflict("ALREADY_FILED", ONE_SENT);
+        }
+        if (roomChanges.holdsLiveRoomChange(me.userId(), term)) {
+            throw ApiException.conflict("ALREADY_FILED", ROOM_CHANGE_FIRST);
+        }
+        if (agreed(me.userId(), term)) {
+            throw ApiException.conflict("ALREADY_FILED", ALREADY_AGREED);
+        }
+        return new Created(invite(me, mine, other, reason == null || reason.isBlank() ? null : reason.trim()).code());
     }
 
-    // ---------------------------------------------------------------- swap board
-
-    /** The board of the requests window the student files in (posts of next-Term Beds). */
-    @Transactional(readOnly = true)
-    public Board board(Long termId) {
+    /**
+     * The sender cancels their invitation until M3, while it is waiting for an answer or after it was accepted; it still
+     * counts as their one invitation of the Term.
+     */
+    @Transactional
+    public void cancel(String id) {
         long me = currentUser.require(Role.STUDENT).userId();
-        Optional<NextTermContext.Filing> filing = context.of(me)
-                .filter(f -> termId == null || f.window().termId() == termId);
-        if (filing.isEmpty()) {
-            return new Board(List.of(), null, List.of(), null);
+        Swap s = find(id, true).filter(x -> x.aStudentId() == me).orElseThrow(SwapService::notFound);
+        if (!s.status().equals("INVITED") && !s.status().equals("PENDING")) {
+            throw ApiException.conflict("NOT_EDITABLE", "This swap is decided or closed, so it can no longer be cancelled.");
         }
-        NextTermContext.Filing f = filing.get();
-        Moves.Placement p = f.placement();
-        Map<Long, String> codes = buildings.activeBlocksFor(p.gender());
-        List<Post> posts = jdbc.sql("""
-                SELECT * FROM req_swap_post
-                WHERE term_id = :term AND status = 'ACTIVE' AND expires_at > :now AND building_id IN (:blocks)
-                ORDER BY created_at DESC
-                """).param("term", f.window().termId()).param("now", Timestamp.from(Instant.now(clock)))
-                .param("blocks", codes.isEmpty() ? List.of(-1L) : List.copyOf(codes.keySet()))
-                .query(SwapService::post).list();
-        Post own = posts.stream().filter(x -> x.allocationId() == p.allocationId()).findFirst().orElse(null);
-        Map<Long, Moves.Placement> owners = moves.placements(posts.stream().map(Post::allocationId).toList());
-        Set<Long> requested = Set.copyOf(jdbc.sql("""
-                SELECT post_id FROM req_swap WHERE a_allocation_id = :mine AND post_id IS NOT NULL
-                  AND status IN ('INVITED', 'PENDING', 'TO_MANAGER')
-                """).param("mine", p.allocationId()).query(Long.class).list());
-        RoomChangeService.Names names = roomChanges.names();
-        List<BoardItem> items = new ArrayList<>();
-        for (Post post : posts) {
-            Moves.Placement owner = owners.get(post.allocationId());
-            if (post.allocationId() == p.allocationId() || owner == null || !owner.active()) {
-                continue;
-            }
-            // Only posts the viewer's Bed matches: requestPost refuses the others (NOT_A_MATCH, WEB-STU-21).
-            if (p.roomTypeId() != post.wantedTypeId() || p.roomClassId() != post.wantedClassId()
-                    || (post.wantedBuildingId() != null && post.wantedBuildingId() != p.buildingId())) {
-                continue;
-            }
-            items.add(new BoardItem(String.valueOf(post.id()), names.type(owner.roomTypeId()),
-                    names.roomClass(owner.roomClassId()), owner.floor(), owner.block(),
-                    names.type(post.wantedTypeId()) + " · " + names.roomClass(post.wantedClassId()) + " · "
-                            + (post.wantedBuildingId() == null ? "any Block" : "Block " + codes.get(post.wantedBuildingId())),
-                    price(owner), requested.contains(post.id()), owner.buildingId() != p.buildingId()));
-        }
-        return new Board(List.copyOf(codes.values()),
-                own == null ? null : new MyPost(own.wantedBuildingId() == null ? null : codes.get(own.wantedBuildingId()),
-                        String.valueOf(own.wantedTypeId()), String.valueOf(own.wantedClassId()), own.expiresAt()),
-                items, RoomChangeService.window(f.window()));
-    }
-
-    /** Puts (or replaces) the student's post; without a Room Type the post is taken down. */
-    @Transactional
-    public void putMyPost(Long termId, String block, Long roomTypeId, Long roomClassId) {
-        AuthenticatedUser me = currentUser.require(Role.STUDENT);
-        NextTermContext.Filing f = filing(me.userId());
-        Moves.Placement p = f.placement();
+        context.checkEditable(s.termId());
         Instant now = Instant.now(clock);
-        jdbc.sql("UPDATE req_swap_post SET status = 'CLOSED', updated_at = :now WHERE allocation_id = :a AND status = 'ACTIVE'")
-                .param("now", Timestamp.from(now)).param("a", p.allocationId()).update();
-        if (roomTypeId == null) {
-            return;
-        }
-        if (roomClassId == null || fees.termPrice(p.termId(), roomTypeId, roomClassId).isEmpty()) {
-            throw FieldErrors.single("roomClassId", "Choose the Room Type and Room Class you want.");
-        }
-        Long wanted = null;
-        if (block != null && !block.isBlank()) {
-            Map<Long, String> codes = buildings.activeBlocksFor(p.gender());
-            wanted = codes.entrySet().stream().filter(e -> e.getValue().equalsIgnoreCase(block.trim()))
-                    .map(Map.Entry::getKey).findFirst()
-                    .orElseThrow(() -> FieldErrors.single("block", "Choose one of the listed Blocks."));
-        }
-        // A post never outlives the request deadline of its window.
-        Instant expires = now.plus(Duration.ofDays(parameters.intValue("swap.post_days")));
-        if (expires.isAfter(f.window().closesAt())) {
-            expires = f.window().closesAt();
-        }
         jdbc.sql("""
-                INSERT INTO req_swap_post (term_id, allocation_id, wanted_building_id, wanted_room_type_id,
-                                           wanted_room_class_id, building_id, expires_at, created_at, updated_at)
-                VALUES (:term, :a, :block, :type, :class, :building, :expires, :now, :now)
-                """)
-                .param("term", p.termId()).param("a", p.allocationId()).param("block", wanted).param("type", roomTypeId)
-                .param("class", roomClassId).param("building", p.buildingId())
-                .param("expires", Timestamp.from(expires)).param("now", Timestamp.from(now)).update();
-    }
-
-    /** Proposes a swap to the student behind a board post, when the requester's next-Term Bed is what the post wants. */
-    @Transactional
-    public Created requestPost(String postId) {
-        AuthenticatedUser me = currentUser.require(Role.STUDENT);
-        Post post = parseId(postId).flatMap(id -> jdbc.sql("""
-                SELECT * FROM req_swap_post WHERE id = :id AND status = 'ACTIVE' AND expires_at > :now
-                """).param("id", id).param("now", Timestamp.from(Instant.now(clock))).query(SwapService::post).optional())
-                .orElseThrow(() -> ApiException.notFound("This post is no longer on the board."));
-        NextTermContext.Filing mine = filing(me.userId());
-        Moves.Placement my = mine.placement();
-        Moves.Placement owner = moves.placement(post.allocationId()).filter(Moves.Placement::active)
-                .filter(o -> o.termId() == my.termId() && o.gender().equals(my.gender())
-                        && o.allocationId() != my.allocationId())
-                .orElseThrow(() -> ApiException.notFound("This post is no longer on the board."));
-        if (my.roomTypeId() != post.wantedTypeId() || my.roomClassId() != post.wantedClassId()
-                || (post.wantedBuildingId() != null && post.wantedBuildingId() != my.buildingId())) {
-            throw ApiException.conflict("NOT_A_MATCH", "Your Bed is not what this student is looking for.");
-        }
-        return new Created(invite(me, mine, owner, "BOARD", post.id(), null).code());
+                UPDATE req_swap SET status = 'CANCELLED', decision_reason = 'Cancelled by the sender.', decided_at = :now,
+                       version = version + 1
+                WHERE id = :id
+                """).param("now", Timestamp.from(now)).param("id", s.id()).update();
+        moves.placement(s.bAllocationId()).ifPresent(b ->
+                events.publishEvent(new SwapDecided(s.id(), s.code(), b.studentId(), "cancelled")));
     }
 
     // ---------------------------------------------------------------- invitation
@@ -329,11 +233,48 @@ public class SwapService {
         if (accept && (a == null || !a.active() || !b.active())) {
             throw ApiException.conflict("ALLOCATION_ENDED", "One of you no longer holds the Bed.");
         }
+        if (accept && roomChanges.holdsLiveRoomChange(me, s.termId())) {
+            throw ApiException.conflict("ALREADY_FILED", ROOM_CHANGE_FIRST);
+        }
+        if (accept && agreed(me, s.termId())) {
+            throw ApiException.conflict("ALREADY_FILED", ALREADY_AGREED);
+        }
         jdbc.sql("UPDATE req_swap SET status = :status, agreed_at = :at, version = version + 1 WHERE id = :id")
                 .param("status", accept ? "PENDING" : "DECLINED").param("at", accept ? Timestamp.from(now) : null)
                 .param("id", s.id()).update();
         if (a != null) {
             events.publishEvent(new SwapDecided(s.id(), s.code(), a.studentId(), accept ? "accepted" : "declined"));
+        }
+        if (accept) {
+            acceptedOne(s, me, now);
+        }
+    }
+
+    /**
+     * The invitee accepted one swap (spec §9 E): the other invitations to them close and the invitation they sent, if
+     * any, is cancelled.
+     */
+    private void acceptedOne(Swap accepted, long me, Instant now) {
+        List<Long> mine = moves.allocationsOf(me);
+        List<Swap> closing = jdbc.sql("""
+                SELECT * FROM req_swap
+                WHERE id <> :id AND term_id = :t
+                  AND ((b_allocation_id IN (:mine) AND status = 'INVITED')
+                    OR (a_student_id = :me AND status IN ('INVITED', 'PENDING', 'TO_MANAGER')))
+                FOR UPDATE
+                """).param("id", accepted.id()).param("t", accepted.termId()).param("mine", mine).param("me", me)
+                .query(SwapService::swap).list();
+        for (Swap o : closing) {
+            boolean own = o.aStudentId() == me;
+            jdbc.sql("""
+                    UPDATE req_swap SET status = 'CANCELLED', decision_reason = :why, decided_at = :now,
+                           version = version + 1
+                    WHERE id = :id
+                    """).param("why", own ? "Cancelled: you accepted another swap." : "Closed: the student accepted another swap.")
+                    .param("now", Timestamp.from(now)).param("id", o.id()).update();
+            long other = own ? o.bAllocationId() : o.aAllocationId();
+            moves.placement(other).ifPresent(p ->
+                    events.publishEvent(new SwapDecided(o.id(), o.code(), p.studentId(), own ? "cancelled" : "declined")));
         }
     }
 
@@ -355,7 +296,7 @@ public class SwapService {
                 " WHERE term_id = :term AND (a_building_id IN (:scope) OR b_building_id IN (:scope))");
         if (kind != null && !kind.isBlank()) {
             where.append(" AND kind = :kind");
-            params.put("kind", code(KINDS, kind, "kind", "Choose Direct or Board match."));
+            params.put("kind", code(KINDS, kind, "kind", "Choose Direct."));
         }
         if (status != null && !status.isBlank()) {
             where.append(" AND status = :status");
@@ -407,6 +348,7 @@ public class SwapService {
         if (!s.status().equals("PENDING") && !s.status().equals("TO_MANAGER")) {
             throw ApiException.conflict("ALREADY_DECIDED", "This swap is not waiting for a decision.");
         }
+        context.checkDeciding(s.termId());
         Instant now = Instant.now(clock);
         Map<Long, Moves.Placement> placed = moves.placements(List.of(s.aAllocationId(), s.bAllocationId()));
         Moves.Placement a = placed.get(s.aAllocationId());
@@ -428,7 +370,6 @@ public class SwapService {
         if (!d.equalsIgnoreCase("approved")) {
             throw FieldErrors.single("decision", "Choose Approved or Rejected.");
         }
-        context.checkDeciding(s.termId());
         if (checks(a, b).stream().anyMatch(c -> !c.passed())) {
             throw ApiException.conflict("SWAP_CHECKS_FAILED", "The swap does not pass the rule check any more.");
         }
@@ -456,7 +397,7 @@ public class SwapService {
     }
 
     /**
-     * The two next-Term Beds changed hands: other swaps, board posts and room change requests made from them are
+     * The two next-Term Beds changed hands: other swaps and room change requests made from them are
      * closed (their Bed is not that one any more).
      */
     private void closeOthers(Swap s, Instant now) {
@@ -467,8 +408,6 @@ public class SwapService {
                 WHERE id <> :id AND (a_allocation_id IN (:both) OR b_allocation_id IN (:both))
                   AND status IN ('INVITED', 'PENDING', 'TO_MANAGER')
                 """).param("now", Timestamp.from(now)).param("id", s.id()).param("both", both).update();
-        jdbc.sql("UPDATE req_swap_post SET status = 'CLOSED', updated_at = :now WHERE allocation_id IN (:both) AND status = 'ACTIVE'")
-                .param("now", Timestamp.from(now)).param("both", both).update();
         jdbc.sql("""
                 UPDATE req_room_change SET status = 'CANCELLED', decided_at = :now,
                        decision_note = 'Cancelled: the next-Term Bed changed by a swap.', version = version + 1
@@ -499,26 +438,23 @@ public class SwapService {
             String summary = termNames.getOrDefault(s.termId(), "") + " · Swap with Room "
                     + (other == null ? "?" : other.room() + " · Bed " + other.bed());
             boolean open = iAmB && s.status().equals("INVITED") && s.expiresAt().isAfter(now);
+            boolean canChange = !iAmB && (s.status().equals("INVITED") || s.status().equals("PENDING"))
+                    && context.window(s.termId()).map(w -> w.filing(now)).orElse(false);
             return new RoomChangeService.StudentItem(s.code(), "Swap", summary, s.createdAt(), STATUSES.get(s.status()),
                     s.decidedAt() == null ? null : new RoomChangeService.StudentDecision(
                             s.decisionReason() != null ? s.decisionReason() : STATUSES.get(s.status()), s.decidedAt()),
-                    null, open ? s.code() : null);
+                    null, open ? s.code() : null, canChange);
         }).toList();
     }
 
-    /** Invitations past their time expire; board posts past their time come down. */
+    /** Invitations still unanswered at M3 (their expiry) expire. */
     @Transactional
     public int expire() {
         Timestamp now = Timestamp.from(Instant.now(clock));
-        int swaps = jdbc.sql("""
+        return jdbc.sql("""
                 UPDATE req_swap SET status = 'EXPIRED', version = version + 1
                 WHERE status = 'INVITED' AND expires_at <= :now
                 """).param("now", now).update();
-        jdbc.sql("""
-                UPDATE req_swap_post SET status = 'CLOSED', updated_at = :now
-                WHERE status = 'ACTIVE' AND expires_at <= :now
-                """).param("now", now).update();
-        return swaps;
     }
 
     /** Open swaps of the Term (the requests window and its blockers). */
@@ -529,7 +465,7 @@ public class SwapService {
     }
 
     /**
-     * A next-Term Allocation was cancelled (Assignment's transaction): swaps and posts made from it close, an
+     * A next-Term Allocation was cancelled (Assignment's transaction): swaps made from it close, an
      * invitation still waiting for an answer included.
      */
     void allocationCancelled(long allocationId, Instant now) {
@@ -538,19 +474,15 @@ public class SwapService {
                        decided_at = :now, version = version + 1
                 WHERE (a_allocation_id = :a OR b_allocation_id = :a) AND status IN ('INVITED', 'PENDING', 'TO_MANAGER')
                 """).param("now", Timestamp.from(now)).param("a", allocationId).update();
-        jdbc.sql("UPDATE req_swap_post SET status = 'CLOSED', updated_at = :now WHERE allocation_id = :a AND status = 'ACTIVE'")
-                .param("now", Timestamp.from(now)).param("a", allocationId).update();
     }
 
-    /** The Allocation moved to another Bed: the swaps and board post made from it close (BE-2ND-06). */
+    /** The Allocation moved to another Bed: the swaps made from it close (BE-2ND-06). */
     void allocationMoved(long allocationId, Instant now) {
         jdbc.sql("""
                 UPDATE req_swap SET status = 'CANCELLED', decision_reason = 'The next-Term Bed changed.',
                        decided_at = :now, version = version + 1
                 WHERE (a_allocation_id = :a OR b_allocation_id = :a) AND status IN ('INVITED', 'PENDING', 'TO_MANAGER')
                 """).param("now", Timestamp.from(now)).param("a", allocationId).update();
-        jdbc.sql("UPDATE req_swap_post SET status = 'CLOSED', updated_at = :now WHERE allocation_id = :a AND status = 'ACTIVE'")
-                .param("now", Timestamp.from(now)).param("a", allocationId).update();
     }
 
     // ---------------------------------------------------------------- helpers
@@ -560,36 +492,47 @@ public class SwapService {
         return context.filing(studentId);
     }
 
-    private Swap invite(AuthenticatedUser me, NextTermContext.Filing filing, Moves.Placement other, String kind,
-            Long postId, String reason) {
+    private Swap invite(AuthenticatedUser me, NextTermContext.Filing filing, Moves.Placement other, String reason) {
         if (utility.blockChangesWhenOverdue() && billing.hasOverdueInvoice(me.userId())) {
             throw ApiException.conflict("OVERDUE_INVOICE", "Pay your overdue Invoice before you ask for a swap.");
         }
         Moves.Placement mine = filing.placement();
         Instant now = Instant.now(clock);
-        Instant expires = now.plus(Duration.ofHours(parameters.intValue("swap.invitation_hours")));
-        if (expires.isAfter(filing.window().closesAt())) {
-            expires = filing.window().closesAt();
-        }
+        Instant expires = filing.window().closesAt(); // an invitation stays open until M3
         long id;
         try {
             id = jdbc.sql("""
-                    INSERT INTO req_swap (term_id, kind, post_id, a_allocation_id, b_allocation_id, cross_block,
+                    INSERT INTO req_swap (term_id, kind, a_student_id, a_allocation_id, b_allocation_id, cross_block,
                                           price_difference, reason, expires_at, a_building_id, b_building_id, created_at)
-                    VALUES (:term, :kind, :post, :a, :b, :cross, 0, :reason, :expires, :aBlock, :bBlock, :now)
+                    VALUES (:term, 'DIRECT', :me, :a, :b, :cross, 0, :reason, :expires, :aBlock, :bBlock, :now)
                     RETURNING id
                     """)
-                    .param("term", mine.termId()).param("kind", kind).param("post", postId)
+                    .param("term", mine.termId()).param("me", me.userId())
                     .param("a", mine.allocationId()).param("b", other.allocationId())
                     .param("cross", mine.buildingId() != other.buildingId()).param("reason", reason)
                     .param("expires", Timestamp.from(expires)).param("aBlock", mine.buildingId())
                     .param("bBlock", other.buildingId()).param("now", Timestamp.from(now))
                     .query(Long.class).single();
         } catch (DuplicateKeyException e) {
-            throw ApiException.conflict("OPEN_SWAP", "You already have a swap waiting. Wait for it or let it expire.");
+            throw ApiException.conflict("ALREADY_FILED", ONE_SENT);
         }
         events.publishEvent(new SwapInvited(id, code(id), other.studentId(), me.name(), expires));
         return find(String.valueOf(id), false).orElseThrow();
+    }
+
+    /** The student sent a swap invitation in the Term, whatever became of it (one per Term). */
+    private boolean sent(long studentId, long termId) {
+        return jdbc.sql("SELECT count(*) FROM req_swap WHERE a_student_id = :s AND term_id = :t")
+                .param("s", studentId).param("t", termId).query(Long.class).single() > 0;
+    }
+
+    /** The student accepted a swap of the Term that is still waiting for a decision. */
+    private boolean agreed(long studentId, long termId) {
+        List<Long> mine = moves.allocationsOf(studentId);
+        return !mine.isEmpty() && jdbc.sql("""
+                SELECT count(*) FROM req_swap
+                WHERE term_id = :t AND b_allocation_id IN (:mine) AND status IN ('PENDING', 'TO_MANAGER')
+                """).param("t", termId).param("mine", mine).query(Long.class).single() > 0;
     }
 
     /** The rule check Staff see: both still hold continuing next-Term Beds and owe nothing overdue. */
@@ -663,18 +606,12 @@ public class SwapService {
     }
 
     private static Swap swap(ResultSet rs, int i) throws SQLException {
-        return new Swap(rs.getLong("id"), rs.getLong("term_id"), rs.getString("kind"), rs.getObject("post_id", Long.class),
+        return new Swap(rs.getLong("id"), rs.getLong("term_id"), rs.getString("kind"), rs.getLong("a_student_id"),
                 rs.getLong("a_allocation_id"), rs.getLong("b_allocation_id"), rs.getString("status"),
                 rs.getBoolean("cross_block"), rs.getString("reason"),
                 instant(rs, "expires_at"), instant(rs, "agreed_at"), rs.getObject("decided_by", Long.class),
                 instant(rs, "decided_at"), rs.getString("decision_reason"), rs.getLong("a_building_id"),
                 rs.getLong("b_building_id"), instant(rs, "created_at"));
-    }
-
-    private static Post post(ResultSet rs, int i) throws SQLException {
-        return new Post(rs.getLong("id"), rs.getLong("term_id"), rs.getLong("allocation_id"),
-                rs.getObject("wanted_building_id", Long.class), rs.getLong("wanted_room_type_id"),
-                rs.getLong("wanted_room_class_id"), rs.getLong("building_id"), instant(rs, "expires_at"));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

@@ -199,7 +199,7 @@ public class TermDashboardService {
                        (SELECT count(*) FROM rpt_v_invoice
                         WHERE term_id = :t AND type = 'TERM_FEE' AND status IN ('PAID', 'REFUNDED')) AS paid,
                        (SELECT count(*) FROM rpt_v_allocation
-                        WHERE term_id = :t AND source = 'RENEWAL' AND status = 'CANCELLED') AS released
+                        WHERE term_id = :t AND renewal IS NOT NULL AND status = 'CANCELLED') AS released
                 """).param("t", termId)
                 .query((rs, i) -> new Transition(rs.getLong("open"), rs.getLong("continuing"), rs.getLong("issued"),
                         rs.getLong("paid"), rs.getLong("released")))

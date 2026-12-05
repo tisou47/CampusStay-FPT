@@ -188,6 +188,9 @@ export const api = {
     /** Student form options: the next-Term Bed, Room Types/Classes, the next Term's prices, the window, reasons. */
     options: g('/room-changes/options'),
     create: (body) => http.post('/room-changes', body),
+    /** Before M3 the student changes their Submitted request (same body as create) or cancels it. */
+    update: (id, body) => http.put(`/room-changes/${id}`, body),
+    cancel: (id) => http.post(`/room-changes/${id}/cancel`),
     // Back office
     list: g('/room-changes'),
     matchingBeds: (id, opts) => http.get(`/room-changes/${id}/matching-beds`, undefined, opts),
@@ -196,9 +199,8 @@ export const api = {
   swaps: {
     /** Student: invite a specific Student to swap. Body { studentCode, reason }. */
     create: (body) => http.post('/swaps', body),
-    board: g('/swap-board'),
-    savePost: (body) => http.put('/swap-board/my-post', body),
-    requestPost: (postId) => http.post(`/swap-board/posts/${postId}/request`),
+    /** The sender cancels their invitation before M3, accepted or not. */
+    cancel: (id) => http.post(`/swaps/${id}/cancel`),
     invitation: (id, opts) => http.get(`/swap-invitations/${id}`, undefined, opts),
     respond: (id, body) => http.post(`/swap-invitations/${id}/respond`, body),
     // Back office

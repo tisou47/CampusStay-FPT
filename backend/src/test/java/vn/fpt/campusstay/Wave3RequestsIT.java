@@ -106,6 +106,7 @@ class Wave3RequestsIT {
         renewal.resident(5, "A-304", "A");
         renewals.openDue();
         String code = roomChange(5);
+        renewal.closeFiling();
         stay.postJson("/room-changes/" + code + "/decision", bearer(mvc, STAFF_A),
                 "{\"decision\":\"Approved\",\"bedId\":\"A-304-B\"}")
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SAME_ROOM"));

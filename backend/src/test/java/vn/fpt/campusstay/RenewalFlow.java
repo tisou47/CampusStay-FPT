@@ -55,6 +55,9 @@ final class RenewalFlow {
         long next = nextTermId();
         jdbc.sql("DELETE FROM asg_renewal WHERE term_id = :t").param("t", next).update();
         jdbc.sql("DELETE FROM auth_reconciliation WHERE term_id = :t").param("t", next).update();
+        // One room change and one swap invitation per student and Term (spec 2026-12-05): each test files afresh.
+        jdbc.sql("DELETE FROM req_room_change WHERE term_id = :t").param("t", next).update();
+        jdbc.sql("DELETE FROM req_swap WHERE term_id = :t").param("t", next).update();
         jdbc.sql("""
                 UPDATE req_room_class_change SET status = 'CANCELLED', version = version + 1
                 WHERE term_id = :t AND status IN ('AWAITING_CONSENT', 'SUBMITTED')
@@ -100,6 +103,11 @@ final class RenewalFlow {
                 UPDATE asg_allocation a SET stay_id = s.id FROM s
                 WHERE a.student_id = s.student_id AND a.term_id = :t AND a.status = 'ACTIVE'
                 """).param("t", stay.termId()).param("email", StayFlow.student(n)).update();
+    }
+
+    /** M3 has passed: filing is closed and Staff and Managers may decide (spec 2026-12-05 §3.2–3.3). */
+    void closeFiling() {
+        milestone("requests_close_at", "-1 minute");
     }
 
     /** Moves a milestone of N+1 to {@code interval} from now ({@code -1 minute}, {@code 2 days}). */

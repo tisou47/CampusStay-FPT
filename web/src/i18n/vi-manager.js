@@ -174,8 +174,6 @@ export default {
   "The reminder is off (Admin › System parameters).": "Nhắc nhở đang tắt (Admin › Tham số hệ thống).",
   "Check-in, check-out, late check-ins": "Nhận phòng, trả phòng, nhận phòng muộn",
   "Passes, guest check-in and check-out": "Kiểm tra vé, cho khách vào và ra",
-  "Room-change requests, swaps, operational moves": "Yêu cầu đổi phòng, hoán đổi, chuyển phòng vận hành",
-  "Extensions and ends of stay for next Term": "Gia hạn và kết thúc lưu trú cho học kỳ sau",
   "Rooms out of service, door codes, furniture": "Phòng ngừng sử dụng, mã cửa, nội thất",
   "Meter readings and meter cuts": "Chốt chỉ số và cắt kỳ điện nước",
   "Schedule sent to {n} staff": "Đã gửi lịch cho {n} nhân viên",
@@ -682,4 +680,7 @@ export default {
   "told when the round is published": "được báo khi công bố đợt",
   "Round {n} is committed but not published": "Đợt {n} đã chốt nhưng chưa công bố",
   "Students see their rooms and balances once you publish the results": "Sinh viên thấy phòng và khoản cần thanh toán khi bạn công bố kết quả",
+  "Room changes and swaps": "Đổi phòng và hoán đổi",
+  "Room-change requests and swaps": "Yêu cầu đổi phòng và hoán đổi",
+  "The next-term list of room changes and swaps, decided in bulk": "Danh sách đổi phòng và hoán đổi của học kỳ sau, duyệt hàng loạt",
 }
