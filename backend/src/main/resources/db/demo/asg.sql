@@ -195,19 +195,23 @@ JOIN (SELECT d.student_id,
                              WHEN 'S45' THEN ((t2.n_start) + TIME '11:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' END AS final
       FROM demo_handover d CROSS JOIN demo_t t2) w ON w.student_id = h.student_id;
 
--- While N+1's filing is open (A), the renewal job keeps every resident's Bed for N+1 (NEXT_TERM_BEDS_ADDED): the
--- floor-9 residents already hold theirs, awaiting extension (a one-Term Stay), so the job finds nothing to add.
-INSERT INTO asg_allocation (term_id, student_id, bed_id, status, source, previous_allocation_id, allocated_at, stay_id,
-                            renewal)
-SELECT t.x_id, al.student_id, al.bed_id, 'ACTIVE', 'RENEWAL', al.id, greatest(al.resident_at, t.x_m2), al.stay_id,
-       'AWAITING_EXTENSION'
+-- The renewal job keeps every resident's Bed for N+1 at M2, and while filing is open (A) adds who became a resident
+-- since (NEXT_TERM_BEDS_ADDED): the floor-9 residents of that time hold theirs, awaiting extension (a one-Term
+-- Stay), so the job finds nothing to add. Past M3 (B, C) they did not extend: released then, as the job does.
+INSERT INTO asg_allocation (term_id, student_id, bed_id, status, source, previous_allocation_id, allocated_at,
+                            ended_at, end_reason, stay_id, renewal)
+SELECT t.x_id, al.student_id, al.bed_id, CASE WHEN t.now < t.x_m3 THEN 'ACTIVE' ELSE 'CANCELLED' END, 'RENEWAL', al.id,
+       greatest(al.resident_at, t.x_m2),
+       CASE WHEN t.now >= t.x_m3 THEN t.x_m3 + interval '5 minutes' END,
+       CASE WHEN t.now >= t.x_m3 THEN 'NOT_EXTENDED' END,
+       al.stay_id, 'AWAITING_EXTENSION'
 FROM demo_handover h CROSS JOIN demo_t t JOIN asg_allocation al ON al.student_id = h.student_id AND al.term_id = t.n_id
-WHERE al.resident_at IS NOT NULL AND t.now < t.x_m3;
+WHERE al.resident_at < t.x_m3;
 
 UPDATE asg_renewal r SET awaiting = r.awaiting + (SELECT count(*) FROM asg_allocation x
                                                   JOIN demo_handover h ON h.student_id = x.student_id
                                                   WHERE x.term_id = t.x_id)
-FROM demo_t t WHERE r.term_id = t.x_id AND t.now < t.x_m3;
+FROM demo_t t WHERE r.term_id = t.x_id;
 
 -- S40 asked online for a late arrival; a Manager approved it until the day after tomorrow.
 INSERT INTO asg_late_check_in (allocation_id, reason, requested_for, window_closed_at, suggested_deadline, status,
