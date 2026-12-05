@@ -233,7 +233,7 @@ public class StudentAllocationService {
         }
         Optional<Held> row = jdbc.sql("""
                 SELECT id, bed_id, status, end_reason FROM asg_allocation
-                WHERE student_id = :me AND term_id = :t AND (status = 'ACTIVE' OR source = 'RENEWAL')
+                WHERE student_id = :me AND term_id = :t AND (status = 'ACTIVE' OR (renewal IS NOT NULL AND status = 'CANCELLED'))
                 ORDER BY (status = 'ACTIVE') DESC, id DESC LIMIT 1
                 """).param("me", me).param("t", w.termId())
                 .query((rs, i) -> new Held(rs.getLong("id"), rs.getLong("bed_id"), rs.getString("status"),
