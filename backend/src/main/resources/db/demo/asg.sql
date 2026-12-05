@@ -169,8 +169,9 @@ FROM asg_proposal_item p JOIN asg_run ru ON ru.id = p.run_id
 WHERE p.building_id IS NOT NULL;
 
 -- ---------- check-in inventories (S40–S45, every stage) ----------
--- Term N places on floor 9 of Block A. S40 paid and has an approved late arrival: they may start the inventory
--- (staffa01 has still to inspect A-901). S41 started it 6 hours ago; S42 filed it with a missing wardrobe and a
+-- Term N places on floor 9 of Block A. S40 paid and has an approved late arrival: the release job gave them the door
+-- code 2 hours ago (a paid student gets it once check-in opened, owner decision 25/11/2026) and they may start the
+-- inventory (staffa01 has still to inspect A-901). S41 started it 6 hours ago; S42 filed it with a missing wardrobe and a
 -- meter far above the Room's record (Major difference, for Staff to review); S43 is S42's roommate whose
 -- inventory is final (it prefills S42's shared items); S44's inventory waits for Staff's visit today; S45 has lived
 -- in A-905 since the start of the Term and is asked to confirm damage to a shared item.
@@ -186,13 +187,27 @@ SELECT t.n_id, (SELECT ap.id FROM app_application ap WHERE ap.term_id = t.n_id A
 FROM demo_handover h CROSS JOIN demo_t t
 JOIN asg_stay s ON s.student_id = h.student_id AND s.first_term_id = t.n_id
 JOIN (SELECT d.student_id,
-             CASE d.scenario WHEN 'S40' THEN NULL WHEN 'S41' THEN t2.now - interval '6 hours'
+             CASE d.scenario WHEN 'S40' THEN t2.now - interval '2 hours' WHEN 'S41' THEN t2.now - interval '6 hours'
                              WHEN 'S42' THEN t2.now - interval '30 hours' WHEN 'S43' THEN t2.now - interval '10 days'
                              WHEN 'S44' THEN t2.now - interval '2 days'
                              ELSE ((t2.n_start) + TIME '10:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' END AS since,
              CASE d.scenario WHEN 'S43' THEN t2.now - interval '10 days' + interval '1 hour'
                              WHEN 'S45' THEN ((t2.n_start) + TIME '11:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' END AS final
       FROM demo_handover d CROSS JOIN demo_t t2) w ON w.student_id = h.student_id;
+
+-- While N+1's filing is open (A), the renewal job keeps every resident's Bed for N+1 (NEXT_TERM_BEDS_ADDED): the
+-- floor-9 residents already hold theirs, awaiting extension (a one-Term Stay), so the job finds nothing to add.
+INSERT INTO asg_allocation (term_id, student_id, bed_id, status, source, previous_allocation_id, allocated_at, stay_id,
+                            renewal)
+SELECT t.x_id, al.student_id, al.bed_id, 'ACTIVE', 'RENEWAL', al.id, greatest(al.resident_at, t.x_m2), al.stay_id,
+       'AWAITING_EXTENSION'
+FROM demo_handover h CROSS JOIN demo_t t JOIN asg_allocation al ON al.student_id = h.student_id AND al.term_id = t.n_id
+WHERE al.resident_at IS NOT NULL AND t.now < t.x_m3;
+
+UPDATE asg_renewal r SET awaiting = r.awaiting + (SELECT count(*) FROM asg_allocation x
+                                                  JOIN demo_handover h ON h.student_id = x.student_id
+                                                  WHERE x.term_id = t.x_id)
+FROM demo_t t WHERE r.term_id = t.x_id AND t.now < t.x_m3;
 
 -- S40 asked online for a late arrival; a Manager approved it until the day after tomorrow.
 INSERT INTO asg_late_check_in (allocation_id, reason, requested_for, window_closed_at, suggested_deadline, status,
@@ -305,7 +320,10 @@ FROM o;
 
 UPDATE asg_allocation x SET eligible_at = CASE WHEN c.state = 'WAITING' THEN NULL ELSE c.ci_open END,
                             handover_needed = c.state <> 'WAITING',
-                            code_released_at = c.opened, resident_at = c.opened,
+                            -- READY: paid with the code set, so the release job gave the code when check-in opened
+                            -- (owner decision 25/11/2026); the inventory is still expected.
+                            code_released_at = coalesce(c.opened, CASE WHEN c.state = 'READY' THEN c.ci_open END),
+                            resident_at = coalesce(c.opened, CASE WHEN c.state = 'READY' THEN c.ci_open END),
                             utility_from = c.utility_from, checked_in_at = c.finalized
 FROM demo_checkin_time c CROSS JOIN demo_t t
 WHERE x.term_id = t.x_id AND x.student_id = c.student_id AND x.status = 'ACTIVE';
