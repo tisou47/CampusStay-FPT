@@ -50,7 +50,7 @@ export const MANAGER_STAGES = [
     label: 'Living in',
     why: 'Residents live in; before the term ends the next one is prepared: requests, enrollment, fees and turnover.',
     screens: [
-      { to: '/manager/next-term', label: 'Term transition', why: 'The requests window: room changes, swaps, room tiers, extensions and end of stay for next term.' },
+      { to: '/manager/next-term', label: 'Term transition', why: 'The requests window: room changes and swaps for next term.' },
       { to: '/manager/room-changes', label: 'Room changes and swaps', why: 'Decide moves across blocks; staff decide those inside one block.' },
       { to: '/manager/reconciliation', label: 'Reconciliation', why: 'Residents not enrolled next term lose their next-term bed before fees are issued.' },
       { to: '/manager/next-term/fees', label: 'Next-term fees', why: 'One fee per continuing resident; unpaid by the deadline, the bed is released.' },
@@ -121,7 +121,7 @@ export const STAFF_STAGES = [
       { to: '/staff/maintenance', daily: true, label: 'Maintenance', why: 'Requests have a time limit; overdue ones go to a manager.' },
       { to: '/staff/inspections', daily: true, label: 'Inspections', why: 'Scheduled room checks set by the manager.' },
       { to: '/staff/meter-readings', daily: true, label: 'Meter readings', why: 'Monthly readings become the residents’ utility invoices.' },
-      { to: '/staff/next-term', label: 'Term transition', why: 'Next-term requests of your block: room changes, swaps, room tiers and extensions.' },
+      { to: '/staff/next-term', label: 'Term transition', why: 'Next-term requests of your block: room changes and swaps.' },
       { to: '/staff/room-changes', label: 'Room changes and swaps', why: 'Decide moves inside your block.' },
       { to: '/staff/check-out', label: 'Check-out', why: 'Final meter reading, condition and damage per item, keys back; the door code is rotated after.' },
     ],

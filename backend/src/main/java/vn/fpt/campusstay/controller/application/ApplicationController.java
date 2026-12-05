@@ -38,7 +38,7 @@ class ApplicationController {
     }
 
     record CreateRequest(Long termId, Long roomTypeId, Long roomClassId, @Valid RoommateRequest roommate,
-            @Valid ContactRequest contact, ConsentRequest consent, Integer stayTerms) {
+            @Valid ContactRequest contact, ConsentRequest consent) {
     }
 
     record RoommateRequest(String mode, @Size(max = 20) String studentCode, @Valid PreferencesRequest preferences) {
@@ -64,7 +64,7 @@ class ApplicationController {
     record CancelRequest(@Size(max = 500, message = "Keep the reason under 500 characters.") String reason) {
     }
 
-    record RespondRequest(@NotNull(message = "Accept or decline the invitation.") Boolean accept, Integer stayTerms) {
+    record RespondRequest(@NotNull(message = "Accept or decline the invitation.") Boolean accept) {
     }
 
     record ReviewRequest(@NotBlank(message = "Choose Approved or Rejected.") String decision,
@@ -103,8 +103,7 @@ class ApplicationController {
     @PostMapping("/applications")
     ApplicationService.Created create(@Valid @RequestBody CreateRequest body) {
         return applications.create(new ApplicationService.CreateCommand(body.termId(), body.roomTypeId(),
-                body.roomClassId(), roommate(body.roommate()), contact(body.contact()), consent(body.consent()),
-                body.stayTerms()));
+                body.roomClassId(), roommate(body.roommate()), contact(body.contact()), consent(body.consent())));
     }
 
     /** Student: their own Application. Staff and Manager: the review view (the same path, C-21). */
@@ -157,7 +156,7 @@ class ApplicationController {
 
     @PostMapping("/roommate-invitations/{id}/respond")
     ApplicationService.Responded respond(@PathVariable long id, @Valid @RequestBody RespondRequest body) {
-        return applications.respond(id, body.accept(), body.stayTerms());
+        return applications.respond(id, body.accept());
     }
 
     private static ApplicationService.Roommate roommate(RoommateRequest r) {

@@ -10,7 +10,7 @@
 INSERT INTO app_application (id, code, term_id, student_id, room_type_id, room_class_id, term_price, surcharge_rate,
                              deposit_amount, status, roommate_mode, contact, consent_matching, consent_rules,
                              consented_at, deposit_due_at, submitted_at, reviewed_by, reviewed_at, created_at, updated_at,
-                             student_name, student_code, gender, stay_terms)
+                             student_name, student_code, gender)
 OVERRIDING SYSTEM VALUE
 WITH src AS (
     SELECT nextval(pg_get_serial_sequence('app_application', 'id')) AS id, d.*,
@@ -23,7 +23,7 @@ SELECT s.id, 'APP-' || t.n_code || '-' || lpad(s.id::text, greatest(6, length(s.
                           'relationship', st.emergency_relationship, 'emergencyPhone', st.emergency_phone),
        TRUE, TRUE, s.created, s.created + interval '48 hours', s.created + interval '2 hours',
        (SELECT id FROM demo_staff WHERE account = 'manager0' || ((ascii(s.block) - 65) % 4 + 1)), t.n_results - interval '3 days',
-       s.created, t.n_results, s.name, s.code, s.gender, s.committed
+       s.created, t.n_results, s.name, s.code, s.gender
 FROM src s CROSS JOIN demo_t t CROSS JOIN cfg_term cfg
 JOIN cfg_term_price p ON p.term_id = cfg.id AND p.room_type_id = s.room_type_id AND p.room_class_id = s.room_class_id
 JOIN cfg_room_class rc ON rc.id = s.room_class_id
@@ -34,7 +34,7 @@ WHERE cfg.id = t.n_id;
 INSERT INTO app_application (id, code, term_id, student_id, room_type_id, room_class_id, term_price, surcharge_rate,
                              deposit_amount, status, roommate_mode, contact, consent_matching, consent_rules,
                              consented_at, deposit_due_at, submitted_at, reviewed_by, reviewed_at, created_at, updated_at,
-                             student_name, student_code, gender, stay_terms)
+                             student_name, student_code, gender)
 OVERRIDING SYSTEM VALUE
 WITH src AS (
     SELECT nextval(pg_get_serial_sequence('app_application', 'id')) AS id, h.student_id, r.room_type_id,
@@ -47,7 +47,7 @@ SELECT s.id, 'APP-' || t.n_code || '-' || lpad(s.id::text, greatest(6, length(s.
                           'relationship', st.emergency_relationship, 'emergencyPhone', st.emergency_phone),
        TRUE, TRUE, s.created, s.created + interval '48 hours', s.created + interval '2 hours',
        (SELECT id FROM demo_staff WHERE account = 'manager01'), s.created + interval '1 day',
-       s.created, s.created + interval '1 day', u.display_name, st.student_code, st.gender, 1
+       s.created, s.created + interval '1 day', u.display_name, st.student_code, st.gender
 FROM src s CROSS JOIN demo_t t CROSS JOIN cfg_term cfg
 JOIN cfg_term_price p ON p.term_id = cfg.id AND p.room_type_id = s.room_type_id AND p.room_class_id = s.room_class_id
 JOIN cfg_room_class rc ON rc.id = s.room_class_id
@@ -60,7 +60,7 @@ WHERE cfg.id = t.n_id;
 INSERT INTO app_application (id, code, term_id, student_id, room_type_id, room_class_id, term_price, surcharge_rate,
                              deposit_amount, status, roommate_mode, contact, consent_matching, consent_rules,
                              consented_at, deposit_due_at, submitted_at, reviewed_by, reviewed_at, created_at, updated_at,
-                             student_name, student_code, gender, stay_terms, round)
+                             student_name, student_code, gender, round)
 OVERRIDING SYSTEM VALUE
 WITH src AS (
     SELECT nextval(pg_get_serial_sequence('app_application', 'id')) AS id, a.*,
@@ -82,7 +82,7 @@ SELECT s.id, 'APP-' || t.x_code || '-' || lpad(s.id::text, greatest(6, length(s.
             THEN (SELECT id FROM demo_staff WHERE account = 'manager01') END,
        CASE WHEN s.status IN ('APPROVED', 'ALLOCATED', 'NOT_PLACED', 'FORFEITED') OR s.left_out
             THEN least(s.created + interval '1 day', t.now - interval '1 hour') END,
-       s.created, s.created + interval '3 hours', s.name, s.code, s.gender, 1 + s.h % 2, s.round
+       s.created, s.created + interval '3 hours', s.name, s.code, s.gender, s.round
 FROM src s CROSS JOIN demo_t t CROSS JOIN cfg_term cfg
 JOIN cfg_term_price p ON p.term_id = cfg.id AND p.room_type_id = s.room_type_id AND p.room_class_id = s.room_class_id
 JOIN cfg_room_class rc ON rc.id = s.room_class_id

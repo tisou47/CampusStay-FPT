@@ -57,7 +57,6 @@ export default function ApplyReview() {
             }
           : undefined,
         consent: draft.consent,
-        stayTerms: draft.stayTerms ?? 1,
       }),
     {
       onSuccess: (result) => {
@@ -112,7 +111,6 @@ export default function ApplyReview() {
             ['Room type', roomType?.name ?? '—'],
             ['Room tier', classLabel(helpers.roomClass(draft.roomClassId)) ?? '—'],
             ['Roommate', roommateLabel(draft, roomType) ?? '—'],
-            ['Stay length', t((draft.stayTerms ?? 1) === 1 ? '{n} term' : '{n} terms', { n: draft.stayTerms ?? 1 })],
           ]}
         />
         {usePrefs && (

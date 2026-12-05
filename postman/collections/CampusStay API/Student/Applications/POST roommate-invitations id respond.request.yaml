@@ -18,6 +18,5 @@ body:
   type: json
   content: |-
     {
-      "accept": false,
-      "stayTerms": 0
+      "accept": false
     }

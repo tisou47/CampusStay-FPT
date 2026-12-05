@@ -64,19 +64,17 @@ public class StudentAllocationService {
     }
 
     /**
-     * @param stayTerms   stay length of the Application (Terms the student wants to stay), null without one
      * @param termination the termination of the stay (not a cancelled one), null without one
-     * @param stay        the student's Stay (Terms committed and used), null before they became a resident
+     * @param stay        the student's Stay (Terms used), null before they became a resident
      * @param nextTerm    where the student stays in the next Term once its requests window opened, else null
      */
     public record MyRoom(TermRef term, AllocationView allocation, List<Roommate> roommates, Integer roommateCapacity,
-            CheckIn checkIn, Balance balance, ApplicationRef application, String rulesUrl, Integer stayTerms,
+            CheckIn checkIn, Balance balance, ApplicationRef application, String rulesUrl,
             TerminationService.MyTermination termination, StayInfo stay, NextTermView nextTerm) {
     }
 
-    /** @param termsLeft Terms left on the Stay after the current one; {@code status} {@code Active} or {@code Ended} */
-    /** @param maxTerms the longest stay allowed (stay.max_terms): extensions may go up to it */
-    public record StayInfo(int committedTerms, int termsUsed, int termsLeft, String status, int maxTerms) {
+    /** @param status {@code Active} or {@code Ended} */
+    public record StayInfo(int termsUsed, String status) {
     }
 
     /**
@@ -93,14 +91,13 @@ public class StudentAllocationService {
     /**
      * The student's next Term (spec §6.10 step 1).
      *
-     * @param state      {@code Continuing}, {@code Awaiting extension} (the last Term of the Stay) or
-     *                   {@code Not continuing}
+     * @param state      {@code Continuing} or {@code Not continuing}
      * @param termPrice  the next Term's price of the Bed (the next-Term fee), null when not continuing
-     * @param endReason  why the student does not continue ({@code End of stay}, {@code Not extended} …), else null
+     * @param endReason  why the student does not continue ({@code Next-Term fee not paid}, {@code Not enrolled} …), else null
      * @param checkOutBy the day to check out of the current Term when not continuing
      */
     public record NextTermView(TermRef term, String state, String room, String bed, String roomTypeName,
-            String roomClassName, Long termPrice, int termsLeft, Fee fee, WindowView window, String endReason,
+            String roomClassName, Long termPrice, Fee fee, WindowView window, String endReason,
             LocalDate checkOutBy) {
     }
 
@@ -151,7 +148,7 @@ public class StudentAllocationService {
         long me = currentUser.require(Role.STUDENT).userId();
         TermSummary term = term(me, termId);
         if (term == null) {
-            return new MyRoom(null, null, List.of(), null, null, null, null, null, null, null, null, null);
+            return new MyRoom(null, null, List.of(), null, null, null, null, null, null, null, null);
         }
         Optional<Row> row = jdbc.sql("""
                 SELECT id, application_id, bed_id, allocated_at, checked_in_at, resident_at, code_released_at
@@ -166,12 +163,11 @@ public class StudentAllocationService {
         Optional<Applications.Candidate> app = row.map(Row::applicationId).flatMap(id -> id == null ? Optional.empty()
                 : applications.find(id)).or(() -> applications.live(me, term.id()));
         ApplicationRef appRef = app.map(a -> new ApplicationRef(a.code(), label(a.status()))).orElse(null);
-        Integer stayTerms = app.map(Applications.Candidate::stayTerms).orElse(null);
         TermRef termRef = new TermRef(String.valueOf(term.id()), term.name(), term.stayStart(), term.stayEnd(),
                 term.resultsPublishedAt());
         Inventory.BedSlot bed = row.map(r -> inventory.beds(term.id(), List.of(r.bedId())).get(r.bedId())).orElse(null);
         if (bed == null) {
-            return new MyRoom(termRef, null, List.of(), null, null, null, appRef, null, stayTerms, null,
+            return new MyRoom(termRef, null, List.of(), null, null, null, appRef, null, null,
                     stayInfo(me), nextTerm(me, term));
         }
         Row allocation = row.get();
@@ -210,13 +206,11 @@ public class StudentAllocationService {
                 .map(i -> new Balance(i.code(), i.amount(), i.status(), i.dueAt(), i.paidAt()))
                 .orElse(null);
         return new MyRoom(termRef, view, roommates, Math.max(0, roomBeds.size() - 1), checkIn, balance, appRef, null,
-                stayTerms, terminations.ofAllocation(allocation.id()).orElse(null), stayInfo(me), nextTerm(me, term));
+                terminations.ofAllocation(allocation.id()).orElse(null), stayInfo(me), nextTerm(me, term));
     }
 
     private StayInfo stayInfo(long me) {
-        return stays.stayOf(me).map(s -> new StayInfo(s.committedTerms(), s.termsUsed(),
-                Math.max(0, s.committedTerms() - s.termsUsed()), s.status().equals("ACTIVE") ? "Active" : "Ended",
-                stays.maxStayTerms()))
+        return stays.stayOf(me).map(s -> new StayInfo(s.termsUsed(), s.status().equals("ACTIVE") ? "Active" : "Ended"))
                 .orElse(null);
     }
 
@@ -250,11 +244,10 @@ public class StudentAllocationService {
         }
         Held r = row.get();
         if (!r.status().equals("ACTIVE")) {
-            return new NextTermView(ref, "Not continuing", null, null, null, null, null, 0, null, window,
+            return new NextTermView(ref, "Not continuing", null, null, null, null, null, null, window,
                     ENDINGS.getOrDefault(r.endReason(), r.endReason()), w.previousCheckOutBy());
         }
         Inventory.BedSlot bed = inventory.beds(w.termId(), List.of(r.bedId())).get(r.bedId());
-        Stays.NextTerm n = stays.nextTerms(List.of(r.id())).get(r.id());
         Billing.InvoiceLine fee = billing.termFees(List.of(r.id())).get(r.id());
         String type = bed == null ? null : catalog.roomTypes().stream().filter(t -> t.id() == bed.roomTypeId())
                 .map(Catalog.RoomTypeInfo::name).findFirst().orElse(null);
@@ -262,9 +255,8 @@ public class StudentAllocationService {
                 .map(Catalog.RoomClassInfo::name).findFirst().orElse(null);
         OptionalLong price = bed == null ? OptionalLong.empty()
                 : fees.termPrice(w.termId(), bed.roomTypeId(), bed.roomClassId());
-        String state = n == null || n.continuing() ? "Continuing" : "Awaiting extension";
-        return new NextTermView(ref, state, bed == null ? null : bed.roomCode(), bed == null ? null : bed.bedLabel(),
-                type, roomClass, price.isPresent() ? price.getAsLong() : null, n == null ? 0 : n.termsLeft(),
+        return new NextTermView(ref, "Continuing", bed == null ? null : bed.roomCode(), bed == null ? null : bed.bedLabel(),
+                type, roomClass, price.isPresent() ? price.getAsLong() : null,
                 fee == null ? null : new Fee(fee.code(), fee.amount(), fee.status(), fee.dueAt()), window, null, null);
     }
 

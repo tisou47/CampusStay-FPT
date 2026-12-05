@@ -424,7 +424,7 @@ export default {
   "No staff in this block yet": "Tòa này chưa có nhân viên",
   "Decided by the decision deadline (M4)": "Quyết định trước hạn quyết định (M4)",
   "Next-term fees paid": "Phí học kỳ sau đã trả",
-  "Not extended, not paid or end of stay": "Không gia hạn, không trả phí hoặc kết thúc lưu trú",
+  "Fee not paid, not enrolled or ended": "Không trả phí, không còn học hoặc đã kết thúc",
   "Managers resolve conflicts and commit per block; Round 2 then offers the free beds to waitlisted students.": "Quản lý xử lý xung đột và chốt theo từng tòa; sau đó vòng 2 đề nghị các giường trống cho sinh viên trong danh sách chờ.",
   "approved applications have a room and bed": "đơn đã duyệt có phòng và giường",
   "Resolve conflicts": "Xử lý xung đột",

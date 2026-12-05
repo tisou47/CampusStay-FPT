@@ -103,7 +103,7 @@ class ResidenceIT {
         getAs("/students/me/allocation", first.auth())
                 .andExpect(jsonPath("$.allocation.status").value("Assigned – unpaid"))
                 .andExpect(jsonPath("$.allocation.codeReleased").value(false))
-                .andExpect(jsonPath("$.stayTerms").value(1));
+                .andExpect(jsonPath("$.stayTerms").doesNotExist());
         getAs("/students/me/door-code", first.auth())
                 .andExpect(jsonPath("$.status").value("Not ready"))
                 .andExpect(jsonPath("$.note").value("You receive the door code once your Balance is paid."));

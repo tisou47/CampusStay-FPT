@@ -172,7 +172,7 @@ class EscalationIT {
         RenewalFlow renewal = new RenewalFlow(jdbc, stay);
         renewal.openNextTerm();
         renewal.reset();
-        renewal.resident(3, "A-303", "A", 2);
+        renewal.resident(3, "A-303", "A");
         renewals.openDue();
         String code = JsonPath.read(stay.postJson("/room-changes", bearer(mvc, StayFlow.student(3)),
                 "{\"kind\":\"same\",\"reason\":\"Health\"}").andExpect(status().isOk()).andReturn().getResponse()

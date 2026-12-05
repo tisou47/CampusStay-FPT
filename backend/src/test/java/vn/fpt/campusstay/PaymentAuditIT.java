@@ -98,7 +98,7 @@ class PaymentAuditIT {
 
     /** A resident of N with the next-Term fee issued. */
     private String residentWithFee(int n, String room) throws Exception {
-        renewal.resident(n, room, "A", 2);
+        renewal.resident(n, room, "A");
         renewals.openDue();
         String manager = bearer(mvc, MANAGER_A);
         renewal.milestone("requests_close_at", "-1 minute");

@@ -193,7 +193,7 @@ class RoutingIT {
         RenewalFlow renewal = new RenewalFlow(jdbc, stay);
         long next = renewal.openNextTerm();
         renewal.reset();
-        renewal.resident(12, "A-202", "A", 2);
+        renewal.resident(12, "A-202", "A");
         renewals.openDue();
         String code = JsonPath.read(stay.postJson("/room-changes", bearer(mvc, StayFlow.student(12)),
                 "{\"kind\":\"same\",\"reason\":\"Health\"}").andExpect(status().isOk()).andReturn().getResponse()

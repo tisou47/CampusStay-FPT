@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { ArrowLeftRight, BedDouble, CalendarPlus, Check, CheckCircle2, ChevronRight, ClipboardList, CreditCard, FileCheck, Repeat, UserCheck, UserMinus } from 'lucide-react'
+import { ArrowLeftRight, BedDouble, Check, CheckCircle2, ChevronRight, ClipboardList, CreditCard, FileCheck, Repeat, UserCheck } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useQuery } from '@/api/hooks'
 import { Button } from '@/components/ui/Button'
@@ -14,8 +14,8 @@ import { useRoleBase } from '@/lib/useRoleBase'
 import { t, tr } from '@/i18n'
 
 // Term transition › Overview. GET /renewals/overview?termId → { term, previousTerm, opened, filing, feesIssued,
-//   milestones: [{ key, label, at, state (Done, Upcoming) }], counts: { continuing, awaitingExtension, feesIssued,
-//   feesPaid, ending: { label: n } }, requests: { roomChanges, swaps, extensions },
+//   milestones: [{ key, label, at, state (Done, Upcoming) }], counts: { continuing, feesIssued,
+//   feesPaid, ending: { label: n } }, requests: { roomChanges, swaps },
 //   reconciliation: { runs, openItems }, newStudentBeds: { total, heldByContinuing, free, reservedPercent, reserved } }
 // UI only: a status line with the milestones as a stepper, the KPI tiles, then the Beds, the open requests and the
 // residents not continuing side by side. Every number comes from the same response.
@@ -23,7 +23,6 @@ import { t, tr } from '@/i18n'
 const kinds = [
   ['roomChanges', 'Room changes', ArrowLeftRight, 'requests'],
   ['swaps', 'Swaps', Repeat, 'requests'],
-  ['extensions', 'Extensions', CalendarPlus, 'extensions'],
 ]
 
 // Endings Staff still act on (remind the student to pay) are shown in the warning tone.
@@ -241,7 +240,7 @@ export default function Overview({ termId }) {
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-2">
             {!o.opened && (
               <Alert type="info" title="The requests window has not opened yet">
-                {t('At M2 every resident of {previous} gets a bed kept for {term}: continuing, or awaiting extension in the last term of their stay.', { previous: o.previousTerm.name, term: o.term.name })}
+                {t('At M2 every resident of {previous} gets a bed kept for {term}; they keep it by paying the next-term fee.', { previous: o.previousTerm.name, term: o.term.name })}
               </Alert>
             )}
 
@@ -255,14 +254,6 @@ export default function Overview({ termId }) {
 
             <div className="grid shrink-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] [&>*]:py-3">
               <KpiTile size="md" icon={UserCheck} label="Continuing" value={formatNumber(o.counts.continuing)} note="Bed kept for the next term" />
-              <KpiTile
-                size="md"
-                icon={UserMinus}
-                label="Awaiting extension"
-                value={formatNumber(o.counts.awaitingExtension)}
-                note="Last term of the stay"
-                valueTone={o.counts.awaitingExtension ? 'warning' : undefined}
-              />
               <KpiTile
                 size="md"
                 icon={ClipboardList}

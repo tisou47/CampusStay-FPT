@@ -45,7 +45,7 @@ public class StaffActivityService {
         for (String p : List.of("/room-changes", "/swaps", "/swap-board")) {
             HANDLE_BY_PATH.put(p, "ROOM_CHANGES");
         }
-        for (String p : List.of("/stay-requests", "/next-term-requests")) {
+        for (String p : List.of("/next-term-requests")) {
             HANDLE_BY_PATH.put(p, "NEXT_TERM");
         }
         for (String p : List.of("/door-codes", "/inventory/rooms/", "/furniture")) {

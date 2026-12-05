@@ -134,7 +134,7 @@ export function RoomHeroCard({ data, furnitureItems }) {
             {a.residentSince ? formatDate(a.residentSince) : t('Not yet')}
           </Fact>
           <Fact icon={Clock} label={t('Terms of stay')}>
-            {data.stay && a.residentSince ? t('{used} of {total} terms', { used: data.stay.termsUsed, total: data.stay.committedTerms }) : data.stay?.committedTerms || data.stayTerms ? t('{n} terms', { n: data.stay?.committedTerms || data.stayTerms }) : '—'}
+            {data.stay ? t('{n} terms', { n: data.stay.termsUsed }) : '—'}
           </Fact>
         </dl>
 

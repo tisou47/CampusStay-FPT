@@ -28,7 +28,6 @@ class _ApplyScreenState extends State<ApplyScreen> {
   int _step = 0;
   String? _roomTypeId;
   String? _roomClassId;
-  int _stayTerms = 1;
   bool _invite = true;
   final _code = TextEditingController();
   String? _verifiedCode;
@@ -188,7 +187,6 @@ class _ApplyScreenState extends State<ApplyScreen> {
             if (usePrefs) 'preferences': _preferences,
           },
         'consent': {'matching': _matchingConsent, 'rules': _rulesConsent},
-        'stayTerms': _stayTerms,
       });
       if (!mounted) return;
       toast(
@@ -385,8 +383,6 @@ class _ApplyScreenState extends State<ApplyScreen> {
   }
 
   List<Widget> _roomStep() {
-    final maxTerms = (_eligibility?.number('maxStayTerms') ?? 1).toInt().clamp(1, 20);
-    if (_stayTerms > maxTerms) _stayTerms = maxTerms;
     return [
       Section(
         title: t('Room Type', 'Loại phòng'),
@@ -446,28 +442,6 @@ class _ApplyScreenState extends State<ApplyScreen> {
                 ],
                 onTap: () => setState(() => _roomClassId = c.str('id')),
               ),
-        ],
-      ),
-      Section(
-        title: t('How long do you want to stay?', 'Bạn muốn ở bao lâu?'),
-        subtitle: t(
-          'The number of Terms you plan to stay. You keep your Bed from Term to Term and can extend or end your stay later.',
-          'Số kỳ bạn dự định ở. Bạn giữ giường qua các kỳ và có thể gia hạn hoặc kết thúc sau.',
-        ),
-        children: [
-          Choice<int>(
-            name: t('Stay length', 'Thời gian ở'),
-            values: [for (var i = 1; i <= maxTerms; i++) i],
-            text: terms,
-            value: _stayTerms,
-            onChanged: (v) => setState(() => _stayTerms = v ?? 1),
-          ),
-          Note(
-            t(
-              'Each Term is billed and paid on its own; the stay length is not a payment commitment.',
-              'Mỗi kỳ được lập hoá đơn và thanh toán riêng; thời gian ở không phải cam kết thanh toán.',
-            ),
-          ),
         ],
       ),
     ];
@@ -711,7 +685,6 @@ class _ApplyScreenState extends State<ApplyScreen> {
           ),
           Line(t('Room Class', 'Hạng phòng'), _roomClass == null ? '—' : label(_roomClass!.str('name'))),
           Line(t('Roommate', 'Bạn cùng phòng'), _roommateLabel ?? '—'),
-          Line(t('Stay length', 'Thời gian ở'), terms(_stayTerms)),
           if (usePrefs) ...[
             Line(t('Region', 'Vùng miền'), label(_preferences['region'])),
             Line(t('Semester', 'Kỳ học'), label(_preferences['semester'])),
@@ -790,11 +763,7 @@ class _ApplyScreenState extends State<ApplyScreen> {
       spacing: 2,
       children: [
         Text(
-          joinDot([
-            label(_roomType?.str('name')),
-            _roomClass == null ? null : label(_roomClass!.str('name')),
-            if (_stayTerms > 1) terms(_stayTerms),
-          ]),
+          joinDot([label(_roomType?.str('name')), _roomClass == null ? null : label(_roomClass!.str('name'))]),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(color: Tokens.fgSecondary, fontSize: 13),

@@ -81,13 +81,12 @@ class AdminSettingsIT {
         mvc.perform(get("/admin/settings/refunds").header(HttpHeaders.AUTHORIZATION, admin))
                 .andExpect(jsonPath("$.settings[?(@.key == 'termination.debt_reaches_deposit')].value", contains(true)))
                 .andExpect(jsonPath("$.settings[?(@.key == 'late_check_in.max_days')].value", contains(14)));
-        send("PUT", "/admin/settings/stay", admin, "{\"values\":{\"stay.max_terms\":12}}")
+        send("PUT", "/admin/settings/stay", admin, "{\"values\":{\"stay.escalate_before_hours\":1001}}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.details.fields['stay.max_terms']").value("Enter a whole number from 1 to 9."));
-        send("PUT", "/admin/settings/stay", admin, "{\"values\":{\"stay.max_terms\":6,\"stay.auto_extension\":false}}")
+                .andExpect(jsonPath("$.details.fields['stay.escalate_before_hours']").value("Enter a whole number from 0 to 1000."));
+        send("PUT", "/admin/settings/stay", admin, "{\"values\":{\"stay.escalate_before_hours\":6}}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.settings[?(@.key == 'stay.max_terms')].value", contains(6)))
-                .andExpect(jsonPath("$.settings[?(@.key == 'stay.auto_extension')].value", contains(false)));
+                .andExpect(jsonPath("$.settings[?(@.key == 'stay.escalate_before_hours')].value", contains(6)));
         send("PUT", "/admin/settings/deadlines", admin, "{\"values\":{\"fee.deposit_hours\":36}}")
                 .andExpect(status().isOk());
         mvc.perform(get("/admin/fees").header(HttpHeaders.AUTHORIZATION, admin))
@@ -98,7 +97,7 @@ class AdminSettingsIT {
                 .andExpect(jsonPath("$.items[*].title", hasItem("Changed: Stay and renewal")))
                 .andExpect(jsonPath("$.items[?(@.title == 'Changed: Stay and renewal')].changes[0].after", contains("6")));
         mvc.perform(get("/admin/system-parameters").header(HttpHeaders.AUTHORIZATION, admin))
-                .andExpect(jsonPath("$.sections[*].fields[*].key", not(hasItem("stay.max_terms"))))
+                .andExpect(jsonPath("$.sections[*].fields[*].key", not(hasItem("stay.escalate_before_hours"))))
                 .andExpect(jsonPath("$.sections[*].fields[?(@.key == 'handover.visit_from_hour')].label")
                         .value(hasItem("Room visits start at (hour, 1–24)")));
         mvc.perform(get("/admin/settings/nothing").header(HttpHeaders.AUTHORIZATION, admin))

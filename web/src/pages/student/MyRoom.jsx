@@ -70,7 +70,7 @@ function Room({ data }) {
   // Your bed's items and the shared ones (the roommates' personal sets are not yours).
   const furnitureCount = furnitureItems?.filter((i) => !i.personal || i.bed === a.bed).length
 
-  const nextTermAttention = data.nextTerm?.state === 'Awaiting extension' || data.nextTerm?.fee?.status === 'Unpaid'
+  const nextTermAttention = data.nextTerm?.fee?.status === 'Unpaid'
 
   const tabs = [
     { key: 'overview', label: t('Room details'), icon: Bed },

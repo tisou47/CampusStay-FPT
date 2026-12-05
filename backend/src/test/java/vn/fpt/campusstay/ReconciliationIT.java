@@ -92,9 +92,9 @@ class ReconciliationIT {
      */
     @Test
     void enrolledListGroups() throws Exception {
-        renewal.resident(1, "A-101", "A", 2);
-        renewal.resident(2, "A-101", "B", 2);
-        renewal.resident(3, "A-102", "A", 2);
+        renewal.resident(1, "A-101", "A");
+        renewal.resident(2, "A-101", "B");
+        renewal.resident(3, "A-102", "A");
         renewals.openDue();
         String manager = bearer(mvc, MANAGER_A);
         byte[] template = getAs("/reconciliations/template?kind=enrolled", manager)
@@ -145,8 +145,8 @@ class ReconciliationIT {
      */
     @Test
     void resolveItems() throws Exception {
-        renewal.resident(4, "A-103", "A", 2);
-        renewal.resident(6, "A-103", "B", 2);
+        renewal.resident(4, "A-103", "A");
+        renewal.resident(6, "A-103", "B");
         renewals.openDue();
         String manager = bearer(mvc, MANAGER_A);
         String detail = upload(manager, next, "enrolled", "student_code,enrollment_status\nSE190004,Withdrawn\n")
@@ -227,7 +227,7 @@ class ReconciliationIT {
      */
     @Test
     void enrolledOutcomeRestoresTheDirectory() throws Exception {
-        renewal.resident(21, "A-106", "A", 2);
+        renewal.resident(21, "A-106", "A");
         renewals.openDue();
         String manager = bearer(mvc, MANAGER_A);
         String detail = upload(manager, next, "enrolled", "student_code,enrollment_status\nSE190021,Withdrawn\n")
@@ -245,7 +245,7 @@ class ReconciliationIT {
      */
     @Test
     void aNewListSupersedesTheOpenItemsOfTheLastOne() throws Exception {
-        renewal.resident(22, "A-106", "B", 2);
+        renewal.resident(22, "A-106", "B");
         renewals.openDue();
         String manager = bearer(mvc, MANAGER_A);
         String csv = "student_code,enrollment_status\nSE190022,Withdrawn\n";

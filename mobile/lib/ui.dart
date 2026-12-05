@@ -76,7 +76,6 @@ Tone toneOf(String? status) => switch (status) {
   'Awaiting confirmation' ||
   'Awaiting Deposit' ||
   'Awaiting Roommate' ||
-  'Awaiting extension' ||
   'Awaiting consent' ||
   'Waitlisted' ||
   'Not placed' ||

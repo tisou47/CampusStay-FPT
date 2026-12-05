@@ -79,7 +79,7 @@ class RoomResidentRecords implements RoomRecords {
 
     private static String status(Row r) {
         if (r.renewal() != null) {
-            return r.renewal().equals("CONTINUING") ? "Continuing" : "Awaiting extension";
+            return "Continuing";
         }
         return r.resident() ? StudentAllocationService.RESIDENT : StudentAllocationService.UNPAID;
     }

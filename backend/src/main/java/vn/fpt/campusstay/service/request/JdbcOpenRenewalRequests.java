@@ -31,8 +31,6 @@ class JdbcOpenRenewalRequests implements OpenRenewalRequests {
                 termId);
         put(result, "swaps", "SELECT count(*) FROM req_swap WHERE term_id = :t AND status IN ('PENDING', 'TO_MANAGER')",
                 termId);
-        put(result, "extensions", "SELECT count(*) FROM req_stay_request WHERE term_id = :t AND status = 'SUBMITTED'",
-                termId);
         return result;
     }
 

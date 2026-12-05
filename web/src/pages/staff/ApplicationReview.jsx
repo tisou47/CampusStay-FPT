@@ -125,7 +125,6 @@ function Review({ app }) {
                 ['Room tier', app.roomClassName ? `${tr(app.roomClassName)}${app.surchargeRate != null ? ` (+${Math.round(app.surchargeRate * 100)}%)` : ''}` : '—'],
                 ['Roommate', roommate],
                 ['Term price per bed', formatVnd(app.termPrice)],
-                ['Stay length', t(app.stayTerms === 1 ? '{n} term' : '{n} terms', { n: app.stayTerms ?? 1 })],
               ]}
             />
           </Card>

@@ -14,7 +14,7 @@ import { ActivitySwitch, StatusList, StatusRow, StudentPage } from './shared'
 import { t, tr } from '@/i18n'
 
 // SCR-APP-02 My Applications (Figma 19:868)
-// GET /students/me/applications?page&pageSize → { items: [{ id, termName, roomTypeName, roomClassName, deposit, submittedAt, status, stayTerms, stayEnded }], total, activeTermName }
+// GET /students/me/applications?page&pageSize → { items: [{ id, termName, roomTypeName, roomClassName, deposit, submittedAt, status, stayEnded }], total, activeTermName }
 
 /** An Allocated Application whose stay is over reads "Stay ended" (stayEnded, BE-4), not Allocated forever. */
 const shown = (r) => (r.stayEnded ? 'Stay ended' : r.status)

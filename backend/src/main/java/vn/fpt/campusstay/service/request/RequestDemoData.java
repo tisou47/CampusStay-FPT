@@ -33,7 +33,6 @@ class RequestDemoData implements DemoData {
         jdbc.execute("DELETE FROM req_escalation");
         jdbc.execute("DELETE FROM req_room_class_consent");
         jdbc.execute("DELETE FROM req_room_class_change");
-        jdbc.execute("DELETE FROM req_stay_request");
         jdbc.execute("DELETE FROM req_swap");
         jdbc.execute("DELETE FROM req_swap_post");
         jdbc.execute("DELETE FROM req_room_change");

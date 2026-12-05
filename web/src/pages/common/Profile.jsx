@@ -355,7 +355,7 @@ function StudentProfile({ user }) {
     stay && { icon: CalendarClock, value: stay.value, label: stay.label, note: stay.note, tone: 'info' },
     home.data && { icon: Receipt, value: due ?? 0, label: 'Invoices to pay', note: due ? t('Open payments') : t('All paid'), tone: due ? 'warning' : 'success' },
     home.data && { icon: Wrench, value: home.data.openRequests ?? 0, label: 'Open requests', tone: 'brand' },
-    al?.stay && { icon: Hash, value: `${al.stay.termsUsed}/${al.stay.committedTerms}`, label: 'Terms stayed', tone: 'brand' },
+    al?.stay && { icon: Hash, value: al.stay.termsUsed, label: 'Terms stayed', tone: 'brand' },
   ].filter(Boolean).slice(0, 3)
 
   const completeness = [
@@ -435,7 +435,7 @@ function StudentProfile({ user }) {
                           { icon: Home, label: 'Room', value: [a.roomTypeName && t(a.roomTypeName), a.roomClassName && t(a.roomClassName)].filter(Boolean).join(' · ') },
                           { icon: CalendarRange, label: 'Stay', value: al.term?.stayStart ? formatDateRange(al.term.stayStart, al.term.stayEnd) : null },
                           { icon: CalendarClock, label: 'Resident since', value: a.residentSince ? formatDate(a.residentSince) : null },
-                          { icon: Hash, label: 'Terms stayed', value: al.stay ? t('{used} of {total} terms · {left} left', { used: al.stay.termsUsed, total: al.stay.committedTerms, left: al.stay.termsLeft }) : null },
+                          { icon: Hash, label: 'Terms stayed', value: al.stay ? t('{n} terms', { n: al.stay.termsUsed }) : null },
                           { icon: Users, label: 'Roommates', value: al.roommates?.length ? <Chips items={al.roommates.map((r) => `${r.name} · ${r.bed}`)} /> : null, wide: true },
                         ]}
                       />

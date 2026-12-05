@@ -1,16 +1,13 @@
 package vn.fpt.campusstay.service.notification;
 
-import java.text.NumberFormat;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
 import vn.fpt.campusstay.common.i18n.Messages;
 import vn.fpt.campusstay.config.TimeConfig;
-import vn.fpt.campusstay.event.EndOfStayNotice;
 import vn.fpt.campusstay.event.NextTermAllocationCancelled;
 import vn.fpt.campusstay.event.NextTermRequestDecided;
 import vn.fpt.campusstay.event.RenewalWorkUndecided;
@@ -19,10 +16,9 @@ import vn.fpt.campusstay.event.RequestsWindowOpened;
 import vn.fpt.campusstay.service.auth.UserDirectory;
 
 /**
- * The Term transition (spec §10): the requests window (where a continuing resident stays, the last Term of a Stay),
- * consents asked, next-Term requests decided, a next-Term Bed released, the end-of-stay notice
- * and the Managers' alert before the decision deadline. In-app (and push); a released Bed and the end-of-stay notice
- * also go by email, in the student's language. Same transaction as the change.
+ * The Term transition (spec §10): the requests window (where a continuing resident stays), consents asked,
+ * next-Term requests decided, a next-Term Bed released and the Managers' alert before the decision deadline. In-app
+ * (and push); a released Bed also goes by email, in the student's language. Same transaction as the change.
  */
 @Component
 class RenewalNotificationListener {
@@ -32,7 +28,6 @@ class RenewalNotificationListener {
             .withZone(TimeConfig.CAMPUS_ZONE);
     /** Why a next-Term Bed was released, as the notification says it (translated with the catalog). */
     private static final Map<String, String> WHY = Map.of(
-            "NOT_EXTENDED", "the stay was not extended by the request deadline",
             "FEE_NOT_PAID", "the next-Term fee was not paid by its deadline",
             "NOT_ENROLLED", "you are not enrolled for the Term",
             "TERMINATED", "your stay was terminated");
@@ -52,17 +47,12 @@ class RenewalNotificationListener {
     @AfterCommit
     void on(RequestsWindowOpened e) {
         for (RequestsWindowOpened.Continuing s : e.students()) {
-            if (s.termsLeft() > 0) {
-                notifier.notify(s.studentId(), "REQUESTS_WINDOW_OPEN", Map.of("room", s.room(), "term", e.termName(),
-                        "left", String.valueOf(s.termsLeft()), "closesAt", WHEN.format(e.closesAt())), "/student/room");
-            } else {
-                notifier.notify(s.studentId(), "STAY_LAST_TERM", Map.of("room", s.room(), "term", e.termName(),
-                        "closesAt", WHEN.format(e.closesAt())), "/student/room");
-            }
+            notifier.notify(s.studentId(), "REQUESTS_WINDOW_OPEN", Map.of("room", s.room(), "term", e.termName(),
+                    "closesAt", WHEN.format(e.closesAt())), "/student/room");
         }
     }
 
-    /** The student asked for the end of the stay: My Room says it; otherwise they are told why (also by email). */
+    /** The student is told why the next-Term Bed was released (also by email); an end at the desk says nothing. */
     @AfterCommit
     void on(NextTermAllocationCancelled e) {
         String why = WHY.get(e.reason());
@@ -81,16 +71,6 @@ class RenewalNotificationListener {
             notifier.notify(student, "NEXT_TERM_REQUEST_DECIDED", Map.of("kind", e.kind(), "decision", e.decision(),
                     "note", e.note() == null ? "" : e.note()), "/student/requests");
         }
-    }
-
-    @AfterCommit
-    void on(EndOfStayNotice e) {
-        Map<String, String> values = new HashMap<>(Map.of("term", e.termName(), "block", e.block(),
-                "checkOutBy", e.checkOutBy() == null ? "-" : DAY.format(e.checkOutBy()),
-                "deskHours", e.deskHours() == null ? "-" : e.deskHours(),
-                "held", NumberFormat.getIntegerInstance(Locale.US).format(e.held()) + " VND"));
-        notifier.notify(e.studentId(), "END_OF_STAY_NOTICE", values, "/student/room");
-        email(e.studentId(), "END_OF_STAY_NOTICE", values, null);
     }
 
     @AfterCommit
