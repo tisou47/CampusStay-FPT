@@ -411,4 +411,15 @@ class TwoRoundStudentIT {
                 bearer(mvc, MANAGER_A))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.waiting[?(@.kind == 'round-results')].title").value("Round 1 results due"));
     }
+
+    /** TC-APP-044: a Round-2 Application's timeline points at the Round-2 results, not Round 1's. */
+    @Test
+    void round2TimelineShowsRound2Results() throws Exception {
+        inRoundTwoRegistration();
+        String[] app = approved(38, "2-bed", "Standard");
+        mvc.perform(get("/applications/" + app[1]).header(HttpHeaders.AUTHORIZATION, app[0]))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.events[?(@.title == 'Round 2 results')]").isNotEmpty())
+                .andExpect(jsonPath("$.events[?(@.title == 'Assignment results')]").isEmpty());
+    }
 }
