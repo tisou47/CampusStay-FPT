@@ -2,7 +2,7 @@
 -- Demo data — Assignment (ASG): the Round-1 runs, Stays (stay length), the
 -- residents of Term N with their door code released, the requests window
 -- of N+1 with its next-Term Allocations, the new students' Allocations
--- (B, C), late check-ins, a termination and, in the turnover week, the
+-- of both rounds (from B), late check-ins, a termination and, in the turnover week, the
 -- leavers who already checked out.
 -- =====================================================================
 
@@ -14,13 +14,23 @@ SELECT t.n_id, 'REAL', 'COMMITTED', 5, (SELECT max(id) FROM cfg_matching_snapsho
 FROM demo_t t;
 
 INSERT INTO asg_run (term_id, kind, status, stage, matching_snapshot_id, started_by, started_at, finished_at, input_count,
-                     proposed_count, conflict_count, waitlisted_count, average_fit)
+                     proposed_count, conflict_count, waitlisted_count, average_fit, round)
 SELECT t.x_id, 'REAL', 'COMMITTED', 5, (SELECT max(id) FROM cfg_matching_snapshot),
        (SELECT id FROM demo_staff WHERE account = 'manager01'), t.x_results - interval '3 days',
-       t.x_results - interval '1 day', (SELECT count(*) FROM demo_app WHERE status <> 'AWAITING_DEPOSIT'),
-       (SELECT count(*) FROM demo_app WHERE status IN ('ALLOCATED', 'FORFEITED')), 0,
-       (SELECT count(*) FROM demo_app WHERE status = 'WAITLISTED'), 0.8130
+       t.x_results - interval '1 day',
+       (SELECT count(*) FROM demo_app WHERE status <> 'AWAITING_DEPOSIT' AND (round = 1 OR left_out)),
+       (SELECT count(*) FROM demo_app WHERE status IN ('ALLOCATED', 'FORFEITED') AND round = 1), 0,
+       (SELECT count(*) FROM demo_app WHERE left_out), 0.8130, 1
 FROM demo_t t WHERE t.stage IN ('B', 'C', 'D');
+
+-- Round 2 (C, D): the students who moved to it and the new ones, run after its registration closed.
+INSERT INTO asg_run (term_id, kind, status, stage, matching_snapshot_id, started_by, started_at, finished_at, input_count,
+                     proposed_count, conflict_count, waitlisted_count, average_fit, round)
+SELECT t.x_id, 'REAL', 'COMMITTED', 5, (SELECT max(id) FROM cfg_matching_snapshot),
+       (SELECT id FROM demo_staff WHERE account = 'manager01'), t.x_r2_close + interval '1 day',
+       t.x_r2_close + interval '1 day 2 hours', (SELECT count(*) FROM demo_app WHERE round = 2),
+       (SELECT count(*) FROM demo_app WHERE round = 2 AND status IN ('ALLOCATED', 'FORFEITED')), 0, 0, 0.7740, 2
+FROM demo_t t WHERE t.stage IN ('C', 'D');
 
 -- Stays: the Terms committed (stay length, grown by an approved extension) and used.
 INSERT INTO asg_stay (student_id, first_term_id, last_term_id, committed_terms, terms_used, status, end_kind, started_at,
@@ -34,7 +44,7 @@ SELECT d.student_id, t.n_id, t.n_id,
 FROM demo_res d CROSS JOIN demo_t t;
 
 INSERT INTO asg_stay (student_id, first_term_id, last_term_id, committed_terms, terms_used, started_at)
-SELECT a.student_id, t.x_id, t.x_id, ap.stay_terms, 1, t.x_results
+SELECT a.student_id, t.x_id, t.x_id, ap.stay_terms, 1, CASE WHEN a.round = 2 THEN t.x_r2_results ELSE t.x_results END
 FROM demo_app a CROSS JOIN demo_t t JOIN app_application ap ON ap.term_id = t.x_id AND ap.student_id = a.student_id
 WHERE a.status = 'ALLOCATED';
 
@@ -65,7 +75,7 @@ SELECT t.x_id, t.n_id, t.x_m2,
        CASE WHEN t.stage IN ('B', 'C', 'D') THEN t.x_m4 - interval '48 hours' END,
        CASE WHEN t.stage IN ('B', 'C', 'D') THEN t.x_m6 END,
        CASE WHEN t.stage IN ('B', 'C', 'D') THEN (SELECT id FROM demo_staff WHERE account = 'manager01') END,
-       CASE WHEN t.stage IN ('C', 'D') THEN t.x_m7 + interval '5 minutes' END
+       CASE WHEN t.stage IN ('B', 'C', 'D') THEN t.x_m7 + interval '5 minutes' END
 FROM demo_t t;
 
 -- Next-Term Allocations: the same Bed (S12 moved by its approved room change), Continuing or Awaiting extension;
@@ -86,11 +96,13 @@ FROM demo_res d CROSS JOIN demo_t t
 JOIN asg_allocation n ON n.term_id = t.n_id AND n.student_id = d.student_id
 WHERE d.x_state IS NOT NULL;
 
--- New students (B, C): Round-1 Beds; Balances not paid in time forfeited the Bed (C).
+-- New students (from B): Beds of their round's run, given at its publication; Balances not paid in time forfeited the
+-- Bed (C, D).
 INSERT INTO asg_allocation (term_id, application_id, student_id, bed_id, status, source, run_id, allocated_at,
                             allocated_by, ended_at, end_reason, stay_id)
 SELECT t.x_id, ap.id, a.student_id, a.x_bed_id, CASE WHEN a.status = 'FORFEITED' THEN 'CANCELLED' ELSE 'ACTIVE' END,
-       'ASSIGNMENT', (SELECT id FROM asg_run WHERE term_id = t.x_id), t.x_results,
+       'ASSIGNMENT', (SELECT id FROM asg_run WHERE term_id = t.x_id AND round = a.round),
+       CASE WHEN a.round = 2 THEN t.x_r2_results ELSE t.x_results END,
        (SELECT id FROM demo_staff WHERE account = 'manager01'),
        CASE WHEN a.status = 'FORFEITED' THEN t.x_balance_due + interval '10 minutes' END,
        CASE WHEN a.status = 'FORFEITED' THEN 'FORFEIT' END,
@@ -131,19 +143,23 @@ FROM demo_res d CROSS JOIN demo_t t JOIN asg_allocation al ON al.term_id = t.n_i
 WHERE d.leave = 'CHECKED_OUT';
 
 -- The Round-1 runs' proposals, read back by Assignment › a run: each placed Application on the Bed it was allocated,
--- the waitlisted ones (B, C) in a Block of their gender, every Block committed by the Manager on results day.
+-- the ones Round 1 left out (from B: Not placed, AssignmentEngine's reason) in a Block of their gender, every Block
+-- committed by the Manager the day before its results.
 INSERT INTO asg_proposal_item (run_id, application_id, building_id, bed_id, fit)
 SELECT al.run_id, al.application_id, r.building_id, al.bed_id, 0.6500 + (abs(hashtext('fit' || al.application_id)) % 31) / 100.0
 FROM asg_allocation al JOIN inv_bed b ON b.id = al.bed_id JOIN inv_room r ON r.id = b.room_id
 WHERE al.source = 'ASSIGNMENT' AND al.run_id IS NOT NULL
 ON CONFLICT DO NOTHING;
 
-INSERT INTO asg_proposal_item (run_id, application_id, building_id, waitlisted, issue_code, issue_tone, resolved, reason)
-SELECT ru.id, ap.id, (SELECT min(bl.id) FROM inv_building bl WHERE bl.gender = a.gender), TRUE, 'NO_BED', 'DANGER', TRUE,
-       'No free Bed of the chosen Room Type and Room Class in a Block for this gender.'
+INSERT INTO asg_proposal_item (run_id, application_id, building_id, waitlisted, issue_code, issue_tone, resolved, reason,
+                               resolution_key)
+SELECT ru.id, ap.id, (SELECT min(bl.id) FROM inv_building bl WHERE bl.gender = a.gender), TRUE,
+       CASE WHEN a.h % 2 = 0 THEN 'NO_GROUP' ELSE 'NO_ROOM' END, 'WARNING', TRUE,
+       CASE WHEN a.h % 2 = 0 THEN 'Not enough students chose this kind of Room to fill one.'
+            ELSE 'No empty Room of this kind is left.' END, 'LEFT_OUT'
 FROM demo_app a CROSS JOIN demo_t t JOIN app_application ap ON ap.term_id = t.x_id AND ap.student_id = a.student_id
-JOIN asg_run ru ON ru.term_id = t.x_id AND ru.kind = 'REAL'
-WHERE a.status = 'WAITLISTED'
+JOIN asg_run ru ON ru.term_id = t.x_id AND ru.kind = 'REAL' AND ru.round = 1
+WHERE a.left_out
 ON CONFLICT DO NOTHING;
 
 INSERT INTO asg_run_block (run_id, building_id, status, submitted_by, submitted_at, decided_by, decided_at, committed_at)

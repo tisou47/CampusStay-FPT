@@ -577,6 +577,54 @@ void main() {
     expect(find.text('Cancel application'), findsOneWidget);
   });
 
+  Map<String, Object?> notPlacedApp(String chooseBy) => {
+    'id': 'APP-2',
+    'status': 'Not placed',
+    'termName': 'Spring 2027',
+    'roomTypeName': '4-bed',
+    'roomClassName': 'Standard',
+    'twoBed': false,
+    'events': const [],
+    'invoices': const [],
+    'notPlaced': {'reason': 'No empty Room of this kind is left.', 'chooseBy': chooseBy, 'depositPaid': 900000},
+  };
+
+  testWidgets('Application detail: a Not-placed student moves to Round 2 with the deposit carried over', (tester) async {
+    useApi({
+      '/applications/APP-2': notPlacedApp(_future),
+      '/catalog': {
+        'roomTypes': [
+          {'id': 'T4', 'name': '4-bed', 'beds': 4},
+        ],
+        'roomClasses': [
+          {'id': 'STD', 'name': 'Standard'},
+        ],
+        'prices': [
+          {'roomTypeId': 'T4', 'roomClassId': 'STD', 'termPrice': 3000000},
+        ],
+      },
+      'POST /applications/APP-2/round2': {'applicationId': 'APP-2', 'termPrice': 3000000, 'depositPaid': 900000},
+    });
+    await show(tester, const ApplicationScreen(id: 'APP-2'));
+    expect(find.text('No room for you in Round 1 yet'), findsOneWidget);
+    expect(find.text('Refund my deposit'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Go to Round 2').first);
+    await tester.pumpAndSettle();
+    // prefilled from the Application: the price and the balance left once the deposit is counted
+    expect(find.textContaining('2,100,000', findRichText: true), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Go to Round 2'));
+    await tester.pumpAndSettle();
+    expect(calls, contains('POST /applications/APP-2/round2'));
+  });
+
+  testWidgets('Application detail: after Round 2 registration closed a Not-placed student has no actions', (tester) async {
+    useApi({'/applications/APP-2': notPlacedApp(_past)});
+    await show(tester, const ApplicationScreen(id: 'APP-2'));
+    expect(find.text('Not placed in Round 1'), findsOneWidget);
+    expect(find.text('Go to Round 2'), findsNothing);
+    expect(find.text('Refund my deposit'), findsNothing);
+  });
+
   testWidgets('Apply: the wizard goes from eligibility to the Room choice', (tester) async {
     useApi({
       '/applications/eligibility': {

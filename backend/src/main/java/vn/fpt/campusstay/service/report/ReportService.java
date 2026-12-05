@@ -138,13 +138,13 @@ public class ReportService {
                 SELECT count(DISTINCT room_id) FROM rpt_v_bed WHERE building_id IN (:b) AND room_status = 'OUT_OF_SERVICE'
                 """, p);
         long waitlisted = count("""
-                SELECT count(*) FROM rpt_v_application WHERE term_id = :term AND gender IN (:genders) AND status = 'WAITLISTED'
+                SELECT count(*) FROM rpt_v_application WHERE term_id = :term AND gender IN (:genders) AND status IN ('WAITLISTED', 'NOT_PLACED')
                 """, p);
         return new Occupancy(Instant.now(clock), classes.stream().map(Catalog.RoomClassInfo::name).toList(),
                 outOfService == 0 ? null : outOfService + (outOfService == 1 ? " Room is" : " Rooms are")
                         + " out of service and not counted.",
                 new OccupancySummary(capacity, rooms, rows.size(), allocated, checkedIn, allocated - checkedIn, waitlisted,
-                        waitlisted == 0 ? null : "Round-2 offers go out when a Block is approved."),
+                        waitlisted == 0 ? null : "Not-placed students choose Round 2 or a refund."),
                 rows);
     }
 

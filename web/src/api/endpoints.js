@@ -127,6 +127,7 @@ export const api = {
     cancel: (id, body) => http.post(`/applications/${id}/cancel`, body),
     /** A waitlisted Application: leave the waitlist → { applicationId, refund }; the whole Deposit is refunded (A-61). */
     withdraw: (id) => http.post(`/applications/${id}/withdraw`),
+    toRound2: (id, body) => http.post(`/applications/${id}/round2`, body),
     // Back office
     list: g('/applications'),
     /** Staff decision on one Application: { decision: 'Approved'|'Rejected', note } (note required when rejecting). */

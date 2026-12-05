@@ -45,7 +45,7 @@ export default function OccupancyReport() {
         <KpiTile size="md" label="Capacity" value={s ? t('{n} beds', { n: formatNumber(s.capacity) }) : '—'} note={s ? t('{rooms} rooms in {blocks} blocks', { rooms: formatNumber(s.rooms), blocks: s.blocks }) : null} />
         <KpiTile size="md" label="Allocated" value={formatNumber(s?.allocated)} note={s?.capacity ? t('{p} of capacity', { p: formatPercent(s.allocated / s.capacity) }) : null} />
         <KpiTile size="md" label="Checked in" value={formatNumber(s?.checkedIn)} note={s ? t('{n} not yet arrived', { n: formatNumber(s.notArrived) }) : null} />
-        <KpiTile size="md" label="Waitlisted" value={formatNumber(s?.waitlisted)} note={s?.waitlistNote} />
+        <KpiTile size="md" label="Not placed" value={formatNumber(s?.waitlisted)} note={s?.waitlistNote} />
       </div>
       <div className="flex shrink-0 items-start justify-between">
         <h2 className="text-h3 font-semibold text-fg">{t('Allocated / capacity by room type and room tier')}</h2>

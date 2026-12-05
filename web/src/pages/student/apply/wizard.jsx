@@ -57,7 +57,7 @@ export function hasDraft() {
 }
 
 /** Statuses that still hold the student's one Application per Term (the API's ApplicationStore.LIVE, without Draft). */
-export const LIVE_APPLICATION = ['Awaiting Roommate', 'Awaiting Deposit', 'Submitted', 'Under Review', 'Approved', 'Waitlisted', 'Allocated']
+export const LIVE_APPLICATION = ['Awaiting Roommate', 'Awaiting Deposit', 'Submitted', 'Under Review', 'Approved', 'Waitlisted', 'Not placed', 'Allocated']
 
 export function clearDraft() {
   try {

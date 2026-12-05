@@ -399,13 +399,13 @@ class DemoClockIT {
                 .isEqualTo("FAILED:true");
     }
 
-    /** TC-CFG-628: without a Term in its requests window the route still shows its 14 steps; the next Term's steps have no milestone and none is reached. */
+    /** TC-CFG-628: without a Term in its requests window the route still shows its 17 steps; the next Term's steps have no milestone and none is reached. */
     @Test
     void routeWithoutTerms() throws Exception {
         String json = DemoJumps.clockStatus(mvc, bearer(mvc, ADMIN));
-        List<Object> keys = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step in [3, 4, 5, 6, 7, 8, 9, 12, 13])].milestoneKey");
+        List<Object> keys = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step in [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16])].milestoneKey");
         List<Object> passed = com.jayway.jsonpath.JsonPath.read(json, "$.route[*].passed");
-        assertThat((List<?>) com.jayway.jsonpath.JsonPath.read(json, "$.route")).hasSize(14);
+        assertThat((List<?>) com.jayway.jsonpath.JsonPath.read(json, "$.route")).hasSize(17);
         assertThat(keys).containsOnlyNulls();
         assertThat(passed).containsOnly(false);
     }
@@ -471,14 +471,14 @@ class DemoClockIT {
     @Test
     void termNStaysOnTheRouteAfterItsCheckOut() throws Exception {
         String admin = bearer(mvc, ADMIN);
-        String key = com.jayway.jsonpath.JsonPath.<List<String>>read(DemoJumps.clockStatus(mvc, admin), "$.route[?(@.step == 11)].milestoneKey").getFirst();
+        String key = com.jayway.jsonpath.JsonPath.<List<String>>read(DemoJumps.clockStatus(mvc, admin), "$.route[?(@.step == 13)].milestoneKey").getFirst();
         long term = Long.parseLong(key.split(":")[0]);
         var before = jdbc.sql("SELECT stay_end, check_out_by FROM cfg_term WHERE id = :id").param("id", term).query().singleRow();
         jdbc.sql("UPDATE cfg_term SET stay_end = current_date - 3, check_out_by = current_date - 2 WHERE id = :id").param("id", term).update();
         try {
             String json = DemoJumps.clockStatus(mvc, admin);
-            List<String> keys = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 11)].milestoneKey");
-            List<Boolean> passed = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 11)].passed");
+            List<String> keys = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 13)].milestoneKey");
+            List<Boolean> passed = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step == 13)].passed");
             assertThat(keys).containsExactly(key);
             assertThat(passed).containsExactly(true);
         } finally {

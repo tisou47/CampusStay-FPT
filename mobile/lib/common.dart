@@ -117,6 +117,7 @@ const _labels = {
   'Awaiting Roommate': 'Chờ bạn cùng phòng',
   'Under Review': 'Đang xét duyệt',
   'Waitlisted': 'Danh sách chờ',
+  'Not placed': 'Chưa được xếp phòng',
   'Allocated': 'Đã xếp phòng',
   'Forfeited': 'Mất cọc',
   'Expired': 'Hết hạn',

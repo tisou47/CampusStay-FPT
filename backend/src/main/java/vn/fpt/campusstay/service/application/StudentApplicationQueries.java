@@ -287,7 +287,9 @@ public class StudentApplicationQueries {
                         .map(p -> new HomeAllocation(p.room(), p.bed(), "Block " + p.block(), p.floor()))
                         .orElse(null),
                 events(app, term), invoices, canCancel,
-                cancelPolicy(term), term.resultsPublishedAt(), term.registrationClosesAt(), app.decisionNote(),
+                cancelPolicy(term),
+                app.round() == 2 && term.round2ResultsBy() != null ? term.round2ResultsBy() : term.resultsPublishedAt(),
+                term.registrationClosesAt(), app.decisionNote(),
                 app.stayTerms(), app.status().equals("WAITLISTED") ? waitlist(app, term) : null,
                 app.status().equals("NOT_PLACED") ? notPlaced(app, term) : null);
     }
@@ -367,22 +369,29 @@ public class StudentApplicationQueries {
                 .query((rs, i) -> new Event(rs.getString("text"), rs.getTimestamp("at").toInstant(), "done",
                         rs.getString("note")))
                 .list());
+        // A Round-2 Application waits for Round 2: its registration close and results (spec 2026-12-04 §4).
+        boolean round2 = app.round() == 2 && term.round2ClosesAt() != null;
+        Instant closes = round2 ? term.round2ClosesAt() : term.registrationClosesAt();
+        String[] results = round2
+                ? new String[] { "Round 2 results",
+                        term.round2ResultsBy() == null ? null : DAY.format(term.round2ResultsBy()) }
+                : new String[] { "Assignment results", DAY.format(term.resultsPublishedAt()) };
         List<String[]> next = switch (app.status()) {
             case "AWAITING_DEPOSIT" -> List.of(
                     new String[] { "Pay the Deposit",
                             app.depositDueAt() == null ? null : "By " + WHEN.format(app.depositDueAt()) },
                     new String[] { "Review by the dormitory office", "After registration closes on "
-                            + DAY.format(term.registrationClosesAt()) },
-                    new String[] { "Assignment results", DAY.format(term.resultsPublishedAt()) });
+                            + DAY.format(closes) },
+                    results);
             case "AWAITING_ROOMMATE" -> List.of(
                     new String[] { "Your roommate pays their Deposit", null },
                     new String[] { "Review by the dormitory office", null },
-                    new String[] { "Assignment results", DAY.format(term.resultsPublishedAt()) });
+                    results);
             case "SUBMITTED", "UNDER_REVIEW" -> List.of(
                     new String[] { "Review by the dormitory office", null },
-                    new String[] { "Assignment results", DAY.format(term.resultsPublishedAt()) });
+                    results);
             case "APPROVED" -> List.<String[]>of(
-                    new String[] { "Assignment results", DAY.format(term.resultsPublishedAt()) });
+                    results);
             case "NOT_PLACED" -> term.round2ClosesAt() == null ? List.<String[]>of() : List.<String[]>of(
                     new String[] { "Choose Round 2 or a refund of your Deposit",
                             "By " + WHEN.format(term.round2ClosesAt()) },
