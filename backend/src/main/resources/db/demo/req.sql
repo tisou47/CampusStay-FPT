@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Demo data — Requests (REQ): the next-Term requests of the scenarios,
 -- open in stage A (decided from M3 until M4) and decided from stage B: room
--- changes in the same Block (S12, approved: moves to A-603) and to another
+-- changes in the same Block (S12, approved: moves to A-606) and to another
 -- Block (S13: cancelled by the student in stage A, rejected from stage B)
 -- and a swap pair (S14, approved from stage B: they exchange Beds).
 -- =====================================================================
@@ -15,11 +15,11 @@ SELECT 'RC-DEMO-' || v.scenario, t.x_id, d.student_id, x.id, d.building_id, v.ki
        CASE WHEN t.stage = 'A' AND v.scenario = 'S13' THEN 'CANCELLED' WHEN t.stage = 'A' THEN 'SUBMITTED'
             WHEN v.scenario = 'S12' THEN 'APPROVED' ELSE 'REJECTED' END, t.x_m4,
        CASE WHEN t.stage <> 'A' AND v.scenario = 'S12'
-            THEN (SELECT b.id FROM inv_bed b JOIN inv_room r ON r.id = b.room_id WHERE r.code = 'A-603' AND b.label = 'A') END,
+            THEN (SELECT b.id FROM inv_bed b JOIN inv_room r ON r.id = b.room_id WHERE r.code = 'A-606' AND b.label = 'A') END,
        CASE WHEN t.stage <> 'A' THEN (SELECT id FROM demo_staff WHERE account = 'staffa01') END,
        CASE WHEN t.stage <> 'A' THEN t.x_m3 + interval '1 day' END,
        CASE WHEN t.stage <> 'A' AND v.scenario = 'S13' THEN 'NO_MATCHING_BED' END,
-       CASE WHEN t.stage <> 'A' AND v.scenario = 'S12' THEN 'Moves to A-603 Bed A next Term.'
+       CASE WHEN t.stage <> 'A' AND v.scenario = 'S12' THEN 'Moves to A-606 Bed A next Term.'
             WHEN t.stage <> 'A' THEN 'No Bed of your Room Type and Class is free in Block B next Term.'
             ELSE CASE WHEN v.scenario = 'S13' THEN 'Cancelled by you.' END END,
        t.x_m2 + interval '1 day' + interval '3 hours'
