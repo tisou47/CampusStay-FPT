@@ -191,8 +191,7 @@ public class TermDashboardService {
         }
         return jdbc.sql("""
                 SELECT (SELECT count(*) FROM rpt_v_room_change WHERE term_id = :t AND status IN ('SUBMITTED', 'PENDING'))
-                     + (SELECT count(*) FROM rpt_v_swap WHERE term_id = :t AND status IN ('PENDING', 'TO_MANAGER')) -- as the fee blocker: an unanswered invitation expires (BE-3RD-17)
-                     + (SELECT count(*) FROM rpt_v_stay_request WHERE term_id = :t AND status = 'SUBMITTED') AS open,
+                     + (SELECT count(*) FROM rpt_v_swap WHERE term_id = :t AND status IN ('PENDING', 'TO_MANAGER')) AS open, -- as the fee blocker: an unanswered invitation expires (BE-3RD-17)
                        (SELECT count(*) FROM rpt_v_allocation
                         WHERE term_id = :t AND status = 'ACTIVE' AND renewal = 'CONTINUING') AS continuing,
                        (SELECT count(*) FROM rpt_v_invoice WHERE term_id = :t AND type = 'TERM_FEE' AND status <> 'VOID')

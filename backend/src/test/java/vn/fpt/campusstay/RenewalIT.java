@@ -12,6 +12,8 @@ import static vn.fpt.campusstay.TestAuth.MANAGER_A;
 import static vn.fpt.campusstay.TestAuth.STAFF_A;
 import static vn.fpt.campusstay.TestAuth.bearer;
 
+import com.jayway.jsonpath.JsonPath;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -172,6 +174,10 @@ class RenewalIT {
         renewal.resident(5, "A-107", "A");
         renewal.resident(6, "A-107", "B");
         renewals.openDue();
+        String manager = bearer(mvc, MANAGER_A);
+        // Other tests of the class may leave next-Term Allocations cancelled: closing filing adds none.
+        Object endingBefore = JsonPath.read(getAs("/renewals/overview?termId=" + next, manager).andReturn().getResponse()
+                .getContentAsString(), "$.counts.ending");
         renewal.milestone("requests_close_at", "-1 minute");
 
         assertThat(renewals.closeDue()).isEqualTo(1);
@@ -183,10 +189,10 @@ class RenewalIT {
             getAs("/notifications", auth).andExpect(jsonPath("$.items[*].title",
                     not(hasItem("No Bed for " + RenewalFlow.NEXT_NAME))));
         }
-        getAs("/renewals/overview?termId=" + next, bearer(mvc, MANAGER_A))
+        getAs("/renewals/overview?termId=" + next, manager)
                 .andExpect(jsonPath("$.filing").value(false))
                 .andExpect(jsonPath("$.counts.continuing").value(2))
-                .andExpect(jsonPath("$.counts.ending").isEmpty());
+                .andExpect(jsonPath("$.counts.ending").value(endingBefore));
     }
 
     /**
@@ -305,6 +311,12 @@ class RenewalIT {
         renewal.milestone("requests_close_at", "-1 minute");
         renewals.closeDue();
         reconcile(manager, RenewalFlow.enrolled("SE190011", "SE190012", "SE190013")).andExpect(status().isOk());
+        // Student 13 leaves at the end of the Term (as a Manager's "Not enrolled" does): no next-Term Bed.
+        jdbc.sql("""
+                UPDATE asg_allocation SET status = 'CANCELLED', ended_at = now(), end_reason = 'NOT_ENROLLED',
+                       version = version + 1
+                WHERE id = :id
+                """).param("id", Long.parseLong(renewal.allocationOf(13, next))).update();
         postJson("/next-term-fees/issue", manager, "{\"termId\":\"%d\"}".formatted(next))
                 .andExpect(jsonPath("$.issued").value(2));
         flow.pay(bearer(mvc, StayFlow.student(11)), renewal.feeOf(11));
