@@ -1625,4 +1625,11 @@ export default {
   "Shared furniture": "Nội thất dùng chung",
   "Photo {n} of {total}": "Ảnh {n} / {total}",
   "Furniture · Room {room}": "Nội thất · Phòng {room}",
+  "Moved to Round 2": "Đã chuyển sang đợt 2",
+  "Refund chosen instead of Round 2": "Đã chọn hoàn tiền thay vì tham gia đợt 2",
+  "No choice made before Round 2 registration closed": "Không chọn trước khi đăng ký đợt 2 đóng",
+  "Choose Round 2 or a refund of your Deposit": "Chọn tham gia đợt 2 hoặc nhận hoàn tiền cọc",
+  "Not enough students chose this kind of Room to fill one.": "Không đủ sinh viên chọn loại phòng này để lấp đầy một phòng.",
+  "No empty Room of this kind is left.": "Không còn phòng trống loại này.",
+  "No free Bed of the chosen kind was left.": "Không còn giường trống loại đã chọn.",
 }
