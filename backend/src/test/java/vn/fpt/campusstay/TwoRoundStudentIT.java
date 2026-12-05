@@ -1,6 +1,7 @@
 package vn.fpt.campusstay;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -33,6 +34,7 @@ import vn.fpt.campusstay.event.StudentNotEnrolled;
 import vn.fpt.campusstay.security.AuthenticatedUser;
 import vn.fpt.campusstay.security.Role;
 import vn.fpt.campusstay.service.application.Applications;
+import vn.fpt.campusstay.service.setting.FeePolicy;
 
 /**
  * The student's side of the two-round assignment (spec 2026-12-04 §5, §8): Round-2 registration, the Not-placed
@@ -59,6 +61,9 @@ class TwoRoundStudentIT {
 
     @Autowired
     ApplicationEventPublisher events;
+
+    @Autowired
+    FeePolicy fees;
 
     ApplyFlow flow;
     long termId;
@@ -173,5 +178,139 @@ class TwoRoundStudentIT {
             SecurityContextHolder.clearContext();
         }
         assertThat(appStatus(app[1])).isEqualTo("REJECTED");
+    }
+
+    // ---------------------------------------------------------------- the Not-placed choice
+
+    String choice(String roomType, String roomClass) {
+        return "{\"roomTypeId\":\"%s\",\"roomClassId\":\"%s\"}".formatted(flow.roomTypeId(roomType),
+                flow.roomClassId(roomClass));
+    }
+
+    ResultActions toRound2(String[] app, String roomType, String roomClass) throws Exception {
+        return postJson("/applications/" + app[1] + "/round2", app[0], choice(roomType, roomClass));
+    }
+
+    ResultActions withdraw(String[] app) throws Exception {
+        return postJson("/applications/" + app[1] + "/withdraw", app[0], "{}");
+    }
+
+    long refunds(String code) {
+        return jdbc.sql("""
+                SELECT count(*) FROM bil_refund r JOIN app_application a ON a.id = r.source_id
+                WHERE r.source_type = 'APPLICATION_CANCEL' AND a.code = :c
+                """).param("c", code).query(Long.class).single();
+    }
+
+    long depositAmount(String code) {
+        return jdbc.sql("SELECT deposit_amount FROM app_application WHERE code = :c").param("c", code)
+                .query(Long.class).single();
+    }
+
+    long termPrice(String code) {
+        return jdbc.sql("SELECT term_price FROM app_application WHERE code = :c").param("c", code)
+                .query(Long.class).single();
+    }
+
+    /** TC-APP-035: a Not-placed student moves to Round 2; the paid Deposit carries over. */
+    @Test
+    void notPlacedMovesToRound2() throws Exception {
+        String[] app = notPlaced(45);
+        inRoundTwoRegistration();
+        toRound2(app, "2-bed", "Standard").andExpect(status().isOk())
+                .andExpect(jsonPath("$.applicationId").value(app[1]))
+                .andExpect(jsonPath("$.depositPaid").value(depositAmount(app[1])));
+        assertThat(appStatus(app[1])).isEqualTo("APPROVED");
+        assertThat(round(app[1])).isEqualTo(2);
+        assertThat(applications.find(List.of(id(app[1]))).get(id(app[1])).fromRound1()).isTrue();
+        assertThat(jdbc.sql("SELECT status FROM bil_invoice WHERE code = :c").param("c", app[2]).query(String.class)
+                .single()).isEqualTo("PAID");
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM app_application_event WHERE application_id = :id AND text = 'Moved to Round 2'
+                """).param("id", id(app[1])).query(Long.class).single()).isEqualTo(1);
+    }
+
+    /** TC-APP-036: another Room Class in the Round-2 form changes the price, not the Deposit. */
+    @Test
+    void round2ChoiceChangesThePrice() throws Exception {
+        String[] app = notPlaced(46);
+        long deposit = depositAmount(app[1]);
+        inRoundTwoRegistration();
+        toRound2(app, "2-bed", "Basic").andExpect(status().isOk());
+        long expected = fees.termPrice(termId, Long.parseLong(flow.roomTypeId("2-bed")),
+                Long.parseLong(flow.roomClassId("Basic"))).orElseThrow();
+        assertThat(termPrice(app[1])).isEqualTo(expected);
+        assertThat(depositAmount(app[1])).isEqualTo(deposit);
+    }
+
+    /** TC-APP-037: a Not-placed student takes the whole Deposit back, once. */
+    @Test
+    void notPlacedTakesTheRefund() throws Exception {
+        String[] app = notPlaced(47);
+        inRoundTwoRegistration();
+        withdraw(app).andExpect(status().isOk()).andExpect(jsonPath("$.refund").value(depositAmount(app[1])));
+        assertThat(appStatus(app[1])).isEqualTo("CANCELLED");
+        assertThat(refunds(app[1])).isEqualTo(1);
+        withdraw(app).andExpect(status().isConflict());
+        assertThat(refunds(app[1])).isEqualTo(1);
+    }
+
+    /** TC-APP-038: once Round-2 registration closed, neither choice is taken. */
+    @Test
+    void choiceClosedAfterRound2Registration() throws Exception {
+        String[] app = notPlaced(48);
+        inRoundTwoRegistration();
+        jdbc.sql("""
+                UPDATE cfg_term SET round2_closes_at = now() - interval '1 minute',
+                                    round2_results_by = now() + interval '2 days' WHERE id = :t
+                """).param("t", termId).update();
+        toRound2(app, "2-bed", "Standard").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ROUND2_CLOSED"));
+        withdraw(app).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ROUND2_CLOSED"));
+        assertThat(appStatus(app[1])).isEqualTo("NOT_PLACED");
+    }
+
+    /** TC-APP-039: one member of an invited pair moves to Round 2: the pair is broken for both. */
+    @Test
+    void movingBreaksThePair() throws Exception {
+        String[] one = notPlaced(31);
+        String[] two = notPlaced(32);
+        jdbc.sql("""
+                UPDATE app_application SET roommate_mode = 'INVITE',
+                       partner_application_id = CASE WHEN id = :a THEN :b ELSE :a END
+                WHERE id IN (:a, :b)
+                """).param("a", id(one[1])).param("b", id(two[1])).update();
+        inRoundTwoRegistration();
+        toRound2(one, "2-bed", "Standard").andExpect(status().isOk());
+        for (String code : List.of(one[1], two[1])) {
+            assertThat(jdbc.sql("""
+                    SELECT roommate_mode || '/' || coalesce(partner_application_id::text, '-')
+                    FROM app_application WHERE code = :c
+                    """).param("c", code).query(String.class).single()).isEqualTo("AUTO/-");
+        }
+        assertThat(appStatus(two[1])).isEqualTo("NOT_PLACED");
+    }
+
+    /** TC-APP-040: another student's Application is not found. */
+    @Test
+    void otherStudentsApplicationIs404() throws Exception {
+        String[] app = notPlaced(33);
+        inRoundTwoRegistration();
+        String other = bearer(mvc, StayFlow.student(34));
+        postJson("/applications/" + app[1] + "/round2", other, choice("2-bed", "Standard"))
+                .andExpect(status().isNotFound());
+        postJson("/applications/" + app[1] + "/withdraw", other, "{}").andExpect(status().isNotFound());
+    }
+
+    /** TC-APP-041: the student's Application shows the choice, its deadline and the Deposit that comes back. */
+    @Test
+    void detailShowsTheChoice() throws Exception {
+        String[] app = notPlaced(35);
+        inRoundTwoRegistration();
+        mvc.perform(get("/applications/" + app[1]).header(HttpHeaders.AUTHORIZATION, app[0]))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.notPlaced.reason").value("Not enough students chose this kind of Room to fill one"))
+                .andExpect(jsonPath("$.notPlaced.chooseBy").isNotEmpty())
+                .andExpect(jsonPath("$.notPlaced.depositPaid").value(depositAmount(app[1])));
     }
 }

@@ -81,6 +81,14 @@ public class ApplicationService {
     public record Responded(String applicationId, String depositInvoiceId) {
     }
 
+    /** The Round-2 form of a Not-placed student: every field may change (spec 2026-12-04 D6). */
+    public record Round2Choice(Long roomTypeId, Long roomClassId, Preferences preferences) {
+    }
+
+    /** @param depositPaid carried over from Round 1; the Balance is {@code termPrice} minus it */
+    public record MovedToRound2(String applicationId, long termPrice, long depositPaid) {
+    }
+
     /** A waitlisted Application is withdrawn instead, with a full refund (Round2Service.withdraw). */
     private static final Set<String> CANCELLABLE = Set.of("AWAITING_ROOMMATE", "AWAITING_DEPOSIT", "SUBMITTED",
             "UNDER_REVIEW", "APPROVED");
@@ -175,16 +183,8 @@ public class ApplicationService {
         }
 
         FieldErrors errors = new FieldErrors();
-        Catalog.RoomTypeInfo type = cmd.roomTypeId() == null ? null : catalog.roomTypes().stream()
-                .filter(t -> t.id() == cmd.roomTypeId() && t.active()).findFirst().orElse(null);
-        errors.check(type != null, "roomTypeId", "Choose a Room Type.");
-        Catalog.RoomClassInfo roomClass = cmd.roomClassId() == null ? null : catalog.roomClasses().stream()
-                .filter(c -> c.id() == cmd.roomClassId() && c.active()).findFirst().orElse(null);
-        errors.check(roomClass != null, "roomClassId", "Choose a Room Class.");
-        if (type != null && roomClass != null) {
-            errors.check(terms.rooms(term.id()).offers(type.id(), roomClass.id()), "roomClassId",
-                    "This Room Type and Room Class are not offered.");
-        }
+        Catalog.RoomTypeInfo type = roomType(cmd.roomTypeId(), errors);
+        Catalog.RoomClassInfo roomClass = roomClass(term, type, cmd.roomClassId(), errors);
 
         Roommate roommate = cmd.roommate();
         String mode = roommate == null || roommate.mode() == null ? "auto"
@@ -195,13 +195,8 @@ public class ApplicationService {
         if (invite && type != null && !type.mutual()) {
             errors.add("roommate", "You can invite a roommate only for a 2-bed Room Type.");
         }
-        Map<String, String> preferences = null;
-        if (!invite && roommate != null && roommate.preferences() != null && type != null && type.beds() == 2) {
-            preferences = new LinkedHashMap<>();
-            preferences.put("region", code("REGION", roommate.preferences().region(), "region", errors));
-            preferences.put("semester", code("SEMESTER", roommate.preferences().semester(), "semester", errors));
-            preferences.put("major", code("MAJOR", roommate.preferences().major(), "major", errors));
-        }
+        Map<String, String> preferences = invite || roommate == null ? null
+                : preferences(type, roommate.preferences(), errors);
         Map<String, String> given = contact(cmd.contact(), errors);
         int stayTerms = stayTerms(cmd.stayTerms(), me.userId(), errors);
         Consent consent = cmd.consent();
@@ -254,6 +249,86 @@ public class ApplicationService {
     }
 
     private record NewApplication(long id, String code) {
+    }
+
+    private Catalog.RoomTypeInfo roomType(Long roomTypeId, FieldErrors errors) {
+        Catalog.RoomTypeInfo type = roomTypeId == null ? null : catalog.roomTypes().stream()
+                .filter(t -> t.id() == roomTypeId && t.active()).findFirst().orElse(null);
+        errors.check(type != null, "roomTypeId", "Choose a Room Type.");
+        return type;
+    }
+
+    private Catalog.RoomClassInfo roomClass(TermSummary term, Catalog.RoomTypeInfo type, Long roomClassId,
+            FieldErrors errors) {
+        Catalog.RoomClassInfo roomClass = roomClassId == null ? null : catalog.roomClasses().stream()
+                .filter(c -> c.id() == roomClassId && c.active()).findFirst().orElse(null);
+        errors.check(roomClass != null, "roomClassId", "Choose a Room Class.");
+        if (type != null && roomClass != null) {
+            errors.check(terms.rooms(term.id()).offers(type.id(), roomClass.id()), "roomClassId",
+                    "This Room Type and Room Class are not offered.");
+        }
+        return roomClass;
+    }
+
+    /** Matching preferences count only for a 2-bed Room Type; null otherwise. */
+    private Map<String, String> preferences(Catalog.RoomTypeInfo type, Preferences given, FieldErrors errors) {
+        if (given == null || type == null || type.beds() != 2) {
+            return null;
+        }
+        Map<String, String> preferences = new LinkedHashMap<>();
+        preferences.put("region", code("REGION", given.region(), "region", errors));
+        preferences.put("semester", code("SEMESTER", given.semester(), "semester", errors));
+        preferences.put("major", code("MAJOR", given.major(), "major", errors));
+        return preferences;
+    }
+
+    // ---------------------------------------------------------------- the Not-placed choice
+
+    /**
+     * A Not-placed student goes to Round 2 (spec 2026-12-04 D6): the Application is approved again for Round 2 with
+     * the form's Room Type, Class and preferences; the paid Deposit carries over and is not topped up. An invited
+     * pair is broken for both (invitations are not offered in Round 2).
+     */
+    @Transactional
+    public MovedToRound2 toRound2(String idOrCode, Round2Choice choice) {
+        AuthenticatedUser me = currentUser.require(Role.STUDENT);
+        ApplicationStore.Application app = applications.find(idOrCode)
+                .filter(a -> a.studentId() == me.userId())
+                .flatMap(a -> applications.find(a.id(), true))
+                .orElseThrow(() -> ApiException.notFound("This Application does not exist."));
+        if (!app.status().equals("NOT_PLACED")) {
+            throw ApiException.conflict("NOT_NOT_PLACED", "Only a Not-placed Application can move to Round 2.");
+        }
+        TermSummary term = terms.findPublished(app.termId()).orElseThrow();
+        Round2Service.choiceOpen(term, Instant.now(clock));
+        Round2Choice c = choice == null ? new Round2Choice(null, null, null) : choice;
+        FieldErrors errors = new FieldErrors();
+        Catalog.RoomTypeInfo type = roomType(c.roomTypeId(), errors);
+        Catalog.RoomClassInfo roomClass = roomClass(term, type, c.roomClassId(), errors);
+        Map<String, String> preferences = preferences(type, c.preferences(), errors);
+        errors.throwIfAny();
+        long termPrice = fees.termPrice(term.id(), type.id(), roomClass.id())
+                .orElseThrow(() -> FieldErrors.single("roomClassId", "This Room Type and Room Class are not offered."));
+        jdbc.sql("""
+                UPDATE app_application SET room_type_id = :type, room_class_id = :class, term_price = :price,
+                       surcharge_rate = :surcharge, roommate_preferences = CAST(:preferences AS jsonb),
+                       roommate_mode = 'AUTO', partner_application_id = NULL, status = 'APPROVED', round = 2,
+                       updated_at = :now, version = version + 1
+                WHERE id = :id AND status = 'NOT_PLACED'
+                """)
+                .param("type", type.id()).param("class", roomClass.id()).param("price", termPrice)
+                .param("surcharge", roomClass.surchargeRate())
+                .param("preferences", preferences == null ? null : json.writeValueAsString(preferences))
+                .param("now", Timestamp.from(Instant.now(clock))).param("id", app.id()).update();
+        applications.event(app.id(), "APPROVED", "Moved to Round 2", null, me.userId());
+        if (app.partnerApplicationId() != null) {
+            applications.find(app.partnerApplicationId(), true)
+                    .ifPresent(p -> dropRoommate(p, "Your roommate moved to Round 2"));
+        }
+        long depositPaid = billing.invoicesOfApplication(app.id()).stream()
+                .filter(i -> i.type().equals("deposit") && i.status().equals("Paid"))
+                .mapToLong(Billing.InvoiceLine::amount).sum();
+        return new MovedToRound2(app.code(), termPrice, depositPaid);
     }
 
     private NewApplication insert(TermSummary term, UserDirectory.StudentProfile student, long roomTypeId,
