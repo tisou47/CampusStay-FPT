@@ -679,7 +679,6 @@ export default {
   "told when the round is published": "được báo khi công bố đợt",
   "Round {n} is committed but not published": "Đợt {n} đã chốt nhưng chưa công bố",
   "Students see their rooms and balances once you publish the results": "Sinh viên thấy phòng và khoản cần thanh toán khi bạn công bố kết quả",
-  "Room changes and swaps": "Đổi/hoán đổi phòng",
   "Room-change requests and swaps": "Yêu cầu đổi phòng và hoán đổi",
   "The next-term list of room changes and swaps, decided in bulk": "Danh sách đổi phòng và hoán đổi của học kỳ sau, duyệt hàng loạt",
 }

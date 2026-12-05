@@ -27,7 +27,7 @@ FROM (VALUES ('S12', 'SAME', 'ROOMMATE_CONFLICT', 'We study at different hours; 
              ('S13', 'SAME', 'OTHER', 'I would like a Room in Block B next Term, closer to the canteen.')) v
      (scenario, kind, reason, details)
 JOIN demo_res d ON d.scenario = v.scenario CROSS JOIN demo_t t
-JOIN asg_allocation x ON x.term_id = t.x_id AND x.student_id = d.student_id;
+JOIN asg_allocation x ON x.term_id = t.x_id AND x.student_id = d.student_id AND x.bed_id = d.bed_id;
 
 UPDATE req_room_change r SET code = 'RC-' || t.x_code || '-' || lpad(r.id::text, greatest(6, length(r.id::text)), '0')
 FROM demo_t t WHERE r.code LIKE 'RC-DEMO-%';
@@ -40,7 +40,7 @@ SELECT t.x_id, 'DIRECT', da.student_id, xa.id, xb.id, CASE WHEN t.stage = 'A' TH
        CASE WHEN t.stage <> 'A' THEN (SELECT id FROM demo_staff WHERE account = 'staffa01') END,
        CASE WHEN t.stage <> 'A' THEN t.x_m3 + interval '1 day 2 hours' END
 FROM demo_res da JOIN demo_res db ON db.code = 'SE210013' CROSS JOIN demo_t t
-JOIN asg_allocation xa ON xa.term_id = t.x_id AND xa.student_id = da.student_id
-JOIN asg_allocation xb ON xb.term_id = t.x_id AND xb.student_id = db.student_id
+JOIN asg_allocation xa ON xa.term_id = t.x_id AND xa.student_id = da.student_id AND xa.bed_id = da.bed_id
+JOIN asg_allocation xb ON xb.term_id = t.x_id AND xb.student_id = db.student_id AND xb.bed_id = db.bed_id
 WHERE da.code = 'SE210012';
 

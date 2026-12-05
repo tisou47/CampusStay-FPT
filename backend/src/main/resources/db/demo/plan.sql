@@ -185,6 +185,7 @@ UPDATE demo_res r SET fee = CASE
     -- S09 and S11 did not pay: they leave at M7 (the only way to leave at the end of a Term).
     WHEN r.scenario IN ('S09', 'S11', 'S19', 'S20', 'S22') THEN 'UNPAID'
     WHEN r.scenario = 'S23' THEN 'CLAIMED'
+    WHEN r.scenario IN ('S12', 'S13', 'S14') THEN 'PAID' -- their requests, not their fee, are the story
     WHEN t.stage = 'B' AND r.h < 80 THEN 'PAID' WHEN t.stage = 'B' AND r.h < 90 THEN 'CLAIMED'
     WHEN t.stage IN ('C', 'D') AND r.h < 90 THEN 'PAID' ELSE 'UNPAID' END
 FROM demo_t t WHERE t.stage IN ('B', 'C', 'D') AND r.x_state = 'CONTINUING';

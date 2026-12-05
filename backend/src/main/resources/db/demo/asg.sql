@@ -74,19 +74,31 @@ SELECT t.x_id, t.n_id, t.x_m2,
        CASE WHEN t.stage IN ('B', 'C', 'D') THEN t.x_m7 + interval '5 minutes' END
 FROM demo_t t;
 
--- Next-Term Allocations: the same Bed (S12 moved by its approved room change, S14 by its swap), Continuing;
--- released ones (fee not paid) are cancelled with the reason.
+-- Next-Term Allocations: the same Bed, Continuing; released ones (fee not paid) are cancelled with the reason.
+-- S12 (approved room change) and S14 (swap) moved as Moves does: the renewal on their old Bed ended when Staff decided,
+-- and a new Allocation on the new Bed follows it (the requests point at the ended one).
+INSERT INTO asg_allocation (term_id, student_id, bed_id, status, source, previous_allocation_id, allocated_at,
+                            ended_at, end_reason, stay_id, renewal)
+SELECT t.x_id, d.student_id, d.bed_id, 'ENDED', 'RENEWAL', n.id, t.x_m2,
+       t.x_m3 + CASE WHEN d.scenario = 'S14' THEN interval '1 day 2 hours' ELSE interval '1 day' END,
+       CASE WHEN d.scenario = 'S14' THEN 'SWAP' ELSE 'ROOM_CHANGE' END, n.stay_id, 'CONTINUING'
+FROM demo_res d CROSS JOIN demo_t t
+JOIN asg_allocation n ON n.term_id = t.n_id AND n.student_id = d.student_id
+WHERE d.x_state IS NOT NULL AND d.x_bed_id <> d.bed_id;
+
 INSERT INTO asg_allocation (term_id, student_id, bed_id, status, source, previous_allocation_id, allocated_at,
                             ended_at, end_reason, stay_id, renewal, fee_paid_at)
 SELECT t.x_id, d.student_id, d.x_bed_id,
        CASE WHEN d.x_state = 'CONTINUING' THEN 'ACTIVE' ELSE 'CANCELLED' END,
-       CASE WHEN d.x_bed_id = d.bed_id THEN 'RENEWAL' WHEN d.scenario = 'S14' THEN 'SWAP' ELSE 'ROOM_CHANGE' END, n.id, t.x_m2,
+       CASE WHEN p.id IS NULL THEN 'RENEWAL' WHEN d.scenario = 'S14' THEN 'SWAP' ELSE 'ROOM_CHANGE' END,
+       coalesce(p.id, n.id), coalesce(p.ended_at, t.x_m2),
        CASE WHEN d.x_state = 'FEE_NOT_PAID' THEN t.x_m7 + interval '5 minutes' END,
        CASE WHEN d.x_state = 'FEE_NOT_PAID' THEN d.x_state END,
        n.stay_id, 'CONTINUING',
        CASE WHEN d.fee = 'PAID' THEN least(t.x_m6 + interval '1 hour' * (2 + d.h), t.now - interval '1 hour') END
 FROM demo_res d CROSS JOIN demo_t t
 JOIN asg_allocation n ON n.term_id = t.n_id AND n.student_id = d.student_id
+LEFT JOIN asg_allocation p ON p.term_id = t.x_id AND p.student_id = d.student_id AND p.status = 'ENDED'
 WHERE d.x_state IS NOT NULL;
 
 -- New students (from B): Beds of their round's run, given at its publication; Balances not paid in time forfeited the
