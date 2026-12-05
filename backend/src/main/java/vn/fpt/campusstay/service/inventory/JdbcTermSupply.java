@@ -1,18 +1,15 @@
 package vn.fpt.campusstay.service.inventory;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import vn.fpt.campusstay.service.setting.TermCatalog;
 import vn.fpt.campusstay.service.setting.TermSupply;
 
 /** Implements Settings's {@link TermSupply} port: Blocks, Rooms and the Beds of a Term per Room Type × Room Class. */
@@ -29,50 +26,7 @@ class JdbcTermSupply implements TermSupply {
     }
 
     @Override
-    public List<Block> blocks() {
-        return jdbc.sql("""
-                SELECT b.id, b.code, b.name, trim(b.gender) AS gender,
-                       (SELECT count(*) FROM inv_room r WHERE r.building_id = b.id AND r.status <> 'RETIRED') AS rooms,
-                       (SELECT count(*) FROM inv_bed d JOIN inv_room r ON r.id = d.room_id
-                        WHERE r.building_id = b.id AND r.status <> 'RETIRED' AND d.status <> 'RETIRED') AS beds
-                FROM inv_building b WHERE b.status = 'ACTIVE' ORDER BY b.code
-                """)
-                .query((rs, i) -> new Block(rs.getLong("id"), rs.getString("code"), rs.getString("name"),
-                        rs.getString("gender"), rs.getInt("rooms"), rs.getInt("beds")))
-                .list();
-    }
-
-    @Override
-    public Map<String, Room> roomsByCode(Collection<String> codes) {
-        Map<String, Room> result = new LinkedHashMap<>();
-        List<String> upper = codes == null ? List.of()
-                : codes.stream().filter(c -> c != null && !c.isBlank()).map(c -> c.trim().toUpperCase(Locale.ROOT))
-                        .distinct().toList();
-        if (upper.isEmpty()) {
-            return result;
-        }
-        jdbc.sql("SELECT id, code, building_id FROM inv_room WHERE upper(code) IN (:codes) AND status <> 'RETIRED'")
-                .param("codes", upper)
-                .query((rs, i) -> new Room(rs.getLong("id"), rs.getString("code"), rs.getLong("building_id")))
-                .list()
-                .forEach(r -> result.put(r.code().toUpperCase(Locale.ROOT), r));
-        return result;
-    }
-
-    @Override
-    public Map<Long, String> roomCodes(Collection<Long> roomIds) {
-        Map<Long, String> result = new HashMap<>();
-        if (roomIds == null || roomIds.isEmpty()) {
-            return result;
-        }
-        jdbc.sql("SELECT id, code FROM inv_room WHERE id IN (:ids)").param("ids", List.copyOf(roomIds))
-                .query((rs, i) -> Map.entry(rs.getLong("id"), rs.getString("code"))).list()
-                .forEach(e -> result.put(e.getKey(), e.getValue()));
-        return result;
-    }
-
-    @Override
-    public List<Row> supply(long termId, TermCatalog.TermRooms rooms) {
+    public List<Row> supply(long termId) {
         record RoomRow(long id, long buildingId, String block, String gender, long typeId, long classId, int beds) {
         }
         List<RoomRow> all = jdbc.sql("""
@@ -86,9 +40,7 @@ class JdbcTermSupply implements TermSupply {
                 .param("term", termId)
                 .query((rs, i) -> new RoomRow(rs.getLong("id"), rs.getLong("building_id"), rs.getString("code"),
                         rs.getString("gender"), rs.getLong("room_type_id"), rs.getLong("class_id"), rs.getInt("beds")))
-                .list().stream()
-                .filter(r -> rooms.uses(r.buildingId(), r.id(), r.typeId(), r.classId()))
-                .toList();
+                .list();
         Map<Long, Long> classByRoom = new HashMap<>();
         all.forEach(r -> classByRoom.put(r.id(), r.classId()));
         Map<Long, RoomClassService.Conformance> matches = conformance.of(classByRoom);

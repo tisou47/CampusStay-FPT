@@ -55,7 +55,7 @@ class DemoResetIT {
                 // The scenario texts hold ";": every line keeps its eight columns (the place stays the place).
                 .andExpect(jsonPath("$.scenarios", hasSize(25)))
                 .andExpect(jsonPath("$.scenarios[?(@.id == 'D03')].whereVi", contains("Sinh viên › Đăng ký · Manager › Tài chính › Xác nhận thanh toán")))
-                .andExpect(jsonPath("$.files", hasSize(5)))
+                .andExpect(jsonPath("$.files", hasSize(4)))
                 .andExpect(jsonPath("$.lastReset").isEmpty());
         mvc.perform(get("/admin/demo").header(HttpHeaders.AUTHORIZATION, bearer(mvc, MANAGER_A)))
                 .andExpect(status().isForbidden());
@@ -90,9 +90,6 @@ class DemoResetIT {
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, startsWith("attachment; filename=\"demo-student-list.csv\"")))
                 .andExpect(content().string(startsWith("﻿student_code,full_name,email")));
-        mvc.perform(get("/admin/demo/files/rooms-left-out").header(HttpHeaders.AUTHORIZATION, admin))
-                .andExpect(status().isOk())
-                .andExpect(content().string(startsWith("﻿Mã phòng\r\nA-509")));
         mvc.perform(get("/admin/demo/files/payroll").header(HttpHeaders.AUTHORIZATION, admin))
                 .andExpect(status().isNotFound());
     }

@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -29,8 +28,7 @@ class TermWizardStore {
             "decisionsDueAt", "reconciliationDueAt", "feesIssueAt", "feesDueAt", "registrationOpensAt",
             "registrationClosesAt", "resultsPublishedAt", "round2ClosesAt", "round2ResultsBy", "roommateHours",
             "depositHours", "balanceDueAt", "checkInStart", "checkInEnd", "checkOutBy");
-    static final Set<String> ROOM_FIELDS = Set.of("blocks", "excludedRooms", "roomTypes", "roomClasses",
-            "reservedNewPercent");
+    static final Set<String> ROOM_FIELDS = Set.of("reservedNewPercent");
     static final Set<String> INFORMATION_FIELDS = Set.of("houseRules", "faq");
     static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
@@ -170,11 +168,6 @@ class TermWizardStore {
     boolean invoicesExist(long termId) {
         TermInvoices port = invoices.getIfAvailable();
         return port != null && port.anyIssued(termId);
-    }
-
-    /** The items the Term offers: every one when {@code offer} is empty. */
-    static <T> List<T> offered(List<T> items, Set<Long> offer, Function<T, Long> id) {
-        return offer.isEmpty() ? items : items.stream().filter(x -> offer.contains(id.apply(x))).toList();
     }
 
     List<Catalog.RoomTypeInfo> activeTypes() {

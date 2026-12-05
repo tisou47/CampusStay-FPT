@@ -50,17 +50,11 @@ INSERT INTO cfg_term_price (term_id, room_type_id, room_class_id, price)
 SELECT t.x_id, rt.id, rc.id, round(rt.base_price * (1 + rc.surcharge_rate) * 1.05 / 1000) * 1000
 FROM demo_t t CROSS JOIN cfg_room_type rt CROSS JOIN cfg_room_class rc;
 
-INSERT INTO cfg_term_block (term_id, building_id)
-SELECT t.n_id, b.id FROM demo_t t CROSS JOIN inv_building b
-UNION ALL
-SELECT t.x_id, b.id FROM demo_t t CROSS JOIN inv_building b;
-
 -- The request manager01 filed for N+1, built into the Term by the Admin (Done) …
 INSERT INTO cfg_term_request (code, term_name, stay_start, stay_end, proposal, notes, status, requested_by, term_id,
                               created_at, updated_at)
 SELECT 'RP-DEMO-1', t.x_name, t.x_start, t.x_end,
-       jsonb_build_object('blocks', '[]'::jsonb, 'excludedRooms', '[]'::jsonb,
-           'places', (SELECT jsonb_agg(jsonb_build_object('gender', g.gender, 'places', 160,
+       jsonb_build_object('places', (SELECT jsonb_agg(jsonb_build_object('gender', g.gender, 'places', 160,
                                                          'roomTypeId', rt.id::text, 'roomClassId', rc.id::text))
                       FROM (VALUES ('M'), ('F')) g (gender) CROSS JOIN cfg_room_type rt CROSS JOIN cfg_room_class rc
                       WHERE rt.name = '4-bed' AND rc.name = 'Standard'),
@@ -83,7 +77,7 @@ FROM demo_t t;
 INSERT INTO cfg_term_request (code, term_name, stay_start, stay_end, proposal, notes, status, requested_by, created_at,
                               updated_at)
 SELECT 'RP-DEMO-2', t.f_name, t.f_start, t.f_end,
-       jsonb_build_object('blocks', '[]'::jsonb, 'excludedRooms', jsonb_build_array('A-509'), 'places', '[]'::jsonb,
+       jsonb_build_object('places', '[]'::jsonb,
            'prices', (SELECT jsonb_agg(jsonb_build_object('price', p.price, 'roomTypeId', p.room_type_id::text,
                                                          'roomClassId', p.room_class_id::text))
                       FROM cfg_term_price p WHERE p.term_id = t.x_id),

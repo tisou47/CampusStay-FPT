@@ -143,7 +143,6 @@ public class TermDashboardService {
                        count(a.id) AS allocated
                 FROM rpt_v_bed b
                 JOIN rpt_v_room_class rc ON rc.room_id = b.room_id AND rc.term_id = :t
-                JOIN rpt_v_term_room tr ON tr.room_id = b.room_id AND tr.term_id = :t AND tr.used
                 LEFT JOIN rpt_v_allocation a ON a.bed_id = b.bed_id AND a.term_id = :t AND a.status = 'ACTIVE'
                 WHERE""" + ReportScope.inService("b") + """
                 GROUP BY b.room_type_id, rc.room_class_id, trim(b.gender)
