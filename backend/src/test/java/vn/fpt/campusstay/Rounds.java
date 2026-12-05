@@ -75,8 +75,23 @@ final class Rounds {
         reopen(jdbc, termId);
     }
 
+    /**
+     * Applications other tests of the shared context left open in the round settle as their deadlines would: the
+     * unpaid ones expire, the undecided ones are rejected. A round runs only once all are settled.
+     */
+    static void settle(JdbcClient jdbc, long termId, int round) {
+        jdbc.sql("""
+                UPDATE app_application SET status = CASE WHEN status IN ('SUBMITTED', 'UNDER_REVIEW') THEN 'REJECTED'
+                                                         ELSE 'EXPIRED' END,
+                       decision_note = COALESCE(decision_note, 'Not decided before the assignment')
+                WHERE term_id = :t AND round = :r
+                  AND status IN ('AWAITING_DEPOSIT', 'AWAITING_ROOMMATE', 'SUBMITTED', 'UNDER_REVIEW')
+                """).param("t", termId).param("r", round).update();
+    }
+
     /** Runs the round, leaves every conflict out and commits every Block of the run. */
     static void runAndCommit(MockMvc mvc, JdbcClient jdbc, String manager, long termId, int round) throws Exception {
+        settle(jdbc, termId, round);
         String run = JsonPath.read(mvc.perform(post("/assignment-runs").header(HttpHeaders.AUTHORIZATION, manager)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"termId\":\"%d\",\"round\":%d}".formatted(termId, round)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");

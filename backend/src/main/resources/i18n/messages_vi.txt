@@ -1244,6 +1244,8 @@ Publish Round 1 of {0} before running Round 2. ⟶ Hãy công bố kết quả v
 Commit every Block of {0} before publishing. ⟶ Hãy chốt mọi tòa của {0} trước khi công bố.
 Run and commit the assignment of Round {0} first. ⟶ Hãy chạy và chốt xếp phòng vòng {0} trước.
 Round {0} registration of {1} is open until {2}. Run the assignment after it closes. ⟶ Đăng ký vòng {0} của {1} còn mở đến {2}. Hãy chạy xếp phòng sau khi đóng đăng ký.
+1 Application of Round {0} still waits for a Deposit, a roommate or a decision. Settle it before the assignment. ⟶ Còn 1 đơn đợt {0} đang chờ đặt cọc, chờ bạn cùng phòng hoặc chờ xét duyệt. Hãy xử lý xong trước khi xếp phòng.
+{0} Applications of Round {1} still wait for a Deposit, a roommate or a decision. Settle them before the assignment. ⟶ Còn {0} đơn đợt {1} đang chờ đặt cọc, chờ bạn cùng phòng hoặc chờ xét duyệt. Hãy xử lý xong trước khi xếp phòng.
 Round {0} of {1} is already published. ⟶ Kết quả vòng {0} của {1} đã được công bố.
 Choose Round 1 or Round 2. ⟶ Hãy chọn vòng 1 hoặc vòng 2.
 An application changed a moment ago. Reload the page and try again. ⟶ Một đơn vừa thay đổi. Hãy tải lại trang và thử lại.

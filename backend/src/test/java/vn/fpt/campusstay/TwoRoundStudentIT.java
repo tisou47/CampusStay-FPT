@@ -436,6 +436,83 @@ class TwoRoundStudentIT {
         assertThat(java.time.Instant.parse(given)).isEqualTo(round2);
     }
 
+    /** Whether the Application's Deposit (and its Invoice) is due exactly when the Term's {@code column} says. */
+    boolean depositDueAt(ApplyFlow.Applied app, String column) {
+        return jdbc.sql("""
+                SELECT count(*) FROM app_application a JOIN cfg_term t ON t.id = a.term_id
+                JOIN bil_invoice i ON i.code = :invoice
+                WHERE a.code = :code AND a.deposit_due_at = t.%s AND i.due_at = t.%s
+                """.formatted(column, column)).param("invoice", app.depositInvoiceId()).param("code", app.id())
+                .query(Long.class).single() == 1;
+    }
+
+    /** TC-APP-046: a Deposit is due by the registration close of its round at the latest (Round 1 and Round 2). */
+    @Test
+    void depositDueByRegistrationClose() throws Exception {
+        jdbc.sql("UPDATE cfg_term SET registration_closes_at = now() + interval '2 hours' WHERE id = :t")
+                .param("t", termId).update();
+        ApplyFlow.Applied one = flow.apply(bearer(mvc, StayFlow.student(41)), "2-bed", "Standard",
+                "{\"mode\":\"auto\"}");
+        assertThat(depositDueAt(one, "registration_closes_at")).isTrue();
+
+        inRoundTwoRegistration();
+        round2ClosesIn("2 hours");
+        ApplyFlow.Applied two = flow.apply(bearer(mvc, StayFlow.student(42)), "2-bed", "Standard",
+                "{\"mode\":\"auto\"}");
+        assertThat(depositDueAt(two, "round2_closes_at")).isTrue();
+    }
+
+    /** TC-APP-047: a roommate invitation expires by registration close at the latest. */
+    @Test
+    void invitationEndsByRegistrationClose() throws Exception {
+        jdbc.sql("UPDATE cfg_term SET registration_closes_at = now() + interval '2 hours' WHERE id = :t")
+                .param("t", termId).update();
+        ApplyFlow.Applied app = flow.apply(bearer(mvc, StayFlow.student(41)), "2-bed", "Standard",
+                "{\"mode\":\"invite\",\"studentCode\":\"SE190043\"}");
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM app_roommate_invitation v JOIN app_application a ON a.id = v.inviter_application_id
+                JOIN cfg_term t ON t.id = a.term_id
+                WHERE a.code = :code AND v.expires_at = t.registration_closes_at
+                """).param("code", app.id()).query(Long.class).single()).isEqualTo(1);
+    }
+
+    ResultActions cancel(String[] app) throws Exception {
+        return postJson("/applications/" + app[1] + "/cancel", app[0], "{}");
+    }
+
+    /** TC-APP-048: a Round-1 student cancels only while Round-1 registration is open, and the paid Deposit is kept. */
+    @Test
+    void cancelOnlyWhileRoundOneIsOpenAndKeepsTheDeposit() throws Exception {
+        String[] open = approved(41, "2-bed", "Standard");
+        mvc.perform(get("/applications/" + open[1]).header(HttpHeaders.AUTHORIZATION, open[0]))
+                .andExpect(jsonPath("$.canCancel").value(true))
+                .andExpect(jsonPath("$.cancelPolicy").value(org.hamcrest.Matchers.containsString("not refunded")));
+        cancel(open).andExpect(status().isNoContent());
+        assertThat(appStatus(open[1])).isEqualTo("CANCELLED");
+        assertThat(refunds(open[1])).isZero();
+        assertThat(jdbc.sql("SELECT status FROM bil_invoice WHERE code = :c").param("c", open[2]).query(String.class)
+                .single()).isEqualTo("PAID");
+
+        String[] closed = approved(42, "2-bed", "Standard");
+        flow.closeRegistration(termId);
+        cancel(closed).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CANNOT_CANCEL"));
+    }
+
+    /** TC-APP-049: a Round-2 Application (moved from Round 1) cancels while Round-2 registration is open, keeping nothing. */
+    @Test
+    void round2CancelFollowsRound2Registration() throws Exception {
+        String[] moved = notPlaced(41);
+        inRoundTwoRegistration();
+        toRound2(moved, "2-bed", "Standard").andExpect(status().isOk());
+        cancel(moved).andExpect(status().isNoContent());
+        assertThat(appStatus(moved[1])).isEqualTo("CANCELLED");
+        assertThat(refunds(moved[1])).isZero();
+
+        String[] late = approved(42, "2-bed", "Standard");
+        round2ClosesIn("-1 minute");
+        cancel(late).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CANNOT_CANCEL"));
+    }
+
     /** TC-RPT-022: the occupancy report counts Not-placed students with the waitlisted, and says what they do next. */
     @Test
     void occupancyCountsNotPlaced() throws Exception {

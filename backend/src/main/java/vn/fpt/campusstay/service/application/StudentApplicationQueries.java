@@ -98,7 +98,8 @@ public class StudentApplicationQueries {
     public record ApplicationDetail(String id, String status, String termName, String roomTypeName,
             String roomClassName, BigDecimal surchargeRate, boolean twoBed, RoommateView roommate,
             HomeAllocation allocation, List<Event> events, List<InvoiceView> invoices, boolean canCancel,
-            String cancelPolicy, Instant resultsPublishedAt, Instant registrationClosesAt, String decisionNote,
+            String cancelPolicy, int cancelRefundPercent, Instant resultsPublishedAt, Instant registrationClosesAt,
+            String decisionNote,
             int stayTerms, Waitlist waitlist, NotPlaced notPlaced) {
     }
 
@@ -287,9 +288,10 @@ public class StudentApplicationQueries {
                         .map(p -> new HomeAllocation(p.room(), p.bed(), "Block " + p.block(), p.floor()))
                         .orElse(null),
                 events(app, term), invoices, canCancel,
-                cancelPolicy(term),
+                cancelPolicy(term, app.round()),
+                fees.refundRule(ApplicationService.CANCEL_RULE).map(r -> r.refundPercent().intValue()).orElse(0),
                 app.round() == 2 && term.round2ResultsBy() != null ? term.round2ResultsBy() : term.resultsPublishedAt(),
-                term.registrationClosesAt(), app.decisionNote(),
+                term.closesAt(app.round()), app.decisionNote(),
                 app.stayTerms(), app.status().equals("WAITLISTED") ? waitlist(app, term) : null,
                 app.status().equals("NOT_PLACED") ? notPlaced(app, term) : null);
     }
@@ -416,13 +418,13 @@ public class StudentApplicationQueries {
         return events;
     }
 
-    private String cancelPolicy(TermSummary term) {
-        Instant deadline = service.cancelDeadline(term);
-        String refund = fees.refundRule("CANCEL_BEFORE_RESULTS")
-                .map(r -> " A paid Deposit is refunded " + r.refundPercent() + "% ("
-                        + r.description().toLowerCase(Locale.ROOT) + ").")
-                .orElse("");
-        return "You can cancel until " + WHEN.format(deadline) + "." + refund;
+    private String cancelPolicy(TermSummary term, int round) {
+        Instant deadline = service.cancelDeadline(term, round);
+        String refund = fees.refundRule(ApplicationService.CANCEL_RULE)
+                .filter(r -> r.refundPercent().signum() > 0)
+                .map(r -> ". A paid Deposit is refunded " + r.refundPercent().stripTrailingZeros().toPlainString() + "%.")
+                .orElse(". A paid Deposit is not refunded.");
+        return "You can cancel until " + WHEN.format(deadline) + refund;
     }
 
     // ---------------------------------------------------------------- roommate invitation
@@ -451,7 +453,7 @@ public class StudentApplicationQueries {
                 term.name(), term.stayStart(), term.stayEnd(), names.type(inviter.roomTypeId()),
                 names.roomClass(inviter.roomClassId()),
                 plain(inviter.surchargeRate()), inviter.termPrice(),
-                inviter.depositAmount(), term.depositWindowHours(), term.registrationClosesAt()));
+                inviter.depositAmount(), term.depositWindowHours(), term.closesAt(term.roundAt(Instant.now(clock)))));
     }
 
     // ---------------------------------------------------------------- helpers

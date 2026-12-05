@@ -257,8 +257,8 @@ class AdminConfigIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sections[*].title", hasItem("Uploads")))
                 .andExpect(jsonPath("$.sections[*].fields[?(@.key == 'upload.max_photos')].value", contains(5)))
-                .andExpect(jsonPath("$.sections[*].fields[?(@.key == 'application.cancel_until')].options[0].value",
-                        contains("RESULTS_PUBLISHED")));
+                .andExpect(jsonPath("$.sections[*].fields[?(@.key == 'workload.schedule_reminder_day')].options[0].value",
+                        contains("1")));
         String body = "{\"sections\":[{\"title\":\"Uploads\",\"fields\":[{\"key\":\"upload.max_photos\",\"value\":%s}]}]}";
         mvc.perform(as(put("/admin/system-parameters")).contentType(MediaType.APPLICATION_JSON).content(body.formatted("\"0\"")))
                 .andExpect(status().isBadRequest())

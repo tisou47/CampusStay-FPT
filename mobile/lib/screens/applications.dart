@@ -267,7 +267,8 @@ class _Detail extends StatelessWidget {
         ? app.obj('notPlaced')
         : null;
     final allocated = app.str('status') == 'Allocated';
-    final refundable = invoices.any((i) => i.str('status') == 'Paid');
+    // The cancel rule refunds nothing by default: the refund account is asked only when it refunds.
+    final refundable = (app.number('cancelRefundPercent') ?? 0) > 0 && invoices.any((i) => i.str('status') == 'Paid');
     final allocation = app.obj('allocation');
     final events = app.objects('events');
     final description = joinDot([app.str('id'), label(app.str('roomTypeName')), label(app.str('roomClassName'))]);

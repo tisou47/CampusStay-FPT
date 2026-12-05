@@ -80,11 +80,12 @@ class JdbcApplications implements Applications {
 
     @Override
     @Transactional(readOnly = true)
-    public int undecided(long termId) {
+    public int undecided(long termId, int round) {
         return jdbc.sql("""
                 SELECT count(*) FROM app_application
-                WHERE term_id = :term AND status IN ('AWAITING_DEPOSIT', 'SUBMITTED', 'UNDER_REVIEW')
-                """).param("term", termId).query(Integer.class).single();
+                WHERE term_id = :term AND round = :round
+                  AND status IN ('AWAITING_DEPOSIT', 'AWAITING_ROOMMATE', 'SUBMITTED', 'UNDER_REVIEW')
+                """).param("term", termId).param("round", round).query(Integer.class).single();
     }
 
     @Override

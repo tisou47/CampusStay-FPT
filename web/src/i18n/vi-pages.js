@@ -1633,4 +1633,6 @@ export default {
   "No empty Room of this kind is left.": "Không còn phòng trống loại này.",
   "No free Bed of the chosen kind was left.": "Không còn giường trống loại đã chọn.",
   "Round 2 results": "Kết quả đợt 2",
+  "You can cancel until {date}. A paid Deposit is not refunded.": "Bạn có thể hủy đơn đến {date}. Tiền đặt cọc đã đóng không được hoàn.",
+  "You can cancel until {date}. A paid Deposit is refunded {p}.": "Bạn có thể hủy đơn đến {date}. Tiền đặt cọc đã đóng được hoàn {p}.",
 }

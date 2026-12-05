@@ -989,6 +989,10 @@ const apiLabels = <String, String>{
   'You already have Application {id} for this Term.': 'Bạn đã có đơn {id} cho kỳ này.',
   'You already have an open room change request.': 'Bạn đã có một yêu cầu đổi phòng đang mở.',
   'You already hold a Bed for {term}.': 'Bạn đã có chỗ ở trong {term}.',
+  'You can cancel until {date}. A paid Deposit is not refunded.':
+      'Bạn có thể hủy đơn đến {date}. Tiền đặt cọc đã đóng không được hoàn.',
+  'You can cancel until {date}. A paid Deposit is refunded {p}.':
+      'Bạn có thể hủy đơn đến {date}. Tiền đặt cọc đã đóng được hoàn {p}.',
   'You can report a problem once you have checked in to your Room.': 'Bạn có thể báo sự cố sau khi đã nhận phòng.',
   'You owe {debt} for Utility. Pay everything before {date}, or your stay will be terminated.':
       'Bạn đang nợ {debt} tiền điện nước. Hãy thanh toán hết trước {date}, nếu không hợp đồng ở sẽ bị chấm dứt.',

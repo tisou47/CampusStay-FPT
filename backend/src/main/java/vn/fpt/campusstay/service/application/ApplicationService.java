@@ -217,7 +217,7 @@ public class ApplicationService {
                 .orElseThrow(() -> FieldErrors.single("roomClassId", "This Room Type and Room Class are not offered."));
         long deposit = fees.deposit(term.id(), termPrice);
         Instant now = Instant.now(clock);
-        Instant depositDueAt = now.plus(Duration.ofHours(term.depositWindowHours()));
+        Instant depositDueAt = byClose(term, now, Duration.ofHours(term.depositWindowHours()));
 
         UserDirectory.StudentProfile student = users.studentProfile(me.userId()).orElseThrow();
         Map<String, String> contact = given != null ? given : profileContact(student);
@@ -234,7 +234,7 @@ public class ApplicationService {
                     or(contact.get("emergencyPhone"), student.emergencyPhone()));
         }
         if (invite) {
-            Instant expires = now.plus(Duration.ofHours(term.roommateHours()));
+            Instant expires = byClose(term, now, Duration.ofHours(term.roommateHours()));
             long invitationId = jdbc.sql("""
                     INSERT INTO app_roommate_invitation (term_id, inviter_application_id, invitee_student_id, expires_at,
                                                          created_at)
@@ -398,7 +398,7 @@ public class ApplicationService {
             int stayTerms) {
         Instant at = Instant.now(clock);
         Timestamp now = Timestamp.from(at);
-        int round = term.round2ClosesAt() != null && !at.isBefore(term.resultsPublishedAt()) ? 2 : 1;
+        int round = term.roundAt(at);
         return jdbc.sql("""
                 WITH next AS (SELECT nextval(pg_get_serial_sequence('app_application', 'id')) AS id)
                 INSERT INTO app_application (id, code, term_id, student_id, room_type_id, room_class_id, term_price,
@@ -476,7 +476,7 @@ public class ApplicationService {
         int terms = stayTerms(stayTerms, me.userId(), errors);
         errors.throwIfAny();
         Map<String, String> contact = profileContact(profile);
-        Instant depositDueAt = now.plus(Duration.ofHours(term.depositWindowHours()));
+        Instant depositDueAt = byClose(term, now, Duration.ofHours(term.depositWindowHours()));
         // Accepting the invitation on its screen is the consent to matching and the rules (it states both).
         NewApplication created = insert(term, profile, inviter.roomTypeId(), inviter.roomClassId(),
                 inviter.termPrice(), inviter.surchargeRate(), inviter.depositAmount(), "INVITE", null, contact,
@@ -621,12 +621,10 @@ public class ApplicationService {
                 """)
                 .param("now", Timestamp.from(Instant.now(clock))).param("reason", note).param("id", app.id()).update();
         applications.event(app.id(), "CANCELLED", "Cancelled by you", note, me.userId());
-        boolean beforeResults = Instant.now(clock).isBefore(term.resultsPublishedAt());
         for (Billing.InvoiceLine invoice : billing.invoicesOfApplication(app.id())) {
             if (!billing.voidUnpaid(invoice.id(), "Application cancelled") && billing.isPaid(invoice.id())) {
                 billing.requestRefund(invoice.id(), "APPLICATION_CANCEL", app.id(),
-                        "Application " + app.code() + " cancelled by the student",
-                        beforeResults ? "CANCEL_BEFORE_RESULTS" : "CANCEL_AFTER_RESULTS");
+                        "Application " + app.code() + " cancelled by the student", CANCEL_RULE);
             }
         }
         cancelPendingInvitation(app.id());
@@ -636,18 +634,19 @@ public class ApplicationService {
         }
     }
 
-    /** Before the deadline of {@code application.cancel_until}, and not once a Bed is allocated. */
+    /**
+     * Refund rule of a student who cancels: 0 % by default, so applying and cancelling is not a way to move money
+     * around (user decision 05/12/2026). A student left without a Bed by the dormitory is refunded by other rules.
+     */
+    static final String CANCEL_RULE = "CANCEL_BY_STUDENT";
+
+    /** While registration of the Application's round is open, and not once a Bed is allocated. */
     boolean canCancel(ApplicationStore.Application app, TermSummary term) {
-        if (!CANCELLABLE.contains(app.status())) {
-            return false;
-        }
-        return Instant.now(clock).isBefore(cancelDeadline(term));
+        return CANCELLABLE.contains(app.status()) && Instant.now(clock).isBefore(cancelDeadline(term, app.round()));
     }
 
-    Instant cancelDeadline(TermSummary term) {
-        return parameters.textValue("application.cancel_until").equals("CHECK_IN_START")
-                ? term.checkInStart().atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant()
-                : term.resultsPublishedAt();
+    Instant cancelDeadline(TermSummary term, int round) {
+        return term.closesAt(round);
     }
 
     // ---------------------------------------------------------------- expiry (scheduled)
@@ -733,6 +732,16 @@ public class ApplicationService {
     }
 
     /** The Term must be open for registration (the system sets the Term; the student cannot pick another). */
+    /**
+     * {@code now + window}, but never after the registration close of the round open now: at close nothing of the
+     * round is left to pay or answer (user decision 05/12/2026).
+     */
+    private static Instant byClose(TermSummary term, Instant now, Duration window) {
+        Instant end = now.plus(window);
+        Instant close = term.closesAt(term.roundAt(now));
+        return close != null && close.isBefore(end) ? close : end;
+    }
+
     private TermSummary openTerm(Long termId) {
         TermSummary term = eligibility.registrationTerm(termId)
                 .orElseThrow(() -> ApiException.conflict("REGISTRATION_CLOSED", "No Term is open for registration now."));

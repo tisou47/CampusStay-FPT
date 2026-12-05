@@ -156,6 +156,15 @@ public class AssignmentService {
                         + " next-Term requests are still open. Decide them before the assignment.");
             }
             checkRound(term, n, now);
+            // Every Application of the round settled first, so none is left out of every run (user decision 05/12/2026).
+            int open = applications.undecided(term.id(), n);
+            if (open > 0) {
+                throw ApiException.conflict("APPLICATIONS_OPEN", open == 1
+                        ? "1 Application of Round " + n + " still waits for a Deposit, a roommate or a decision. Settle "
+                                + "it before the assignment."
+                        : open + " Applications of Round " + n + " still wait for a Deposit, a roommate or a decision. "
+                                + "Settle them before the assignment.");
+            }
             if (candidates.isEmpty()) {
                 // A final run with nobody to place only adds an empty run to the history (QA B09); a dry run stays a
                 // preview.

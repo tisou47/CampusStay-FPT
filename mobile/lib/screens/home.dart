@@ -240,7 +240,7 @@ class HomeScreen extends StatelessWidget {
     final allocation = home.obj('allocation');
     final due = home.obj('dueInvoice');
     if (_closed(home)) {
-      final closes = term?.str('registrationClosesAt');
+      final closes = registrationCloses(term);
       return NextAction(
         icon: Icons.description_outlined,
         title: term != null
@@ -253,7 +253,7 @@ class HomeScreen extends StatelessWidget {
       );
     }
     if (stage == 'new') {
-      final left = timeLeft(term?.str('registrationClosesAt'));
+      final left = timeLeft(registrationCloses(term));
       return NextAction(
         icon: Icons.description_outlined,
         title: term != null

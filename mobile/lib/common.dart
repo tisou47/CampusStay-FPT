@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 export 'ui.dart';
 import 'labels_vi.g.dart';
-import 'ui.dart' show SkeletonList;
+import 'ui.dart' show SkeletonList, serverNow;
 
 // ---------------------------------------------------------------- language (spec §11.6)
 
@@ -239,6 +239,14 @@ extension JsonRead on Json {
   }
 
   bool flag(String name) => this[name] == true;
+}
+
+/// When registration of the round open now closes: Round 2 from the Round-1 results on (spec 2026-12-04 §4).
+String? registrationCloses(Json? term) {
+  if (term == null) return null;
+  final results = DateTime.tryParse(term.str('resultsPublishedAt') ?? '');
+  final round2 = term.str('round2ClosesAt') != null && results != null && !results.isAfter(serverNow());
+  return round2 ? term.str('round2ClosesAt') : term.str('registrationClosesAt');
 }
 
 // ---------------------------------------------------------------- loading

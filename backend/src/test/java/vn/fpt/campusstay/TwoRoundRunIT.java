@@ -53,6 +53,15 @@ class TwoRoundRunIT {
     void setUp() {
         flow = new ApplyFlow(mvc, jdbc);
         termId = flow.openTerm();
+        // Each test starts from a Term with nobody placed or waiting (runs need every Application settled).
+        jdbc.sql("""
+                UPDATE asg_allocation SET status = 'CANCELLED', ended_at = now(), end_reason = 'CANCELLED'
+                WHERE term_id = :t AND status IN ('HELD', 'ACTIVE')
+                """).param("t", termId).update();
+        jdbc.sql("UPDATE app_application SET status = 'CANCELLED' WHERE term_id = :t AND status <> 'CANCELLED'")
+                .param("t", termId).update();
+        jdbc.sql("UPDATE asg_run SET status = 'DISCARDED' WHERE term_id = :t AND status IN ('RUNNING', 'PROPOSED', 'IN_REVIEW')")
+                .param("t", termId).update();
     }
 
     private ResultActions postJson(String path, String auth, String body) throws Exception {
@@ -101,6 +110,21 @@ class TwoRoundRunIT {
         approved("2-bed", "Standard", 1, 2);
         run(",\"round\":1").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ROUND_NOT_CLOSED"));
         run(",\"dryRun\":true").andExpect(status().isOk());
+    }
+
+    /** TC-ASG-746: a round runs only once every Application of the round is settled (Deposit, roommate, decision). */
+    @Test
+    void roundRunWaitsForEveryApplicationToBeSettled() throws Exception {
+        approved("2-bed", "Standard", 13, 14);
+        String auth = bearer(mvc, StayFlow.student(15));
+        ApplyFlow.Applied waiting = flow.apply(auth, "2-bed", "Standard", "{\"mode\":\"auto\"}");
+        flow.pay(auth, waiting.depositInvoiceId());
+        flow.closeRegistration(termId);
+        run(",\"round\":1").andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("APPLICATIONS_OPEN"));
+        run(",\"dryRun\":true").andExpect(status().isOk());
+        postJson("/applications/bulk-review", bearer(mvc, MANAGER_A),
+                "{\"ids\":[\"" + waiting.id() + "\"],\"decision\":\"Approved\"}").andExpect(status().isOk());
+        run(",\"round\":1").andExpect(status().isOk());
     }
 
     /** TC-ASG-731: Round 2 waits for Round 1 to be published; a Term without Round-2 milestones has none. */
