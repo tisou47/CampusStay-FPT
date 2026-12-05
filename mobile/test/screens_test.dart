@@ -381,14 +381,13 @@ void main() {
           {'name': 'Trần Thị Mẫu', 'bed': '2'},
         ],
         'roommateCapacity': 1,
-        'stay': {'committedTerms': 2, 'termsUsed': 1, 'termsLeft': 1},
+        'stay': {'termsUsed': 1},
         'nextTerm': {
           'term': {'name': 'Spring 2027'},
           'state': 'Continuing',
           'room': 'A101',
           'bed': '1',
           'termPrice': 3000000,
-          'termsLeft': 0,
           'window': {'closesAt': _future, 'filing': true, 'checkOutBy': '2026-12-31'},
         },
       },
@@ -416,7 +415,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Dormitory stay contract'), findsOneWidget);
     expect(find.text('Stay milestones & activity'), findsOneWidget);
-    expect(find.text('Extend my stay'), findsOneWidget);
+    // No extension and no end of stay (ADR-34): the Bed is kept for the next Term.
+    expect(find.text('Extend my stay'), findsNothing);
     expect(find.text('Change Room next Term'), findsOneWidget);
     expect(find.text('Change the Room Class'), findsNothing);
     await tester.scrollUntilVisible(find.text('Show door code'), 300);
@@ -553,7 +553,6 @@ void main() {
         'roomTypeName': '4-bed',
         'roomClassName': 'Standard',
         'twoBed': false,
-        'stayTerms': 2,
         'events': [
           {'title': 'Submitted', 'at': _past, 'state': 'done'},
         ],
@@ -573,7 +572,6 @@ void main() {
     await show(tester, const ApplicationScreen(id: 'APP-1'));
     expect(find.text('Pay the deposit to send your Application'), findsOneWidget);
     expect(find.text('Pay deposit'), findsOneWidget);
-    expect(find.text('2 Terms'), findsOneWidget);
     expect(find.text('Cancel application'), findsOneWidget);
   });
 
