@@ -1,7 +1,6 @@
 package vn.fpt.campusstay;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -175,16 +174,16 @@ class AssignmentRulesIT {
     }
 
     /**
-     * TC-ASG-714: charges the student did not accept: kept before the check-out is completed, the charge counts in the
-     * settlement; kept afterwards, it becomes a DAMAGE Invoice; dropped, nobody pays. Each is decided once.
+     * TC-ASG-714: the furniture charges Staff record are settled as recorded when they confirm the check-out: no
+     * Manager review and no agreement of the student (the review endpoints are gone); the list filters still work.
      */
     @Test
-    void managerDecidesCheckOutCharges() throws Exception {
+    void checkOutChargesAreSettledAsRecorded() throws Exception {
         stay.livesIn(14, "A-205", "A", true);
         long allocation = jdbc.sql("SELECT id FROM asg_allocation WHERE student_id = :s AND status = 'ACTIVE'")
                 .param("s", stay.userId(student(14))).query(Long.class).single();
         List<String> items = new ArrayList<>();
-        for (int i = 1; i <= 3; i++) {
+        for (int i = 1; i <= 2; i++) {
             items.add("furniture-" + jdbc.sql("""
                     INSERT INTO inv_furniture_item (asset_code, furniture_type_id, status, room_id, bed_id)
                     SELECT :code, t.id, 'IN_USE', r.id, b.id
@@ -192,38 +191,23 @@ class AssignmentRulesIT {
                     WHERE t.code = 'DESK' AND r.code = 'A-205' RETURNING id
                     """).param("code", "DESK-TEST-A205-" + i).query(Long.class).single());
         }
-        String item = "{\"itemId\":\"%s\",\"condition\":\"Damaged\",\"managerReview\":true}";
-        record(allocation, item.formatted(items.get(0)) + "," + item.formatted(items.get(1)) + ","
-                + item.formatted(items.get(2))).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
-        getAs("/check-out-reviews?block=A", manager).andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.room == 'A-205')]", hasSize(3)));
-
-        String path = "/check-out-reviews/" + allocation + "/";
-        for (String note : new String[] { "", "x".repeat(301) }) {
-            stay.postJson(path + items.get(0), manager, "{\"keep\":true,\"note\":\"" + note + "\"}")
-                    .andExpect(status().isBadRequest());
-        }
-        stay.postJson(path + items.get(0), staff, "{\"keep\":true,\"note\":\"Seen\"}").andExpect(status().isForbidden());
         long price = jdbc.sql("SELECT unit_price FROM inv_furniture_type WHERE code = 'DESK'").query(Long.class).single();
-        stay.postJson(path + items.get(0), manager, "{\"keep\":true,\"note\":\"Seen\"}").andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(price / 2));
-        stay.postJson(path + items.get(0), manager, "{\"keep\":false,\"note\":\"Again\"}").andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("NOTHING_TO_REVIEW"));
-        stay.postJson(path + items.get(1), manager, "{\"keep\":false,\"note\":\"Old scratch\"}").andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(price / 2));
+        long half = price / 2; // Damaged costs half the price (as the test seed's condition levels say)
+        String item = "{\"itemId\":\"%s\",\"condition\":\"Damaged\"}";
+        record(allocation, item.formatted(items.get(0)) + "," + item.formatted(items.get(1)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2 * half));
+        getAs("/check-out-reviews?block=A", manager).andExpect(status().isNotFound());
+        getAs("/check-out/" + allocation, staff).andExpect(jsonPath("$.status").value("Pending"));
 
         stay.postJson("/check-out/" + allocation, staff,
-                "{\"electricity\":10,\"water\":1,\"conditionGood\":false,\"keyReturned\":true,\"draft\":false}")
+                "{\"electricity\":10,\"water\":1,\"conditionGood\":false,\"keyReturned\":true}")
                 .andExpect(status().isOk());
-        stay.postJson(path + items.get(2), manager, "{\"keep\":true,\"note\":\"Seen\"}").andExpect(status().isOk());
-        assertThat(jdbc.sql("SELECT amount FROM bil_invoice WHERE reference = :r AND type = 'DAMAGE'")
-                .param("r", "CHECK_OUT-" + allocation + "-" + items.get(2).substring("furniture-".length()))
-                .query(Long.class).single()).isEqualTo(price / 2);
-        assertThat(jdbc.sql("SELECT count(*) FROM bil_invoice WHERE reference LIKE :r")
-                .param("r", "CHECK_OUT-" + allocation + "-%").query(Long.class).single()).isEqualTo(1);
+        getAs("/check-out/" + allocation, staff)
+                .andExpect(jsonPath("$.status").value("Checked out"))
+                .andExpect(jsonPath("$.settlement.damage").value(2 * half));
         record(allocation, "").andExpect(status().isConflict());
-        for (String query : new String[] { "", "&q=SE190014", "&q=A-205", "&q=nobody", "&status=Completed", "&status=Draft",
-                "&status=Overdue", "&reason=Termination", "&reason=End of Term" }) {
+        for (String query : new String[] { "", "&q=SE190014", "&q=A-205", "&q=nobody", "&status=Completed",
+                "&status=Declared", "&status=Overdue", "&reason=Termination", "&reason=End of Term" }) {
             getAs("/check-out?termId=" + stay.termId() + query, staff).andExpect(status().isOk());
         }
         refused(getAs("/check-out?termId=" + stay.termId() + "&reason=Dragons", staff), "reason");
@@ -250,11 +234,6 @@ class AssignmentRulesIT {
         refused(record(allocation, "{\"itemId\":\"furniture-999999\",\"condition\":\"Damaged\"}"), "items");
         record(allocation, item.formatted(",\"amount\":5000,\"overrideReason\":\"Small scratch\",\"note\":\" \""))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(5000));
-        String claims = "/check-outs/" + allocation + "/damage-claims";
-        String claim = "{\"itemId\":\"%s\",\"condition\":\"%s\"}";
-        refused(stay.postJson(claims, staff, claim.formatted("furniture-" + id, "Good")), "condition");
-        refused(stay.postJson(claims, staff, claim.formatted("furniture-999999", "Missing")), "itemId");
-        refused(stay.postJson(claims, staff, claim.formatted("furniture-" + id, "Missing")), "itemId");
         String detail = "/check-out/" + allocation;
         getAs(detail + "?electricity=20&water=2", staff).andExpect(status().isOk());
         getAs(detail + "?electricity=20", staff).andExpect(status().isOk());
@@ -262,13 +241,13 @@ class AssignmentRulesIT {
                 "{\"itemId\":\"" + id + "\",\"amount\":-1}", "{\"itemId\":\"" + id + "\",\"amount\":2000000000}",
                 "{\"itemId\":\"" + id + "\",\"note\":\"" + "x".repeat(301) + "\"}" }) {
             refused(stay.postJson(detail, staff, "{\"electricity\":10,\"water\":1,\"conditionGood\":false,"
-                    + "\"keyReturned\":true,\"draft\":true,\"damages\":[" + damage + "]}"), "damages");
+                    + "\"keyReturned\":true,\"damages\":[" + damage + "]}"), "damages");
         }
     }
 
     private ResultActions record(long allocation, String items) throws Exception {
         return mvc.perform(put("/check-outs/" + allocation + "/furniture").header(HttpHeaders.AUTHORIZATION, staff)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"items\":[" + items + "],\"studentPresent\":false}"));
+                .contentType(MediaType.APPLICATION_JSON).content("{\"items\":[" + items + "]}"));
     }
 
     private ResultActions readings(String csv) throws Exception {

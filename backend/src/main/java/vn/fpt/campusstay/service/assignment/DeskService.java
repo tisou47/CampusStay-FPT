@@ -100,9 +100,10 @@ public class DeskService {
     // ---------------------------------------------------------------- check-out records
 
     /** @param overdue the Term's check-out date passed and the student has not checked out (spec §6.16) */
+    /** @param declaredAt when the student submitted their check-out declaration (with the meter photos); null: not yet */
     public record CheckOutRow(String allocationId, String studentCode, String name, String room, String bed,
             String roomTypeName, String roomClassName, String reason, String status, Instant checkedOutAt,
-            boolean overdue) {
+            boolean overdue, Instant declaredAt) {
     }
 
     /** @param checkOutBy the day leavers of the Term must have checked out */
@@ -151,7 +152,7 @@ public class DeskService {
 
     /** @param damages per furniture item; when sent, the damage charge is their sum */
     public record CheckOutCommand(BigDecimal electricity, BigDecimal water, Boolean conditionGood, Boolean keyReturned,
-            Long damageCharge, boolean draft, List<Damage> damages) {
+            Long damageCharge, List<Damage> damages) {
     }
 
     public record CheckedOut(long refund, String refundStatus) {
@@ -184,8 +185,7 @@ public class DeskService {
     private record WorseItem(long itemId, String condition) {
     }
 
-    private record FurnitureRecord(boolean recorded, long total, boolean studentPresent, Instant agreedAt,
-            List<WorseItem> worse) {
+    private record FurnitureRecord(boolean recorded, long total, List<WorseItem> worse) {
     }
 
     private record Names(Map<Long, String> types, Map<Long, String> classes) {
@@ -247,6 +247,12 @@ public class DeskService {
         Map<Long, UserDirectory.StudentProfile> students = users.studentProfiles(
                 rows.stream().map(p -> p.alloc().studentId()).toList());
         Names names = names();
+        Map<Long, Instant> declared = new HashMap<>();
+        if (!rows.isEmpty()) {
+            jdbc.sql("SELECT allocation_id, submitted_at FROM asg_check_out_declaration WHERE allocation_id IN (:ids)")
+                    .param("ids", rows.stream().map(p -> p.alloc().id()).toList())
+                    .query((rs, i) -> declared.put(rs.getLong(1), rs.getTimestamp(2).toInstant())).list();
+        }
         long pending = rows.stream().filter(p -> !"COMPLETED".equals(p.outStatus())).count();
         LocalDate checkOutBy = checkOutBy(term);
         boolean late = store.today().isAfter(checkOutBy);
@@ -265,7 +271,7 @@ public class DeskService {
         List<CheckOutRow> filtered = rows.stream()
                 .filter(p -> reasonCode == null
                         || reasonCode.equals(p.reason() == null ? DeskStore.DEFAULT_REASON : p.reason()))
-                .map(p -> row(p, students.get(p.alloc().studentId()), names, late))
+                .map(p -> row(p, students.get(p.alloc().studentId()), names, late, declared.get(p.alloc().id())))
                 .filter(r -> needle == null || DeskStore.fold(r.name()).contains(needle) || DeskStore.fold(r.studentCode()).contains(needle)
                         || DeskStore.fold(r.room()).contains(needle))
                 .sorted(byNaturalRoom)
@@ -273,13 +279,13 @@ public class DeskService {
         Map<String, Long> statusCounts = new LinkedHashMap<>();
         statusCounts.put("All", (long) filtered.size());
         statusCounts.put("Pending", filtered.stream().filter(r -> "Pending".equals(r.status())).count());
-        statusCounts.put("Draft", filtered.stream().filter(r -> "Draft".equals(r.status())).count());
+        statusCounts.put("Declared", filtered.stream().filter(r -> "Pending".equals(r.status()) && r.declaredAt() != null).count());
         statusCounts.put("Checked out", filtered.stream().filter(r -> "Checked out".equals(r.status())).count());
         statusCounts.put("Overdue", filtered.stream().filter(CheckOutRow::overdue).count());
         String state = status == null || status.isBlank() ? "ALL" : status.trim().toUpperCase(Locale.ROOT);
         List<CheckOutRow> items = switch (state) {
             case "PENDING" -> filtered.stream().filter(r -> "Pending".equals(r.status())).toList();
-            case "DRAFT" -> filtered.stream().filter(r -> "Draft".equals(r.status())).toList();
+            case "DECLARED" -> filtered.stream().filter(r -> "Pending".equals(r.status()) && r.declaredAt() != null).toList();
             case "CHECKED OUT", "CHECKED_OUT" -> filtered.stream().filter(r -> "Checked out".equals(r.status())).toList();
             case "OVERDUE" -> filtered.stream().filter(CheckOutRow::overdue).toList();
             default -> filtered;
@@ -305,7 +311,10 @@ public class DeskService {
         Placed p = checkOutTarget(allocationId, false);
         OutRecord record = store.outRecord(p.alloc().id()).orElse(null);
         CheckOutRow row = row(p, users.studentProfile(p.alloc().studentId()).orElse(null), names(),
-                store.today().isAfter(checkOutBy(store.term(p.alloc().termId()))));
+                store.today().isAfter(checkOutBy(store.term(p.alloc().termId()))),
+                jdbc.sql("SELECT submitted_at FROM asg_check_out_declaration WHERE allocation_id = :a")
+                        .param("a", p.alloc().id()).query(java.sql.Timestamp.class).optional()
+                        .map(java.sql.Timestamp::toInstant).orElse(null));
         Reading reading = electricity != null && water != null ? new Reading(electricity, water)
                 : record == null || record.electricity() == null ? null
                 : new Reading(record.electricity(), record.water());
@@ -425,12 +434,8 @@ public class DeskService {
         // so keyReturned is no longer asked (left out = nothing to return, stored as true).
         Map<Long, Damage> damages = damages(cmd.damages(), p.bed().roomId(), errors);
         errors.throwIfAny();
+        // The student is not asked to agree: Staff confirm after checking the Room, and the student is told.
         FurnitureRecord furniture = furnitureRecord(p.alloc().id());
-        if (!cmd.draft() && cmd.damages() == null && furniture.recorded() && furniture.studentPresent()
-                && furniture.agreedAt() == null) {
-            throw ApiException.conflict("STUDENT_NOT_AGREED",
-                    "The student has not agreed with the furniture charges yet. Ask them to agree on the app.");
-        }
         // Furniture recorded by condition (CheckOutFurnitureService) sets the charge; lines a Manager reviews wait.
         long damage = cmd.damages() != null
                 ? damages.values().stream().mapToLong(Damage::amount).sum()
@@ -441,12 +446,6 @@ public class DeskService {
         Instant now = Instant.now(clock);
         String reason = p.reason() == null ? DeskStore.DEFAULT_REASON : p.reason();
 
-        if (cmd.draft()) {
-            Billing.Settlement estimate = billing.estimateCheckOut(request);
-            upsert(p.alloc().id(), reason, "DRAFT", cmd, damage, null, null, user.userId(), now);
-            saveDamages(p.alloc().id(), cmd.damages() == null ? null : damages);
-            return new CheckedOut(estimate.refund(), null);
-        }
         Billing.SettledCheckOut settled = billing.settleCheckOut(request, user.userId());
         upsert(p.alloc().id(), reason, "COMPLETED", cmd, damage, settled.settlement(),
                 settled.refundId().isPresent() ? "PENDING" : "NONE", user.userId(), now);
@@ -478,8 +477,9 @@ public class DeskService {
                 .forEach(id -> stays.cancel(id, terminated ? "TERMINATED" : "END_OF_STAY"));
         stays.endIfLeft(p.alloc().studentId(), terminated);
         long refund = settled.settlement().refund();
+        Billing.Settlement s = settled.settlement();
         events.publishEvent(new CheckOutCompleted(p.alloc().studentId(), p.bed().roomCode(), refund,
-                settled.refundId().isPresent()));
+                settled.refundId().isPresent(), s.held(), s.share(), s.unpaid(), s.damage()));
         audit.record("CHECKED_OUT", AuditLog.Tone.SUCCESS, "Allocation", p.alloc().id(),
                 "Room " + p.bed().roomCode() + " · Bed " + p.bed().bedLabel(),
                 Map.of("refund", refund, "damage", damage, "conditionGood", cmd.conditionGood()));
@@ -528,19 +528,13 @@ public class DeskService {
                 .query((rs, i) -> new Raw(rs.getLong("furniture_item_id"), rs.getLong("amount"),
                         rs.getString("condition"), rs.getString("baseline_condition"), rs.getString("manager_review")))
                 .list();
-        record Meta(Boolean present, Timestamp agreed) {
-        }
-        Meta meta = jdbc.sql("SELECT student_present, student_agreed_at FROM asg_check_out WHERE allocation_id = :a")
-                .param("a", allocationId).query((rs, i) -> new Meta(rs.getObject("student_present", Boolean.class),
-                        rs.getTimestamp("student_agreed_at"))).optional().orElse(new Meta(null, null));
         long total = lines.stream().filter(l -> l.review() == null || l.review().equals("KEPT"))
                 .mapToLong(Raw::amount).sum();
         List<WorseItem> worse = lines.stream()
                 .filter(l -> (l.condition().equals("WORN") || l.condition().equals("DAMAGED")
                         || l.condition().equals("MISSING")) && !l.condition().equals(l.baseline()))
                 .map(l -> new WorseItem(l.item(), l.condition())).toList();
-        return new FurnitureRecord(!lines.isEmpty(), total, Boolean.TRUE.equals(meta.present()),
-                meta.agreed() == null ? null : meta.agreed().toInstant(), worse);
+        return new FurnitureRecord(!lines.isEmpty(), total, worse);
     }
 
     /** Replaces the check-out's damage lines; null leaves them as they are (an older client). */
@@ -644,15 +638,16 @@ public class DeskService {
         return p;
     }
 
-    private CheckOutRow row(Placed p, UserDirectory.StudentProfile student, Names names, boolean late) {
+    private CheckOutRow row(Placed p, UserDirectory.StudentProfile student, Names names, boolean late,
+            Instant declaredAt) {
         String reason = lookups.find("CHECK_OUT_REASON", p.reason() == null ? DeskStore.DEFAULT_REASON : p.reason())
                 .map(Lookups.Lookup::label).orElse(p.reason());
-        String status = "COMPLETED".equals(p.outStatus()) ? "Checked out"
-                : "DRAFT".equals(p.outStatus()) ? "Draft" : "Pending";
+        // Furniture recorded before the confirmation (a DRAFT record) is still waiting: no drafts are shown.
+        String status = "COMPLETED".equals(p.outStatus()) ? "Checked out" : "Pending";
         return new CheckOutRow(String.valueOf(p.alloc().id()), student == null ? null : student.studentCode(),
                 student == null ? null : student.name(), p.bed().roomCode(), p.bed().bedLabel(),
                 names.types().get(p.bed().roomTypeId()), names.classes().get(p.bed().roomClassId()), reason, status,
-                p.completedAt(), late && !"COMPLETED".equals(p.outStatus()));
+                p.completedAt(), late && !"COMPLETED".equals(p.outStatus()), declaredAt);
     }
 
     private static SettlementView view(Billing.Settlement s) {

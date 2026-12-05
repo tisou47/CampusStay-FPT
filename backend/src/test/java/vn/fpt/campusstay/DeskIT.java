@@ -260,7 +260,7 @@ class DeskIT {
                 .andExpect(jsonPath("$.settlement.refund").value(600_000));
 
         String path = "/check-out/" + p.allocationId();
-        postJson(path, staff, "{\"electricity\":10,\"water\":1,\"conditionGood\":true,\"keyReturned\":true,\"draft\":true}")
+        postJson(path, staff, "{\"electricity\":10,\"water\":1,\"conditionGood\":true,\"keyReturned\":true}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.fields.electricity").isString());
         // 50 kWh × 3,500 + 5 m³ × 15,000 = 250,000, split evenly between the residents now in the Room: the engine fills
@@ -270,16 +270,13 @@ class DeskIT {
                 WHERE r.code = :room AND a.term_id = :term AND a.status = 'ACTIVE' AND a.resident_at IS NOT NULL
                 """).param("room", p.room()).param("term", termId).query(Integer.class).single();
         long share = 250_000 / residents;
-        postJson(path, staff, "{\"electricity\":100,\"water\":10,\"conditionGood\":true,\"keyReturned\":true,"
-                + "\"damageCharge\":50000,\"draft\":true}")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.refund").value(550_000 - share));
-        getAs(path, staff)
-                .andExpect(jsonPath("$.status").value("Draft"))
+        // No drafts: the desk sees the settlement estimated from the readings it types, nothing is saved.
+        getAs(path + "?electricity=100&water=10", staff)
+                .andExpect(jsonPath("$.status").value("Pending"))
                 .andExpect(jsonPath("$.reading.electricity").value(100))
                 .andExpect(jsonPath("$.settlement.periodLabel").value(since))
                 .andExpect(jsonPath("$.settlement.share").value(share))
-                .andExpect(jsonPath("$.settlement.damage").value(50_000));
+                .andExpect(jsonPath("$.settlement.refund").value(600_000 - share));
         // Rooms open with a door code: no key is asked at check-out.
         postJson(path, staff, "{\"electricity\":100,\"water\":10,\"conditionGood\":false,\"damageCharge\":50000}")
                 .andExpect(status().isOk())
@@ -351,8 +348,9 @@ class DeskIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rooms").value(1))
                 .andExpect(jsonPath("$.problems.length()").value(0));
+        // The reading waits with the check-out record; the leaver is still Pending (no drafts are shown).
         getAs("/check-out/" + p.allocationId(), staff)
-                .andExpect(jsonPath("$.status").value("Draft"))
+                .andExpect(jsonPath("$.status").value("Pending"))
                 .andExpect(jsonPath("$.reading.electricity").value(120))
                 .andExpect(jsonPath("$.reading.water").value(12));
 
@@ -475,10 +473,7 @@ class DeskIT {
             BigDecimal cost = BigDecimal.valueOf(250_000).divide(BigDecimal.valueOf(residents), 4, RoundingMode.HALF_UP)
                     .subtract(kwh.min(free).multiply(BigDecimal.valueOf(3500)));
             long share = Math.ceilDiv(cost.setScale(0, RoundingMode.CEILING).longValueExact(), 1000) * 1000;
-            postJson("/check-out/" + p.allocationId(), staff,
-                    "{\"electricity\":100,\"water\":10,\"conditionGood\":true,\"keyReturned\":true,\"draft\":true}")
-                    .andExpect(status().isOk());
-            getAs("/check-out/" + p.allocationId(), staff)
+            getAs("/check-out/" + p.allocationId() + "?electricity=100&water=10", staff)
                     .andExpect(jsonPath("$.settlement.share").value(share))
                     .andExpect(jsonPath("$.settlement.freeKwh").value(free.setScale(2, RoundingMode.HALF_UP).doubleValue()))
                     .andExpect(jsonPath("$.settlement.freeM3").value(0));

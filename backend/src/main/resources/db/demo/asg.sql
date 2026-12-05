@@ -261,19 +261,6 @@ JOIN inv_furniture_item i ON i.room_id = h.room_id AND i.status <> 'DISPOSED'
                          AND (i.bed_id IS NULL OR i.bed_id = h.bed_id)
 JOIN inv_furniture_type ft ON ft.id = i.furniture_type_id;
 
--- S45: staffa01 records that S45 broke a shared appliance of A-905; S45 has two days to confirm it (then it is
--- charged at check-out) or decline it (a Manager then keeps or drops it, owner decision 25/11/2026).
-INSERT INTO asg_damage_claim (allocation_id, furniture_item_id, condition, note, status, amount, created_by, created_at,
-                              due_at)
-SELECT al.id, i.id, 'DAMAGED', 'Vỏ máy bị nứt do va đập.', 'PENDING',
-       coalesce((SELECT ft.unit_price FROM inv_furniture_type ft WHERE ft.id = i.furniture_type_id), 0)
-           * (100 - coalesce((SELECT value_percent FROM inv_furniture_condition WHERE code = 'MOSTLY_DAMAGED'), 50)) / 100,
-       (SELECT id FROM demo_staff WHERE account = 'staffa01'), t.now - interval '4 hours', t.now + interval '44 hours'
-FROM demo_handover h CROSS JOIN demo_t t JOIN asg_allocation al ON al.student_id = h.student_id AND al.term_id = t.n_id
-JOIN LATERAL (SELECT f.* FROM inv_furniture_item f WHERE f.room_id = h.room_id AND f.bed_id IS NULL
-              AND f.status = 'IN_USE' ORDER BY f.asset_code LIMIT 1) i ON TRUE
-WHERE h.scenario = 'S45';
-
 -- ---------- check-in week (D): Term N+1 receives its residents ----------
 -- Continuing residents on the same Bed live in N+1 from the check-in start (code released automatically, no
 -- inventory) and their Term N Allocation ended then; S12 moves to A-603 and files an inventory there (READY).

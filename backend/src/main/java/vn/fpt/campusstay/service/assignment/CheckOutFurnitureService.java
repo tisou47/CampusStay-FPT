@@ -9,15 +9,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.fpt.campusstay.common.audit.AuditLog;
-import vn.fpt.campusstay.event.CheckOutDisputeAnswered;
-import vn.fpt.campusstay.event.CheckOutToAgree;
-import vn.fpt.campusstay.event.DamageToAcknowledge;
 import vn.fpt.campusstay.exception.ApiException;
 import vn.fpt.campusstay.exception.FieldErrors;
 import vn.fpt.campusstay.security.AuthenticatedUser;
@@ -30,16 +26,12 @@ import vn.fpt.campusstay.service.assignment.CheckOutChargeStore.Saved;
 import vn.fpt.campusstay.service.assignment.CheckOutChargeStore.Target;
 
 /**
- * The furniture part of a check-out, with the student at the desk. Staff record the condition of each item the
- * student answers for (their Bed's items and the Room's shared items); the charges follow {@link CheckOutCharges}
- * and the student reads them on the app and agrees before Staff complete the check-out. An item the student does not
- * accept goes to a Manager, who keeps or drops it the same day; until then it is not charged. Shared items are
- * charged for damage the student acknowledged ({@link #claim}); damage Staff record on a shared item at the check-out
- * is split evenly among the Room's residents, and the roommates' shares are invoiced when the check-out is completed
- * ({@link #chargeRoommates}). Two ways to disagree, at two moments: the leaving student disagrees with the charges on
- * the app before agreeing ({@link MyCheckOut#disputeMine}, answered by the Staff who recorded them, {@link #answerDispute}); a
- * roommate declines a shared-item share attributed to them ({@link MyCheckOut#answerClaim}), which a Manager then keeps or drops
- * ({@link CheckOutChargeReviews#decideClaim}). There is no dispute window after the check-out is completed.
+ * The furniture part of a check-out. The student declares each item and sends photos of the meters on the app
+ * ({@link MyCheckOut}); Staff check the Room and record the condition of each item the student answers for (their
+ * Bed's items and the Room's shared items); the charges follow {@link CheckOutCharges} and are settled when Staff
+ * confirm the check-out. The student is not asked to agree and cannot dispute the charges: they are told the
+ * settlement once the check-out is completed. Damage Staff record on a shared item is split evenly among the Room's
+ * residents, and the roommates' shares are invoiced when the check-out is completed ({@link #chargeRoommates}).
  */
 @Service
 public class CheckOutFurnitureService {
@@ -61,31 +53,24 @@ public class CheckOutFurnitureService {
     }
 
     /**
-     * @param total          what is charged now (lines a Manager is reviewing or dropped are left out)
-     * @param studentPresent the student is at the desk and must agree
-     * @param residents      the Room's residents a shared item's damage is split among (the student and roommates)
+     * @param total     what is charged now (lines a Manager dropped before this flow are left out)
+     * @param residents the Room's residents a shared item's damage is split among (the student and roommates)
      */
-    public record Charges(String allocationId, String room, String bed, List<Line> items, long total,
-            boolean studentPresent, Instant agreedAt, boolean saved, List<Claim> claims,
+    public record Charges(String allocationId, String room, String bed, List<Line> items, long total, boolean saved,
             Map<String, Integer> conditionRates, List<Inventory.ConditionLevel> conditionLevels,
             BigDecimal electricity, BigDecimal water, SettlementPreview settlement, CheckInReport checkInReport,
-            int residents, StudentMeters studentMeters, Instant declarationSubmittedAt, Dispute dispute,
-            Instant checkedOutAt) {
+            int residents, StudentMeters studentMeters, Instant declarationSubmittedAt, Instant checkedOutAt) {
     }
 
     /**
-     * The student's latest disagreement with the charges: {@code status} Open (Staff check again) or Answered; the
-     * items they named ({@code furniture-<id>}), why, and Staff's answer.
+     * The photos of the Room's meters the student sent for the check-out: one of the electricity meter, one of the
+     * water meter (null until taken). Staff read the final readings from them.
      */
-    public record Dispute(String id, String status, List<String> itemIds, String reason, Instant createdAt,
-            String answer, Instant answeredAt) {
+    public record StudentMeters(MeterPhoto electricity, MeterPhoto water, Instant updatedAt) {
     }
 
-    /** The meter readings the student entered before check-out, with photos of the meters; null fields when none. */
-    public record StudentMeters(BigDecimal electricity, BigDecimal water, Instant updatedAt, List<MeterPhoto> photos) {
-    }
-
-    public record MeterPhoto(String id, String url) {
+    /** @param meter {@code Electricity} or {@code Water} */
+    public record MeterPhoto(String id, String url, String meter, Instant takenAt) {
     }
 
     /**
@@ -96,17 +81,7 @@ public class CheckOutFurnitureService {
     }
 
     /** Staff's answer for an item; {@code amount} overrides the computed charge (with a reason). */
-    public record Answer(String itemId, String condition, String note, Long amount, String overrideReason,
-            Boolean managerReview) {
-    }
-
-    public record Claim(String id, String itemId, String assetCode, String type, String condition, String status,
-            long amount, Instant dueAt) {
-    }
-
-    /** @param claimId set for shared damage the student declined (decided at {@link CheckOutChargeReviews#decideClaim}), else null */
-    public record ReviewRow(String allocationId, String itemId, String assetCode, String type, String room,
-            String studentName, String condition, long amount, String note, String claimId) {
+    public record Answer(String itemId, String condition, String note, Long amount, String overrideReason) {
     }
 
     private final JdbcClient jdbc;
@@ -115,21 +90,19 @@ public class CheckOutFurnitureService {
     private final Inventory inventory;
     private final Billing billing;
     private final Parameters parameters;
-    private final ApplicationEventPublisher events;
     private final AuditLog audit;
     private final Clock clock;
     private final CheckOutChargeStore store;
 
     public CheckOutFurnitureService(JdbcClient jdbc, CurrentUser currentUser, CheckOutCharges charges,
-            Inventory inventory, Billing billing, Parameters parameters, ApplicationEventPublisher events,
-            AuditLog audit, Clock clock, CheckOutChargeStore store) {
+            Inventory inventory, Billing billing, Parameters parameters, AuditLog audit, Clock clock,
+            CheckOutChargeStore store) {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.charges = charges;
         this.inventory = inventory;
         this.billing = billing;
         this.parameters = parameters;
-        this.events = events;
         this.audit = audit;
         this.clock = clock;
         this.store = store;
@@ -144,12 +117,11 @@ public class CheckOutFurnitureService {
     }
 
     /**
-     * Records the furniture of the check-out (a draft until the desk completes it) and, with the student present,
-     * asks them to agree on the app. Any change asks for a new agreement.
+     * Records the furniture of the check-out, kept with the check-out record until Staff confirm it at the desk
+     * ({@link DeskService#checkOut}), which settles the charges.
      */
     @Transactional
-    public Charges record(String allocationId, List<Answer> answers, boolean studentPresent, BigDecimal electricity,
-            BigDecimal water) {
+    public Charges record(String allocationId, List<Answer> answers, BigDecimal electricity, BigDecimal water) {
         AuthenticatedUser me = currentUser.require(Permission.DESK);
         Target t = store.target(allocationId, true);
         if ("COMPLETED".equals(t.status())) {
@@ -206,8 +178,9 @@ public class CheckOutFurnitureService {
                 throw FieldErrors.single("items", "Keep each note under 300 characters.");
             }
             Saved previous = before.get(l.itemId());
-            String review = a != null && Boolean.TRUE.equals(a.managerReview()) && amount > 0 ? "PENDING"
-                    : previous != null && previous.review() != null && previous.amount() == amount ? previous.review() : null;
+            // Lines are charged as recorded: no Manager review (a decision made before this flow is kept).
+            String review = previous != null && previous.review() != null && !"PENDING".equals(previous.review())
+                    && previous.amount() == amount ? previous.review() : null;
             // A shared item's damage split among the residents (not when Staff override the charge).
             boolean split = !"OVERRIDE".equals(source) && l.sharedWith() > 1;
             jdbc.sql("""
@@ -228,58 +201,16 @@ public class CheckOutFurnitureService {
         }
         boolean allGood = lines.stream().allMatch(l -> "GOOD".equals(l.now()));
         jdbc.sql("""
-                UPDATE asg_check_out SET damage_charge = :total, student_present = :present, student_agreed_at = NULL,
+                UPDATE asg_check_out SET damage_charge = :total,
                        electricity = coalesce(:electricity, electricity), water = coalesce(:water, water),
                        condition_good = :good, updated_at = :now, version = version + 1
                 WHERE id = :id
-                """).param("total", total).param("present", studentPresent)
+                """).param("total", total)
                 .param("electricity", electricity).param("water", water).param("good", allGood)
                 .param("now", Timestamp.from(Instant.now(clock))).param("id", checkOutId).update();
         audit.record("CHECK_OUT_FURNITURE_RECORDED", AuditLog.Tone.INFO, "Allocation", t.allocationId(),
                 "Room " + t.roomCode() + " · Bed " + t.bedLabel(), Map.of("charge", total));
-        // The student agrees (or disagrees) on the app, at the desk or later.
-        events.publishEvent(new CheckOutToAgree(t.studentId(), t.roomCode(), total));
         return store.charges(t);
-    }
-
-    /**
-     * Damage to a shared item that Staff attribute to a resident of the Room: charged at check-out only once the
-     * student acknowledges it within {@code handover.acknowledge_hours}.
-     */
-    @Transactional
-    public Claim claim(String allocationId, String itemId, String condition, String note) {
-        AuthenticatedUser me = currentUser.require(Permission.DESK);
-        Target t = store.target(allocationId, true);
-        long item = StudentHandoverService.parseItem(itemId);
-        String c = StudentHandoverService.condition(condition);
-        if (!"DAMAGED".equals(c) && !"MISSING".equals(c)) {
-            throw FieldErrors.single("condition", "Choose Damaged or Missing.");
-        }
-        Inventory.FurnitureLine line = inventory.furnitureLines(t.roomId()).stream().filter(l -> l.id() == item)
-                .findFirst().orElseThrow(() -> FieldErrors.single("itemId", "Choose an item of the student's Room."));
-        if (line.personal() && line.bedId() != null) {
-            throw FieldErrors.single("itemId", "Personal items are charged at check-out; choose a shared item.");
-        }
-        String text = note == null || note.isBlank() ? null : note.trim();
-        if (text != null && text.length() > 300) {
-            throw FieldErrors.single("note", "Keep the note under 300 characters.");
-        }
-        long amount = charges.claimAmount(t.roomId(), t.termId(), item, c);
-        Instant now = Instant.now(clock);
-        Instant due = now.plus(Duration.ofHours(parameters.intValue("handover.acknowledge_hours")));
-        long id = jdbc.sql("""
-                INSERT INTO asg_damage_claim (allocation_id, furniture_item_id, condition, note, amount, created_by,
-                                              created_at, due_at)
-                VALUES (:a, :item, :c, :note, :amount, :by, :now, :due) RETURNING id
-                """).param("a", t.allocationId()).param("item", item).param("c", c).param("note", text)
-                .param("amount", amount).param("by", me.userId()).param("now", Timestamp.from(now))
-                .param("due", Timestamp.from(due)).query(Long.class).single();
-        audit.record("DAMAGE_CLAIM_CREATED", AuditLog.Tone.WARNING, "Allocation", t.allocationId(),
-                line.assetCode() + " · Room " + t.roomCode(), Map.of("condition", c, "amount", amount));
-        events.publishEvent(new DamageToAcknowledge(t.studentId(), line.type() + " " + line.assetCode(), t.roomCode(),
-                StudentHandoverService.label(c), due, amount));
-        return new Claim(String.valueOf(id), "furniture-" + item, line.assetCode(), line.type(),
-                StudentHandoverService.label(c), "Pending", amount, due);
     }
 
     /**
@@ -355,43 +286,6 @@ public class CheckOutFurnitureService {
                             "share", share, "roommates", roommates.size()));
         }
         return issued;
-    }
-
-    /**
-     * Staff answer a student's disagreement after checking the Room again (and changing the charges if needed, through
-     * {@link #record}); the student is asked to agree with the charges now recorded.
-     */
-    @Transactional
-    public Charges answerDispute(String allocationId, String answer) {
-        AuthenticatedUser me = currentUser.require(Permission.DESK);
-        Target t = store.target(allocationId, true);
-        String text = answer == null ? "" : answer.trim();
-        if (text.isEmpty()) {
-            throw FieldErrors.single("answer", "Write what you checked and decided.");
-        }
-        if (text.length() > 500) {
-            throw FieldErrors.single("answer", "Keep the answer under 500 characters.");
-        }
-        int answered = jdbc.sql("""
-                UPDATE asg_check_out_dispute SET status = 'ANSWERED', answer = :ans, answered_at = :now, answered_by = :by
-                WHERE allocation_id = :a AND status = 'OPEN'
-                """).param("ans", text).param("now", Timestamp.from(Instant.now(clock))).param("by", me.userId())
-                .param("a", t.allocationId()).update();
-        if (answered == 0) {
-            throw ApiException.conflict("NO_OPEN_DISPUTE", "The student has no disagreement to answer.");
-        }
-        Charges view = store.charges(t);
-        audit.record("CHECK_OUT_DISPUTE_ANSWERED", AuditLog.Tone.INFO, "Allocation", t.allocationId(),
-                "Room " + t.roomCode() + " · Bed " + t.bedLabel(), Map.of("charge", view.total()));
-        events.publishEvent(new CheckOutDisputeAnswered(t.studentId(), t.roomCode(), view.total(), text));
-        return view;
-    }
-
-    /** Claims not answered by their deadline are not charged. @return how many expired */
-    @Transactional
-    public int expireClaims() {
-        return jdbc.sql("UPDATE asg_damage_claim SET status = 'EXPIRED' WHERE status = 'PENDING' AND due_at <= :now")
-                .param("now", Timestamp.from(Instant.now(clock))).update();
     }
 
     /** The check-out record of the Allocation, created as a draft when Staff start with the furniture. */

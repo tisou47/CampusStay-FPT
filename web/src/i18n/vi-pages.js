@@ -1635,4 +1635,12 @@ export default {
   "Round 2 results": "Kết quả đợt 2",
   "You can cancel until {date}. A paid Deposit is not refunded.": "Bạn có thể hủy đơn đến {date}. Tiền đặt cọc đã đóng không được hoàn.",
   "You can cancel until {date}. A paid Deposit is refunded {p}.": "Bạn có thể hủy đơn đến {date}. Tiền đặt cọc đã đóng được hoàn {p}.",
+  "Open the photo: {meter}": "Mở ảnh: {meter}",
+  "The student has not sent the photos of the meters from the app yet.": "Sinh viên chưa gửi ảnh đồng hồ điện, nước từ ứng dụng.",
+  "Meter photos sent by the student": "Ảnh đồng hồ sinh viên gửi",
+  "Read the numbers from the photos and type them above.": "Đọc chỉ số trên ảnh rồi nhập vào ô phía trên.",
+  "Electricity meter": "Đồng hồ điện",
+  "Water meter": "Công tơ nước",
+  "No photo yet": "Chưa có ảnh",
+  "Declaration submitted": "Đã nộp kê khai trả phòng",
 }

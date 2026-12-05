@@ -1275,3 +1275,6 @@ Next-Term fees are due by the Round 1 results deadline, before Round 2 opens. �
 Only a Not-placed Application can move to Round 2. ⟶ Chỉ đơn "Chưa xếp được phòng" mới chuyển sang đợt 2 được.
 Round 2 registration of {0} closed on {1}. ⟶ Đăng ký đợt 2 của {0} đã đóng lúc {1}.
 Round 2 registration of {0} closed. ⟶ Đăng ký đợt 2 của {0} đã đóng.
+Choose the electricity or the water meter. ⟶ Hãy chọn đồng hồ điện hoặc công tơ nước.
+Take a photo of the electricity meter. ⟶ Hãy chụp ảnh đồng hồ điện.
+Take a photo of the water meter. ⟶ Hãy chụp ảnh công tơ nước.
