@@ -72,11 +72,10 @@ public class StudentApplicationQueries {
     }
 
     /**
-     * @param stayTerms stay length: the Terms the student wants to stay
      * @param stayEnded Allocated, but the stay is over (no Allocation of it is left that has not ended)
      */
     public record ApplicationItem(String id, String termName, String roomTypeName, String roomClassName, Long deposit,
-            Instant submittedAt, String status, int stayTerms, boolean stayEnded) {
+            Instant submittedAt, String status, boolean stayEnded) {
     }
 
     public record ApplicationPage(List<ApplicationItem> items, long total, String activeTermName) {
@@ -99,8 +98,7 @@ public class StudentApplicationQueries {
             String roomClassName, BigDecimal surchargeRate, boolean twoBed, RoommateView roommate,
             HomeAllocation allocation, List<Event> events, List<InvoiceView> invoices, boolean canCancel,
             String cancelPolicy, int cancelRefundPercent, Instant resultsPublishedAt, Instant registrationClosesAt,
-            String decisionNote,
-            int stayTerms, Waitlist waitlist, NotPlaced notPlaced) {
+            String decisionNote, Waitlist waitlist, NotPlaced notPlaced) {
     }
 
     /**
@@ -254,7 +252,7 @@ public class StudentApplicationQueries {
         List<ApplicationItem> items = shown.stream()
                 .map(a -> new ApplicationItem(a.code(), termName(termsById, a.termId()), names.type(a.roomTypeId()),
                         names.roomClass(a.roomClassId()), a.depositAmount(), a.submittedAt(),
-                        ApplicationStore.label(a.status()), a.stayTerms(), ended.contains(a.id())))
+                        ApplicationStore.label(a.status()), ended.contains(a.id())))
                 .toList();
         String active = terms.openForRegistration()
                 .filter(t -> all.stream().anyMatch(a -> a.termId() == t.id() && a.live()))
@@ -292,7 +290,7 @@ public class StudentApplicationQueries {
                 fees.refundRule(ApplicationService.CANCEL_RULE).map(r -> r.refundPercent().intValue()).orElse(0),
                 app.round() == 2 && term.round2ResultsBy() != null ? term.round2ResultsBy() : term.resultsPublishedAt(),
                 term.closesAt(app.round()), app.decisionNote(),
-                app.stayTerms(), app.status().equals("WAITLISTED") ? waitlist(app, term) : null,
+                app.status().equals("WAITLISTED") ? waitlist(app, term) : null,
                 app.status().equals("NOT_PLACED") ? notPlaced(app, term) : null);
     }
 

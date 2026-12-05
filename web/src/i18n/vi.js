@@ -423,7 +423,7 @@ const vi = {
   "Codes are released to paid residents once the lock is confirmed.": "Mã được cấp cho cư dân đã đóng tiền khi khóa đã được xác nhận.",
   "Late check-ins and other requests that need a manager.": "Nhận phòng muộn và các yêu cầu khác cần Quản lý.",
   "Residents live in; before the term ends the next one is prepared: requests, enrollment, fees and turnover.": "Cư dân đang ở; trước khi học kỳ kết thúc, học kỳ sau được chuẩn bị: yêu cầu, đối soát, phí và bàn giao.",
-  "The requests window: room changes, swaps, room tiers, extensions and end of stay for next term.": "Đợt yêu cầu: đổi phòng, hoán đổi, hạng phòng, gia hạn và kết thúc ở cho học kỳ sau.",
+  "The requests window: room changes and swaps for next term.": "Đợt yêu cầu: đổi phòng và hoán đổi cho học kỳ sau.",
   "Decide moves across blocks; staff decide those inside one block.": "Quyết định chuyển giữa các tòa; nhân viên quyết định chuyển trong một tòa.",
   "Residents not enrolled next term lose their next-term bed before fees are issued.": "Cư dân không học kỳ sau mất giường học kỳ sau trước khi phát hành phí.",
   "One fee per continuing resident; unpaid by the deadline, the bed is released.": "Mỗi cư dân ở tiếp một khoản phí; quá hạn chưa đóng thì giường được trả lại.",
@@ -447,7 +447,7 @@ const vi = {
   "Requests have a time limit; overdue ones go to a manager.": "Yêu cầu có thời hạn; quá hạn sẽ chuyển cho Quản lý.",
   "Scheduled room checks set by the manager.": "Các đợt kiểm tra phòng theo lịch của Quản lý.",
   "Monthly readings become the residents’ utility invoices.": "Chỉ số hằng tháng thành hóa đơn điện nước của cư dân.",
-  "Next-term requests of your block: room changes, swaps, room tiers and extensions.": "Yêu cầu học kỳ sau của tòa bạn: đổi phòng, hoán đổi, hạng phòng và gia hạn.",
+  "Next-term requests of your block: room changes and swaps.": "Yêu cầu học kỳ sau của tòa bạn: đổi phòng và hoán đổi.",
   "Decide moves inside your block.": "Quyết định chuyển phòng trong tòa của bạn.",
   "Final meter reading, condition and damage per item, keys back; the door code is rotated after.": "Chỉ số cuối, tình trạng và hư hỏng từng món, thu lại chìa khóa; sau đó mã cửa được đổi.",
   // Backend answers to the UX review (A-63): figures, attention lines, check-in window, Term labels.

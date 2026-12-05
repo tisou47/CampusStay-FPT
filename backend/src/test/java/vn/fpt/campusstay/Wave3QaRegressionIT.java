@@ -190,7 +190,7 @@ class Wave3QaRegressionIT {
         RenewalFlow renewal = new RenewalFlow(jdbc, stay);
         long next = renewal.openNextTerm();
         renewal.reset();
-        renewal.resident(11, "A-110", "A", 2);
+        renewal.resident(11, "A-110", "A");
         paidBalance(allocationOf(11, termId));
         assertThat(renewals.openDue()).isEqualTo(1);
         String manager = bearer(mvc, MANAGER_A);

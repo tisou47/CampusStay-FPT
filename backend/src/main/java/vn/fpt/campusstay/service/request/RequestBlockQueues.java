@@ -34,9 +34,6 @@ class RequestBlockQueues implements BlockQueues {
                 SELECT count(*) FROM req_swap
                 WHERE status = 'PENDING' AND (a_building_id IN (:b) OR b_building_id IN (:b))
                 """).param("b", blocks).query(Long.class).single());
-        result.put(NEXT_TERM_WAITING, jdbc.sql("""
-                SELECT count(*) FROM req_stay_request WHERE status = 'SUBMITTED' AND building_id IN (:b)
-                """).param("b", blocks).query(Long.class).single());
         return result;
     }
 }

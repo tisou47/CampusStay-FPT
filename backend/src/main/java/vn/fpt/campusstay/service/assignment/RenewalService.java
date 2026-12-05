@@ -39,8 +39,7 @@ import vn.fpt.campusstay.service.setting.TermCatalog;
 
 /**
  * The requests window of a Term (spec §5.1, §6.10). Scheduled steps, each idempotent: M2 creates the next-Term
- * Allocations of the residents of the Term before (continuing, or awaiting extension in the Stay's last Term); M3
- * cancels the ones still awaiting extension; before M4 Managers are alerted about undecided work; after M7 unpaid
+ * Allocations of the residents of the Term before (continuing); M3 closes filing and cancels nothing; before M4 Managers are alerted about undecided work; after M7 unpaid
  * next-Term fees cancel their Allocation. Also the overview of a window for Staff and Managers.
  */
 @Service
@@ -54,10 +53,10 @@ public class RenewalService {
     }
 
     /**
-     * @param continuing        next-Term Allocations continuing; {@code awaitingExtension} still in their Stay's last Term
+     * @param continuing        next-Term Allocations continuing
      * @param ending            next-Term Allocations cancelled, by reason label
      */
-    public record Counts(long continuing, long awaitingExtension, long feesIssued, long feesPaid,
+    public record Counts(long continuing, long feesIssued, long feesPaid,
             Map<String, Long> ending) {
     }
 
@@ -154,8 +153,8 @@ public class RenewalService {
     }
 
     /**
-     * Every resident of N who is not leaving (no check-out started, no termination) keeps their Bed into N+1:
-     * continuing while Terms remain on the Stay, awaiting extension when N is its last Term.
+     * Every resident of N who is not leaving (no check-out started, no termination) keeps their Bed into N+1, continuing
+     * (spec 2026-12-05 §3.1).
      *
      * @param late the window is already open: only who became a resident (or kept the stay) since, while the Bed is free
      */
@@ -179,26 +178,17 @@ public class RenewalService {
         Map<Long, Inventory.BedSlot> beds = inventory.beds(r.termId(), residents.stream().map(Resident::bedId).toList());
         List<RequestsWindowOpened.Continuing> students = new ArrayList<>();
         int continuing = 0;
-        int awaiting = 0;
         for (Resident a : residents) {
             stays.joinStay(a.id(), a.residentAt());
-            record Stay(long id, int committed, int used) {
-            }
-            Stay stay = jdbc.sql("""
-                    SELECT s.id, s.committed_terms, s.terms_used FROM asg_stay s
-                    JOIN asg_allocation a ON a.stay_id = s.id WHERE a.id = :a
-                    """).param("a", a.id())
-                    .query((rs, i) -> new Stay(rs.getLong("id"), rs.getInt("committed_terms"), rs.getInt("terms_used")))
+            long stay = jdbc.sql("SELECT stay_id FROM asg_allocation WHERE id = :a").param("a", a.id()).query(Long.class)
                     .single();
-            String state = stay.committed() > stay.used() ? "CONTINUING" : "AWAITING_EXTENSION";
             int rows = jdbc.sql("""
                     INSERT INTO asg_allocation (term_id, student_id, bed_id, source, previous_allocation_id, allocated_at,
                                                 stay_id, renewal)
-                    VALUES (:t, :student, :bed, 'RENEWAL', :previous, :now, :stay, :state)
+                    VALUES (:t, :student, :bed, 'RENEWAL', :previous, :now, :stay, 'CONTINUING')
                     ON CONFLICT DO NOTHING
                     """).param("t", r.termId()).param("student", a.studentId()).param("bed", a.bedId())
-                    .param("previous", a.id()).param("now", Timestamp.from(now)).param("stay", stay.id())
-                    .param("state", state).update();
+                    .param("previous", a.id()).param("now", Timestamp.from(now)).param("stay", stay).update();
             if (rows == 0) {
                 boolean placed = jdbc.sql("""
                         SELECT EXISTS (SELECT 1 FROM asg_allocation WHERE term_id = :t AND student_id = :s
@@ -214,36 +204,29 @@ public class RenewalService {
                 events.publishEvent(new NextTermBedTaken(a.studentId(), bed == null ? "-" : bed.roomCode(), r.name()));
                 continue;
             }
-            if (state.equals("CONTINUING")) {
-                continuing++;
-            } else {
-                awaiting++;
-            }
+            continuing++;
             Inventory.BedSlot bed = beds.get(a.bedId());
-            students.add(new RequestsWindowOpened.Continuing(a.studentId(), bed == null ? "" : bed.roomCode(),
-                    Math.max(0, stay.committed() - stay.used())));
+            students.add(new RequestsWindowOpened.Continuing(a.studentId(), bed == null ? "" : bed.roomCode()));
         }
         if (late && students.isEmpty()) {
             return 0;
         }
         jdbc.sql("""
-                UPDATE asg_renewal SET continuing = continuing + :c, awaiting = awaiting + :w
-                WHERE term_id = :t
-                """).param("c", continuing)
-                .param("w", awaiting).param("t", r.termId()).update();
+                UPDATE asg_renewal SET continuing = continuing + :c WHERE term_id = :t
+                """).param("c", continuing).param("t", r.termId()).update();
         audit.record(Actor.SYSTEM, late ? "NEXT_TERM_BEDS_ADDED" : "REQUESTS_WINDOW_OPENED", AuditLog.Tone.INFO, "Term", r.termId(), r.name(),
-                Map.of("continuing", continuing, "awaitingExtension", awaiting));
+                Map.of("continuing", continuing));
         events.publishEvent(new RequestsWindowOpened(r.termId(), r.name(), r.requestsCloseAt(), students));
-        return continuing + awaiting;
+        return continuing;
     }
 
     // ---------------------------------------------------------------- M3: filing closes
 
-    /** Closes the windows whose M3 passed. @return next-Term Allocations cancelled (not extended) */
+    /** Closes filing of the windows whose M3 passed; nothing is cancelled (spec 2026-12-05 §3.1). @return windows closed */
     @Transactional
     public int closeDue() {
         Instant now = Instant.now(clock);
-        int cancelled = 0;
+        int closed = 0;
         for (Stays.Window w : stays.openWindows()) {
             if (w.closedAt() != null || w.closesAt().isAfter(now)) {
                 continue;
@@ -253,19 +236,11 @@ public class RenewalService {
             if (updated == 0) {
                 continue;
             }
-            List<Long> awaiting = jdbc.sql("""
-                    SELECT id FROM asg_allocation
-                    WHERE term_id = :t AND status = 'ACTIVE' AND renewal = 'AWAITING_EXTENSION' ORDER BY id FOR UPDATE
-                    """).param("t", w.termId()).query(Long.class).list();
-            for (long id : awaiting) {
-                if (stays.cancel(id, "NOT_EXTENDED")) {
-                    cancelled++;
-                }
-            }
+            closed++;
             audit.record(Actor.SYSTEM, "REQUESTS_WINDOW_CLOSED", AuditLog.Tone.INFO, "Term", w.termId(), w.termName(),
-                    Map.of("notExtended", awaiting.size()));
+                    Map.of());
         }
-        return cancelled;
+        return closed;
     }
 
     // ---------------------------------------------------------------- before M4: the Managers' alert
@@ -452,8 +427,6 @@ public class RenewalService {
                 .list();
         long continuing = rows.stream().filter(r -> r.status().equals("ACTIVE") && "CONTINUING".equals(r.renewal()))
                 .mapToLong(Row::n).sum();
-        long awaiting = rows.stream().filter(r -> r.status().equals("ACTIVE") && "AWAITING_EXTENSION".equals(r.renewal()))
-                .mapToLong(Row::n).sum();
         long paid = rows.stream().filter(r -> r.status().equals("ACTIVE") && r.paid()).mapToLong(Row::n).sum();
         Map<String, Long> ending = new LinkedHashMap<>();
         ENDINGS.forEach((code, label) -> {
@@ -469,8 +442,8 @@ public class RenewalService {
         return new Overview(new TermRef(String.valueOf(w.termId()), w.termName()),
                 new TermRef(String.valueOf(w.previousTermId()), w.previousTermName()), w.openedAt() != null,
                 w.filing(now), w.feesIssuedAt() != null, milestones,
-                new Counts(continuing, awaiting, issued, paid, ending), openRequests.open(w.termId()),
-                new Reconciliation(rec.runs(), rec.openItems()), beds(w.termId(), continuing + awaiting));
+                new Counts(continuing, issued, paid, ending), openRequests.open(w.termId()),
+                new Reconciliation(rec.runs(), rec.openItems()), beds(w.termId(), continuing));
     }
 
     private Beds beds(long termId, long held) {

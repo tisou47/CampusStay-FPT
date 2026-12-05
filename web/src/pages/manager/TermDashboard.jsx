@@ -125,7 +125,7 @@ export default function TermDashboard() {
                 <KpiTile size="sm" label="Requests open" value={formatNumber(d.transition.requestsOpen)} note={t('Decided by the decision deadline (M4)')} />
                 <KpiTile size="sm" label="Continuing residents" value={formatNumber(d.transition.continuing)} />
                 <KpiTile size="sm" label="Next-term fees paid" value={`${formatNumber(d.transition.feesPaid)} / ${formatNumber(d.transition.feesIssued)}`} />
-                <KpiTile size="sm" label="Beds released" value={formatNumber(d.transition.released)} note={t('Not extended, not paid or end of stay')} />
+                <KpiTile size="sm" label="Beds released" value={formatNumber(d.transition.released)} note={t('Fee not paid, not enrolled or ended')} />
               </div>
             </Card>
           )}

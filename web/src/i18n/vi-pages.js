@@ -1239,7 +1239,7 @@ export default {
   "No Term has a requests window yet": "Chưa học kỳ nào có đợt nhận yêu cầu",
   "{term} · residents of {previous} continue into it": "{term} · sinh viên đang ở {previous} ở tiếp sang học kỳ này",
   "At M2 every resident of {previous} gets a Bed kept for {term}: continuing, or awaiting extension in the last Term of their stay.": "Tại M2, mỗi sinh viên đang ở {previous} được giữ giường cho {term}: ở tiếp, hoặc chờ gia hạn nếu đang ở học kỳ cuối của hợp đồng ở.",
-  "At M2 every resident of {previous} gets a bed kept for {term}: continuing, or awaiting extension in the last term of their stay.": "Tại M2, mỗi sinh viên đang ở {previous} được giữ giường cho {term}: ở tiếp, hoặc chờ gia hạn nếu đang ở học kỳ cuối của hợp đồng ở.",
+  "At M2 every resident of {previous} gets a bed kept for {term}; they keep it by paying the next-term fee.": "Tại M2, mỗi sinh viên đang ở {previous} được giữ giường cho {term}; giữ được giường khi đóng phí học kỳ sau.",
   "Next-Term fees (M6)": "Phí học kỳ sau (M6)",
   "Continuing residents": "Sinh viên ở tiếp",
   "Continuing": "Ở tiếp",

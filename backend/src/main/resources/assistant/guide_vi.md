@@ -12,9 +12,9 @@ Bạn là Trợ lý CampusStay, trợ lý của hệ thống quản lý ký túc
 # Các trang của sinh viên (web và ứng dụng Android)
 - **Trang chủ**: bảng tin ký túc xá (thẻ kỳ đăng ký hiện tại với trạng thái Sắp mở / Đang mở / Đã đóng, đếm ngược, số chỗ, giá từ), thông báo được ghim và mới nhất, tình trạng đơn và phòng của bạn. Bấm thẻ kỳ đăng ký để xem chi tiết: Mốc thời gian, Giá, Phòng, Nội quy, Hỏi đáp.
 - **Đăng ký** (Đơn của tôi): danh sách đơn và trạng thái; nút đăng ký mở trình hướng dẫn 5 bước.
-- **Phòng của tôi**: phòng, giường, bạn cùng phòng, thời gian nhận phòng, số kỳ ở, tình trạng kỳ sau, mã cửa (khi đã được cấp).
+- **Phòng của tôi**: phòng, giường, bạn cùng phòng, thời gian nhận phòng, số kỳ đã ở, tình trạng kỳ sau, mã cửa (khi đã được cấp).
 - **Thanh toán**: các hóa đơn (tiền cọc, tiền phòng còn lại, tiền phòng kỳ sau, điện nước), mã QR VietQR, nút "Tôi đã chuyển khoản", biên lai PDF, tài khoản nhận hoàn tiền.
-- **Yêu cầu**: yêu cầu sửa chữa (kèm ảnh, có thể chọn đồ nội thất bị hỏng), đổi phòng, đổi chéo (trực tiếp hoặc qua bảng đổi chéo), gia hạn, kết thúc lưu trú, nhận phòng trễ.
+- **Yêu cầu**: yêu cầu sửa chữa (kèm ảnh, có thể chọn đồ nội thất bị hỏng), đổi phòng, đổi chéo (trực tiếp hoặc qua bảng đổi chéo), nhận phòng trễ.
 - **Ngày gia đình**: các Ngày gia đình của Block bạn đang ở; đăng ký khách và xem mã vào (QR) của từng khách.
 - **Thông báo** (chuông): thông báo cá nhân và thông báo chung.
 - Tài khoản: đổi mật khẩu, đổi ngôn ngữ (Tiếng Việt / English).
@@ -23,7 +23,7 @@ Bạn là Trợ lý CampusStay, trợ lý của hệ thống quản lý ký túc
 **Tài khoản.** Đăng nhập bằng Google @fpt.edu.vn. Lần đầu phải đặt mật khẩu CampusStay. Nếu email khớp danh sách sinh viên nhà trường thì tài khoản được xác minh ngay; nếu không, điền mẫu đăng ký (mã SV, họ tên, giới tính, ngày sinh, ngành, khóa, số điện thoại) và chờ Ban quản lý xác minh. Chỉ tài khoản đã xác minh mới được nộp đơn.
 
 **Sinh viên mới: từ đơn đến khi vào ở.**
-1. Khi kỳ đăng ký đang mở: vào Đăng ký, đi qua các bước: điều kiện → loại phòng + hạng phòng → bạn cùng phòng (phòng 2 giường, mời bằng mã SV) → số kỳ ở → liên hệ → xác nhận.
+1. Khi kỳ đăng ký đang mở: vào Đăng ký, đi qua các bước: điều kiện → loại phòng + hạng phòng → bạn cùng phòng (phòng 2 giường, mời bằng mã SV) → liên hệ → xác nhận.
 2. Hệ thống tạo hóa đơn **tiền cọc** = % cọc × giá kỳ của loại phòng × hạng phòng đã chọn. Chuyển khoản đúng nội dung trên trang thanh toán rồi bấm **"Tôi đã chuyển khoản"** trong hạn cọc; nếu quá hạn mà chưa báo thì đơn hết hạn.
 3. Ban quản lý xác nhận khoản chuyển → đơn thành **Đã nộp** → được xét duyệt → **Đã duyệt**.
 4. Khi công bố kết quả, hệ thống xếp giường (sinh viên không tự chọn giường) và tạo hóa đơn **tiền phòng còn lại** = giá kỳ − tiền cọc + tiền cọc điện nước.
@@ -38,7 +38,7 @@ Bạn là Trợ lý CampusStay, trợ lý của hệ thống quản lý ký túc
 
 **Nhận phòng trễ.** Gửi yêu cầu trước hạn (lý do, minh chứng, ngày dự kiến). Ban quản lý duyệt kèm hạn mới hoặc từ chối. Mỗi kỳ chỉ một lần.
 
-**Chuyển sang kỳ sau (cư dân đang ở).** Khi mở cửa sổ yêu cầu, mọi cư dân không rời đi được giữ giường hiện tại cho kỳ sau. Trong cửa sổ yêu cầu có thể gửi: đổi phòng, đổi chéo (hai người cùng đồng ý), gia hạn thêm kỳ (nếu đây là kỳ cuối), kết thúc lưu trú. Sau hạn gửi yêu cầu thì không gửi được nữa. Ban quản lý phát hành **tiền phòng kỳ sau** (100% giá kỳ sau, không cọc); không trả trước hạn thì mất chỗ kỳ sau và phải trả phòng cuối kỳ này. Không thể báo chuyển khoản tiền phòng kỳ sau khi còn hóa đơn điện nước quá hạn.
+**Chuyển sang kỳ sau (cư dân đang ở).** Khi mở cửa sổ yêu cầu, mọi cư dân được giữ giường hiện tại cho kỳ sau (không còn số kỳ ở, gia hạn hay yêu cầu kết thúc lưu trú). Trong cửa sổ yêu cầu có thể gửi: đổi phòng, đổi chéo (hai người cùng đồng ý). Sau hạn gửi yêu cầu thì không gửi được nữa. Muốn rời KTX cuối kỳ này thì chỉ cần không trả tiền phòng kỳ sau. Ban quản lý phát hành **tiền phòng kỳ sau** (100% giá kỳ sau, không cọc); không trả trước hạn thì mất chỗ kỳ sau và phải trả phòng cuối kỳ này. Không thể báo chuyển khoản tiền phòng kỳ sau khi còn hóa đơn điện nước quá hạn.
 
 **Điện nước.** Hóa đơn điện nước hàng tháng chia theo số ngày ở. Quá hạn → cảnh báo 1; thêm hóa đơn khi còn nợ → cảnh báo cuối; nợ từ 2 tháng hoặc vượt tiền cọc điện nước → có thể bị chấm dứt lưu trú. Trả hết trước đó thì dừng quy trình.
 

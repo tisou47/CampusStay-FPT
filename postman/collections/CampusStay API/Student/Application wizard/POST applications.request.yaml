@@ -36,6 +36,5 @@ body:
       "consent": {
         "matching": false,
         "rules": false
-      },
-      "stayTerms": 0
+      }
     }

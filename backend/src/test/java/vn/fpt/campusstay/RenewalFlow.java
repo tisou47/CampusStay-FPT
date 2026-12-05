@@ -59,8 +59,6 @@ final class RenewalFlow {
                 UPDATE req_room_class_change SET status = 'CANCELLED', version = version + 1
                 WHERE term_id = :t AND status IN ('AWAITING_CONSENT', 'SUBMITTED')
                 """).param("t", next).update();
-        jdbc.sql("UPDATE req_stay_request SET status = 'CANCELLED' WHERE term_id = :t AND status = 'SUBMITTED'")
-                .param("t", next).update();
         jdbc.sql("""
                 UPDATE asg_allocation SET status = 'CANCELLED', ended_at = now(), end_reason = 'CANCELLED',
                        version = version + 1
@@ -91,17 +89,17 @@ final class RenewalFlow {
                 .single();
     }
 
-    /** A resident of N (holding the door code) whose Stay commits {@code terms} Terms: 1 = N is its last Term. */
-    void resident(int n, String room, String bed, int terms) {
+    /** A resident of N (holding the door code) with a Stay. */
+    void resident(int n, String room, String bed) {
         stay.livesIn(n, room, bed, true);
         jdbc.sql("""
                 WITH s AS (
-                    INSERT INTO asg_stay (student_id, first_term_id, last_term_id, committed_terms, terms_used, started_at)
-                    SELECT u.id, :t, :t, :terms, 1, now() FROM auth_user u WHERE u.email = :email
+                    INSERT INTO asg_stay (student_id, first_term_id, last_term_id, terms_used, started_at)
+                    SELECT u.id, :t, :t, 1, now() FROM auth_user u WHERE u.email = :email
                     RETURNING id, student_id)
                 UPDATE asg_allocation a SET stay_id = s.id FROM s
                 WHERE a.student_id = s.student_id AND a.term_id = :t AND a.status = 'ACTIVE'
-                """).param("t", stay.termId()).param("terms", terms).param("email", StayFlow.student(n)).update();
+                """).param("t", stay.termId()).param("email", StayFlow.student(n)).update();
     }
 
     /** Moves a milestone of N+1 to {@code interval} from now ({@code -1 minute}, {@code 2 days}). */

@@ -39,7 +39,6 @@ export const emptyDraft = {
   roomClassId: null,
   roommate: { mode: 'invite', code: '', verifiedCode: null, rejected: false, checksLeft: null, preferencesOn: false, preferences: {} },
   consent: { matching: false, rules: false },
-  stayTerms: 1, // stay length: the Terms the student wants to stay (1 to the maximum the eligibility answer gives)
 }
 
 function readDraft() {

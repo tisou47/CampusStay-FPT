@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Assignment public API for the Term transition (spec §4, §5.1, §6.10): Stays (stay length and Terms used), the requests
+ * Assignment public API for the Term transition (spec §4, §5.1, §6.10): Stays (Terms used), the requests
  * window of a Term and the next-Term Allocations of its continuing residents. Requests decides next-Term changes on
  * these Allocations (moves and swaps go through {@link Moves}); Accounts reconciles them with the enrolled list.
  */
@@ -19,7 +19,7 @@ public interface Stays {
      * The requests window of a Term N+1 (spec §5.1).
      *
      * @param openedAt     when its next-Term Allocations were created (M2 ran), else null
-     * @param closedAt     when filing closed (M3 ran: Allocations still awaiting extension were cancelled)
+     * @param closedAt     when filing closed (M3 ran)
      * @param feesIssuedAt when a Manager issued the next-Term fees (M6); next-Term Beds are frozen from then on
      */
     record Window(long termId, String termName, String termCode, LocalDate stayStart, LocalDate checkInStart,
@@ -45,24 +45,8 @@ public interface Stays {
     /** Windows whose next-Term Allocations exist and whose Term has not started yet, the latest Term first. */
     List<Window> openWindows();
 
-    /**
-     * A next-Term Allocation (spec §4).
-     *
-     * @param state          {@code AWAITING_EXTENSION} (the current Term is the Stay's last) or {@code CONTINUING}
-     * @param feePaid        its next-Term room fee is paid
-     * @param committedTerms stay length of the Stay; {@code termsUsed} the Terms counted so far
-     */
-    record NextTerm(long allocationId, long termId, long studentId, long stayId, String state, boolean feePaid,
-            int committedTerms, int termsUsed) {
-
-        public boolean continuing() {
-            return state.equals("CONTINUING");
-        }
-
-        /** Terms left on the Stay after the current one. */
-        public int termsLeft() {
-            return Math.max(0, committedTerms - termsUsed);
-        }
+    /** A next-Term Allocation (spec §4), continuing; {@code feePaid} its next-Term room fee is paid. */
+    record NextTerm(long allocationId, long termId, long studentId, long stayId, boolean feePaid) {
     }
 
     /** The student's next-Term Allocation in the Term, empty without one. */
@@ -85,24 +69,9 @@ public interface Stays {
      *
      * @param status {@code ACTIVE} or {@code ENDED}
      */
-    record StayView(long id, long firstTermId, int committedTerms, int termsUsed, String status, Instant startedAt) {
+    record StayView(long id, long firstTermId, int termsUsed, String status, Instant startedAt) {
     }
 
     /** The student's active Stay, else the latest one. */
     Optional<StayView> stayOf(long studentId);
-
-    /** The most Terms a Stay may commit to (Admin › Stay and renewal). */
-    int maxStayTerms();
-
-    /**
-     * Adds Terms to the Stay of a next-Term Allocation; one awaiting extension becomes continuing (spec §6.10).
-     * Runs in the caller's transaction.
-     */
-    void extend(long allocationId, int extraTerms);
-
-    /**
-     * Ends the stay after the current Term: the next-Term Allocation is cancelled and its Bed is free for the next
-     * Term (spec §6.10). Runs in the caller's transaction. @return whether an Allocation was cancelled
-     */
-    boolean endAfterThisTerm(long allocationId);
 }

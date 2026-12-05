@@ -327,30 +327,21 @@ class ApplicationsIT {
     }
 
     /**
-     * TC-APP-023: The stay length (spec §6.6, D-13) is 1 to stay.max_terms, capped by the semesters the student has left
-     * (stay.program_semesters); it is kept on the Application and shown to the student and the back office; a student
-     * who already holds a Bed for the Term cannot apply (not a continuing resident).
+     * TC-APP-023: An Application has no stay length any more (spec 2026-12-05 R3): an older client's {@code stayTerms}
+     * is ignored and nothing shows one; a student who already holds a Bed for the Term cannot apply (not a continuing
+     * resident).
      */
     @Test
-    void stayTermsOnTheApplication() throws Exception {
-        String auth = bearer(mvc, student(41)); // semester 5 of 9: 5 Terms left
+    void noStayLengthAndNoSecondBed() throws Exception {
+        String auth = bearer(mvc, student(41));
         mvc.perform(get("/applications/eligibility").header(HttpHeaders.AUTHORIZATION, auth))
-                .andExpect(jsonPath("$.maxStayTerms").value(5));
+                .andExpect(jsonPath("$.maxStayTerms").doesNotExist());
         String base = flow.body("4-bed", "Basic", null);
-        flow.submit(auth, base.replaceFirst("\\{", "{\"stayTerms\":6,"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.details.fields.stayTerms").value("Choose from 1 to 5 Terms."));
-        String json = flow.submit(auth, base.replaceFirst("\\{", "{\"stayTerms\":4,")).andExpect(status().isOk())
+        String json = flow.submit(auth, base.replaceFirst("\\{", "{\"stayTerms\":6,")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         String id = com.jayway.jsonpath.JsonPath.read(json, "$.id");
         mvc.perform(get("/applications/" + id).header(HttpHeaders.AUTHORIZATION, auth))
-                .andExpect(jsonPath("$.stayTerms").value(4));
-        mvc.perform(get("/students/me/applications").header(HttpHeaders.AUTHORIZATION, auth))
-                .andExpect(jsonPath("$.items[0].stayTerms").value(4));
-        mvc.perform(get("/applications/" + id).header(HttpHeaders.AUTHORIZATION, bearer(mvc, TestAuth.MANAGER_A)))
-                .andExpect(jsonPath("$.stayTerms").value(4));
-        mvc.perform(get("/applications/eligibility").header(HttpHeaders.AUTHORIZATION, bearer(mvc, student(42))))
-                .andExpect(jsonPath("$.maxStayTerms").value(9));
+                .andExpect(jsonPath("$.stayTerms").doesNotExist());
 
         // A student who holds a Bed for the Term stays through requests, not a new Application.
         new StayFlow(mvc, jdbc, flow, flow.openTerm()).livesIn(43, "B-201", "A", true);

@@ -1,7 +1,7 @@
 /* Vietnamese texts shown only by the student portal (ADR-25, WEB-ADM-32); loaded when a student portal page opens. */
 export default {
   "Next term plan": "Kế hoạch học kỳ tiếp theo",
-  "Registration for the next term is not open yet. You will be notified when extension, room change, and swap requests become available before the current term ends.": "Chưa mở đợt đăng ký cho học kỳ tiếp theo. Bạn sẽ nhận được thông báo khi cổng đăng ký gia hạn, đổi phòng hoặc hoán đổi chỗ ở mở trước khi kết thúc học kỳ.",
+  "Registration for the next term is not open yet. You will be notified when room change and swap requests become available before the current term ends.": "Chưa mở đợt đăng ký cho học kỳ tiếp theo. Bạn sẽ nhận được thông báo khi có thể gửi yêu cầu đổi phòng hoặc đổi chéo trước khi học kỳ này kết thúc.",
   "View submitted requests": "Xem các yêu cầu đã gửi",
   "Room change info": "Thông tin đổi phòng",
   "Dormitory stay contract": "Hợp đồng lưu trú KTX",
@@ -501,7 +501,7 @@ export default {
   "Agreed": "Đã đồng ý",
   "Your bed next term": "Giường của bạn học kỳ sau",
   "This is the last term of your stay": "Đây là học kỳ cuối của hợp đồng ở",
-  "Terms left on your stay after this one: {n}": "Số học kỳ còn lại của hợp đồng ở sau học kỳ này: {n}",
+  "Your bed is kept for the next term. Pay the next-term fee when it is issued to keep it; unpaid, it is released and you check out when this term ends.": "Giường của bạn được giữ cho học kỳ sau. Hãy đóng phí học kỳ sau khi được phát hành để giữ giường; nếu không đóng, giường được trả lại và bạn trả phòng khi học kỳ này kết thúc.",
   "Requests for the next term are open until {date}.": "Nhận yêu cầu cho học kỳ sau đến {date}.",
   "Requests for the next term closed on {date}.": "Đã đóng nhận yêu cầu cho học kỳ sau ngày {date}.",
   "What do you want next term?": "Học kỳ sau bạn muốn thế nào?",

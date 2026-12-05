@@ -3,7 +3,6 @@ import { useNavigate, useParams } from 'react-router'
 import {
   ArrowRight,
   Bed,
-  CalendarRange,
   Check,
   Clock,
   CreditCard,
@@ -188,11 +187,6 @@ function RoomConfigurationCard({ app }) {
       label: t('Room tier'),
       value: app.roomClassName ? tr(app.roomClassName) : '—',
       badge: surchargePct != null ? `+${surchargePct}%` : null,
-    },
-    {
-      icon: CalendarRange,
-      label: t('Stay length'),
-      value: t(app.stayTerms === 1 ? '{n} term' : '{n} terms', { n: app.stayTerms ?? 1 }),
     },
     {
       icon: Users,

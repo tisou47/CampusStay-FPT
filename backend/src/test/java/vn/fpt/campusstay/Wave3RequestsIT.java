@@ -73,7 +73,7 @@ class Wave3RequestsIT {
      */
     @Test
     void temporaryBedReallyMovesTheStudent() throws Exception {
-        renewal.resident(3, "A-303", "A", 2);
+        renewal.resident(3, "A-303", "A");
         renewals.openDue();
         String code = roomChange(3);
         jdbc.sql("""
@@ -103,29 +103,11 @@ class Wave3RequestsIT {
     /** TC-REQ-401 (BE-OPS-12): a room change cannot be approved onto a Bed of the student's own Room. */
     @Test
     void roomChangeRefusesABedInTheSameRoom() throws Exception {
-        renewal.resident(5, "A-304", "A", 2);
+        renewal.resident(5, "A-304", "A");
         renewals.openDue();
         String code = roomChange(5);
         stay.postJson("/room-changes/" + code + "/decision", bearer(mvc, STAFF_A),
                 "{\"decision\":\"Approved\",\"bedId\":\"A-304-B\"}")
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SAME_ROOM"));
-    }
-
-    /** TC-REQ-402 (BE-OPS-17): approving an extension checks the maximum stay length again. */
-    @Test
-    void extensionApprovalRechecksTheMaximum() throws Exception {
-        renewal.resident(6, "A-305", "A", 1);
-        renewal.overdueUtility(6, 300_000);
-        renewals.openDue();
-        String pending = JsonPath.read(stay.postJson("/students/me/stay/extension", bearer(mvc, student(6)),
-                "{\"terms\":1}").andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
-        String max = jdbc.sql("SELECT value FROM cfg_parameter WHERE key = 'stay.max_terms'").query(String.class).single();
-        jdbc.sql("UPDATE cfg_parameter SET value = '1' WHERE key = 'stay.max_terms'").update();
-        try {
-            stay.postJson("/stay-requests/" + pending + "/decision", bearer(mvc, STAFF_A), "{\"decision\":\"Approved\"}")
-                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STAY_TOO_LONG"));
-        } finally {
-            jdbc.sql("UPDATE cfg_parameter SET value = :v WHERE key = 'stay.max_terms'").param("v", max).update();
-        }
     }
 }

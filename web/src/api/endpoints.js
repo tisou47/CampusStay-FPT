@@ -158,15 +158,6 @@ export const api = {
     addUpdate: (id, body) => http.post(`/maintenance-requests/${id}/updates`, body),
   },
   /* ---------------------------------------------------------------- Term transition (Change Spec v2 phase 6) */
-  /** Extension and end of stay (spec §6.10). */
-  stay: {
-    /** { terms, reason } → { id, status, automatic, note }. */
-    extend: (body) => http.post('/students/me/stay/extension', body),
-    /** { reason } → { id, status, automatic, note }: the Bed kept for the next Term is released. */
-    end: (body) => http.post('/students/me/stay/end', body),
-    requests: g('/stay-requests'),
-    decide: (id, body) => http.post(`/stay-requests/${id}/decision`, body),
-  },
   /** Every open next-Term request of a window, decided in bulk: { items: [{ kind, id }], decision, reason }. */
   nextTermRequests: {
     list: g('/next-term-requests'),

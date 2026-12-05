@@ -173,8 +173,8 @@ class MoneyAndBedIT {
      * follows; unpaid, the Bed is free. */
     @Test
     void feesIssuedAfterTheirDeadline() throws Exception {
-        renewal.resident(21, "A-105", "A", 2);
-        renewal.resident(34, "A-105", "B", 2);
+        renewal.resident(21, "A-105", "A");
+        renewal.resident(34, "A-105", "B");
         renewals.openDue();
         String manager = bearer(mvc, MANAGER_A);
         String staff = bearer(mvc, STAFF_A);
@@ -206,7 +206,7 @@ class MoneyAndBedIT {
     /** TC-REG-702 (R2): a continued resident, terminated and overdue, keeps the current Bed until the desk. */
     @Test
     void overdueTerminationOfAContinuedResident() throws Exception {
-        renewal.resident(22, "A-110", "A", 2);
+        renewal.resident(22, "A-110", "A");
         renewals.openDue();
         String manager = bearer(mvc, MANAGER_A);
         String staff = bearer(mvc, STAFF_A);
@@ -229,7 +229,7 @@ class MoneyAndBedIT {
      */
     @Test
     void claimedDebtNoLongerBlocksTheFee() throws Exception {
-        renewal.resident(23, "A-108", "A", 2);
+        renewal.resident(23, "A-108", "A");
         renewals.openDue();
         String manager = bearer(mvc, MANAGER_A);
         closeAndReconcile(manager, "SE190023");
@@ -249,7 +249,7 @@ class MoneyAndBedIT {
     /** TC-REG-704 (R3): a claim made before the deadline is not a debt while Managers are slow. */
     @Test
     void claimMadeInTimeIsNoDebt() throws Exception {
-        renewal.resident(30, "A-301", "A", 2);
+        renewal.resident(30, "A-301", "A");
         renewals.openDue();
         String manager = bearer(mvc, MANAGER_A);
         closeAndReconcile(manager, "SE190030");
@@ -267,7 +267,7 @@ class MoneyAndBedIT {
     /** TC-REG-705 (R3): after too many rejected claims only a Manager records the payment. */
     @Test
     void falseClaimsAreLimited() throws Exception {
-        renewal.resident(35, "A-208", "A", 1);
+        renewal.resident(35, "A-208", "A");
         renewal.overdueUtility(35, 250_000);
         String debt = "INV-TU-" + renewal.allocationOf(35, stay.termId());
         String s = bearer(mvc, StayFlow.student(35));
@@ -295,7 +295,7 @@ class MoneyAndBedIT {
     /** TC-REG-713 (R16): a transfer of another amount, or for a cancelled Invoice, never loses the student's money. */
     @Test
     void transfersOfAnotherAmount() throws Exception {
-        renewal.resident(38, "A-302", "A", 1);
+        renewal.resident(38, "A-302", "A");
         renewal.overdueUtility(38, 250_000);
         String debt = "INV-TU-" + renewal.allocationOf(38, stay.termId());
         transfer("confirm", debt, 200_000, "FT-1").andExpect(status().isConflict())
@@ -319,7 +319,7 @@ class MoneyAndBedIT {
     /** TC-REG-706 (R4): a next-Term fee confirmed after its Bed was released is refunded in full. */
     @Test
     void feeConfirmedAfterTheBedWasReleased() throws Exception {
-        renewal.resident(24, "A-109", "A", 2);
+        renewal.resident(24, "A-109", "A");
         renewals.openDue();
         String manager = bearer(mvc, MANAGER_A);
         closeAndReconcile(manager, "SE190024");
@@ -390,9 +390,9 @@ class MoneyAndBedIT {
     /** TC-REG-709 (R7): who becomes a resident after M2 and before M3 gets a next-Term Bed too, once. */
     @Test
     void residentAfterTheWindowOpened() throws Exception {
-        renewal.resident(26, "A-106", "A", 2);
+        renewal.resident(26, "A-106", "A");
         renewals.openDue();
-        renewal.resident(27, "A-106", "B", 2);
+        renewal.resident(27, "A-106", "B");
         assertThat(renewals.openDue()).isEqualTo(1);
         assertThat(renewals.openDue()).isZero();
         assertThat(active(27, next)).isEqualTo(1);
@@ -400,7 +400,7 @@ class MoneyAndBedIT {
         jdbc.sql("UPDATE asg_allocation SET status = 'CANCELLED', ended_at = now(), end_reason = 'END_OF_STAY' WHERE id = CAST(:id AS BIGINT)")
                 .param("id", id).update();
         assertThat(renewals.openDue()).isZero();
-        renewal.resident(40, "A-106", "C", 2);
+        renewal.resident(40, "A-106", "C");
         renewal.milestone("requests_close_at", "-1 minute");
         assertThat(renewals.openDue()).isZero();
     }
@@ -408,7 +408,7 @@ class MoneyAndBedIT {
     /** TC-REG-710 (R7): a termination cancelled after M2 gives the next-Term Bed. */
     @Test
     void terminationCancelledAfterTheWindowOpened() throws Exception {
-        renewal.resident(36, "A-209", "A", 2);
+        renewal.resident(36, "A-209", "A");
         String manager = bearer(mvc, MANAGER_A);
         String id = terminate(manager, 36);
         renewals.openDue();
@@ -421,7 +421,7 @@ class MoneyAndBedIT {
     /** TC-REG-711 (R6): a check-out refund waits for the Utility claim, and the debt is taken from it when rejected. */
     @Test
     void checkOutWithAWaitingUtilityClaim() throws Exception {
-        renewal.resident(28, "A-107", "A", 1);
+        renewal.resident(28, "A-107", "A");
         String alloc = renewal.allocationOf(28, stay.termId());
         jdbc.sql("""
                 INSERT INTO bil_invoice (code, term_id, student_id, allocation_id, building_id, type, title, amount,
@@ -452,7 +452,7 @@ class MoneyAndBedIT {
     /** TC-REG-712 (R10): nobody is checked in to a Bed somebody still lives in. */
     @Test
     void checkInWhileThePreviousOccupantIsStillThere() throws Exception {
-        renewal.resident(31, "A-205", "A", 1);
+        renewal.resident(31, "A-205", "A");
         jdbc.sql("""
                 INSERT INTO asg_allocation (term_id, student_id, bed_id, source, allocated_at)
                 SELECT :t, u.id, b.id, 'MANUAL', now() FROM auth_user u, inv_bed b JOIN inv_room r ON r.id = b.room_id

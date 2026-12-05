@@ -33,18 +33,15 @@ public class StudentRequestsService {
     private final MaintenanceRequests maintenance;
     private final RoomChangeService roomChanges;
     private final SwapService swaps;
-    private final StayRequestService stayRequests;
     private final Residences residences;
     private final TermCatalog terms;
 
     public StudentRequestsService(CurrentUser currentUser, MaintenanceRequests maintenance,
-            RoomChangeService roomChanges, SwapService swaps,
-            StayRequestService stayRequests, Residences residences, TermCatalog terms) {
+            RoomChangeService roomChanges, SwapService swaps, Residences residences, TermCatalog terms) {
         this.currentUser = currentUser;
         this.maintenance = maintenance;
         this.roomChanges = roomChanges;
         this.swaps = swaps;
-        this.stayRequests = stayRequests;
         this.residences = residences;
         this.terms = terms;
     }
@@ -67,7 +64,6 @@ public class StudentRequestsService {
         for (Long t : requestTerms) {
             changes.addAll(roomChanges.ofStudent(me, t));
             changes.addAll(swaps.ofStudent(me, t));
-            changes.addAll(stayRequests.ofStudent(me, t));
         }
         changes.sort(Comparator.comparing(RoomChangeService.StudentItem::submittedAt).reversed());
         List<?> all = k.equals("maintenance") ? repairs : changes;

@@ -119,7 +119,7 @@ class RequestRulesIT {
     }
 
     private String escalatedRoomChange(int n, String room) throws Exception {
-        renewal.resident(n, room, "A", 2);
+        renewal.resident(n, room, "A");
         renewals.openDue();
         String code = JsonPath.read(stay.postJson("/room-changes", bearer(mvc, student(n)),
                 "{\"kind\":\"same\",\"reason\":\"Health\"}").andExpect(status().isOk()).andReturn().getResponse()
@@ -249,8 +249,8 @@ class RequestRulesIT {
     /** TC-REQ-514: a swap invitation is answered once, in time, with an answer; a rejection without a reason says who. */
     @Test
     void swapAnswers() throws Exception {
-        renewal.resident(8, "A-401", "A", 2);
-        renewal.resident(9, "A-402", "A", 2);
+        renewal.resident(8, "A-401", "A");
+        renewal.resident(9, "A-402", "A");
         renewals.openDue();
         String from = bearer(mvc, student(8));
         String to = bearer(mvc, student(9));

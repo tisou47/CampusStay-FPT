@@ -4,7 +4,7 @@ method: GET
 url: '{{baseUrl}}/students/me/applications'
 order: 1000
 description: |-
-  `GET /students/me/applications?page&pageSize` → `{ items: [{ id, termName, roomTypeName, roomClassName, deposit, submittedAt, status, stayTerms, stayEnded }], total, activeTermName }` (`stayEnded`: Allocated, but its stay is over: it has no Allocation left that has not ended)
+  `GET /students/me/applications?page&pageSize` → `{ items: [{ id, termName, roomTypeName, roomClassName, deposit, submittedAt, status, stayEnded }], total, activeTermName }` (`stayEnded`: Allocated, but its stay is over: it has no Allocation left that has not ended)
 
   Contract: `tools/postman/api-contract.md` › Student › Applications
 queryParams:

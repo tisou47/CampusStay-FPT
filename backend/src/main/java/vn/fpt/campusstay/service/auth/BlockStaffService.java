@@ -109,8 +109,7 @@ public class BlockStaffService {
     private static final Map<String, String> TYPE_HANDLES = Map.of(StaffWorkload.MAINTENANCE, "MAINTENANCE",
             StaffWorkload.ROOM_CHANGE, "ROOM_CHANGES", StaffWorkload.INSPECTION, "INSPECTIONS");
     private static final Map<String, String[]> QUEUES = Map.of(
-            BlockQueues.SWAP_WAITING_STAFF, new String[] { "Swaps waiting for Staff", "/manager/room-changes/swaps" },
-            BlockQueues.NEXT_TERM_WAITING, new String[] { "Next-Term requests to decide", "/manager/next-term/requests" });
+            BlockQueues.SWAP_WAITING_STAFF, new String[] { "Swaps waiting for Staff", "/manager/room-changes/swaps" });
 
     private final JdbcClient jdbc;
     private final CurrentUser currentUser;

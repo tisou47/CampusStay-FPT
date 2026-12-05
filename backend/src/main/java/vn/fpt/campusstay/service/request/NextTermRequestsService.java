@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -35,7 +34,7 @@ public class NextTermRequestsService {
     /**
      * One open request.
      *
-     * @param kind    {@code room-change}, {@code swap} or {@code extension}
+     * @param kind    {@code room-change} or {@code swap}
      * @param student who asked
      */
     public record OpenItem(String kind, String id, String student, String studentCode, String summary, String status,
@@ -61,15 +60,13 @@ public class NextTermRequestsService {
     private final NextTermContext context;
     private final RoomChangeService roomChanges;
     private final SwapService swaps;
-    private final StayRequestService stayRequests;
     private final Lookups lookups;
     private final Clock clock;
 
     private final Messages messages;
 
     public NextTermRequestsService(CurrentUser currentUser, BlockScope blockScope, NextTermContext context,
-            RoomChangeService roomChanges, SwapService swaps,
-            StayRequestService stayRequests, Lookups lookups, Messages messages, Clock clock) {
+            RoomChangeService roomChanges, SwapService swaps, Lookups lookups, Messages messages, Clock clock) {
         this.messages = messages;
         this.lookups = lookups;
         this.currentUser = currentUser;
@@ -77,21 +74,20 @@ public class NextTermRequestsService {
         this.context = context;
         this.roomChanges = roomChanges;
         this.swaps = swaps;
-        this.stayRequests = stayRequests;
         this.clock = clock;
     }
 
     /** @param kind one of the kinds, blank = all; {@code termId} null = the latest open requests window */
     public OpenPage open(Long termId, String block, String kind) {
         currentUser.require(Permission.DECIDE_ROOM_CHANGES);
-        Set<Long> scope = blockScope.resolve(block).ids();
+        blockScope.resolve(block); // checks the Block is in the caller's scope
         long term = termId != null ? termId : context.current().map(Stays.Window::termId)
                 .orElseThrow(() -> ApiException.notFound("No requests window is open."));
         Stays.Window w = context.window(term).orElseThrow(() -> ApiException.notFound(
                 "This Term has no requests window: it has no renewal milestones."));
         String k = kind == null || kind.isBlank() ? null : kind.trim().toLowerCase(Locale.ROOT);
-        if (k != null && !List.of("room-change", "swap", "extension").contains(k)) {
-            throw FieldErrors.single("kind", "Choose room-change, swap or extension.");
+        if (k != null && !List.of("room-change", "swap").contains(k)) {
+            throw FieldErrors.single("kind", "Choose room-change or swap.");
         }
         List<OpenItem> items = new ArrayList<>();
         PageQuery all = PageQuery.of(1, 100);
@@ -116,11 +112,6 @@ public class NextTermRequestsService {
                                         + (i.b().name() == null ? "" : " (" + i.b().name() + ")")),
                         i.status(), i.agreedAt(), i.dueAt(), i.crossBlock())));
             }
-        }
-        if (k == null || k.equals("extension")) {
-            stayRequests.open(term, scope).forEach(i -> items.add(new OpenItem("extension", i.id(), i.studentName(),
-                    i.studentCode(), "+" + i.terms() + " · " + i.room(), i.status(), i.submittedAt(), i.dueAt(),
-                    false)));
         }
         items.sort(Comparator.comparing(OpenItem::submittedAt, Comparator.nullsLast(Comparator.naturalOrder())));
         return new OpenPage(items, items.size(), RoomChangeService.window(w));
@@ -169,8 +160,7 @@ public class NextTermRequestsService {
                         }
                     }
                     case "swap" -> swaps.decide(t.id(), d, why);
-                    case "extension" -> stayRequests.decide(t.id(), d, why);
-                    default -> throw FieldErrors.single("kind", "Choose room-change, swap or extension.");
+                    default -> throw FieldErrors.single("kind", "Choose room-change or swap.");
                 }
                 decided++;
             } catch (ApiException e) {
@@ -182,26 +172,24 @@ public class NextTermRequestsService {
     }
 
     /**
-     * A next-Term Allocation was cancelled (Assignment's transaction: end of stay, not extended, fee not paid, not
-     * enrolled, terminated): every open request made from it closes.
+     * A next-Term Allocation was cancelled (Assignment's transaction: checked out, fee not paid, not enrolled,
+     * terminated): every open request made from it closes.
      */
     @EventListener
     void on(NextTermAllocationCancelled e) {
         Instant now = Instant.now(clock);
         roomChanges.allocationCancelled(e.allocationId(), now);
         swaps.allocationCancelled(e.allocationId(), now);
-        stayRequests.allocationCancelled(e.allocationId(), now);
     }
 
     /**
      * Assignment moved an Allocation to another Bed (BE-2ND-06): the room changes and swaps filed from the old one
-     * close (their Bed is not that one any more); a stay request follows the stay to the new Allocation.
+     * close (their Bed is not that one any more).
      */
     @EventListener
     void on(AllocationMoved e) {
         Instant now = Instant.now(clock);
         roomChanges.allocationMoved(e.fromAllocationId(), now);
         swaps.allocationMoved(e.fromAllocationId(), now);
-        stayRequests.allocationMoved(e.fromAllocationId(), e.toAllocationId());
     }
 }

@@ -121,30 +121,30 @@ INSERT INTO demo_reserved SELECT student_id, code FROM demo_handover;
 -- In the check-in week (D) Term N is over: these Term N cases give way to the check-in of Term N+1 (demo_checkin).
 DELETE FROM demo_handover USING demo_t t WHERE t.stage = 'D';
 -- ---------- residents of Term N ----------
--- fate at the start of the requests window: CONTINUING (stay length left), LAST (last Term of the Stay), NONE.
+-- fate at the start of the requests window: CONTINUING (keeps the Bed) or NONE (leaving already).
 CREATE TEMP TABLE demo_res ON COMMIT DROP AS
-WITH scen (code, room, bed, scenario, committed, fate) AS (VALUES
-    ('SE210001', 'A-501', 'A', 'S08', 3, 'CONTINUING'),
-    ('SE210003', 'A-502', 'A', 'S09', 1, 'LAST'),
-    ('SE210002', 'E-501', 'A', 'S10', 1, 'LAST'),
-    ('SE210004', 'A-503', 'A', 'S11', 2, 'CONTINUING'),
-    ('SE210006', 'A-505', 'A', 'S12', 2, 'CONTINUING'),
-    ('SE210007', 'A-506', 'A', 'S13', 2, 'CONTINUING'),
-    ('SE210012', 'A-507', 'A', 'S14', 2, 'CONTINUING'),
-    ('SE210013', 'A-605', 'A', 'S14', 2, 'CONTINUING'),
-    ('SE210014', 'A-508', 'A', 'S15', 2, 'CONTINUING'),
-    ('SE210019', 'A-508', 'B', 'S15', 2, 'CONTINUING'),
-    ('SE210024', 'A-508', 'C', 'S15', 3, 'CONTINUING'),
-    ('SE210026', 'A-508', 'D', 'S15', 2, 'CONTINUING'),
-    ('SE200001', 'A-701', 'A', 'S19', 2, 'CONTINUING'),
-    ('SE200003', 'A-702', 'A', 'S20', 2, 'CONTINUING'),
-    ('SE200004', 'A-703', 'A', 'S21', 2, 'NONE'),
-    ('SE200005', 'A-704', 'A', 'S22', 2, 'CONTINUING'),
-    ('SE200007', 'A-705', 'A', 'S23', 2, 'CONTINUING'),
-    ('SE200009', 'A-801', 'A', 'S28', 2, 'CONTINUING'),
-    ('SE200010', 'A-802', 'A', 'S29', 2, 'CONTINUING')),
+WITH scen (code, room, bed, scenario, fate) AS (VALUES
+    ('SE210001', 'A-501', 'A', 'S08', 'CONTINUING'),
+    ('SE210003', 'A-502', 'A', 'S09', 'CONTINUING'),
+    ('SE210002', 'E-501', 'A', 'S10', 'CONTINUING'),
+    ('SE210004', 'A-503', 'A', 'S11', 'CONTINUING'),
+    ('SE210006', 'A-505', 'A', 'S12', 'CONTINUING'),
+    ('SE210007', 'A-506', 'A', 'S13', 'CONTINUING'),
+    ('SE210012', 'A-507', 'A', 'S14', 'CONTINUING'),
+    ('SE210013', 'A-605', 'A', 'S14', 'CONTINUING'),
+    ('SE210014', 'A-508', 'A', 'S15', 'CONTINUING'),
+    ('SE210019', 'A-508', 'B', 'S15', 'CONTINUING'),
+    ('SE210024', 'A-508', 'C', 'S15', 'CONTINUING'),
+    ('SE210026', 'A-508', 'D', 'S15', 'CONTINUING'),
+    ('SE200001', 'A-701', 'A', 'S19', 'CONTINUING'),
+    ('SE200003', 'A-702', 'A', 'S20', 'CONTINUING'),
+    ('SE200004', 'A-703', 'A', 'S21', 'NONE'),
+    ('SE200005', 'A-704', 'A', 'S22', 'CONTINUING'),
+    ('SE200007', 'A-705', 'A', 'S23', 'CONTINUING'),
+    ('SE200009', 'A-801', 'A', 'S28', 'CONTINUING'),
+    ('SE200010', 'A-802', 'A', 'S29', 'CONTINUING')),
 placed AS (
-    SELECT s.user_id AS student_id, b.id AS bed_id, sc.scenario, sc.committed, sc.fate
+    SELECT s.user_id AS student_id, b.id AS bed_id, sc.scenario, sc.fate
     FROM scen sc JOIN auth_student s ON s.student_code = sc.code
     JOIN inv_room r ON r.code = sc.room JOIN inv_bed b ON b.room_id = r.id AND b.label = sc.bed),
 beds AS (
@@ -160,39 +160,30 @@ students AS (
     WHERE u.demo AND u.status = 'ACTIVE' AND s.cohort <> 'K22'
       AND s.user_id NOT IN (SELECT student_id FROM demo_reserved)),
 bulk AS (
-    SELECT st.student_id, be.bed_id, NULL::text AS scenario,
-           1 + abs(hashtext('gia-han' || st.student_id)) % 3 AS committed
+    SELECT st.student_id, be.bed_id, NULL::text AS scenario
     FROM beds be JOIN students st ON st.gender = be.gender AND st.n = be.n),
 everyone AS (
-    SELECT student_id, bed_id, scenario, committed, fate FROM placed
+    SELECT student_id, bed_id, scenario, fate FROM placed
     UNION ALL
-    SELECT student_id, bed_id, scenario, committed, CASE WHEN committed = 1 THEN 'LAST' ELSE 'CONTINUING' END FROM bulk)
+    SELECT student_id, bed_id, scenario, 'CONTINUING' FROM bulk)
 SELECT e.student_id, s.student_code AS code, u.display_name AS name, s.gender, e.bed_id, b.label AS bed_label,
        r.id AS room_id, r.code AS room_code, r.building_id, bl.code AS block, r.room_type_id, r.room_class_id,
-       e.committed, e.fate, e.scenario, abs(hashtext('fate' || e.student_id)) % 100 AS h,
+       e.fate, e.scenario, abs(hashtext('fate' || e.student_id)) % 100 AS h,
        NULL::text AS x_state, NULL::text AS fee, NULL::text AS leave, NULL::bigint AS x_bed_id
 FROM everyone e JOIN auth_student s ON s.user_id = e.student_id JOIN auth_user u ON u.id = e.student_id
 JOIN inv_bed b ON b.id = e.bed_id JOIN inv_room r ON r.id = b.room_id JOIN inv_building bl ON bl.id = r.building_id;
 
 -- What the next-Term Allocation is at this stage:
---   AWAITING (A only), CONTINUING, NOT_EXTENDED (released at M3), END_OF_STAY (approved when filed), FEE_NOT_PAID
---   (from B, at M7).
-UPDATE demo_res r SET x_state = CASE
-    WHEN r.fate = 'NONE' THEN NULL
-    -- An end of stay is approved when it is filed (M2 + 6 hours), so from stage A on (StayRequestService.end).
-    WHEN r.scenario = 'S11' THEN 'END_OF_STAY'
-    WHEN t.stage = 'A' THEN CASE WHEN r.fate = 'LAST' THEN 'AWAITING' ELSE 'CONTINUING' END
-    WHEN r.fate = 'LAST' AND (r.scenario = 'S10' OR (r.scenario IS NULL AND r.h % 2 = 0)) THEN 'CONTINUING'
-    WHEN r.fate = 'LAST' THEN 'NOT_EXTENDED'
-    ELSE 'CONTINUING' END
-FROM demo_t t;
+--   CONTINUING, or FEE_NOT_PAID (from B, at M7). Nobody extends or ends the stay (spec 2026-12-05 R2, R3).
+UPDATE demo_res r SET x_state = CASE WHEN r.fate = 'NONE' THEN NULL ELSE 'CONTINUING' END;
 
 -- The next-Term fee (from B): PAID, CLAIMED (awaiting confirmation) or UNPAID. B is three days after M7: 80 % paid,
 -- 10 % claimed (a claim waiting keeps the Bed until a Manager decides), the rest released their Bed at M7; by C the
 -- claims were confirmed.
 UPDATE demo_res r SET fee = CASE
     WHEN r.scenario IN ('S08') THEN 'PAID'
-    WHEN r.scenario IN ('S19', 'S20', 'S22') THEN 'UNPAID'
+    -- S09 and S11 did not pay: they leave at M7 (the only way to leave at the end of a Term).
+    WHEN r.scenario IN ('S09', 'S11', 'S19', 'S20', 'S22') THEN 'UNPAID'
     WHEN r.scenario = 'S23' THEN 'CLAIMED'
     WHEN t.stage = 'B' AND r.h < 80 THEN 'PAID' WHEN t.stage = 'B' AND r.h < 90 THEN 'CLAIMED'
     WHEN t.stage IN ('C', 'D') AND r.h < 90 THEN 'PAID' ELSE 'UNPAID' END

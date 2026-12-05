@@ -21,11 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.event.NextTermAllocationCancelled;
-import vn.fpt.campusstay.exception.ApiException;
-import vn.fpt.campusstay.service.application.Applications;
 import vn.fpt.campusstay.service.billing.Billing;
 import vn.fpt.campusstay.service.inventory.Inventory;
-import vn.fpt.campusstay.service.setting.Parameters;
 import vn.fpt.campusstay.service.setting.TermCatalog;
 
 /**
@@ -39,19 +36,15 @@ class JdbcStays implements Stays {
     private final JdbcClient jdbc;
     private final TermCatalog terms;
     private final Inventory inventory;
-    private final Applications applications;
-    private final Parameters parameters;
     private final Billing billing;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    JdbcStays(JdbcClient jdbc, TermCatalog terms, Inventory inventory, Applications applications, Parameters parameters,
-            Billing billing, ApplicationEventPublisher events, Clock clock) {
+    JdbcStays(JdbcClient jdbc, TermCatalog terms, Inventory inventory, Billing billing, ApplicationEventPublisher events,
+            Clock clock) {
         this.jdbc = jdbc;
         this.terms = terms;
         this.inventory = inventory;
-        this.applications = applications;
-        this.parameters = parameters;
         this.billing = billing;
         this.events = events;
         this.clock = clock;
@@ -102,8 +95,7 @@ class JdbcStays implements Stays {
     // ---------------------------------------------------------------- next-Term Allocations
 
     private static final String NEXT_TERM = """
-            SELECT a.id, a.term_id, a.student_id, a.stay_id, a.renewal, a.fee_paid_at, s.committed_terms, s.terms_used
-            FROM asg_allocation a JOIN asg_stay s ON s.id = a.stay_id
+            SELECT a.id, a.term_id, a.student_id, a.stay_id, a.fee_paid_at FROM asg_allocation a
             WHERE a.status = 'ACTIVE' AND a.renewal IS NOT NULL
             """;
 
@@ -160,38 +152,11 @@ class JdbcStays implements Stays {
     @Transactional(readOnly = true)
     public Optional<StayView> stayOf(long studentId) {
         return jdbc.sql("""
-                SELECT id, first_term_id, committed_terms, terms_used, status, started_at FROM asg_stay
+                SELECT id, first_term_id, terms_used, status, started_at FROM asg_stay
                 WHERE student_id = :s ORDER BY (status = 'ACTIVE') DESC, started_at DESC LIMIT 1
                 """).param("s", studentId)
-                .query((rs, i) -> new StayView(rs.getLong("id"), rs.getLong("first_term_id"), rs.getInt("committed_terms"),
-                        rs.getInt("terms_used"), rs.getString("status"), at(rs, "started_at")))
+                .query((rs, i) -> new StayView(rs.getLong("id"), rs.getLong("first_term_id"), rs.getInt("terms_used"), rs.getString("status"), at(rs, "started_at")))
                 .optional();
-    }
-
-    @Override
-    public int maxStayTerms() {
-        return Math.max(1, parameters.intValue("stay.max_terms"));
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void extend(long allocationId, int extraTerms) {
-        NextTerm n = lockNextTerm(allocationId);
-        if (n.committedTerms() + extraTerms > maxStayTerms()) {
-            throw ApiException.conflict("STAY_TOO_LONG", "A stay can be at most " + maxStayTerms() + " Terms.");
-        }
-        jdbc.sql("UPDATE asg_stay SET committed_terms = committed_terms + :k, version = version + 1 WHERE id = :id")
-                .param("k", extraTerms).param("id", n.stayId()).update();
-        jdbc.sql("""
-                UPDATE asg_allocation SET renewal = 'CONTINUING', version = version + 1
-                WHERE id = :id AND renewal = 'AWAITING_EXTENSION'
-                """).param("id", allocationId).update();
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean endAfterThisTerm(long allocationId) {
-        return cancel(allocationId, "END_OF_STAY");
     }
 
     // ---------------------------------------------------------------- Assignment-internal steps
@@ -247,7 +212,7 @@ class JdbcStays implements Stays {
     }
 
     /**
-     * The Allocation's student became a resident: their Stay starts (stay length from the Application, 1 without one), or
+     * The Allocation's student became a resident: their Stay starts, or
      * the Allocation joins the Stay they already have. Runs in the caller's transaction.
      */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -265,12 +230,10 @@ class JdbcStays implements Stays {
         Long stay = jdbc.sql("SELECT id FROM asg_stay WHERE student_id = :s AND status = 'ACTIVE' FOR UPDATE")
                 .param("s", a.studentId()).query(Long.class).optional().orElse(null);
         if (stay == null) {
-            int committed = a.applicationId() == null ? 1
-                    : applications.find(a.applicationId()).map(Applications.Candidate::stayTerms).orElse(1);
             stay = jdbc.sql("""
-                    INSERT INTO asg_stay (student_id, first_term_id, last_term_id, committed_terms, terms_used, started_at)
-                    VALUES (:s, :t, :t, :committed, 1, :at) RETURNING id
-                    """).param("s", a.studentId()).param("t", a.termId()).param("committed", Math.max(1, committed))
+                    INSERT INTO asg_stay (student_id, first_term_id, last_term_id, terms_used, started_at)
+                    VALUES (:s, :t, :t, 1, :at) RETURNING id
+                    """).param("s", a.studentId()).param("t", a.termId())
                     .param("at", Timestamp.from(residentAt)).query(Long.class).single();
         }
         jdbc.sql("UPDATE asg_allocation SET stay_id = :stay WHERE id = :id").param("stay", stay).param("id", a.id())
@@ -283,7 +246,7 @@ class JdbcStays implements Stays {
         record Row(long termId, long stayId) {
         }
         jdbc.sql("""
-                UPDATE asg_allocation SET fee_paid_at = :paid, renewal = 'CONTINUING', version = version + 1
+                UPDATE asg_allocation SET fee_paid_at = :paid, version = version + 1
                 WHERE id = :id AND status = 'ACTIVE' AND renewal IS NOT NULL AND fee_paid_at IS NULL
                 RETURNING term_id, stay_id
                 """).param("paid", Timestamp.from(paidAt)).param("id", allocationId)
@@ -295,8 +258,8 @@ class JdbcStays implements Stays {
     }
 
     /**
-     * The student checked out (or was moved out) and holds no other Allocation: the Stay ends, completed when every
-     * committed Term was used, else ended early; a termination ends it as terminated.
+     * The student checked out (or was moved out) and holds no other Allocation: the Stay ends, completed; a
+     * termination ends it as terminated.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     void endIfLeft(long studentId, boolean terminated) {
@@ -307,8 +270,7 @@ class JdbcStays implements Stays {
         }
         jdbc.sql("""
                 UPDATE asg_stay SET status = 'ENDED', ended_at = :now, version = version + 1,
-                       end_kind = CASE WHEN :terminated THEN 'TERMINATED'
-                                       WHEN terms_used >= committed_terms THEN 'COMPLETED' ELSE 'ENDED_EARLY' END
+                       end_kind = CASE WHEN :terminated THEN 'TERMINATED' ELSE 'COMPLETED' END
                 WHERE student_id = :s AND status = 'ACTIVE'
                 """).param("now", Timestamp.from(Instant.now(clock))).param("terminated", terminated)
                 .param("s", studentId).update();
@@ -324,17 +286,9 @@ class JdbcStays implements Stays {
                 """).param("id", allocationId).query(Long.class).list();
     }
 
-    private NextTerm lockNextTerm(long allocationId) {
-        jdbc.sql("SELECT id FROM asg_allocation WHERE id = :id FOR UPDATE").param("id", allocationId)
-                .query(Long.class).optional();
-        return jdbc.sql(NEXT_TERM + " AND a.id = :id").param("id", allocationId).query(JdbcStays::nextTerm).optional()
-                .orElseThrow(() -> ApiException.conflict("NO_NEXT_TERM_BED", "This student has no Bed for the next Term."));
-    }
-
     private static NextTerm nextTerm(ResultSet rs, int i) throws SQLException {
         return new NextTerm(rs.getLong("id"), rs.getLong("term_id"), rs.getLong("student_id"), rs.getLong("stay_id"),
-                rs.getString("renewal"), rs.getTimestamp("fee_paid_at") != null, rs.getInt("committed_terms"),
-                rs.getInt("terms_used"));
+                rs.getTimestamp("fee_paid_at") != null);
     }
 
     private static Instant at(ResultSet rs, String column) throws SQLException {
