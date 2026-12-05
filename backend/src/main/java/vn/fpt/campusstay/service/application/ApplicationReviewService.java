@@ -88,7 +88,7 @@ public class ApplicationReviewService {
 
     /** The statuses the queue counts (it shows them all when no status is chosen, with Cancelled). */
     private static final List<String> COUNTED = List.of("SUBMITTED", "UNDER_REVIEW", "APPROVED", "ALLOCATED",
-            "WAITLISTED", "REJECTED", "EXPIRED", "FORFEITED");
+            "WAITLISTED", "NOT_PLACED", "REJECTED", "EXPIRED", "FORFEITED");
     private static final Set<String> REVIEWABLE = Set.of("SUBMITTED", "UNDER_REVIEW");
 
     private final JdbcClient jdbc;
@@ -306,7 +306,7 @@ public class ApplicationReviewService {
         List<Long> ids = jdbc.sql("""
                 SELECT id FROM app_application
                 WHERE student_id = :s AND term_id = :t AND status IN ('DRAFT', 'AWAITING_ROOMMATE', 'AWAITING_DEPOSIT',
-                      'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'WAITLISTED')
+                      'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'WAITLISTED', 'NOT_PLACED')
                 """).param("s", e.studentId()).param("t", e.termId()).query(Long.class).list();
         for (long id : ids) {
             applications.find(id, true).ifPresent(app -> decide(app, "REJECTED",

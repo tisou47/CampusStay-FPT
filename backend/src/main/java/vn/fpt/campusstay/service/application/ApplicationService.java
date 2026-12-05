@@ -260,19 +260,21 @@ public class ApplicationService {
             long roomClassId, long termPrice, BigDecimal surchargeRate, long deposit, String mode,
             Map<String, String> preferences, Map<String, String> contact, Instant depositDueAt, Long partnerId,
             int stayTerms) {
-        Timestamp now = Timestamp.from(Instant.now(clock));
+        Instant at = Instant.now(clock);
+        Timestamp now = Timestamp.from(at);
+        int round = term.round2ClosesAt() != null && !at.isBefore(term.resultsPublishedAt()) ? 2 : 1;
         return jdbc.sql("""
                 WITH next AS (SELECT nextval(pg_get_serial_sequence('app_application', 'id')) AS id)
                 INSERT INTO app_application (id, code, term_id, student_id, room_type_id, room_class_id, term_price,
                                              surcharge_rate, deposit_amount, status, roommate_mode, partner_application_id,
                                              roommate_preferences, contact, consent_matching, consent_rules, consented_at,
                                              deposit_due_at, created_at, updated_at, student_name, student_code, gender,
-                                             stay_terms)
+                                             stay_terms, round)
                 OVERRIDING SYSTEM VALUE
                 SELECT id, 'APP-' || :termCode || '-' || lpad(id::text, greatest(6, length(id::text)), '0'),
                        :term, :student, :type, :class, :price, :surcharge, :deposit, 'AWAITING_DEPOSIT', :mode, :partner,
                        CAST(:preferences AS jsonb), CAST(:contact AS jsonb), TRUE, TRUE, :now, :due, :now, :now,
-                       :studentName, :studentCode, :gender, :stayTerms
+                       :studentName, :studentCode, :gender, :stayTerms, :round
                 FROM next
                 RETURNING id, code
                 """)
@@ -294,6 +296,7 @@ public class ApplicationService {
                 .param("now", now)
                 .param("due", Timestamp.from(depositDueAt))
                 .param("stayTerms", stayTerms)
+                .param("round", round)
                 .query((rs, i) -> new NewApplication(rs.getLong("id"), rs.getString("code")))
                 .single();
     }

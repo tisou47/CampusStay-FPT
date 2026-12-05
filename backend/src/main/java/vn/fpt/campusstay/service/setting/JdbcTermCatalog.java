@@ -53,7 +53,9 @@ class JdbcTermCatalog implements TermCatalog {
         Long currentId = pickCurrent(rows, today);
         List<TermSummary> result = new ArrayList<>(rows.size());
         for (Row r : rows) {
-            boolean open = !now.isBefore(r.registrationOpensAt) && now.isBefore(r.registrationClosesAt);
+            // Round-2 registration runs from the Round-1 results deadline to its own close (spec 2026-12-04 §4).
+            boolean open = !now.isBefore(r.registrationOpensAt) && now.isBefore(r.registrationClosesAt)
+                    || r.round2ClosesAt != null && !now.isBefore(r.resultsPublishedAt) && now.isBefore(r.round2ClosesAt);
             result.add(new TermSummary(r.id, r.name, currentId != null && currentId == r.id, open, r.stayStart,
                     r.stayEnd, r.registrationOpensAt, r.registrationClosesAt, r.resultsPublishedAt, r.balanceDueAt,
                     r.checkInStart, r.checkInEnd, r.depositHours, r.code, r.roommateHours, r.round2ClosesAt, r.round2ResultsBy,

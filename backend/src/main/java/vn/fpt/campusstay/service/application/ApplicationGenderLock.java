@@ -20,7 +20,7 @@ class ApplicationGenderLock implements GenderLocks {
         return jdbc.sql("""
                 SELECT EXISTS (SELECT 1 FROM app_application WHERE student_id = :s
                                AND status IN ('DRAFT', 'AWAITING_ROOMMATE', 'AWAITING_DEPOSIT', 'SUBMITTED',
-                                              'UNDER_REVIEW', 'APPROVED', 'WAITLISTED'))
+                                              'UNDER_REVIEW', 'APPROVED', 'WAITLISTED', 'NOT_PLACED'))
                 """).param("s", studentId).query(Boolean.class).single();
     }
 }
