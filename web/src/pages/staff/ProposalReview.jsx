@@ -173,18 +173,18 @@ function ConflictPanel({ runId, applicationId, block, submitted, onResolved, onC
           <div className="flex flex-col gap-2 border-t border-line pt-3 text-sm text-fg-secondary">
             <p className="font-medium text-fg">{t('What the issues mean')}</p>
             <p>
-              <span className="font-medium text-fg">{t('No Bed')}</span> · {t('No free Bed of the type and class applied for: choose another class or type, or waitlist.')}
+              <span className="font-medium text-fg">{t('No Bed')}</span> · {t('No free Bed of the type and class applied for: choose another class or type, or leave the student out.')}
             </p>
             <p>
-              <span className="font-medium text-fg">{t('Partner not ready')}</span> · {t('The invited roommate has no Bed yet: keep the Bed, take a solo Bed, or waitlist.')}
+              <span className="font-medium text-fg">{t('Partner not ready')}</span> · {t('The invited roommate has no Bed yet: keep the Bed, take a solo Bed, or leave the student out.')}
             </p>
             <p>
-              <span className="font-medium text-fg">{t('Not eligible')}</span> · {t('The student no longer meets a rule: waitlist or fix the cause first.')}
+              <span className="font-medium text-fg">{t('Not eligible')}</span> · {t('The student no longer meets a rule: leave the student out or fix the cause first.')}
             </p>
             <p>
               <span className="font-medium text-fg">{t('Low fit')}</span> · {t('Information only: it never blocks the commit.')}
             </p>
-            <p>{t('Students left out are listed under Waitlisted. They get no Bed in this run: when the round is published they are Not placed after Round 1, or cancelled with the Deposit refunded after Round 2.')}</p>
+            <p>{t('Students left out are listed under Left out. They get no Bed in this run: when the round is published they are Not placed after Round 1, or cancelled with the Deposit refunded after Round 2.')}</p>
           </div>
         )}
       </div>
@@ -217,8 +217,8 @@ function ConflictPanel({ runId, applicationId, block, submitted, onResolved, onC
             <Button variant="primary" icon={Check} onClick={() => resolve.run({ optionKey: choice })} disabled={!choice || resolve.pending}>
               Apply
             </Button>
-            <Button tip="Leave this application without a bed for now. It can still get one in Round 2." onClick={() => resolve.run({ waitlist: true })} disabled={resolve.pending}>
-              Move to waitlist
+            <Button tip="Give this application no Bed in this run. After Round 1 the student is Not placed and may choose Round 2; after Round 2 the application is cancelled and the Deposit refunded." onClick={() => resolve.run({ waitlist: true })} disabled={resolve.pending}>
+              Leave out
             </Button>
           </div>
           <p className="flex items-center gap-1.5 text-sm text-fg-tertiary">
@@ -334,7 +334,7 @@ export default function ProposalReview() {
             })}
             {blocks.length > 0 && (
               <li className="mt-1 border-t border-line pt-1">
-                <BlockButton active={tab === 'waitlisted'} onClick={() => choose('waitlisted')} title={t('Waitlisted')} note={t('No bed of the chosen type')}>
+                <BlockButton active={tab === 'waitlisted'} onClick={() => choose('waitlisted')} title={t('Left out')} note={t('No bed of the chosen type')}>
                   <span className={cx('text-base font-semibold tabular', data?.waitlistedCount ? 'text-warning-fg' : 'text-fg-tertiary')}>{formatNumber(data?.waitlistedCount ?? 0)}</span>
                 </BlockButton>
               </li>
@@ -346,7 +346,7 @@ export default function ProposalReview() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <h2 className="mr-2 text-h3 font-semibold whitespace-nowrap text-fg">
-              {tab === 'waitlisted' ? t('Waitlisted') : tab ? t('Block {code}', { code: tab }) : ''}
+              {tab === 'waitlisted' ? t('Left out') : tab ? t('Block {code}', { code: tab }) : ''}
               {activeBlock && <span className="ml-2 text-sm font-normal text-fg-tertiary">{t('{n} students', { n: formatNumber(activeBlock.total) })}</span>}
             </h2>
             {tab !== 'waitlisted' &&
@@ -385,7 +385,7 @@ export default function ProposalReview() {
                 </tr>
               </THead>
               <TBody>
-                <TableStatus query={query} colSpan={3} emptyTitle="Nobody is waitlisted" />
+                <TableStatus query={query} colSpan={3} emptyTitle="Nobody is left out" />
                 {items.map((w) => (
                   <Tr key={w.applicationId}>
                     <Td>

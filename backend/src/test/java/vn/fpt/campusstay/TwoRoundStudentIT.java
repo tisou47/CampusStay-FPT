@@ -422,4 +422,15 @@ class TwoRoundStudentIT {
                 .andExpect(jsonPath("$.events[?(@.title == 'Round 2 results')]").isNotEmpty())
                 .andExpect(jsonPath("$.events[?(@.title == 'Assignment results')]").isEmpty());
     }
+
+    /** TC-RPT-022: the occupancy report counts Not-placed students with the waitlisted, and says what they do next. */
+    @Test
+    void occupancyCountsNotPlaced() throws Exception {
+        notPlaced(39);
+        mvc.perform(get("/reports/occupancy").param("termId", String.valueOf(termId))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(mvc, TestAuth.ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.waitlisted").value(1))
+                .andExpect(jsonPath("$.summary.waitlistNote").value("Not-placed students choose Round 2 or a refund."));
+    }
 }

@@ -943,5 +943,4 @@ export default {
   "No room for you in Round 1 yet": "Đợt 1 chưa xếp được phòng cho bạn",
   "Not placed in Round 1": "Không được xếp phòng ở đợt 1",
   "Could not move to Round 2": "Không chuyển được sang đợt 2",
-  "Not placed": "Chưa được xếp phòng",
 }
