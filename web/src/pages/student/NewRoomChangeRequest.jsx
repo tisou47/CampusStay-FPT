@@ -17,8 +17,10 @@ import { t, tr } from '@/i18n'
 // GET /room-changes/options → { currentRoom: { room, bed, roomTypeId, roomTypeName, roomClassId, roomClassName } (your Bed
 //   for the next Term), roomTypes: [{ id, name }], roomClasses: [{ id, name, surchargeRate }],
 //   prices: [{ roomTypeId, roomClassId, termPrice }] (the next Term's), window: { termId, termName, closesAt,
-//   decisionsDueAt } | null, reasons: [string], hasOpenRequest, canAsk, unavailable }
+//   decisionsDueAt } | null, reasons: [string], hasOpenRequest, canAsk, unavailable,
+//   myRequest: { id, kind, roomTypeId, reason, details } | null (your Submitted request while you can still change it) }
 // POST /room-changes { termId, kind, roomTypeId, roomClassId, reason, details } → { id }
+// PUT /room-changes/:id (same body) → { id }: before the request deadline (M3) you change your one request of the Term.
 // The change takes effect in the next Term: you keep living in your Room this Term and pay the next Term's price of
 // the new Bed with the next-Term fee. Nothing is charged or refunded now.
 
@@ -31,12 +33,15 @@ function Form({ opts }) {
   const navigate = useNavigate()
   const { notify } = useToast()
   const cur = opts.currentRoom
-  const [kind, setKind] = useState('same')
-  const [newType, setNewType] = useState(opts.roomTypes.find((type) => type.id !== cur.roomTypeId)?.id ?? cur.roomTypeId)
-  const [reason, setReason] = useState('')
-  const [details, setDetails] = useState('')
+  const mine = opts.myRequest
+  const [kind, setKind] = useState(mine?.kind === 'type' ? 'type' : 'same')
+  const [newType, setNewType] = useState(
+    mine?.kind === 'type' ? mine.roomTypeId : (opts.roomTypes.find((type) => type.id !== cur.roomTypeId)?.id ?? cur.roomTypeId),
+  )
+  const [reason, setReason] = useState(mine?.reason ?? '')
+  const [details, setDetails] = useState(mine?.details ?? '')
   const [understood, setUnderstood] = useState(false)
-  useUnsavedChanges(Boolean(reason || details.trim() || understood))
+  useUnsavedChanges(Boolean((!mine && (reason || details.trim())) || understood))
 
   const targetType = kind === 'type' ? newType : cur.roomTypeId
   // A room change keeps the room tier: only Managers set a room's tier per term.
@@ -47,11 +52,18 @@ function Form({ opts }) {
   const name = (list, id) => tr(list.find((x) => x.id === id)?.name) || '—'
 
   const submit = useMutation(
-    () => api.roomChanges.create({ termId: opts.window?.termId, kind, roomTypeId: targetType, roomClassId: targetClass, reason, details: details.trim() || undefined }),
+    () => {
+      const body = { termId: opts.window?.termId, kind, roomTypeId: targetType, roomClassId: targetClass, reason, details: details.trim() || undefined }
+      return mine ? api.roomChanges.update(mine.id, body) : api.roomChanges.create(body)
+    },
     {
-      invalidates: ['requests', 'home', 'allocation'],
+      invalidates: ['requests', 'home', 'allocation', 'room-change-options'],
       onSuccess: (r) => {
-        notify({ title: 'Room-change request submitted', message: t('{id} · it is approved only if a bed is free.', { id: r?.id ?? t('Your request') }) })
+        notify(
+          mine
+            ? { title: 'Room-change request updated', message: t('{id} is saved. You can change it until the request deadline.', { id: mine.id }) }
+            : { title: 'Room-change request submitted', message: t('{id} · it is approved only if a bed is free.', { id: r?.id ?? t('Your request') }) },
+        )
         allowLeave()
         navigate('/student/requests?tab=room-changes')
       },
@@ -68,7 +80,12 @@ function Form({ opts }) {
               {submit.error.message}
             </Alert>
           )}
-          {!opts.canAsk && (
+          {mine && (
+            <Alert type="info" title={t('You are changing {id}', { id: mine.id })}>
+              {t('You can change or cancel your request until {date}. Staff decide after that.', { date: formatDateTime(opts.window?.closesAt) })}
+            </Alert>
+          )}
+          {!opts.canAsk && !mine && (
             <Alert type="warning" title="You cannot ask now">
               {tr(opts.unavailable)}
             </Alert>
@@ -116,8 +133,8 @@ function Form({ opts }) {
           <Button size="lg" to="/student/requests?tab=room-changes">
             Cancel
           </Button>
-          <Button variant="primary" size="lg" onClick={() => submit.run()} disabled={!understood || !reason || !opts.canAsk || submit.pending}>
-            {submit.pending ? t('Submitting…') : t('Submit request')}
+          <Button variant="primary" size="lg" onClick={() => submit.run()} disabled={!understood || !reason || !(opts.canAsk || mine) || submit.pending}>
+            {submit.pending ? t('Submitting…') : t(mine ? 'Save changes' : 'Submit request')}
           </Button>
         </div>
       </Card>
@@ -136,7 +153,7 @@ function Form({ opts }) {
           <p className="text-sm text-fg-tertiary">{t('The price per bed in {term}. Nothing is charged or refunded now: the next-term fee is issued for the bed you hold next term.', { term: opts.window?.termName ?? t('the next term') })}</p>
         </Card>
         <Alert type="info" title="How room changes work" className="shrink-0">
-          {t('One open request at a time, until {date}. Staff decide by {due} and pick a free bed; you move at the start of the next term.', {
+          {t('One request per term, which you can change or cancel until {date}. Staff decide after that, by {due}, and pick a free bed; you move at the start of the next term.', {
             date: formatDateTime(opts.window?.closesAt),
             due: formatDateTime(opts.window?.decisionsDueAt),
           })}
