@@ -41,12 +41,18 @@ final class RegressionSupport {
         this.jdbc = jdbc;
         jdbc.sql("""
                 INSERT INTO cfg_term (code, name, status, stay_start, stay_end, registration_opens_at,
-                                      registration_closes_at, results_published_at, roommate_hours, deposit_hours,
-                                      balance_due_at, check_in_start, check_in_end, check_out_by, published_at)
+                                      registration_closes_at, results_published_at, round2_closes_at, round2_results_by,
+                                      roommate_hours, deposit_hours, balance_due_at, check_in_start, check_in_end,
+                                      check_out_by, published_at)
                 VALUES (:code, 'Test Term 2031', 'PUBLISHED', DATE '2031-01-06', DATE '2031-04-27',
-                        now() - interval '1 day', now() + interval '30 days', now() + interval '40 days', 48, 48,
-                        now() + interval '50 days', DATE '2031-01-02', DATE '2031-01-05', DATE '2031-04-28', now())
-                ON CONFLICT (code) DO NOTHING
+                        now() - interval '1 day', now() + interval '30 days', now() + interval '40 days',
+                        now() + interval '44 days', now() + interval '47 days', 48, 48, now() + interval '50 days',
+                        DATE '2031-01-02', DATE '2031-01-05', DATE '2031-04-28', now())
+                ON CONFLICT (code) DO UPDATE SET registration_opens_at = EXCLUDED.registration_opens_at,
+                    registration_closes_at = EXCLUDED.registration_closes_at,
+                    results_published_at = EXCLUDED.results_published_at, round2_closes_at = EXCLUDED.round2_closes_at,
+                    round2_results_by = EXCLUDED.round2_results_by, round1_published_at = NULL,
+                    round2_published_at = NULL
                 """).param("code", TERM_CODE).update();
         termId = jdbc.sql("SELECT id FROM cfg_term WHERE code = :c").param("c", TERM_CODE).query(Long.class).single();
     }
@@ -150,9 +156,18 @@ final class RegressionSupport {
         return out;
     }
 
+    /** Closes Round-1 registration (the assignment runs after it, spec 2026-12-04 §7) and starts a final run. */
     String startRun() throws Exception {
+        jdbc.sql("UPDATE cfg_term SET registration_closes_at = now() - interval '1 minute' WHERE id = :t")
+                .param("t", termId).update();
         return JsonPath.read(body(postJson("/assignment-runs", manager(), "{\"termId\":\"%d\"}".formatted(termId))
                 .andExpect(status().isOk())), "$.id");
+    }
+
+    /** A Manager publishes the round: held Beds become Allocations. */
+    void publish(int round) throws Exception {
+        postJson("/assignment-rounds/%d/%d/publish".formatted(termId, round), manager(), "{}")
+                .andExpect(status().isOk());
     }
 
     String report(int n, String urgency) throws Exception {

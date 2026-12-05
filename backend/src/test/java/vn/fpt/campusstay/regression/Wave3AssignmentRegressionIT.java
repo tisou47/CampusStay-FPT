@@ -112,9 +112,9 @@ class Wave3AssignmentRegressionIT {
         assertThat(damageInvoices(3)).as("C's DAMAGE Invoices after the second check-out").isEqualTo(1);
     }
 
-    /** TC-ASG-402 (BE-ASG-20): a student listed without a Block is waitlisted when the run's last Block is committed. */
+    /** TC-ASG-402 (BE-ASG-20): a student listed without a Block is Not placed when Round 1 is published. */
     @Test
-    void blocklessItemIsWaitlisted() throws Exception {
+    void blocklessItemIsNotPlaced() throws Exception {
         List<RegressionSupport.Applied> apps = r.approved("2-bed", "Basic", 6, 7);
         String run = r.startRun();
         long runId = Long.parseLong(run.substring("RUN-".length()));
@@ -123,8 +123,9 @@ class Wave3AssignmentRegressionIT {
                 WHERE run_id = :run AND application_id = (SELECT id FROM app_application WHERE code = :c)
                 """).param("run", runId).param("c", apps.get(1).id()).update();
         r.postJson("/assignment-runs/" + run + "/commit", r.manager(), "{\"block\":\"A\",\"reason\":\"Test\"}").andExpect(status().is2xxSuccessful());
+        r.publish(1);
         assertThat(jdbc.sql("SELECT status FROM app_application WHERE code = :c").param("c", apps.get(1).id())
-                .query(String.class).single()).isEqualTo("WAITLISTED");
+                .query(String.class).single()).isEqualTo("NOT_PLACED");
     }
 
     /** TC-ASG-403 (BE-ASG-13): the desk cannot record a late arrival past the last day the online request allows. */

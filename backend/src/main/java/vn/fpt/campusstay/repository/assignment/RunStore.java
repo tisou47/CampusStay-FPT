@@ -22,7 +22,8 @@ import org.springframework.stereotype.Component;
 public class RunStore {
 
     public record Run(long id, long termId, String kind, String status, int stage, long snapshotId, long startedBy,
-            Instant startedAt, Instant finishedAt, int input, int proposed, int waitlisted, BigDecimal averageFit) {
+            Instant startedAt, Instant finishedAt, int input, int proposed, int waitlisted, BigDecimal averageFit,
+            int round) {
 
         public String code() {
             return RunStore.code(id);
@@ -130,7 +131,8 @@ public class RunStore {
         return new Run(rs.getLong("id"), rs.getLong("term_id"), rs.getString("kind"), rs.getString("status"),
                 rs.getInt("stage"), rs.getLong("matching_snapshot_id"), rs.getLong("started_by"),
                 instant(rs, "started_at"), instant(rs, "finished_at"), rs.getInt("input_count"),
-                rs.getInt("proposed_count"), rs.getInt("waitlisted_count"), rs.getBigDecimal("average_fit"));
+                rs.getInt("proposed_count"), rs.getInt("waitlisted_count"), rs.getBigDecimal("average_fit"),
+                rs.getInt("round"));
     }
 
     private static Item item(ResultSet rs, int i) throws SQLException {

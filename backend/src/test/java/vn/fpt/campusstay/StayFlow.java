@@ -76,7 +76,7 @@ final class StayFlow {
 
     /**
      * Applies for the Room kind and pays the Deposit for each student; a Manager approves them, runs the
-     * assignment and commits Block A after moving every conflict to the waitlist (ADR-19).
+     * assignment of both rounds ({@link Rounds#assign}): every student a free Bed fits is Allocated.
      */
     List<Applied> runRound1(String roomType, String roomClass, int... students) throws Exception {
         String manager = bearer(mvc, MANAGER_A);
@@ -91,16 +91,7 @@ final class StayFlow {
         }
         postJson("/applications/bulk-review", manager, "{\"ids\":[" + String.join(",", ids) + "],\"decision\":\"Approved\"}")
                 .andExpect(status().isOk());
-        String run = JsonPath.read(postJson("/assignment-runs", manager, "{\"termId\":\"%d\"}".formatted(termId))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
-        String conflicts = mvc.perform(get("/assignment-runs/" + run + "/proposal?block=A&view=conflicts&pageSize=100")
-                .header(HttpHeaders.AUTHORIZATION, manager)).andReturn().getResponse().getContentAsString();
-        List<String> blocked = JsonPath.read(conflicts, "$.items[*].applicationId");
-        for (String id : blocked) {
-            postJson("/assignment-runs/" + run + "/conflicts/" + id + "/resolve", manager, "{\"waitlist\":true}")
-                    .andExpect(status().isOk());
-        }
-        postJson("/assignment-runs/" + run + "/commit", manager, "{\"block\":\"A\",\"reason\":\"Test\"}").andExpect(status().isNoContent());
+        Rounds.assign(mvc, jdbc, manager, termId);
         return applied;
     }
 }

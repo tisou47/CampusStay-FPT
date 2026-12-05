@@ -76,14 +76,16 @@ class JdbcBedOccupancy implements BedOccupancy {
         if (bedIds.isEmpty()) {
             return Set.of();
         }
-        return new HashSet<>(jdbc.sql("SELECT DISTINCT bed_id FROM asg_allocation WHERE status = 'ACTIVE' AND bed_id IN (:beds)")
+        return new HashSet<>(jdbc.sql("""
+                SELECT DISTINCT bed_id FROM asg_allocation WHERE status IN ('HELD', 'ACTIVE') AND bed_id IN (:beds)
+                """)
                 .param("beds", List.copyOf(bedIds))
                 .query(Long.class).list());
     }
 
     @Override
     public Set<Long> bedsInUse() {
-        return new HashSet<>(jdbc.sql("SELECT DISTINCT bed_id FROM asg_allocation WHERE status = 'ACTIVE'")
+        return new HashSet<>(jdbc.sql("SELECT DISTINCT bed_id FROM asg_allocation WHERE status IN ('HELD', 'ACTIVE')")
                 .query(Long.class).list());
     }
 
@@ -93,7 +95,8 @@ class JdbcBedOccupancy implements BedOccupancy {
             return Set.of();
         }
         Set<Long> result = new HashSet<>(jdbc.sql("""
-                SELECT bed_id FROM asg_allocation WHERE status = 'ACTIVE' AND term_id IN (:terms) AND bed_id IN (:beds)
+                SELECT bed_id FROM asg_allocation
+                WHERE status IN ('HELD', 'ACTIVE') AND term_id IN (:terms) AND bed_id IN (:beds)
                 UNION
                 """ + LIVE_RUN_BEDS + " AND i.bed_id IN (:beds)")
                 .param("terms", List.copyOf(termIds))

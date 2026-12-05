@@ -58,7 +58,7 @@ class EngineMatchingPreviewer implements MatchingPreviewer {
         TermSummary term = terms.openForRegistration()
                 .or(() -> terms.publishedTerms().stream().filter(TermSummary::current).findFirst())
                 .orElse(null);
-        List<Applications.Candidate> candidates = term == null ? List.of() : applications.approved(term.id());
+        List<Applications.Candidate> candidates = term == null ? List.of() : applications.approved(term.id(), 1);
         if (candidates.isEmpty()) {
             return new Preview(null, null, 0, "No Applications are approved yet, so the dry run had nobody to place.",
                     null, null, null, null, null);
@@ -109,7 +109,7 @@ class EngineMatchingPreviewer implements MatchingPreviewer {
     private List<AssignmentEngine.Placement> run(TermSummary term, Settings settings,
             List<AssignmentEngine.Applicant> applicants) {
         return engines.engine(term.id(), new AssignmentEngine.Settings(settings.order(), settings.weights(),
-                settings.boost()), null, null).run(applicants);
+                settings.boost()), null, null).runRound1(applicants);
     }
 
     private static Result result(List<AssignmentEngine.Placement> placements,

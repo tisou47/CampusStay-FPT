@@ -1238,8 +1238,14 @@ The Balance is due after Round 2 results come out. ⟶ Hạn tiền phòng còn 
 The Balance is due by the first Check-in day. ⟶ Hạn tiền phòng còn lại chậm nhất là ngày đầu nhận phòng.
 Results come out by the first Check-in day. ⟶ Kết quả được công bố chậm nhất là ngày đầu nhận phòng.
 The Check-out deadline is from the last day of the stay to {0} days after it. ⟶ Hạn trả phòng từ ngày cuối kỳ ở đến {0} ngày sau đó.
-Registration of {0} is still open. Commit after it closes, or give a reason. ⟶ {0} vẫn đang mở đăng ký. Hãy chốt sau khi đóng đăng ký, hoặc ghi lý do.
-{0} Applications of {1} wait for a Deposit or a decision. Settle them first, or give a reason. ⟶ {0} đơn của {1} còn chờ đóng cọc hoặc chờ duyệt. Hãy xử lý trước, hoặc ghi lý do.
+Set the Round 2 milestones of {0} before the assignment. ⟶ Hãy đặt các mốc vòng 2 của {0} trước khi xếp phòng.
+{0} has no Round 2. ⟶ {0} không có vòng 2.
+Publish Round 1 of {0} before running Round 2. ⟶ Hãy công bố kết quả vòng 1 của {0} trước khi chạy vòng 2.
+Commit every Block of {0} before publishing. ⟶ Hãy chốt mọi tòa của {0} trước khi công bố.
+Run and commit the assignment of Round {0} first. ⟶ Hãy chạy và chốt xếp phòng vòng {0} trước.
+Round {0} registration of {1} is open until {2}. Run the assignment after it closes. ⟶ Đăng ký vòng {0} của {1} còn mở đến {2}. Hãy chạy xếp phòng sau khi đóng đăng ký.
+Round {0} of {1} is already published. ⟶ Kết quả vòng {0} của {1} đã được công bố.
+Choose Round 1 or Round 2. ⟶ Hãy chọn vòng 1 hoặc vòng 2.
 An application changed a moment ago. Reload the page and try again. ⟶ Một đơn vừa thay đổi. Hãy tải lại trang và thử lại.
 
 # ---------- operations rules (plan 2026-12) ----------

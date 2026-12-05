@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { Check, ChevronRight, CircleCheck, Eye, Layers, Plus, Repeat2, SlidersHorizontal } from 'lucide-react'
+import { Check, ChevronRight, Eye, Layers, Plus, Repeat2, Send, SlidersHorizontal } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
 import { useScopeQuery, useSession } from '@/app/session'
@@ -13,7 +13,7 @@ import { Modal } from '@/components/ui/Overlay'
 import { Pagination } from '@/components/ui/Pagination'
 import { EmptyBlock, QueryState, TableStatus } from '@/components/ui/States'
 import { Table, TBody, THead, Td, Th, Tr, TwoLine } from '@/components/ui/Table'
-import { Tabs } from '@/components/ui/Tabs'
+import { Segmented, Tabs } from '@/components/ui/Tabs'
 import { InfoTip } from '@/components/ui/Tooltip'
 import { StatusTag, Tag } from '@/components/ui/Tag'
 import { cx } from '@/lib/cx'
@@ -21,13 +21,13 @@ import { formatDateTime, formatNumber, formatTime, formatVnd } from '@/lib/forma
 import { t, tr } from '@/i18n'
 import { useRoleBase } from '@/lib/useRoleBase'
 
-// SCR-ASG-10 Assignment Runs (Figma 35:1357), with the Round 2 tab (A-58).
+// SCR-ASG-10 Assignment Runs (Figma 35:1357), with the Results tab: rounds and their publication (A-84).
 // GET /assignment-runs?termId&block → {
 //   current: { id, kind, status, statusTone, stage, startedAt, finishedAt, startedBy, snapshot, input, proposed, conflicts, waitlisted, averageFit } | null,
 //   history: [{ id, kind, startedAt, startedBy, proposed, conflicts, waitlisted, status }],
 //   rules: { snapshot, groups: [{ title, items: [string] }] } }
-// POST /assignment-runs { termId, dryRun } → { id }
-// GET /round2?termId → { waitlisted, openOffers, freeBeds } · POST /round2/run { termId } → { offered, waitlisted, freeBeds }
+// POST /assignment-runs { termId, dryRun, round } → { id }
+// GET /assignment-rounds?termId → { items: [{ round, closesAt, deadline, publishedAt, runStatus }] } · POST /assignment-rounds/{termId}/{round}/publish
 // GET /round2/offers?termId&status&q&page&pageSize → { items, total, counts: { pending, accepted, declined, expired, withdrawn, noOffer } }
 
 const pipeline = ['Eligibility filter', 'Priority order', 'Constraint checks', 'Proposal', 'Manager review', 'Commit per block']
@@ -39,46 +39,72 @@ function signed(n) {
   return `${n > 0 ? '+' : '−'}${formatVnd(Math.abs(n))}`
 }
 
-/** Who Round 2 reached: the students with an offer and those still waiting for one (FR-APP-07, M8). */
-// One Round 2 figure: a compact box with the number over its label and why it matters.
-function Count({ label, value, note, tone }) {
+// One round of the Term: when its registration closes, its results deadline, its run and the button that publishes it.
+function RoundRow({ r, onPublish }) {
+  const now = Date.now()
+  const closed = r.closesAt && new Date(r.closesAt).getTime() <= now
+  const committed = r.runStatus === 'COMMITTED'
+  const late = !r.publishedAt && r.deadline && new Date(r.deadline).getTime() < now
+  const state = r.publishedAt
+    ? { tone: 'success', label: t('Published {date}', { date: formatDateTime(r.publishedAt) }) }
+    : !closed
+      ? { tone: 'neutral', label: t('Registration open') }
+      : committed
+        ? { tone: 'warning', label: t('Committed, not published') }
+        : r.runStatus
+          ? { tone: 'info', label: t('Run in review') }
+          : { tone: 'neutral', label: t('Not run yet') }
   return (
-    <div className="flex min-w-0 flex-col-reverse gap-0.5 rounded-lg bg-subtle px-3.5 py-3">
-      <dt className="flex flex-col">
-        <span className="truncate text-sm font-medium text-fg-secondary">{t(label)}</span>
-        <span className="truncate text-sm text-fg-tertiary" title={t(note)}>
-          {t(note)}
-        </span>
-      </dt>
-      <dd className={cx('text-h2 font-semibold tabular', tone === 'warning' ? 'text-warning-fg' : tone === 'success' ? 'text-success-fg' : 'text-fg')}>{formatNumber(value ?? 0)}</dd>
-    </div>
+    <Tr className="[&>td]:py-3">
+      <Td className="font-medium text-fg">{t('Round {n}', { n: r.round })}</Td>
+      <Td className="text-fg-secondary">{r.closesAt ? formatDateTime(r.closesAt) : '—'}</Td>
+      <Td className={late ? 'text-warning-fg' : 'text-fg-secondary'}>{r.deadline ? formatDateTime(r.deadline) : '—'}</Td>
+      <Td>
+        <Tag tone={state.tone}>{state.label}</Tag>
+      </Td>
+      <Td className="text-right">
+        {!r.publishedAt && (
+          <Button
+            size="sm"
+            variant={committed && closed ? 'primary' : undefined}
+            icon={Send}
+            disabled={!committed || !closed}
+            tip="Needs the round's registration closed and every block of its run committed."
+            onClick={() => onPublish(r)}
+          >
+            {t('Publish round {n}', { n: r.round })}
+          </Button>
+        )}
+      </Td>
+    </Tr>
   )
 }
 
-function Round2Tab({ term }) {
+/** The Term's rounds and their publication (spec 2026-12-04 §7.3), then the Round-2 offers made before it, if any. */
+function ResultsTab({ term }) {
   const { notify, notifyError } = useToast()
   const [status, setStatus] = useState('')
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
-  const [confirming, setConfirming] = useState(false)
-  const summary = useQuery(['round2', term?.id], ({ signal }) => api.assignment.round2(term?.id, { signal }), { enabled: Boolean(term) })
+  const [publishing, setPublishing] = useState(null) // the round to publish
+  const rounds = useQuery(['assignment-rounds', term?.id], ({ signal }) => api.assignment.rounds(term?.id, { signal }), { enabled: Boolean(term) })
   const filters = { termId: term?.id, status: status || undefined, q: q.trim() || undefined, page, pageSize }
   const offers = useQuery(['round2', 'offers', filters], ({ signal }) => api.assignment.round2Offers(filters, { signal }), { enabled: Boolean(term) })
-  const s = summary.data
   const c = offers.data?.counts
-  const run = useMutation(() => api.assignment.runRound2({ termId: term?.id }), {
-    invalidates: ['round2', 'assignment-runs', 'dashboard'],
-    onSuccess: (r) => {
-      setConfirming(false)
-      setStatus('Pending')
-      setPage(1)
+  const publish = useMutation((round) => api.assignment.publishRound(term?.id, round), {
+    invalidates: ['assignment-rounds', 'assignment-runs', 'dashboard'],
+    onSuccess: (r, round) => {
+      setPublishing(null)
       notify({
-        title: t('Round 2 offers sent to {n} students', { n: formatNumber(r.offered) }),
-        message: r.waitlisted ? t('{n} students are still waiting: no free bed fits them.', { n: formatNumber(r.waitlisted) }) : t('Every waitlisted student has an offer to answer.'),
+        title: t('Round {n} published', { n: round }),
+        message:
+          round === 1
+            ? t('{p} students got a room; {n} were not placed and choose Round 2 or a refund.', { p: formatNumber(r.placed), n: formatNumber(r.notPlaced) })
+            : t('{p} students got a room; {n} applications were cancelled with their deposit refunded.', { p: formatNumber(r.placed), n: formatNumber(r.cancelled) }),
       })
     },
-    onError: (e) => notifyError(e, 'Could not run Round 2'),
+    onError: (e) => notifyError(e, 'Could not publish the round'),
   })
   const tabs = [
     { key: '', label: 'All' },
@@ -89,43 +115,40 @@ function Round2Tab({ term }) {
     { key: 'Expired', label: 'Expired', count: c?.expired },
   ]
   const items = offers.data?.items ?? []
-
-  // Nothing to offer and nobody reached yet: the list would be empty, so the page says so instead.
+  // Offers come only from before the two rounds: the list shows while any exists.
   const reached = c ? Object.values(c).some(Boolean) : false
-  const idle = Boolean(s) && !s.waitlisted && !s.openOffers && !reached && !offers.loading
   const visibleTabs = tabs.filter((x) => x.key === '' || x.key === status || x.count)
 
   return (
     <>
-      {/* One card: where Round 2 stands, in four figures, and the button that sends it. */}
-      <Card className="flex shrink-0 flex-col gap-4">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 className="flex items-center gap-2 text-h3 font-semibold text-fg">
-              {t('Round 2 offers')}
-              <InfoTip label="Waitlisted students without an open offer get up to three held beds of other kinds, nearest price first, in partly filled rooms first. They choose one or decline on their offer page; an unanswered offer expires and the application is cancelled with its deposit refunded." />
-            </h2>
-            <p className="text-base text-fg-secondary">{t('Free beds of other kinds are offered to students left on the waitlist after Round 1.')}</p>
-          </div>
-          <Button tip="Offer the free beds to waitlisted students. Needs waitlisted students and free beds in this term." variant="primary" icon={Repeat2} disabled={!term || !s?.waitlisted || !s?.freeBeds || run.pending} onClick={() => setConfirming(true)}>
-            Send Round 2 offers
-          </Button>
+      <Card padding="none" className="flex shrink-0 flex-col overflow-hidden">
+        <div className="flex flex-col gap-1 px-5 pt-4 pb-3">
+          <h2 className="flex items-center gap-2 text-h3 font-semibold text-fg">
+            {t('Results')}
+            <InfoTip label="Students see nothing of a committed run until its round is published: then the placed get their room and balance, and the rest their outcome. Each round is published once." />
+          </h2>
+          <p className="text-base text-fg-secondary">{t('Publish a round once every block of its run is committed.')}</p>
         </div>
-        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Count label="Waitlisted without an offer" value={s?.waitlisted} note="Get options when you send Round 2" tone={s?.waitlisted ? 'warning' : undefined} />
-          <Count label="Offers waiting for an answer" value={s?.openOffers} note="Their beds are held until the offer expires" />
-          <Count label="Accepted" value={c?.accepted} note="Allocated, with a balance to pay" tone={c?.accepted ? 'success' : undefined} />
-          <Count label="Free beds" value={s?.freeBeds} note="Nobody holds them in this term" />
-        </dl>
+        <Table bare inset="lg" className="border-t border-line">
+          <THead>
+            <tr>
+              <Th className="w-28">Round</Th>
+              <Th>Registration closes</Th>
+              <Th>Results due</Th>
+              <Th>Status</Th>
+              <Th className="w-48" />
+            </tr>
+          </THead>
+          <TBody>
+            <TableStatus query={rounds} colSpan={5} rows={rounds.data?.items ?? []} emptyIcon={Layers} emptyTitle="No round in this term" />
+            {(rounds.data?.items ?? []).map((r) => (
+              <RoundRow key={r.round} r={r} onPublish={setPublishing} />
+            ))}
+          </TBody>
+        </Table>
       </Card>
 
-      {idle ? (
-        <Card className="flex min-h-0 flex-1 items-center justify-center">
-          <EmptyBlock icon={CircleCheck} title="Round 2 is not needed now">
-            {t('Nobody is on the waitlist: every approved application got a bed in Round 1. {n} beds are still free in this term.', { n: formatNumber(s.freeBeds) })}
-          </EmptyBlock>
-        </Card>
-      ) : (
+      {reached && (
         <Card padding="none" className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <div className="flex shrink-0 items-end justify-between gap-4 px-5 pt-2">
             <Tabs
@@ -159,7 +182,7 @@ function Round2Tab({ term }) {
               </tr>
             </THead>
             <TBody>
-              <TableStatus query={offers} colSpan={5} rows={items} emptyIcon={Repeat2} emptyTitle={status ? 'No student in this list' : 'Round 2 has not reached anyone yet'} />
+              <TableStatus query={offers} colSpan={5} rows={items} emptyIcon={Repeat2} emptyTitle="No student in this list" />
               {items.map((o) => (
                 <Tr key={o.id ?? o.applicationId} className="[&>td]:py-2.5 [&>td]:align-top">
                   <Td>
@@ -214,23 +237,22 @@ function Round2Tab({ term }) {
       )}
 
       <Modal
-        open={confirming}
-        onClose={() => setConfirming(false)}
-        title={t('Send Round 2 offers · {term}', { term: term?.name ?? '' })}
+        open={Boolean(publishing)}
+        onClose={() => setPublishing(null)}
+        title={t('Publish round {n} · {term}', { n: publishing?.round ?? '', term: term?.name ?? '' })}
         footer={
           <>
-            <Button onClick={() => setConfirming(false)}>Cancel</Button>
-            <Button variant="primary" icon={Repeat2} disabled={run.pending} onClick={() => run.run()}>
-              {run.pending ? t('Sending…') : t('Send offers')}
+            <Button onClick={() => setPublishing(null)}>Cancel</Button>
+            <Button variant="primary" icon={Send} disabled={publish.pending} onClick={() => publish.run(publishing.round)}>
+              {publish.pending ? t('Publishing…') : t('Publish')}
             </Button>
           </>
         }
       >
         <p className="text-base text-fg-secondary">
-          {t('{n} waitlisted students get held options among {beds} free beds. Each student is notified in the app and by email and answers before the offer expires.', {
-            n: formatNumber(s?.waitlisted ?? 0),
-            beds: formatNumber(s?.freeBeds ?? 0),
-          })}
+          {publishing?.round === 1
+            ? t('Placed students see their room and get their balance invoice. Students without a room are told they are not placed and choose Round 2 or a full deposit refund. This cannot be undone.')
+            : t('Placed students see their room and get their balance invoice. Applications still without a bed are cancelled and their deposits refunded in full after a Manager approves. This cannot be undone.')}
         </p>
       </Modal>
     </>
@@ -356,7 +378,7 @@ function CurrentRun({ run, base }) {
 
       {run.input === 0 && run.finishedAt && (
         <Note>
-          {t('Nothing to propose: no Approved application is waiting for a bed. Applications are placed by the run that was committed; students left without a bed are Waitlisted and reached by Round 2.')}
+          {t('Nothing to propose: no Approved application of this round is waiting for a bed. Students the committed run left out learn their outcome when the round is published.')}
         </Note>
       )}
 
@@ -379,7 +401,7 @@ function CurrentRun({ run, base }) {
         <ProgressBar value={proposed} max={input || 1} tone={attention ? 'warning' : 'success'} />
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
           <Figure label="Conflicts" value={run.conflicts} warn={run.conflicts > 0} note="need a manager decision" />
-          <Figure label="Waitlisted" value={run.waitlisted} warn={run.waitlisted > 0} note="no bed of the chosen type" />
+          <Figure label="Left out" value={run.waitlisted} warn={run.waitlisted > 0} note="told when the round is published" />
         </div>
       </div>
     </>
@@ -402,25 +424,30 @@ export default function AssignmentRuns() {
   const { term } = useSession()
   const { notify, notifyError } = useToast()
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'round2' ? 'round2' : 'runs'
+  const tab = params.get('tab') === 'results' ? 'results' : 'runs'
   const [starting, setStarting] = useState(null) // 'dry' | 'final'
+  const [round, setRound] = useState(null) // the round a run is for; null = the open one
   const query = useQuery(['assignment-runs', scope], ({ signal }) => api.assignment.runs(scope, { signal }))
-  const round2 = useQuery(['round2', term?.id], ({ signal }) => api.assignment.round2(term?.id, { signal }), { enabled: Boolean(term) })
-  const start = useMutation((dryRun) => api.assignment.start({ termId: term?.id, dryRun }), {
-    invalidates: ['assignment-runs', 'dashboard'],
+  const rounds = useQuery(['assignment-rounds', term?.id], ({ signal }) => api.assignment.rounds(term?.id, { signal }), { enabled: Boolean(term) })
+  const items = rounds.data?.items ?? []
+  // Round 1 until it is published, then Round 2.
+  const openRound = items.find((r) => r.round === 1)?.publishedAt && items.some((r) => r.round === 2) ? 2 : 1
+  const chosen = round ?? openRound
+  const toPublish = items.filter((r) => r.runStatus === 'COMMITTED' && !r.publishedAt).length
+  const start = useMutation((dryRun) => api.assignment.start({ termId: term?.id, dryRun, round: chosen }), {
+    invalidates: ['assignment-runs', 'assignment-rounds', 'dashboard'],
     onSuccess: (r, dryRun) => {
       setStarting(null)
       notify({ type: 'info', title: dryRun ? 'Dry run started' : 'Assignment run started', message: t('{id} is processing. Results appear here when it finishes.', { id: r?.id ?? t('The run') }) })
     },
     onError: (e) => notifyError(e, 'Could not start the run'),
   })
-  const waiting = round2.data ? round2.data.waitlisted + round2.data.openOffers : null
 
   return (
     <>
       <PageHeader
         title="Assignment"
-        tip="Managers resolve conflicts and commit per block; Round 2 then offers the free beds to waitlisted students."
+        tip="Each round runs after its registration closes; Managers resolve conflicts, commit per block, then publish the round's results."
         actions={
           tab === 'runs' && (
             <>
@@ -437,14 +464,14 @@ export default function AssignmentRuns() {
       <Tabs
         className="shrink-0"
         items={[
-          { key: 'runs', label: 'Round 1 · runs', count: query.data?.history?.length },
-          { key: 'round2', label: 'Round 2 · offers', count: waiting ?? undefined },
+          { key: 'runs', label: 'Runs', count: query.data?.history?.length },
+          { key: 'results', label: 'Results', count: toPublish || undefined },
         ]}
         value={tab}
-        onChange={(key) => setParams(key === 'round2' ? { tab: 'round2' } : {}, { replace: true })}
+        onChange={(key) => setParams(key === 'results' ? { tab: 'results' } : {}, { replace: true })}
       />
 
-      {tab === 'round2' ? <Round2Tab term={term} /> : <RunsTab query={query} base={base} />}
+      {tab === 'results' ? <ResultsTab term={term} /> : <RunsTab query={query} base={base} />}
 
       <Modal
         open={Boolean(starting)}
@@ -459,7 +486,18 @@ export default function AssignmentRuns() {
             </Button>
           </>
         }
-      />
+      >
+        {items.some((r) => r.round === 2) && (
+          <Segmented
+            options={[
+              { value: 1, label: t('Round 1') },
+              { value: 2, label: t('Round 2') },
+            ]}
+            value={chosen}
+            onChange={setRound}
+          />
+        )}
+      </Modal>
     </>
   )
 }

@@ -279,12 +279,18 @@ public class StudentAllocationService {
                 """).param("me", me).query(Long.class).optional()
                 .flatMap(terms::findPublished)
                 .or(terms::openForRegistration)
+                // Registration closed with no Bed yet (Not placed, waiting for Round 2): the Term of the Application.
+                .or(() -> terms.publishedTerms().stream().filter(t -> applications.live(me, t.id()).isPresent())
+                        .findFirst())
                 .or(() -> terms.publishedTerms().stream().filter(TermSummary::current).findFirst())
                 .orElse(null);
     }
 
     /** {@code UNDER_REVIEW} → {@code Under Review}: the contract labels are the words in title case. */
     private static String label(String status) {
+        if (status.equals("NOT_PLACED")) {
+            return "Not placed"; // the contract's label (V177), not title case
+        }
         return Arrays.stream(status.toLowerCase(Locale.ROOT).split("_"))
                 .map(w -> Character.toUpperCase(w.charAt(0)) + w.substring(1))
                 .collect(Collectors.joining(" "));

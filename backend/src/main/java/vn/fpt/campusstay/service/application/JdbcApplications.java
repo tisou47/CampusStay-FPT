@@ -35,9 +35,11 @@ class JdbcApplications implements Applications {
     private final JsonMapper json;
     private final ApplicationEventPublisher events;
     private final TermCatalog terms;
+    private final NoBedRefunds noBed;
 
     JdbcApplications(JdbcClient jdbc, ApplicationStore applications, JsonMapper json,
-            ApplicationEventPublisher events, TermCatalog terms) {
+            ApplicationEventPublisher events, TermCatalog terms, NoBedRefunds noBed) {
+        this.noBed = noBed;
         this.jdbc = jdbc;
         this.applications = applications;
         this.json = json;
@@ -47,10 +49,11 @@ class JdbcApplications implements Applications {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Candidate> approved(long termId) {
+    public List<Candidate> approved(long termId, int round) {
         List<Long> ids = jdbc.sql("""
-                SELECT id FROM app_application WHERE term_id = :term AND status = 'APPROVED' ORDER BY id
-                """).param("term", termId).query(Long.class).list();
+                SELECT id FROM app_application WHERE term_id = :term AND status = 'APPROVED' AND round = :round
+                ORDER BY id
+                """).param("term", termId).param("round", round).query(Long.class).list();
         return applications.findAll(ids).stream().map(this::candidate).toList();
     }
 
@@ -184,6 +187,20 @@ class JdbcApplications implements Applications {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public void notPlaced(long applicationId, String reason) {
+        if (applications.transition(applicationId, Set.of("APPROVED"), "NOT_PLACED")) {
+            applications.event(applicationId, "NOT_PLACED", "Not placed", reason, null);
+        }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long cancelNoBed(long applicationId, String text) {
+        return noBed.cancel(applicationId, Set.of("APPROVED"), text);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void notEnrolled(long applicationId, String note) {
         if (applications.reject(applicationId, Set.of("ALLOCATED"), "Not enrolled: " + note)) {
             applications.event(applicationId, "REJECTED", "Not enrolled", note, null);
@@ -196,6 +213,6 @@ class JdbcApplications implements Applications {
                 });
         return new Candidate(a.id(), a.code(), a.termId(), a.studentId(), a.studentName(), a.studentCode(), a.gender(),
                 a.roomTypeId(), a.roomClassId(), a.termPrice(), a.depositAmount(), a.partnerApplicationId(), preferences,
-                a.submittedAt(), a.status(), a.stayTerms());
+                a.submittedAt(), a.status(), a.stayTerms(), a.round(), a.fromRound1());
     }
 }

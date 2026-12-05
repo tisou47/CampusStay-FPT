@@ -240,10 +240,10 @@ export const api = {
     resolveConflict: (runId, applicationId, body) => http.post(`/assignment-runs/${runId}/conflicts/${applicationId}/resolve`, body),
     /** A Manager commits a Block: { block }. Allocations, Balance Invoices and notifications follow at once (ADR-19, C-38). */
     commit: (runId, body) => http.post(`/assignment-runs/${runId}/commit`, body),
-    /** Round 2 of a Term (FR-APP-07): { termId, waitlisted, openOffers, freeBeds }. */
-    round2: (termId, opts) => http.get('/round2', { termId }, opts),
-    /** A Manager offers the free Beds to the waitlisted students: { termId } → { offered, waitlisted, freeBeds }. */
-    runRound2: (body) => http.post('/round2/run', body),
+    /** The Term's rounds (A-84): { items: [{ round, closesAt, deadline, publishedAt, runStatus }] }. */
+    rounds: (termId, opts) => http.get('/assignment-rounds', { termId }, opts),
+    /** A Manager publishes a round (A-84) → { placed, notPlaced, cancelled, late }. */
+    publishRound: (termId, round) => http.post(`/assignment-rounds/${termId}/${round}/publish`, {}),
     /**
      * Who Round 2 reached (A-58): { termId, status (Pending, Accepted, Declined, Expired, Withdrawn, No offer), q, page,
      * pageSize } → { items: [{ id, applicationId, studentName, studentCode, requested, status, offeredAt, expiresAt,
