@@ -264,6 +264,135 @@ class MeterIT {
                 .andExpect(jsonPath("$.items[0].closed").value(true));
     }
 
+    /** Residents of the Room lived there since the start of this month. */
+    private void sinceMonthStart(int... students) {
+        for (int n : students) {
+            jdbc.sql("""
+                    UPDATE asg_allocation
+                    SET resident_at = date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh',
+                        allocated_at = date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+                    WHERE student_id = (SELECT id FROM auth_user WHERE email = :e)
+                    """).param("e", StayFlow.student(n)).update();
+        }
+    }
+
+    /** Checks the student out at the desk with the Room's final readings; returns their Utility share. */
+    private long checkOutShare(String staff, int student, String readings) throws Exception {
+        long allocation = jdbc.sql("""
+                SELECT a.id FROM asg_allocation a JOIN auth_user u ON u.id = a.student_id
+                WHERE u.email = :e AND a.term_id = :t
+                """).param("e", StayFlow.student(student)).param("t", stay.termId()).query(Long.class).single();
+        stay.postJson("/check-out/" + allocation, staff, "{" + readings + ",\"conditionGood\":true,\"draft\":false}")
+                .andExpect(status().isOk());
+        return jdbc.sql("SELECT utility_share FROM asg_check_out WHERE allocation_id = :a").param("a", allocation)
+                .query(Long.class).single();
+    }
+
+    /**
+     * TC-BIL-629: a leaver pays their share of the Room's Utility since the last monthly reading, also when a reading
+     * was taken in between (another resident's check-in or check-out); the month's close does not bill them again.
+     */
+    @Test
+    void checkOutShareCoversTheMonthAcrossReadings() throws Exception {
+        residentsWithLastMonth("A", "A-106", 9, 10);
+        residentsWithLastMonth("A", "A-107", 11, 12);
+        sinceMonthStart(9, 10, 11, 12);
+        // A-106 had a reading in between (a resident change); A-107 had none. Both used 100 kWh and 5 m³.
+        jdbc.sql("""
+                INSERT INTO bil_meter_cut (room_id, cut_date, electricity, water, reason)
+                SELECT id, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, 1050, 42, 'CHECK_IN' FROM inv_room WHERE code = 'A-106'
+                """).update();
+        String staff = bearer(mvc, STAFF_A2);
+        long withReading = checkOutShare(staff, 9, "\"electricity\":1100,\"water\":45");
+        long without = checkOutShare(staff, 11, "\"electricity\":1100,\"water\":45");
+        assertThat(without).isPositive();
+        assertThat(withReading).isEqualTo(without);
+    }
+
+    /**
+     * TC-BIL-630: the Room's consumption is split among everyone living in it, whatever Term their Allocation is of (a
+     * leaver still in the Room after the next Term's residents moved in does not pay theirs).
+     */
+    @Test
+    void checkOutShareCountsResidentsOfEveryTerm() throws Exception {
+        residentsWithLastMonth("A", "A-108", 13, 14);
+        residentsWithLastMonth("A", "A-109", 15, 16);
+        sinceMonthStart(13, 14, 15, 16);
+        // Student 14 lives in A-108 on an Allocation of another Term (e.g. the next Term's, after its check-in opened).
+        jdbc.sql("""
+                UPDATE asg_allocation SET term_id = (SELECT min(id) FROM cfg_term WHERE id <> :t)
+                WHERE term_id = :t AND student_id = (SELECT id FROM auth_user WHERE email = :e)
+                """).param("t", stay.termId()).param("e", StayFlow.student(14)).update();
+        String staff = bearer(mvc, STAFF_A2);
+        long otherTerm = checkOutShare(staff, 13, "\"electricity\":1100,\"water\":45");
+        long sameTerm = checkOutShare(staff, 15, "\"electricity\":1100,\"water\":45");
+        assertThat(sameTerm).isPositive();
+        assertThat(otherTerm).isEqualTo(sameTerm);
+    }
+
+    /** A month {@code back} months ago in the Block, closed or not; returns its id. */
+    private long pastPeriod(String block, int back, boolean closed) {
+        LocalDate start = LocalDate.now(TimeConfig.CAMPUS_ZONE).withDayOfMonth(1).minusMonths(back);
+        jdbc.sql("""
+                INSERT INTO bil_meter_period (building_id, label, period_start, period_end, due_at, closed_at)
+                SELECT id, :label, :start, :end, now(), CASE WHEN :closed THEN now() END FROM inv_building WHERE code = :block
+                ON CONFLICT (building_id, period_start) DO NOTHING
+                """).param("block", block).param("label", "%02d/%d".formatted(start.getMonthValue(), start.getYear()))
+                .param("start", start).param("end", start.withDayOfMonth(start.lengthOfMonth())).param("closed", closed)
+                .update();
+        return jdbc.sql("""
+                SELECT p.id FROM bil_meter_period p JOIN inv_building b ON b.id = p.building_id
+                WHERE b.code = :block AND p.period_start = :start
+                """).param("block", block).param("start", start).query(Long.class).single();
+    }
+
+    private void pastReading(long period, String room, int e0, int e1, int w0, int w1) {
+        jdbc.sql("""
+                INSERT INTO bil_meter_reading (period_id, room_id, electricity_prev, electricity_curr, water_prev,
+                                               water_curr, status)
+                SELECT :p, id, :e0, :e1, :w0, :w1, 'CONFIRMED' FROM inv_room WHERE code = :room
+                ON CONFLICT (period_id, room_id) DO UPDATE SET electricity_prev = EXCLUDED.electricity_prev,
+                    electricity_curr = EXCLUDED.electricity_curr, water_prev = EXCLUDED.water_prev,
+                    water_curr = EXCLUDED.water_curr, status = EXCLUDED.status
+                """).param("p", period).param("room", room).param("e0", e0).param("e1", e1).param("w0", w0)
+                .param("w1", w1).update();
+    }
+
+    /**
+     * TC-BIL-632: a check-out before the last month is closed also pays that month (the close then skips the leaver),
+     * so the month is billed once and not lost.
+     */
+    @Test
+    void checkOutBeforeLastMonthIsClosedCoversItOnce() throws Exception {
+        long openA = pastPeriod("A", 2, false);
+        pastReading(pastPeriod("A", 3, true), "A-110", 900, 1000, 30, 40);
+        pastReading(openA, "A-110", 1000, 1100, 40, 45);
+        stay.livesIn(17, "A-110", "A", true);
+        stay.livesIn(18, "A-110", "B", true);
+        for (int n : new int[] { 17, 18 }) {
+            jdbc.sql("""
+                    UPDATE asg_allocation
+                    SET resident_at = (date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') - interval '3 months')
+                                      AT TIME ZONE 'Asia/Ho_Chi_Minh',
+                        allocated_at = (date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') - interval '3 months')
+                                      AT TIME ZONE 'Asia/Ho_Chi_Minh'
+                    WHERE student_id = (SELECT id FROM auth_user WHERE email = :e)
+                    """).param("e", StayFlow.student(n)).update();
+        }
+        long open = checkOutShare(bearer(mvc, STAFF_A2), 17, "\"electricity\":1150,\"water\":47");
+        // 1000 → 1150 kWh and 40 → 47 m³ since the end of the closed month: (525,000 + 105,000) ÷ 2 residents.
+        assertThat(open).isEqualTo(315_000);
+
+        mvc.perform(post("/meter-periods/" + openA + "/close").header(HttpHeaders.AUTHORIZATION, bearer(mvc, STAFF_A2)))
+                .andExpect(status().isOk());
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM bil_invoice
+                WHERE type = 'UTILITY' AND student_id = (SELECT id FROM auth_user WHERE email = :e)
+                """).param("e", StayFlow.student(17)).query(Long.class).single()).isZero();
+        // The roommates still live there: this month's reading, so the other tests can close the current month.
+        pastReading(pastPeriod("A", 0, false), "A-110", 1150, 1150, 47, 47);
+    }
+
     /** TC-BIL-615: residents pay only above their free allowance, and the Room's detail states the allowance. */
     @Test
     void sharesAreChargedAboveTheFreeAllowance() throws Exception {

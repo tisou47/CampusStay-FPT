@@ -600,16 +600,7 @@ public class DeskService {
     private Billing.SettlementRequest request(Placed p, Reading reading, long damage) {
         return new Billing.SettlementRequest(p.alloc().termId(), p.alloc().studentId(), p.alloc().id(),
                 stays.allocationsOfStay(p.alloc().id()), p.bed().roomId(), p.bed().roomCode(), p.bed().buildingId(),
-                reading == null ? null : reading.electricity(), reading == null ? null : reading.water(), damage,
-                residents(p.bed().roomId(), p.alloc().termId()));
-    }
-
-    private int residents(long roomId, long termId) {
-        List<Long> beds = inventory.bedsOfRoom(roomId).stream().map(Inventory.BedSlot::bedId).toList();
-        return beds.isEmpty() ? 1 : Math.max(1, jdbc.sql("""
-                SELECT count(*) FROM asg_allocation
-                WHERE term_id = :term AND status = 'ACTIVE' AND resident_at IS NOT NULL AND bed_id IN (:beds)
-                """).param("term", termId).param("beds", beds).query(Integer.class).single());
+                reading == null ? null : reading.electricity(), reading == null ? null : reading.water(), damage);
     }
 
     /** A resident's or a checked-out Allocation in the user's scope. */
