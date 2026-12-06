@@ -102,6 +102,7 @@ const _labels = {
   'Utility Deposit (held until check-out)': 'Cọc điện nước (giữ đến khi trả phòng)',
   'Next-Term fee': 'Phí học kỳ sau',
   'Next-Term fee not paid': 'Chưa thanh toán phí học kỳ sau',
+  'Overdue Invoice not paid': 'Chưa thanh toán hóa đơn quá hạn',
   'End of stay': 'Kết thúc hợp đồng ở',
   'Room change': 'Đổi phòng',
   'Basic': 'Cơ bản',

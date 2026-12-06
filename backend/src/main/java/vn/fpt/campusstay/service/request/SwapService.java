@@ -33,7 +33,6 @@ import vn.fpt.campusstay.service.billing.Billing;
 import vn.fpt.campusstay.service.setting.FeePolicy;
 import vn.fpt.campusstay.service.setting.TermCatalog;
 import vn.fpt.campusstay.dto.setting.TermSummary;
-import vn.fpt.campusstay.service.setting.UtilityPolicy;
 import vn.fpt.campusstay.event.SwapDecided;
 import vn.fpt.campusstay.event.SwapInvited;
 import vn.fpt.campusstay.common.audit.AuditLog;
@@ -110,7 +109,6 @@ public class SwapService {
     private final BlockScope blockScope;
     private final TermCatalog terms;
     private final FeePolicy fees;
-    private final UtilityPolicy utility;
     private final Moves moves;
     private final Stays stays;
     private final UserDirectory users;
@@ -122,7 +120,7 @@ public class SwapService {
     private final Clock clock;
 
     public SwapService(JdbcClient jdbc, CurrentUser currentUser, BlockScope blockScope, TermCatalog terms,
-            FeePolicy fees, UtilityPolicy utility, Moves moves, Stays stays,
+            FeePolicy fees, Moves moves, Stays stays,
             UserDirectory users, Billing billing, NextTermContext context, RoomChangeService roomChanges,
             ApplicationEventPublisher events, AuditLog audit, Clock clock) {
         this.jdbc = jdbc;
@@ -130,7 +128,6 @@ public class SwapService {
         this.blockScope = blockScope;
         this.terms = terms;
         this.fees = fees;
-        this.utility = utility;
         this.moves = moves;
         this.stays = stays;
         this.users = users;
@@ -493,7 +490,7 @@ public class SwapService {
     }
 
     private Swap invite(AuthenticatedUser me, NextTermContext.Filing filing, Moves.Placement other, String reason) {
-        if (utility.blockChangesWhenOverdue() && billing.hasOverdueInvoice(me.userId())) {
+        if (billing.hasOverdueInvoice(me.userId())) { // debt always blocks (spec 2026-12-06 R10)
             throw ApiException.conflict("OVERDUE_INVOICE", "Pay your overdue Invoice before you ask for a swap.");
         }
         Moves.Placement mine = filing.placement();

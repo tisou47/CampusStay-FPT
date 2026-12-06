@@ -88,6 +88,7 @@ public class RenewalService {
         ENDINGS.put("FEE_NOT_PAID", "Next-Term fee not paid");
         ENDINGS.put("NOT_ENROLLED", "Not enrolled");
         ENDINGS.put("TERMINATED", "Terminated");
+        ENDINGS.put("DEBT", "Overdue Invoice not paid");
     }
 
     private final JdbcClient jdbc;

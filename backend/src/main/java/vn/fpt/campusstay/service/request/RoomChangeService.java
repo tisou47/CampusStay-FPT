@@ -43,7 +43,6 @@ import vn.fpt.campusstay.service.setting.Catalog;
 import vn.fpt.campusstay.service.setting.FeePolicy;
 import vn.fpt.campusstay.service.setting.Lookups;
 import vn.fpt.campusstay.service.setting.TermCatalog;
-import vn.fpt.campusstay.service.setting.UtilityPolicy;
 
 /**
  * Next-Term Room-Change Requests (spec §6.10, D-10, D-14): during the requests window a continuing resident asks for
@@ -157,7 +156,6 @@ public class RoomChangeService {
     private final TermCatalog terms;
     private final Catalog catalog;
     private final FeePolicy fees;
-    private final UtilityPolicy utility;
     private final Lookups lookups;
     private final Moves moves;
     private final Inventory inventory;
@@ -170,7 +168,7 @@ public class RoomChangeService {
     private final Clock clock;
 
     public RoomChangeService(JdbcClient jdbc, CurrentUser currentUser, BlockScope blockScope, TermCatalog terms,
-            Catalog catalog, FeePolicy fees, UtilityPolicy utility, Lookups lookups, Moves moves, Inventory inventory,
+            Catalog catalog, FeePolicy fees, Lookups lookups, Moves moves, Inventory inventory,
             UserDirectory users, Billing billing, NextTermContext context, RoutingService routing,
             ApplicationEventPublisher events, AuditLog audit, Clock clock) {
         this.jdbc = jdbc;
@@ -179,7 +177,6 @@ public class RoomChangeService {
         this.terms = terms;
         this.catalog = catalog;
         this.fees = fees;
-        this.utility = utility;
         this.lookups = lookups;
         this.moves = moves;
         this.inventory = inventory;
@@ -241,7 +238,7 @@ public class RoomChangeService {
             throw FieldErrors.single("termId", "Room changes are asked for " + f.window().termName() + ".");
         }
         Moves.Placement p = f.placement();
-        if (utility.blockChangesWhenOverdue() && billing.hasOverdueInvoice(me)) {
+        if (billing.hasOverdueInvoice(me)) { // debt always blocks (spec 2026-12-06 R10)
             throw ApiException.conflict("OVERDUE_INVOICE", "Pay your overdue Invoice before you ask for a room change.");
         }
         if (filed(me, f.window().termId())) {

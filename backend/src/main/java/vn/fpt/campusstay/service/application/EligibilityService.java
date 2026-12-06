@@ -125,6 +125,10 @@ public class EligibilityService {
                     "You already hold a Bed for " + term.name() + ".", false));
             eligible = false;
         }
+        // Debt always blocks, whatever the Term's rules (spec 2026-12-06 R10).
+        boolean overdue = billing.hasOverdueInvoice(studentId);
+        checks.add(new Check("No overdue Invoice", overdue ? "Pay your overdue Invoice first." : "You owe nothing overdue.", !overdue));
+        eligible &= !overdue;
         for (EligibilityRules.Criterion c : term == null ? rules.enabled() : rules.enabled(term.id())) {
             Check check = switch (c.key()) {
                 case "ENROLLED" -> new Check(c.title(), profile.enrollmentStatus().equals("ENROLLED") ? c.note()
@@ -137,10 +141,7 @@ public class EligibilityService {
                     yield new Check(c.title(), live.map(a -> "You already have Application " + a.code()
                             + " for this Term.").orElse(c.note()), live.isEmpty());
                 }
-                case "NO_OVERDUE_INVOICE" -> {
-                    boolean overdue = billing.hasOverdueInvoice(studentId);
-                    yield new Check(c.title(), overdue ? "Pay your overdue Invoice first." : c.note(), !overdue);
-                }
+                case "NO_OVERDUE_INVOICE" -> null; // always checked above
                 case "GENDER_CAPACITY" -> {
                     boolean any = buildings.anyActiveBlockFor(profile.gender());
                     yield new Check(c.title(), any ? c.note() : "No Block is open for your gender this Term.", any);

@@ -216,7 +216,7 @@ public class StudentAllocationService {
 
     private static final Map<String, String> ENDINGS = Map.of("END_OF_STAY", "End of stay", "NOT_EXTENDED",
             "Not extended", "FEE_NOT_PAID", "Next-Term fee not paid", "NOT_ENROLLED", "Not enrolled", "TERMINATED",
-            "Terminated");
+            "Terminated", "DEBT", "Overdue Invoice not paid");
 
     /** The Term after the one shown, once its requests window opened and the student held a Bed for it. */
     private NextTermView nextTerm(long me, TermSummary current) {

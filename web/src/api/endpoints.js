@@ -171,6 +171,9 @@ export const api = {
     /** Manager: preview with blockers, then issue the next-Term fees: { termId }. */
     fees: g('/next-term-fees'),
     issueFees: (body) => http.post('/next-term-fees/issue', body),
+    /** Manager: remind a continuing resident who owes an overdue Invoice, or end their next-Term stay (R10). */
+    remindDebtor: (allocationId) => http.post(`/next-term-fees/debtors/${allocationId}/remind`),
+    endForDebt: (allocationId) => http.post(`/next-term-fees/debtors/${allocationId}/end`),
     /** Leavers, movers and Rooms whose residents change between two Terms. */
     turnover: g('/turnover'),
   },

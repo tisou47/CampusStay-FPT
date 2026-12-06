@@ -62,6 +62,20 @@ class RenewalController {
         return fees.issue(body.termId());
     }
 
+    /** A Manager reminds a continuing resident who owes an overdue Invoice (spec 2026-12-06 R10). */
+    @PostMapping("/next-term-fees/debtors/{allocationId}/remind")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    void remindDebtor(@org.springframework.web.bind.annotation.PathVariable long allocationId) {
+        fees.remindDebtor(allocationId);
+    }
+
+    /** Past the pay-by date a Manager ends a debtor's next-Term stay (reason DEBT). */
+    @PostMapping("/next-term-fees/debtors/{allocationId}/end")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    void endForDebt(@org.springframework.web.bind.annotation.PathVariable long allocationId) {
+        fees.endForDebt(allocationId);
+    }
+
     @GetMapping("/turnover")
     TurnoverService.Turnover turnover(@RequestParam long termId, @RequestParam(required = false) String block) {
         return turnover.overview(termId, block);

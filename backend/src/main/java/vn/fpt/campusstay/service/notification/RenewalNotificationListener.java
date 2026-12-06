@@ -30,7 +30,8 @@ class RenewalNotificationListener {
     private static final Map<String, String> WHY = Map.of(
             "FEE_NOT_PAID", "the next-Term fee was not paid by its deadline",
             "NOT_ENROLLED", "you are not enrolled for the Term",
-            "TERMINATED", "your stay was terminated");
+            "TERMINATED", "your stay was terminated",
+            "DEBT", "an overdue Invoice was not paid by the pay-by date");
 
     private final InAppNotifier notifier;
     private final EmailOutbox outbox;
@@ -63,6 +64,15 @@ class RenewalNotificationListener {
                 "checkOutBy", e.checkOutBy() == null ? "-" : DAY.format(e.checkOutBy())));
         notifier.notify(e.studentId(), "NEXT_TERM_CANCELLED", values, "/student/room");
         email(e.studentId(), "NEXT_TERM_CANCELLED", values, "why");
+    }
+
+    /** A Manager's reminder to pay overdue Invoices before the next-Term fees (spec 2026-12-06 R10). */
+    @AfterCommit
+    void on(vn.fpt.campusstay.event.DebtReminderSent e) {
+        Map<String, String> values = Map.of("term", e.termName(), "payBy", DAY.format(
+                e.payBy().atZone(TimeConfig.CAMPUS_ZONE)));
+        notifier.notify(e.studentId(), "DEBT_REMINDER", values, "/student/invoices");
+        email(e.studentId(), "DEBT_REMINDER", values, null);
     }
 
     @AfterCommit
