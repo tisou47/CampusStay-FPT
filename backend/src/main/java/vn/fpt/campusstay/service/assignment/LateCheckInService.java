@@ -172,11 +172,10 @@ public class LateCheckInService {
         errors.check(requestedFor != null, "requestedFor", "Choose the day the student will arrive.");
         errors.check(requestedFor == null || !requestedFor.isBefore(today), "requestedFor",
                 "Choose today or a later day.");
-        // Allow requesting late check-in even if requestedFor exceeds latestDay (up to term stayEnd): the student gets
-        // a warning that utility billing will count from the first check-in day (checkInStart).
-        LocalDate maxAllowed = term.stayEnd() != null ? term.stayEnd() : latestDay(term);
-        errors.check(requestedFor == null || maxAllowed == null || !requestedFor.isAfter(maxAllowed), "requestedFor",
-                "Choose a day within this Term (up to " + (maxAllowed == null ? "" : DAY.format(maxAllowed)) + ").");
+        // The same last day as an online request (BE-ASG-13): the check-in end + late_check_in.max_days, fixed.
+        LocalDate latest = latestDay(term);
+        errors.check(requestedFor == null || latest == null || !requestedFor.isAfter(latest), "requestedFor",
+                "Choose a day up to " + (latest == null ? "" : DAY.format(latest)) + ".");
         errors.throwIfAny();
         Instant windowClosed = term.checkInEnd() == null ? now
                 : term.checkInEnd().plusDays(1).atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant();
@@ -253,9 +252,9 @@ public class LateCheckInService {
         errors.check(requestedFor != null, "requestedFor", "Choose the day you will arrive.");
         errors.check(requestedFor == null || !requestedFor.isBefore(today), "requestedFor",
                 "Choose today or a later day.");
-        LocalDate maxAllowed = w.term().stayEnd() != null ? w.term().stayEnd() : latestDay(w.term());
-        errors.check(requestedFor == null || maxAllowed == null || !requestedFor.isAfter(maxAllowed), "requestedFor",
-                "Choose a day within this Term (up to " + (maxAllowed == null ? "" : DAY.format(maxAllowed)) + ").");
+        LocalDate latest = latestDay(w.term());
+        errors.check(requestedFor == null || latest == null || !requestedFor.isAfter(latest), "requestedFor",
+                "Choose a day up to " + (latest == null ? "" : DAY.format(latest)) + ".");
         errors.check(cmd.evidence() != null && cmd.evidence().length > 0, "evidence",
                 "Attach a document that explains the delay (JPEG, PNG or PDF).");
         errors.throwIfAny();
@@ -411,10 +410,9 @@ public class LateCheckInService {
             if (day.isBefore(LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE)))) {
                 throw FieldErrors.single("deadline", "Choose today or a later day.");
             }
-            LocalDate maxAllowed = terms.findPublished(t.termId())
-                    .map(tm -> tm.stayEnd() != null ? tm.stayEnd() : latestDay(tm)).orElse(null);
-            if (maxAllowed != null && day.isAfter(maxAllowed)) {
-                throw FieldErrors.single("deadline", "Choose a day up to " + DAY.format(maxAllowed) + ".");
+            LocalDate latest = terms.findPublished(t.termId()).map(this::latestDay).orElse(null);
+            if (latest != null && day.isAfter(latest)) {
+                throw FieldErrors.single("deadline", "Choose a day up to " + DAY.format(latest) + ".");
             }
             if (!t.allocationStatus().equals("ACTIVE")) {
                 throw ApiException.conflict("ALLOCATION_ENDED", "This student no longer holds the Bed.");

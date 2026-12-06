@@ -158,17 +158,15 @@ SELECT s.id, 'INV-' || t.x_code || '-' || lpad(s.id::text, greatest(6, length(s.
        s.student_id, s.application_id, s.allocation_id, s.building_id, 'BALANCE', 'Balance · ' || t.x_name,
        ap.term_price - ap.deposit_amount + cfg.utility_deposit, cfg.utility_deposit,
        CASE WHEN s.status = 'FORFEITED' THEN 'VOID'
-            WHEN t.stage = 'D' AND s.code = 'SE210249' THEN 'AWAITING_CONFIRMATION'
-            WHEN t.stage = 'D' AND s.code IN ('SE210215', 'SS220086') THEN 'UNPAID'
             WHEN s.balance = 'PAID' THEN 'PAID' ELSE 'UNPAID' END,
        'CSTAY' || lpad(s.id::text, greatest(6, length(s.id::text)), '0'), CASE WHEN s.round = 2 THEN t.x_r2_results ELSE t.x_results END,
-       CASE WHEN s.late = 'APPROVED' OR (t.stage = 'D' AND s.code IN ('SE210215', 'SE210249', 'SS220086'))
+       CASE WHEN s.late = 'APPROVED'
             THEN ((t.x_ci_end + 6) + TIME '17:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
             ELSE t.x_balance_due END,
-       CASE WHEN s.balance = 'PAID' AND NOT (t.stage = 'D' AND s.code IN ('SE210215', 'SE210249', 'SS220086'))
+       CASE WHEN s.balance = 'PAID'
             THEN least(CASE WHEN s.round = 2 THEN t.x_r2_results ELSE t.x_results END
                        + interval '1 hour' * (5 + s.h % 40), t.now - interval '1 hour') END,
-       CASE WHEN s.balance = 'PAID' AND NOT (t.stage = 'D' AND s.code IN ('SE210215', 'SE210249', 'SS220086'))
+       CASE WHEN s.balance = 'PAID'
             THEN 'TRANSFER' END,
        CASE WHEN s.status = 'FORFEITED' THEN 'Balance not paid by its deadline' END, s.name, s.code, s.gender
 FROM src s CROSS JOIN demo_t t JOIN cfg_term cfg ON cfg.id = t.x_id JOIN app_application ap ON ap.id = s.application_id;

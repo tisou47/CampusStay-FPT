@@ -883,7 +883,7 @@ Enter a damage amount of 0 or more. ⟶ Hãy nhập tiền hư hỏng từ 0 tr�
 Keep each damage note under 300 characters. ⟶ Mỗi ghi chú hư hỏng không quá 300 ký tự.
 The file has more than 5,000 Room codes. ⟶ Tệp có hơn 5.000 mã phòng.
 The file has no Room codes below its header line. ⟶ Tệp không có mã phòng nào dưới dòng tiêu đề.
-Choose stage 0, A, B, C, D or E. ⟶ Hãy chọn giai đoạn 0, A, B, C, D hoặc E.
+Choose stage 0, A, B, C or E. ⟶ Hãy chọn giai đoạn 0, A, B, C hoặc E.
 Type TUA to confirm. ⟶ Gõ TUA để xác nhận.
 Choose a milestone that has not passed. ⟶ Chọn một mốc chưa qua.
 A jump is running. Wait for it to end, then try again. ⟶ Đang tua, chờ xong rồi thử lại.

@@ -191,7 +191,7 @@ class LateCheckInIT {
                 .andExpect(jsonPath("$.latestDay").value("2031-01-19"))
                 .andExpect(jsonPath("$.request").value((Object) null));
         mvc.perform(multipart("/students/me/late-check-in").param("reason", "Visa interview")
-                .param("requestedFor", "2031-06-01").header(HttpHeaders.AUTHORIZATION, auth))
+                .param("requestedFor", "2031-01-20").header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.fields.requestedFor").isString())
                 .andExpect(jsonPath("$.details.fields.evidence").isString());
@@ -221,9 +221,9 @@ class LateCheckInIT {
                 .andExpect(jsonPath("$.items[?(@.id == '%s')].source".formatted(id), hasItem("Online")))
                 .andExpect(jsonPath("$.items[?(@.id == '%s')].receivedBy".formatted(id), hasItem((Object) null)));
         stay.postJson("/late-check-ins/" + id + "/decision", manager,
-                "{\"decision\":\"Approved\",\"deadline\":\"2031-06-01\"}")
+                "{\"decision\":\"Approved\",\"deadline\":\"2031-01-25\"}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.details.fields.deadline").value("Choose a day up to 27/04/2031."));
+                .andExpect(jsonPath("$.details.fields.deadline").value("Choose a day up to 19/01/2031."));
         stay.postJson("/late-check-ins/" + id + "/decision", manager,
                 "{\"decision\":\"Approved\",\"deadline\":\"2031-01-12\"}").andExpect(status().isNoContent());
         mvc.perform(get("/students/me/late-check-in").header(HttpHeaders.AUTHORIZATION, auth))

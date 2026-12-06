@@ -49,7 +49,7 @@ class DemoResetIT {
         mvc.perform(get("/admin/demo").header(HttpHeaders.AUTHORIZATION, bearer(mvc, ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.enabled").value(true))
-                .andExpect(jsonPath("$.stages[*].code", contains("0", "A", "B", "C", "D", "E")))
+                .andExpect(jsonPath("$.stages[*].code", contains("0", "A", "B", "C", "E")))
                 .andExpect(jsonPath("$.scenarios[?(@.id == 'D05')].account", contains("manager01@fpt.edu.vn")))
                 .andExpect(jsonPath("$.scenarios[?(@.id == 'D12')].scenarioVi").isNotEmpty())
                 // The scenario texts hold ";": every line keeps its eight columns (the place stays the place).

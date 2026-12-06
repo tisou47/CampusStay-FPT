@@ -355,7 +355,7 @@ export function LateCheckInPanel({ initialCompose = false }) {
                         : undefined
                   }
                 >
-                  {(id) => <DatePicker id={id} clearable value={day} onChange={setDay} />}
+                  {(id) => <DatePicker id={id} clearable value={day} maxDate={latestAllowed ?? undefined} onChange={setDay} />}
                 </Field>
                 <Field label="Document (ticket, letter …)" required error={fields.evidence}>
                   {(id) => <FilePicker id={id} size="lg" file={file} onChange={setFile} accept="image/*,application/pdf" placeholder="Choose a photo or PDF" />}

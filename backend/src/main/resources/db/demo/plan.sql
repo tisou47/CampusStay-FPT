@@ -12,16 +12,16 @@
 -- =====================================================================
 
 -- ---------- timeline ----------
--- k: days of the cycle already gone (A 0, B 30, C 42, D 51); e: days left in Term N (D: Term N ended 6 days ago).
+-- k: days of the cycle already gone (A 0, B 30, C 42); e: days left in Term N.
 -- Every Term follows the rules of the wizard (TermTimelines): Term N's stay ends on n_end and its residents leave by
 -- the next day (check-out by n_end + 1); Staff inspect the Rooms new residents will receive on n_end + 1 and n_end + 2
 -- (pre-arrival inspection); Term N+1 starts with its check-in window on n_end + 3 (check-in start = stay start, never
--- before Term N's check-out) for seven days. D is the fourth day of that window.
+-- before Term N's check-out) for seven days. Later days are reached by the demo clock (jumps), not by a stage.
 CREATE TEMP TABLE demo_t ON COMMIT DROP AS
 WITH p AS (
     SELECT {{stage}}::text AS stage, {{now}} AS now, {{today}} AS today,
-           CASE {{stage}} WHEN 'A' THEN 0 WHEN 'B' THEN 30 WHEN 'C' THEN 42 ELSE 51 END AS k,
-           CASE {{stage}} WHEN 'A' THEN 45 WHEN 'B' THEN 15 WHEN 'C' THEN 3 ELSE -6 END AS e),
+           CASE {{stage}} WHEN 'A' THEN 0 WHEN 'B' THEN 30 ELSE 42 END AS k,
+           CASE {{stage}} WHEN 'A' THEN 45 WHEN 'B' THEN 15 ELSE 3 END AS e),
 d AS (
     SELECT p.*, p.today + p.e - 111 AS n_start, p.today + p.e AS n_end, p.today + p.e + 3 AS x_start,
            p.today + p.e + 114 AS x_end
@@ -40,8 +40,8 @@ SELECT c.stage, c.now, c.today, c.n_start, c.n_end, c.x_start, c.x_end,
        -- check-in windows and check-out deadlines; inspections of the turnover between n_end + 1 and x_ci_start - 1
        c.n_start AS n_ci_start, c.n_start + 6 AS n_ci_end, c.n_end + 1 AS n_out_by,
        c.x_start AS x_ci_start, c.x_start + 6 AS x_ci_end, c.x_end + 1 AS x_out_by,
-       -- the day leavers checked out from: the last days of the stay (D), else the days before today
-       CASE c.stage WHEN 'D' THEN c.n_end + 1 ELSE c.today END AS out_base,
+       -- the day leavers checked out from: the days before today
+       c.today AS out_base,
        c.n_season || lpad((c.y % 100)::text, 2, '0') AS n_code,
        CASE c.n_season WHEN 'SP' THEN 'Spring ' WHEN 'SU' THEN 'Summer ' ELSE 'Fall ' END || c.y AS n_name,
        c.x_season || lpad((c.x_year % 100)::text, 2, '0') AS x_code,
@@ -118,8 +118,6 @@ JOIN (VALUES (1, 'S40', 'A-901', 'A'), (2, 'S41', 'A-902', 'A'), (3, 'S42', 'A-9
 JOIN inv_room r ON r.code = v.room JOIN inv_bed b ON b.room_id = r.id AND b.label = v.bed;
 
 INSERT INTO demo_reserved SELECT student_id, code FROM demo_handover;
--- In the check-in week (D) Term N is over: these Term N cases give way to the check-in of Term N+1 (demo_checkin).
-DELETE FROM demo_handover USING demo_t t WHERE t.stage = 'D';
 -- ---------- residents of Term N ----------
 -- fate at the start of the requests window: CONTINUING (keeps the Bed) or NONE (leaving already).
 CREATE TEMP TABLE demo_res ON COMMIT DROP AS
@@ -187,30 +185,28 @@ UPDATE demo_res r SET fee = CASE
     WHEN r.scenario = 'S23' THEN 'CLAIMED'
     WHEN r.scenario IN ('S12', 'S13', 'S14') THEN 'PAID' -- their requests, not their fee, are the story
     WHEN t.stage = 'B' AND r.h < 80 THEN 'PAID' WHEN t.stage = 'B' AND r.h < 90 THEN 'CLAIMED'
-    WHEN t.stage IN ('C', 'D') AND r.h < 90 THEN 'PAID' ELSE 'UNPAID' END
-FROM demo_t t WHERE t.stage IN ('B', 'C', 'D') AND r.x_state = 'CONTINUING';
+    WHEN t.stage = 'C' AND r.h < 90 THEN 'PAID' ELSE 'UNPAID' END
+FROM demo_t t WHERE t.stage IN ('B', 'C') AND r.x_state = 'CONTINUING';
 
 UPDATE demo_res r SET x_state = 'FEE_NOT_PAID'
-FROM demo_t t WHERE t.stage IN ('B', 'C', 'D') AND r.fee = 'UNPAID';
+FROM demo_t t WHERE t.stage IN ('B', 'C') AND r.fee = 'UNPAID';
 
-UPDATE demo_res r SET fee = 'PAID' FROM demo_t t WHERE t.stage IN ('C', 'D') AND r.fee = 'CLAIMED';
+UPDATE demo_res r SET fee = 'PAID' FROM demo_t t WHERE t.stage = 'C' AND r.fee = 'CLAIMED';
 
--- The next-Term Bed: the same one, except the approved room change of S12 (B, C, D) to A-606 and the approved swap
--- of S14 (B, C, D), whose two students exchange their Beds.
+-- The next-Term Bed: the same one, except the approved room change of S12 (B, C) to A-606 and the approved swap
+-- of S14 (B, C), whose two students exchange their Beds.
 UPDATE demo_res r SET x_bed_id = CASE
-    WHEN r.scenario = 'S12' AND t.stage IN ('B', 'C', 'D')
+    WHEN r.scenario = 'S12' AND t.stage IN ('B', 'C')
         THEN (SELECT b.id FROM inv_bed b JOIN inv_room ro ON ro.id = b.room_id WHERE ro.code = 'A-606' AND b.label = 'A')
-    WHEN r.scenario = 'S14' AND t.stage IN ('B', 'C', 'D')
+    WHEN r.scenario = 'S14' AND t.stage IN ('B', 'C')
         THEN (SELECT o.bed_id FROM demo_res o WHERE o.scenario = 'S14' AND o.student_id <> r.student_id)
     ELSE r.bed_id END
 FROM demo_t t WHERE r.x_state IS NOT NULL;
 
 -- Leavers in the turnover week (C): checked out already (about 40 %) or still to check out (the scenarios).
--- Check-in week (D): every leaver checked out by the deadline, except S09 who is overdue (an unhappy case).
 UPDATE demo_res r SET leave = CASE
-    WHEN t.stage = 'D' THEN CASE WHEN r.scenario = 'S09' THEN 'TO_CHECK_OUT' ELSE 'CHECKED_OUT' END
     WHEN r.scenario IS NULL AND r.h % 5 < 2 THEN 'CHECKED_OUT' ELSE 'TO_CHECK_OUT' END
-FROM demo_t t WHERE t.stage IN ('C', 'D') AND (r.x_state IS NULL OR r.x_state <> 'CONTINUING') AND r.scenario IS DISTINCT FROM 'S21';
+FROM demo_t t WHERE t.stage = 'C' AND (r.x_state IS NULL OR r.x_state <> 'CONTINUING') AND r.scenario IS DISTINCT FROM 'S21';
 
 -- ---------- new students applying for Term N+1 ----------
 -- status and round at this stage; balance (from B) PAID or UNPAID; late check-in PENDING or APPROVED.
@@ -245,7 +241,7 @@ FROM demo_t t WHERE t.stage <> 'A' AND (a.scenario = 'S34' OR (a.scenario IS NUL
 UPDATE demo_app a SET round = 2
 FROM demo_t t
 WHERE t.stage <> 'A' AND ((a.scenario IS NULL AND a.h BETWEEN 76 AND 84)
-                          OR (t.stage IN ('C', 'D') AND a.code = 'SE220012'));
+                          OR (t.stage = 'C' AND a.code = 'SE220012'));
 
 UPDATE demo_app a SET status = CASE
     WHEN t.stage = 'A' THEN CASE
@@ -269,9 +265,9 @@ UPDATE demo_app a SET balance = CASE
                 WHEN a.scenario = 'S17' THEN 'APPROVED' END
 FROM demo_t t WHERE a.status = 'ALLOCATED';
 
--- C, D: Balances (of both rounds) not paid by their deadline were forfeited (the approved late check-in moved S17's deadline).
+-- C: Balances (of both rounds) not paid by their deadline were forfeited (the approved late check-in moved S17's deadline).
 UPDATE demo_app a SET status = 'FORFEITED'
-FROM demo_t t WHERE t.stage IN ('C', 'D') AND a.status = 'ALLOCATED' AND a.balance = 'UNPAID' AND a.late IS DISTINCT FROM 'APPROVED';
+FROM demo_t t WHERE t.stage = 'C' AND a.status = 'ALLOCATED' AND a.balance = 'UNPAID' AND a.late IS DISTINCT FROM 'APPROVED';
 
 -- Beds for the two rounds: free in N+1 once the requests window closed (not held by a continuing resident, not a
 -- scenario Room), matched by gender, Round 1 first. Forfeited Allocations had a Bed too.
@@ -374,116 +370,11 @@ SELECT z.*, round(z.e_share + z.w_share)::bigint AS share, round(z.discount)::bi
                 FALSE) AS overdue
 FROM z;
 
--- ---------- check-in week (D): the Room handover of Term N+1 ----------
--- The Room's latest meters (the last confirmed monthly reading); the pre-arrival inspection read a little more.
-CREATE TEMP TABLE demo_room_meter ON COMMIT DROP AS
-SELECT r.id AS room_id,
-       (coalesce(max(u.electricity_prev + u.kwh), 1000 + (r.id % 97) * 7) + 12)::numeric(10,1) AS e,
-       (coalesce(max(u.water_prev + u.m3), 30 + r.id % 40) + 1)::numeric(10,1) AS w
-FROM inv_room r LEFT JOIN demo_util_room u ON u.room_id = r.id
-GROUP BY r.id;
-
--- Every new student who keeps a Bed of N+1 (and S12, who moves to A-606) and the state of their check-in inventory.
--- Named cases (D1-D9) are the first student of nine Rooms of Block A; the others are spread by hash:
---   OPENED      code received on the check-in day, nothing filed yet (READY and AUTO become OPENED below)
---   DRAFT       started, due at the end of the check-in period
---   MATCHED     filed, matching: final at once          MINOR     filed, one item Damaged: waits for Staff
---   MAJOR       filed, a meter far above the record     VERIFYING Staff come to the Room today
---   WAITING     the Room's door code is not set yet (D8), or the Balance is not paid (S17)
---   NO_RECORD   the Room was not reachable in the inspection: nothing to compare with (D9)
-CREATE TEMP TABLE demo_checkin ON COMMIT DROP AS
-WITH arrivals AS (
-    SELECT a.student_id, a.code, a.scenario, a.h, a.x_bed_id AS bed_id, a.late FROM demo_app a CROSS JOIN demo_t t
-    WHERE t.stage = 'D' AND a.status = 'ALLOCATED' AND a.x_bed_id IS NOT NULL
-    UNION ALL
-    SELECT d.student_id, d.code, d.scenario, d.h, d.x_bed_id, NULL FROM demo_res d CROSS JOIN demo_t t
-    WHERE t.stage = 'D' AND d.scenario = 'S12' AND d.x_state = 'CONTINUING'),
-placed AS (
-    SELECT a.*, abs(hashtext('checkin' || a.student_id)) % 100 AS k, b.room_id, r.code AS room_code, r.building_id,
-           bl.code AS block
-    FROM arrivals a JOIN inv_bed b ON b.id = a.bed_id JOIN inv_room r ON r.id = b.room_id
-    JOIN inv_building bl ON bl.id = r.building_id),
-named_rooms AS (
-    SELECT room_id, row_number() OVER (ORDER BY room_code) AS n
-    FROM (SELECT DISTINCT room_id, room_code FROM placed
-          WHERE block = 'A' AND scenario IS NULL AND room_code NOT LIKE 'A-9%') x),
-named AS (
-    SELECT DISTINCT ON (p.room_id) p.student_id, nr.n
-    FROM placed p JOIN named_rooms nr ON nr.room_id = p.room_id AND nr.n <= 9
-    WHERE p.scenario IS NULL
-    ORDER BY p.room_id, p.code)
-SELECT p.student_id, p.code, p.scenario, p.h, p.bed_id, p.room_id, p.room_code, p.building_id, p.block,
-       nm.n AS named,
-       CASE WHEN nm.n IS NOT NULL THEN (ARRAY['READY', 'DRAFT', 'MAJOR', 'MINOR', 'VERIFYING', 'MATCHED', 'AUTO',
-                                              'WAITING', 'NO_RECORD'])[nm.n]
-            WHEN p.scenario = 'S12' THEN 'READY'
-            WHEN p.scenario IS NOT NULL THEN 'READY'
-            WHEN p.k < 40 THEN 'MATCHED' WHEN p.k < 55 THEN 'DRAFT' WHEN p.k < 65 THEN 'MINOR'
-            WHEN p.k < 70 THEN 'MAJOR' WHEN p.k < 75 THEN 'VERIFYING' WHEN p.k < 90 THEN 'READY' ELSE 'AUTO' END AS state
-FROM placed p LEFT JOIN named nm ON nm.student_id = p.student_id;
-
--- Everyone in the Room of D8 waits for its door code; everyone in the Room of D9 has no inspection record.
-UPDATE demo_checkin c SET state = 'WAITING'
-WHERE c.room_id = (SELECT room_id FROM demo_checkin WHERE named = 8);
--- Staff hold every Room's door code, so report 1 always covers the Room (no "not reachable"): D9 filed a matching
--- inventory that is final.
-UPDATE demo_checkin SET state = 'MATCHED' WHERE state = 'NO_RECORD';
--- Everyone in the three clean demo rooms (D1's room, S12's A-606, and the extra READY room in Block A) starts READY from scratch (no handover yet).
-UPDATE demo_checkin c SET state = 'READY'
-WHERE c.room_id IN (
-    SELECT room_id FROM demo_checkin WHERE named = 1 OR scenario = 'S12'
-    UNION
-    (SELECT room_id FROM demo_checkin
-     WHERE block = 'A' AND state = 'READY' AND named IS DISTINCT FROM 1 AND scenario IS DISTINCT FROM 'S12'
-     ORDER BY room_code LIMIT 1)
-);
--- A late arrival whose Balance is not paid yet (S17) is waiting for the payment.
-UPDATE demo_checkin SET state = 'WAITING' WHERE scenario = 'S17';
--- Since 25/11/2026 a paid new resident receives the door code on the check-in day and their inventory opens by
--- itself: nobody waits to press a start button (READY), and nobody is closed by the deadline yet (AUTO), since the
--- inventory is due at the end of the check-in period (x_ci_end), still ahead. Both are OPENED: code received, nothing
--- filed yet; if still nothing is filed by x_ci_end, report 1 becomes the final report and Utility counts from the code.
-UPDATE demo_checkin SET state = 'OPENED' WHERE state IN ('READY', 'AUTO');
--- A report 2 still being filed is the student's to fill in (user decision 25/11/2026): nothing is answered in advance,
--- so every draft is an OPENED inventory with no answer and no meter reading.
-UPDATE demo_checkin SET state = 'OPENED' WHERE state = 'DRAFT';
--- Paid approved late check-ins (SE210679 beyond 2 weeks, SE220251 within 2 weeks) have their door code released and
--- check-in inventory opened (OPENED); pending late check-ins (SE210079, SE210215) and unpaid cases (SE210249, SS220086)
--- stay WAITING without door codes until approved & paid.
-UPDATE demo_checkin SET state = 'OPENED'
-WHERE code IN ('SE210679', 'SE220251');
-UPDATE demo_checkin SET state = 'WAITING'
-WHERE code IN ('SE210079', 'SE210215', 'SE210249', 'SS220086');
-
--- What the pre-arrival inspection found in those Rooms (read by asg.sql as the record and written by mnt.sql): most
--- items Good, a few Worn or Damaged (already reported for repair), never charged to the new residents.
-CREATE TEMP TABLE demo_checkin_item ON COMMIT DROP AS
-SELECT i.id AS item_id, i.room_id, i.bed_id, ft.code AS type_code,
-       CASE abs(hashtext('inspected' || i.id)) % 30 WHEN 0 THEN 'DAMAGED' WHEN 1 THEN 'WORN' WHEN 2 THEN 'WORN'
-                                                    ELSE 'GOOD' END AS condition
-FROM inv_furniture_item i JOIN inv_furniture_type ft ON ft.id = i.furniture_type_id
-WHERE i.status <> 'DISPOSED' AND i.room_id IN (SELECT room_id FROM demo_checkin);
-
--- The Room of D8 (its door code is not set, so no student started an inventory there) has its first desk Damaged in
--- report 1, with the open repair it made, assigned to staffa01 (mnt.sql): resolving it turns the desk Good again in
--- report 1, and the residents who receive the Room afterwards compare their inventory with a Good desk.
-UPDATE demo_checkin_item i SET condition = 'DAMAGED'
-WHERE i.item_id = (SELECT x.item_id FROM demo_checkin_item x
-                   WHERE x.type_code = 'DESK' AND x.room_id = (SELECT room_id FROM demo_checkin WHERE named = 8)
-                   ORDER BY x.item_id LIMIT 1);
-
 CREATE INDEX ix_demo_res_student ON demo_res (student_id);
 CREATE INDEX ix_demo_res_room ON demo_res (room_id);
 CREATE INDEX ix_demo_app_student ON demo_app (student_id);
-CREATE INDEX ix_demo_checkin_student ON demo_checkin (student_id);
-CREATE INDEX ix_demo_checkin_room ON demo_checkin (room_id);
-CREATE INDEX ix_demo_checkin_item_room ON demo_checkin_item (room_id);
-CREATE INDEX ix_demo_room_meter_room ON demo_room_meter (room_id);
 CREATE INDEX ix_demo_util_share_student ON demo_util_share (student_id);
 ANALYZE demo_res;
 ANALYZE demo_app;
-ANALYZE demo_checkin;
-ANALYZE demo_checkin_item;
-ANALYZE demo_room_meter;
 ANALYZE demo_util_room;
 ANALYZE demo_util_share;

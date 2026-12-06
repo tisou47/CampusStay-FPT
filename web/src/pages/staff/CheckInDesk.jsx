@@ -138,7 +138,7 @@ function LateCheckInModal({ person, termId, period, onClose }) {
             : undefined
         }
       >
-        {(id) => <DatePicker id={id} clearable minDate={today} value={requestedFor} onChange={setRequestedFor} />}
+        {(id) => <DatePicker id={id} clearable minDate={today} maxDate={latestAllowed ?? undefined} value={requestedFor} onChange={setRequestedFor} />}
       </Field>
       {exceedsAllowed && (
         <Alert type="warning" title="Past the allowed late check-in period">
