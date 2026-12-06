@@ -36,11 +36,17 @@ export default function TurnoverPage() {
 function RoomCard({ room, block }) {
   const { notify, notifyError } = useToast()
   const itemIds = [...new Set(room.reports.flatMap((r) => Object.keys(r.items)))]
-  const [record, setRecord] = useState({})
+  // An item starts at the condition every report gives it; where they disagree Staff must choose.
+  const agreed = (id) => {
+    const seen = [...new Set(room.reports.map((r) => r.items[id]).filter(Boolean))]
+    return seen.length === 1 ? seen[0] : ''
+  }
+  const [record, setRecord] = useState(() => Object.fromEntries(itemIds.map((id) => [id, agreed(id)])))
+  const missing = itemIds.some((id) => !record[id])
   const save = useMutation(
     () =>
       api.checkOutFurniture.recordRoom(room.room, block, {
-        items: itemIds.map((id) => ({ itemId: id, condition: record[id] ?? 'Good' })),
+        items: itemIds.map((id) => ({ itemId: id, condition: record[id] })),
       }),
     {
       invalidates: ['turnover', 'check-out', 'check-out-furniture', 'refunds'],
@@ -90,8 +96,8 @@ function RoomCard({ room, block }) {
               <Td>
                 <Select
                   aria-label={t('Your record')}
-                  value={record[id] ?? 'Good'}
-                  options={CONDITIONS.map((c) => ({ value: c, label: c }))}
+                  value={record[id] ?? ''}
+                  options={[{ value: '', label: t('Choose') }, ...CONDITIONS.map((c) => ({ value: c, label: c }))]}
                   onChange={(e) => setRecord((m) => ({ ...m, [id]: e.target.value }))}
                 />
               </Td>
@@ -100,7 +106,7 @@ function RoomCard({ room, block }) {
         </TBody>
       </Table>
       <div>
-        <Button variant="primary" disabled={save.pending} onClick={() => save.run()}>
+        <Button variant="primary" disabled={save.pending || missing} onClick={() => save.run()}>
           {t('Save my record of the Room')}
         </Button>
       </div>

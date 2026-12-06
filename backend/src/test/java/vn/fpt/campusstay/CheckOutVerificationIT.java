@@ -244,4 +244,49 @@ class CheckOutVerificationIT {
         assertThat(jdbc.sql("SELECT amount FROM bil_refund WHERE id = :r").param("r", flow.checkOutRefund(damaged))
                 .query(Long.class).single()).isEqualTo(Math.min(600_000, refundBefore + damageBefore));
     }
+
+    private ResultActions recordRoom(String room, String block, String body) throws Exception {
+        var req = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/check-outs/turnover/" + room)
+                .header(HttpHeaders.AUTHORIZATION, bearer(mvc, block == null ? TestAuth.MANAGER_A : TestAuth.STAFF_A))
+                .contentType(MediaType.APPLICATION_JSON).content(body);
+        return mvc.perform(block == null ? req : req.param("block", block));
+    }
+
+    /** TC-ASG-768: with no single Block chosen the turnover list and the Room record ask for one (not a 500). */
+    @Test
+    void turnoverNeedsOneBlock() throws Exception {
+        mvc.perform(get("/check-outs/turnover").header(HttpHeaders.AUTHORIZATION, bearer(mvc, TestAuth.MANAGER_A)))
+                .andExpect(status().isBadRequest());
+        recordRoom("A-101", null, "{\"items\":[]}").andExpect(status().isBadRequest());
+    }
+
+    /** TC-ASG-769: past a report's release day (refund payable) Staff's Room record leaves it as it stands (R5). */
+    @Test
+    void roomRecordAfterTheReleaseDayChangesNothing() throws Exception {
+        long item = sharedItem("A-110");
+        String first = flow.resident(12, "A-110", "A");
+        String second = flow.resident(13, "A-110", "B");
+        reports(13, item, "DAMAGED");
+        flow.submit(first, 1000, 40).andExpect(status().isOk());
+        flow.submit(second, 1000, 40).andExpect(status().isOk());
+        long damaged = flow.allocationOf(13);
+        long damageBefore = column(damaged, "damage_charge");
+        try {
+            jdbc.sql("UPDATE cfg_term SET check_in_start = CURRENT_DATE - 2, check_in_end = CURRENT_DATE - 1 WHERE code = :c")
+                    .param("c", RenewalFlow.NEXT_CODE).update();
+            recordRoom("A-110", "A", "{\"items\":[{\"itemId\":\"%d\",\"condition\":\"Good\"}]}".formatted(item))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.corrected").value(0));
+        } finally {
+            jdbc.sql("UPDATE cfg_term SET check_in_start = DATE '2031-05-07', check_in_end = DATE '2031-05-10' WHERE code = :c")
+                    .param("c", RenewalFlow.NEXT_CODE).update();
+        }
+        assertThat(column(damaged, "damage_charge")).isEqualTo(damageBefore);
+    }
+
+    /** TC-ASG-770: a Room record item without a condition is refused (400), not a server error. */
+    @Test
+    void roomRecordNeedsConditions() throws Exception {
+        recordRoom("A-111", "A", "{\"items\":[{\"itemId\":\"1\",\"condition\":\"\"}]}")
+                .andExpect(status().isBadRequest());
+    }
 }

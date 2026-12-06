@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.fpt.campusstay.common.audit.AuditLog;
 import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.exception.ApiException;
+import vn.fpt.campusstay.exception.FieldErrors;
 import vn.fpt.campusstay.security.AuthenticatedUser;
 import vn.fpt.campusstay.security.BlockScope;
 import vn.fpt.campusstay.security.CurrentUser;
@@ -181,7 +182,7 @@ public class CheckOutVerificationService {
     @Transactional(readOnly = true)
     public Turnover turnover(String block) {
         currentUser.require(Permission.DESK);
-        long buildingId = blockScope.resolve(block).singleId();
+        long buildingId = building(block);
         Optional<TermCatalog.Renewal> renewal = turnoverTerm();
         if (renewal.isEmpty()) {
             return new Turnover(null, List.of());
@@ -245,7 +246,11 @@ public class CheckOutVerificationService {
     @Transactional
     public Recorded recordRoom(String block, String roomCode, List<CheckOutFurnitureService.Answer> answers) {
         AuthenticatedUser me = currentUser.require(Permission.DESK);
-        long buildingId = blockScope.resolve(block).singleId();
+        if (answers.stream().anyMatch(a -> a == null || a.itemId() == null || a.condition() == null
+                || a.condition().isBlank())) {
+            throw FieldErrors.single("items", "Choose the condition of every item.");
+        }
+        long buildingId = building(block);
         long term = turnoverTerm().orElseThrow(() -> ApiException.conflict("NO_TURNOVER",
                 "No Term is leaving now: the check-out window is not open.")).previousTermId();
         Map<Long, Inventory.BedSlot> beds = inventory.bedsOfBuilding(buildingId).stream()
@@ -271,8 +276,19 @@ public class CheckOutVerificationService {
             if (!"COMPLETED".equals(s.checkOut()) || s.verifiedAt() != null) {
                 continue;
             }
-            long checkOutId = jdbc.sql("SELECT id FROM asg_check_out WHERE allocation_id = :a FOR UPDATE")
-                    .param("a", s.allocationId()).query(Long.class).single();
+            record Locked(long id, Instant flaggedAt, Instant verifiedAt) {
+            }
+            Locked locked = jdbc.sql("""
+                    SELECT id, flagged_at, verified_at FROM asg_check_out WHERE allocation_id = :a FOR UPDATE
+                    """).param("a", s.allocationId())
+                    .query((rs, i) -> new Locked(rs.getLong("id"), HandoverCore.instant(rs, "flagged_at"),
+                            HandoverCore.instant(rs, "verified_at")))
+                    .single();
+            // Past the report's window the student's report stands (R5: past checkInEnd; R6: past the limit).
+            if (locked.verifiedAt() != null || !open(s.allocationId(), locked.flaggedAt())) {
+                continue;
+            }
+            long checkOutId = locked.id();
             Map<Long, CheckOutChargeStore.Saved> saved = store.saved(checkOutId);
             boolean differs = saved.values().stream().anyMatch(v -> v.condition() != null
                     && staff.containsKey(v.itemId()) && !staff.get(v.itemId()).equals(v.condition()));
@@ -303,6 +319,25 @@ public class CheckOutVerificationService {
         audit.record("ROOM_RECORDED", AuditLog.Tone.INFO, "Room", roomId, "Room " + roomCode.trim(),
                 Map.of("corrected", corrected));
         return new Recorded(corrected);
+    }
+
+    /** One Block chosen (Admin and Managers may be on "All Blocks"). */
+    private long building(String block) {
+        vn.fpt.campusstay.security.BlockSelection selection = blockScope.resolve(block);
+        if (!selection.single()) {
+            throw FieldErrors.single("block", "Choose a Block.");
+        }
+        return selection.singleId();
+    }
+
+    /** A report Staff may still correct: before its release day, or flagged and within the verification limit. */
+    private boolean open(long allocationId, Instant flaggedAt) {
+        LocalDate today = LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE));
+        if (flaggedAt != null) {
+            return !today.isAfter(LocalDate.ofInstant(flaggedAt, TimeConfig.CAMPUS_ZONE)
+                    .plusDays(parameters.intValue("checkout.verify_limit_days")));
+        }
+        return holds.releaseDayUnflagged(allocationId).map(today::isBefore).orElse(true);
     }
 
     /** The Term's stays on these Beds that count at the turnover (residents who left, check out or continue). */

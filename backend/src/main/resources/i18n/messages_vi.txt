@@ -1297,3 +1297,4 @@ The verification limit passed on {0}: the student's report stands. ⟶ Đã quá
 No Term is leaving now: the check-out window is not open. ⟶ Hiện không có học kỳ nào kết thúc: chưa mở đợt trả phòng.
 Staff already recorded this Room. ⟶ Nhân viên đã ghi nhận phòng này.
 Record the Room's furniture. ⟶ Hãy ghi nhận nội thất của phòng.
+Choose the condition of every item. ⟶ Hãy chọn tình trạng cho mọi món.

@@ -35,7 +35,13 @@ export function VerificationSection({ allocationId, data }) {
         electricity: electricity === '' ? null : parseReading(electricity),
         water: water === '' ? null : parseReading(water),
         items: Object.keys(items).length
-          ? (data?.items ?? []).map((l) => ({ itemId: l.itemId, condition: items[l.itemId] ?? l.atCheckOut }))
+          ? (data?.items ?? []).map((l) => ({
+              itemId: l.itemId,
+              condition: items[l.itemId] ?? l.atCheckOut,
+              // Keep what Staff or the student wrote, and an amount Staff set by hand.
+              note: l.note ?? undefined,
+              ...(l.source === 'OVERRIDE' ? { amount: l.amount, overrideReason: l.note } : {}),
+            }))
           : null,
       }),
     {
