@@ -106,6 +106,9 @@ public interface Inventory {
      */
     Map<String, Integer> conditionLoss();
 
+    /** When each item of the Room was last repaired (a Maintenance Request about it resolved): its record is Good again. */
+    Map<Long, java.time.Instant> repairedAt(long roomId);
+
     /** The Admin-configured condition levels mapped to handover keys, ordered best first. */
     List<ConditionLevel> conditionLevels();
 

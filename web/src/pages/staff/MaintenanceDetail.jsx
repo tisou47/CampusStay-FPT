@@ -136,6 +136,8 @@ function RequestDetail({ r, staff, priorities }) {
   const [visit, setVisit] = useState(r.visitWindow ?? '')
   const [message, setMessage] = useState('')
   const [internal, setInternal] = useState(false)
+  // Resolving a repair of a furniture item says who pays: the student who damaged it, or nobody for wear.
+  const [cause, setCause] = useState('')
   useEffect(() => {
     setPriority(r.priority)
     setAssigneeId(r.assignee?.id ?? r.suggestedAssigneeId ?? '')
@@ -166,6 +168,7 @@ function RequestDetail({ r, staff, priorities }) {
     (status) =>
       api.maintenance.update(r.id, {
         status,
+        cause: status === 'Resolved' && r.furnitureItem ? cause : undefined,
         // Staff starting an unassigned request take it themselves; a Manager starts it for the chosen person.
         assigneeId: status === 'In progress' && !r.assignee ? (isStaff ? user.id : assigneeId || undefined) : undefined,
       }),
@@ -218,7 +221,20 @@ function RequestDetail({ r, staff, priorities }) {
           <>
             {someoneElse && r.status !== 'Closed' ? null : open ? (
               <>
-                <Button variant={r.status === 'In progress' ? 'primary' : 'default'} icon={Check} onClick={() => setStatus.run('Resolved')} disabled={busy}>
+                {r.furnitureItem && (
+                  <Select
+                    aria-label={t('Cause of the damage')}
+                    value={cause}
+                    options={[
+                      { value: '', label: t('Cause of the damage') },
+                      { value: 'STUDENT_DAMAGE', label: t('Damaged by a student') },
+                      { value: 'WEAR', label: t('Wear by age') },
+                    ]}
+                    disabled={busy}
+                    onChange={(e) => setCause(e.target.value)}
+                  />
+                )}
+                <Button variant={r.status === 'In progress' ? 'primary' : 'default'} icon={Check} onClick={() => setStatus.run('Resolved')} disabled={busy || (r.furnitureItem && !cause)}>
                   Mark resolved
                 </Button>
                 {r.status !== 'In progress' && (

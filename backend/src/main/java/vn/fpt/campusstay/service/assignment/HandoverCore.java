@@ -74,6 +74,7 @@ class HandoverCore {
     record Baseline(String condition, String source, Instant at) {
     }
 
+    private final ItemDamageCharges itemCharges;
     private final JdbcClient jdbc;
     private final Inventory inventory;
     private final InspectionRecords inspections;
@@ -87,8 +88,9 @@ class HandoverCore {
 
     HandoverCore(JdbcClient jdbc, Inventory inventory, InspectionRecords inspections, Billing billing,
             Residences residences, Parameters parameters, ApplicationEventPublisher events, AuditLog audit,
-            Clock clock, vn.fpt.campusstay.service.setting.TermCatalog terms) {
+            Clock clock, vn.fpt.campusstay.service.setting.TermCatalog terms, ItemDamageCharges itemCharges) {
         this.terms = terms;
+        this.itemCharges = itemCharges;
         this.jdbc = jdbc;
         this.inventory = inventory;
         this.inspections = inspections;
@@ -171,7 +173,13 @@ class HandoverCore {
                                     rs.getTimestamp("completed_at").toInstant())))
                     .list().forEach(e -> keep(result, e.getKey(), e.getValue()));
         }
+        inventory.repairedAt(roomId).forEach((item, at) -> keep(result, item, new Baseline("GOOD", "REPAIR", at)));
         return result;
+    }
+
+    /** The record a charge measures from: the one stored at open, or a newer one recorded since (review C1, C2). */
+    static Baseline chargeFrom(Baseline current, String stored, Instant storedAt) {
+        return current != null && current.at().isAfter(storedAt) ? current : new Baseline(stored, "OPEN", storedAt);
     }
 
     private static void keep(Map<Long, Baseline> result, long item, Baseline candidate) {
@@ -285,10 +293,12 @@ class HandoverCore {
         for (Inventory.FurnitureLine line : linesFor(bed.roomId(), bed.bedId())) {
             Baseline b = baselines.get(line.id());
             jdbc.sql("""
-                    INSERT INTO asg_handover_item (handover_id, furniture_item_id, baseline_condition, baseline_source)
-                    VALUES (:h, :item, :condition, :source)
+                    INSERT INTO asg_handover_item (handover_id, furniture_item_id, baseline_condition, baseline_source,
+                                                   baseline_at)
+                    VALUES (:h, :item, :condition, :source, :at)
                     """).param("h", id).param("item", line.id()).param("condition", b == null ? null : b.condition())
-                    .param("source", b == null ? null : b.source()).update();
+                    .param("source", b == null ? null : b.source())
+                    .param("at", b == null ? null : Timestamp.from(b.at())).update();
         }
         return id;
     }
@@ -396,6 +406,27 @@ class HandoverCore {
                         "Worn in check-in inventory " + code(h.id()), by != null ? by : a.studentId()));
             }
         }
+        // Damage worse than the record is charged to who lived there since it, once Staff verified the report (R7).
+        if (source.equals("VERIFIED") || source.equals("STUDENT") && by != null && by != a.studentId()) {
+            Map<Long, Instant> since = new HashMap<>();
+            jdbc.sql("SELECT furniture_item_id, baseline_at FROM asg_handover_item WHERE handover_id = :h")
+                    .param("h", h.id()).query((rs, n) -> {
+                        Timestamp at = rs.getTimestamp("baseline_at");
+                        if (at != null) {
+                            since.put(rs.getLong("furniture_item_id"), at.toInstant());
+                        }
+                        return null;
+                    }).list();
+            Instant movedIn = a.residentAt() != null ? a.residentAt() : h.openedAt();
+            Map<Long, Baseline> current = baselines(h.roomId(), h.id());
+            for (ItemRow i : items) {
+                if (i.finalCondition() != null && since.containsKey(i.itemId())) {
+                    Baseline from = chargeFrom(current.get(i.itemId()), i.baseline(), since.get(i.itemId()));
+                    itemCharges.charge(h.roomId(), i.itemId(), from.condition(), from.at(), i.finalCondition(),
+                            movedIn, a.studentId(), "CHECK_IN", h.id(), "Damage found at check-in");
+                }
+            }
+        }
         BigDecimal electricity = source.equals("VERIFIED") && h.verifiedElectricity() != null ? h.verifiedElectricity()
                 : source.equals("AUTO") ? null : h.electricity();
         BigDecimal water = source.equals("VERIFIED") && h.verifiedWater() != null ? h.verifiedWater()
@@ -442,6 +473,23 @@ class HandoverCore {
                     Map.of("source", source));
         }
         events.publishEvent(new CheckInInventoryFinal(a.studentId(), bed == null ? "" : bed.roomCode(), readAt));
+    }
+
+    /**
+     * The visit a major difference gets by itself (spec 2026-12-06 R8): {@code handover.visit_within_days} after the
+     * flag, at the start of the visit hours (campus time).
+     */
+    Instant autoVisit(Instant flaggedAt) {
+        int from = Math.clamp(parameters.intValue("handover.visit_from_hour"), 1, 23);
+        int days = Math.max(0, parameters.intValue("handover.visit_within_days"));
+        return LocalDate.ofInstant(flaggedAt, TimeConfig.CAMPUS_ZONE).plusDays(days).atTime(from, 0)
+                .atZone(TimeConfig.CAMPUS_ZONE).toInstant();
+    }
+
+    /** The last day a flagged report's visit may be set to: the verification limit after the flag (spec R6, R8). */
+    LocalDate visitLimit(Instant flaggedAt) {
+        return LocalDate.ofInstant(flaggedAt, TimeConfig.CAMPUS_ZONE)
+                .plusDays(parameters.intValue("checkout.verify_limit_days"));
     }
 
     static String code(long id) {

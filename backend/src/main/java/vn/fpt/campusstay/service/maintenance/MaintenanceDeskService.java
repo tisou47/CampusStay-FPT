@@ -158,11 +158,14 @@ public class MaintenanceDeskService {
     private final Clock clock;
     private final RequestAudience audience;
     private final BlockSettings blockSettings;
+    private final vn.fpt.campusstay.service.assignment.FurnitureCharges furnitureCharges;
 
     public MaintenanceDeskService(JdbcClient jdbc, RequestStore requests, MaintenanceService labels,
             CurrentUser currentUser, BlockScope blockScope, Residences residences, Inventory inventory,
             UserDirectory users, Lookups lookups, FileStore files, FileLinks links, ApplicationEventPublisher events,
-            AuditLog audit, Clock clock, RequestAudience audience, BlockSettings blockSettings) {
+            AuditLog audit, Clock clock, RequestAudience audience, BlockSettings blockSettings,
+            vn.fpt.campusstay.service.assignment.FurnitureCharges furnitureCharges) {
+        this.furnitureCharges = furnitureCharges;
         this.audience = audience;
         this.blockSettings = blockSettings;
         this.jdbc = jdbc;
@@ -469,6 +472,12 @@ public class MaintenanceDeskService {
         if (body.containsKey("status") && body.get("status") != null) {
             String wanted = RequestStore.statusCode(String.valueOf(body.get("status")))
                     .orElseThrow(() -> FieldErrors.single("status", "Choose a valid status."));
+            // A repaired item: Staff say whether students damaged it (charged) or it wore out (free, R8).
+            String cause = body.get("cause") == null ? null : String.valueOf(body.get("cause"));
+            boolean resolvesItem = !wanted.equals(status) && wanted.equals("RESOLVED") && furnitureItem != null;
+            if (resolvesItem && !"STUDENT_DAMAGE".equals(cause) && !"WEAR".equals(cause)) {
+                throw FieldErrors.single("cause", "Choose the cause of the damage.");
+            }
             if (!wanted.equals(status)) {
                 // The person in charge does the work: other Staff take the request over first (Managers may act).
                 if (user.role() == Role.STAFF && assignee != null && assignee != user.userId()) {
@@ -481,6 +490,12 @@ public class MaintenanceDeskService {
                         now);
                 changes.put("status", RequestStore.statusLabel(status));
                 studentVisible = true;
+                if (resolvesItem && "STUDENT_DAMAGE".equals(cause)) {
+                    long charged = furnitureCharges.chargeRepair(furnitureItem, r.roomId(), r.code(), r.id(), r.reportedAt());
+                    changes.put("cause", "Damaged by students" + (charged > 0 ? " · charged " + charged : ""));
+                } else if (resolvesItem) {
+                    changes.put("cause", "Wear by age");
+                }
                 if (status.equals("RESOLVED") && furnitureItem != null) {
                     events.publishEvent(new FurnitureRepairLogged(furnitureItem, r.code(), r.title(), "Resolved",
                             user.userId()));

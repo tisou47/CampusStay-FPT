@@ -26,6 +26,7 @@ class AssignmentDemoData implements DemoData {
 
     @Override
     public void clear() {
+        jdbc.execute("DELETE FROM asg_item_charge");
         jdbc.execute("DELETE FROM asg_handover_photo");
         jdbc.execute("DELETE FROM asg_handover_item");
         jdbc.execute("DELETE FROM asg_handover");

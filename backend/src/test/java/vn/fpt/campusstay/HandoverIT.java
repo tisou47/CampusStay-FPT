@@ -405,7 +405,7 @@ class HandoverIT {
         String id = JsonPath.read(json(send(post("/students/me/handover/start"), student, "")), "$.id");
         String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
         send(post("/students/me/handover/submit"), student, answers(view, "Good", 600, 50))
-                .andExpect(jsonPath("$.status").value("Submitted"));
+                .andExpect(jsonPath("$.status").value("Verifying")); // major difference: visit set by itself (R8)
 
         String staff = bearer(mvc, STAFF_A);
         String detail = json(mvc.perform(get("/handovers/" + id).header(HttpHeaders.AUTHORIZATION, staff)));
@@ -448,7 +448,7 @@ class HandoverIT {
         String id = JsonPath.read(json(send(post("/students/me/handover/start"), student, "")), "$.id");
         String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
         send(post("/students/me/handover/submit"), student, answers(view, "Good", 360, 30))
-                .andExpect(jsonPath("$.status").value("Submitted"));
+                .andExpect(jsonPath("$.status").value("Verifying"));
 
         String staff = bearer(mvc, STAFF_A);
         String detail = json(mvc.perform(get("/handovers/" + id).header(HttpHeaders.AUTHORIZATION, staff))
@@ -638,5 +638,85 @@ class HandoverIT {
                        AND a.utility_from = a.code_released_at
                 FROM asg_allocation a JOIN asg_handover h ON h.allocation_id = a.id WHERE a.id = :id
                 """).param("id", allocation).query(Boolean.class).single()).isTrue();
+    }
+
+    /**
+     * TC-ASG-781: a check-in report Staff confirm with a item Damaged, against the Room's record (Good), charges
+     * who lived there since the record (spec 2026-12-06 R7); the reporter pays nothing, and the charge is made once.
+     */
+    @Test
+    void verifiedCheckInReportChargesTheEarlierResident() throws Exception {
+        stay.livesIn(44, "A-207", "A", true);
+        long earlier = jdbc.sql("""
+                SELECT a.id FROM asg_allocation a JOIN auth_user u ON u.id = a.student_id
+                WHERE u.email = :e AND a.status = 'ACTIVE'
+                """).param("e", StayFlow.student(44)).query(Long.class).single();
+        jdbc.sql("UPDATE asg_allocation SET resident_at = now() - interval '10 days' WHERE id = :a").param("a", earlier)
+                .update();
+        long record = jdbc.sql("""
+                INSERT INTO asg_handover (allocation_id, room_id, status, source, opened_at, due_at, finalized_at)
+                SELECT :a, id, 'FINAL', 'STUDENT', now() - interval '9 days', now() - interval '8 days', now() - interval '8 days'
+                FROM inv_room WHERE code = 'A-207' RETURNING id
+                """).param("a", earlier).query(Long.class).single();
+        jdbc.sql("""
+                INSERT INTO asg_handover_item (handover_id, furniture_item_id, condition)
+                SELECT :h, i.id, 'GOOD' FROM inv_furniture_item i JOIN inv_room r ON r.id = i.room_id
+                WHERE r.code = 'A-207' AND i.status <> 'DISPOSED'
+                """).param("h", record).update();
+long reporter = newcomer(38, "A-207", "B");
+        doorCode("A-207");
+        meterCut("A-207", 400, 40);
+        String student = bearer(mvc, StayFlow.student(38));
+        String id = JsonPath.read(json(send(post("/students/me/handover/start"), student, "")), "$.id");
+        String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
+        // The first item of the report (a personal item of the empty Bed B counts as the Room's) is found Damaged.
+        String first = JsonPath.read(view, "$.items[0].itemId");
+        long shared = Long.parseLong(first.replace("furniture-", ""));
+        String body = answers(view, "Good", 401, 40).replaceFirst("\"condition\":\"Good\"",
+                "\"condition\":\"Damaged\"");
+        send(post("/students/me/handover/submit"), student, body).andExpect(jsonPath("$.status").value("Submitted"));
+
+        send(post("/handovers/" + id + "/confirm"), bearer(mvc, STAFF_A), "{\"reason\":\"Seen\"}")
+                .andExpect(status().isOk());
+
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM bil_invoice WHERE allocation_id = :a AND type = 'DAMAGE' AND amount > 0
+                  AND reference LIKE 'ITEM-CHECK_IN-%'
+                """).param("a", earlier).query(Long.class).single()).isOne();
+        assertThat(jdbc.sql("SELECT count(*) FROM bil_invoice WHERE allocation_id = :a AND type = 'DAMAGE'")
+                .param("a", reporter).query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM asg_item_charge WHERE furniture_item_id = :i").param("i", shared)
+                .query(Long.class).single()).isOne();
+    }
+
+    /**
+     * TC-ASG-782: a major difference gets its visit by itself, visit_within_days after the submit at the start of the
+     * visit hours (spec 2026-12-06 R8); Staff move it within the verification limit, not past it.
+     */
+    @Test
+    void majorDifferenceGetsItsVisitDate() throws Exception {
+        newcomer(39, "A-203", "A");
+        doorCode("A-203");
+        meterCut("A-203", 300, 30);
+        String student = bearer(mvc, StayFlow.student(39));
+        String id = JsonPath.read(json(send(post("/students/me/handover/start"), student, "")), "$.id");
+        String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
+        send(post("/students/me/handover/submit"), student, answers(view, "Good", 360, 30))
+                .andExpect(jsonPath("$.status").value("Verifying"));
+
+        java.time.ZonedDateTime visit = jdbc.sql("SELECT visit_at FROM asg_handover WHERE id = :id")
+                .param("id", Long.parseLong(id.replace("HO-", ""))).query(java.sql.Timestamp.class).single()
+                .toInstant().atZone(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE);
+        assertThat(visit.toLocalDate()).isEqualTo(java.time.LocalDate.now(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE)
+                .plusDays(3));
+        assertThat(visit.getHour()).isEqualTo(8);
+
+        String staff = bearer(mvc, STAFF_A);
+        java.time.ZonedDateTime later = java.time.LocalDate.now(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE)
+                .plusDays(10).atTime(9, 0).atZone(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE);
+        send(post("/handovers/" + id + "/visit"), staff, "{\"visitAt\":\"" + later.toInstant() + "\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.row.status").value("Verifying"));
+        send(post("/handovers/" + id + "/visit"), staff,
+                "{\"visitAt\":\"" + later.plusDays(60).toInstant() + "\"}").andExpect(status().isBadRequest());
     }
 }

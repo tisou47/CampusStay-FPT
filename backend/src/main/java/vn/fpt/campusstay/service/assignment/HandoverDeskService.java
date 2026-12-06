@@ -201,14 +201,14 @@ public class HandoverDeskService {
     public Detail confirm(String id, String reason) {
         AuthenticatedUser me = currentUser.require(Permission.DESK);
         HandoverCore.Row h = find(id, true);
-        if (!h.status().equals("SUBMITTED")) {
-            throw ApiException.conflict("NOT_TO_REVIEW", "Only a submitted inventory can be confirmed.");
-        }
         // A major difference (an item Missing, too many items or a meter beyond the limit) is never confirmed from the
         // desk: Staff check the Room with the student.
-        if ("MAJOR".equals(h.comparison())) {
+        if ("MAJOR".equals(h.comparison()) && h.verifiedAt() == null) {
             throw ApiException.conflict("MAJOR_NEEDS_VISIT",
                     "An inventory with a major difference is checked in the Room with the student: set a visit.");
+        }
+        if (!h.status().equals("SUBMITTED")) {
+            throw ApiException.conflict("NOT_TO_REVIEW", "Only a submitted inventory can be confirmed.");
         }
         String why = reason == null || reason.isBlank() ? null : reason.trim();
         if (why != null && why.length() > 500) {
@@ -223,17 +223,19 @@ public class HandoverDeskService {
 
     /**
      * Staff will check the Room with the student at {@code visitAt}: within the office hours and the days of
-     * {@link #visitWindow()}. Nothing is recorded for Staff until they record what they find in the Room.
+     * {@link #visitWindow}. Nothing is recorded for Staff until they record what they find in the Room.
      */
     @Transactional
     public Detail requestVisit(String id, Instant visitAt) {
         AuthenticatedUser me = currentUser.require(Permission.DESK);
         HandoverCore.Row h = find(id, true);
-        if (!h.status().equals("SUBMITTED")) {
+        // A visit set by itself (major difference, R8) may be moved until Staff record what they find.
+        boolean moving = h.status().equals("VERIFYING") && h.verifiedAt() == null;
+        if (!h.status().equals("SUBMITTED") && !moving) {
             throw ApiException.conflict("NOT_TO_REVIEW", "Only a submitted inventory can be checked in the Room.");
         }
         Instant now = Instant.now(clock);
-        VisitWindow window = visitWindow();
+        VisitWindow window = visitWindow(h);
         if (visitAt == null) {
             throw FieldErrors.single("visitAt", "Choose when you come to the Room.");
         }
@@ -244,7 +246,8 @@ public class HandoverDeskService {
                     + window.toHour() + ":00, from now until " + DAY.format(window.lastDay()) + ".");
         }
         jdbc.sql("""
-                UPDATE asg_handover SET status = 'VERIFYING', verify_requested_at = :now, verify_requested_by = :by,
+                UPDATE asg_handover SET status = 'VERIFYING', verify_requested_at = coalesce(verify_requested_at, :now),
+                       verify_requested_by = :by,
                        visit_at = :visit, version = version + 1
                 WHERE id = :id
                 """).param("now", Timestamp.from(now)).param("by", me.userId())
@@ -464,16 +467,19 @@ public class HandoverDeskService {
                     case "VERIFIED" -> "Checked in the Room";
                     default -> "As filed";
                 }, h.finalizedAt(), h.utilityFrom(), h.lateNote(), h.cancelledReason(), h.verifiedAt() != null,
-                h.status().equals("SUBMITTED") ? visitWindow() : null);
+                h.status().equals("SUBMITTED") || h.status().equals("VERIFYING") && h.verifiedAt() == null
+                        ? visitWindow(h) : null);
     }
 
     /** The office hours and days a Room visit may be set in, and the next free hours (every 2 hours). */
-    VisitWindow visitWindow() {
+    VisitWindow visitWindow(HandoverCore.Row h) {
         int from = Math.clamp(parameters.intValue("handover.visit_from_hour"), 1, 23);
         int to = Math.clamp(parameters.intValue("handover.visit_to_hour"), from + 1, 24);
         int days = Math.max(0, parameters.intValue("handover.visit_within_days"));
         ZonedDateTime now = Instant.now(clock).atZone(TimeConfig.CAMPUS_ZONE);
-        LocalDate last = now.toLocalDate().plusDays(days);
+        // A flagged report: until the verification limit after the flag (R8); else within the visit days from now.
+        LocalDate last = h.verifyRequestedAt() != null ? core.visitLimit(h.verifyRequestedAt())
+                : now.toLocalDate().plusDays(days);
         List<Instant> suggestions = new ArrayList<>();
         ZonedDateTime slot = now.truncatedTo(ChronoUnit.HOURS).plusHours(1);
         while (suggestions.size() < 4 && !slot.toLocalDate().isAfter(last)) {

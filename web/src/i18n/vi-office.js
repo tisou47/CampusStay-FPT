@@ -958,6 +958,7 @@ export default {
   "Late report from the student": "Báo cáo trễ của sinh viên",
   "Student's comment": "Ý kiến của sinh viên",
   "Check the Room with the student": "Kiểm tra phòng cùng sinh viên",
+  "Move the Room visit": "Dời lịch kiểm tra phòng",
   "Students file the inventory of their Bed and the Room when they receive it. Matching inventories are final at once; the others wait for you here.": "Sinh viên nộp biên bản kiểm kê giường và phòng khi nhận phòng. Biên bản khớp được chốt ngay; các biên bản khác chờ bạn ở đây.",
   "Nothing to review": "Không có gì cần xem",
   "Select an inventory": "Chọn một biên bản",

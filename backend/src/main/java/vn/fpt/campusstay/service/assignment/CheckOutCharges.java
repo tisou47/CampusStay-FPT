@@ -54,47 +54,39 @@ class CheckOutCharges {
     }
 
     /**
-     * The other residents of the Room in the Term (living there, Allocation active), not counting {@code allocationId}.
+     * Everyone else who held a Bed in the Room in the Term by {@code at} (the check-out), one Allocation per student:
+     * residents still there, and those who left before, checked out early or were terminated (spec 2026-12-06 R7).
+     * People who moved in later are never charged for damage they did not live with (BE-ASG-03).
      */
-    /**
-     * The roommates who lived in the Room at {@code at} (the check-out): resident by then and not gone before. People
-     * who moved in later are never charged for damage they did not live with (BE-ASG-03).
-     */
-    List<Long> roommatesAt(long allocationId, long termId, long roomId, Instant at) {
-        List<Long> beds = inventory.bedsOfRoom(roomId).stream().map(Inventory.BedSlot::bedId).toList();
-        if (beds.isEmpty()) {
-            return List.of();
-        }
-        return jdbc.sql("""
-                SELECT id FROM asg_allocation
-                WHERE term_id = :term AND status IN ('ACTIVE', 'ENDED') AND bed_id IN (:beds) AND id <> :a
-                  AND resident_at IS NOT NULL AND resident_at <= :at AND (ended_at IS NULL OR ended_at >= :at)
-                ORDER BY id
-                """).param("term", termId).param("beds", beds).param("a", allocationId)
-                .param("at", java.sql.Timestamp.from(at)).query(Long.class).list();
+    List<Long> termOccupants(long allocationId, long termId, long roomId) {
+        return termOccupants(allocationId, termId, roomId, Instant.now(clock));
     }
 
-    List<Long> roommates(long allocationId, long termId, long roomId) {
+    List<Long> termOccupants(long allocationId, long termId, long roomId, Instant at) {
         List<Long> beds = inventory.bedsOfRoom(roomId).stream().map(Inventory.BedSlot::bedId).toList();
         if (beds.isEmpty()) {
             return List.of();
         }
         return jdbc.sql("""
-                SELECT id FROM asg_allocation
-                WHERE term_id = :term AND status = 'ACTIVE' AND resident_at IS NOT NULL AND bed_id IN (:beds)
-                  AND id <> :a
-                ORDER BY id
-                """).param("term", termId).param("beds", beds).param("a", allocationId).query(Long.class).list();
+                SELECT DISTINCT ON (o.student_id) o.id FROM asg_allocation o
+                JOIN asg_allocation me ON me.id = :a
+                WHERE o.term_id = :term AND o.status IN ('ACTIVE', 'ENDED') AND o.bed_id IN (:beds) AND o.id <> me.id
+                  AND o.student_id <> me.student_id AND o.resident_at IS NOT NULL AND o.resident_at <= :at
+                ORDER BY o.student_id, o.id DESC
+                """).param("term", termId).param("beds", beds).param("a", allocationId)
+                .param("at", java.sql.Timestamp.from(at)).query(Long.class).list();
     }
 
     private final JdbcClient jdbc;
     private final Inventory inventory;
     private final InspectionRecords inspections;
+    private final java.time.Clock clock;
 
-    CheckOutCharges(JdbcClient jdbc, Inventory inventory, InspectionRecords inspections) {
+    CheckOutCharges(JdbcClient jdbc, Inventory inventory, InspectionRecords inspections, java.time.Clock clock) {
         this.jdbc = jdbc;
         this.inventory = inventory;
         this.inspections = inspections;
+        this.clock = clock;
     }
 
     /** The percent of the price a condition costs (Admin › Furniture types › condition levels). */
@@ -137,9 +129,15 @@ class CheckOutCharges {
                         recorded.merge(rs.getLong(1), rs.getString(2), (x, y) -> percent(x) >= percent(y) ? x : y);
                         return null;
                     }).list();
+            jdbc.sql("""
+                    SELECT furniture_item_id, condition FROM asg_item_charge WHERE created_at >= :since
+                    """).param("since", java.sql.Timestamp.from(residentAt)).query((rs, i) -> {
+                        recorded.merge(rs.getLong(1), rs.getString(2), (x, y) -> percent(x) >= percent(y) ? x : y);
+                        return null;
+                    }).list();
         }
         Map<Long, Long> prices = inventory.furniturePrices();
-        int residents = roommates(allocationId, termId, roomId).size() + 1;
+        int residents = termOccupants(allocationId, termId, roomId, Instant.now(clock)).size() + 1;
         List<Line> lines = new ArrayList<>();
         for (Inventory.FurnitureLine f : inventory.furnitureLines(roomId)) {
             boolean personal = f.personal() && f.bedId() != null;
@@ -155,6 +153,10 @@ class CheckOutCharges {
                     found = during;
                 }
                 boolean before = pre.getOrDefault(f.id(), false);
+                String charged = "GOOD".equals(f.condition()) ? null : recorded.get(f.id());
+                if (charged != null && percent(charged) > percent(at == null ? "GOOD" : at)) {
+                    at = charged;
+                }
                 int pct = before ? 0 : Math.max(0, percent(found) - percent(at == null ? "GOOD" : at));
                 lines.add(new Line(f.id(), f.assetCode(), f.type(), f.typeVi(), f.bedLabel(), true, at, found, before,
                         price, pct, price * pct / 100, "PERSONAL", null, 1, price * pct / 100));

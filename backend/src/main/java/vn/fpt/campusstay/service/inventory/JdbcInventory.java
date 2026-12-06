@@ -189,6 +189,17 @@ class JdbcInventory implements Inventory {
         return loss;
     }
 
+    @Override
+    public Map<Long, java.time.Instant> repairedAt(long roomId) {
+        Map<Long, java.time.Instant> result = new java.util.HashMap<>();
+        jdbc.sql("""
+                SELECT e.item_id, max(e.at) AS at FROM inv_furniture_event e JOIN inv_furniture_item i ON i.id = e.item_id
+                WHERE i.room_id = :room AND e.kind = 'REPAIR' AND e.to_value = 'Resolved' GROUP BY e.item_id
+                """).param("room", roomId)
+                .query((rs, n) -> result.put(rs.getLong("item_id"), rs.getTimestamp("at").toInstant())).list();
+        return result;
+    }
+
     private static final Map<String, String> LEVEL_TO_HANDOVER = Map.of(
             "INTACT", "Good",
             "PARTLY_DAMAGED", "Worn",
