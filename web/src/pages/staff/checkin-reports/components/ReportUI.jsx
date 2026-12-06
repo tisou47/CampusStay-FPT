@@ -584,7 +584,8 @@ export function useReportActions(detail, { onDone, prefill } = {}) {
   })
   const can = {
     confirm: status === 'Submitted' && !major,
-    visit: status === 'Submitted',
+    // A major difference gets its visit by itself (R8): Staff may move it until they record what they find.
+    visit: status === 'Submitted' || (status === 'Verifying' && Boolean(detail?.visitWindow)),
     verify: status === 'Verifying',
     cancel: status === 'Draft' || status === 'Submitted' || status === 'Verifying',
     refile: false,
@@ -621,7 +622,7 @@ export function ReportActionPanel({ detail, actions, layout = 'stack' }) {
         onClick={() => open('visit')}
         tip="Schedule a time to visit and inspect the Room on-site together with the student."
       >
-        Check the Room with the student
+        {status === 'Verifying' ? 'Move the Room visit' : 'Check the Room with the student'}
       </Button>,
     )
   }

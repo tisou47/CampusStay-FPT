@@ -270,6 +270,17 @@ public class StudentHandoverService {
         if (result.level().equals("MATCHED")) {
             core.finalize(core.byId(h.id(), false).orElseThrow(), a, "STUDENT", null, now);
         } else if (bed != null) {
+            if (result.level().equals("MAJOR")) {
+                // A major difference is checked in the Room: the visit is set by itself, Staff may move it (R8).
+                Instant visit = core.autoVisit(now);
+                jdbc.sql("""
+                        UPDATE asg_handover SET status = 'VERIFYING', verify_requested_at = :now, visit_at = :visit,
+                               version = version + 1
+                        WHERE id = :id
+                        """).param("now", Timestamp.from(now)).param("visit", Timestamp.from(visit))
+                        .param("id", h.id()).update();
+                events.publishEvent(new vn.fpt.campusstay.event.CheckInVisit(a.studentId(), bed.roomCode(), visit));
+            }
             List<Long> staff = users.staffOf(List.of(bed.buildingId())).stream().map(UserDirectory.StaffMember::userId)
                     .toList();
             events.publishEvent(new CheckInInventorySubmitted(users.displayNames(List.of(user.userId()))

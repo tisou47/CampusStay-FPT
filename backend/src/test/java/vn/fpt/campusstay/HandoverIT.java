@@ -405,7 +405,7 @@ class HandoverIT {
         String id = JsonPath.read(json(send(post("/students/me/handover/start"), student, "")), "$.id");
         String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
         send(post("/students/me/handover/submit"), student, answers(view, "Good", 600, 50))
-                .andExpect(jsonPath("$.status").value("Submitted"));
+                .andExpect(jsonPath("$.status").value("Verifying")); // major difference: visit set by itself (R8)
 
         String staff = bearer(mvc, STAFF_A);
         String detail = json(mvc.perform(get("/handovers/" + id).header(HttpHeaders.AUTHORIZATION, staff)));
@@ -448,7 +448,7 @@ class HandoverIT {
         String id = JsonPath.read(json(send(post("/students/me/handover/start"), student, "")), "$.id");
         String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
         send(post("/students/me/handover/submit"), student, answers(view, "Good", 360, 30))
-                .andExpect(jsonPath("$.status").value("Submitted"));
+                .andExpect(jsonPath("$.status").value("Verifying"));
 
         String staff = bearer(mvc, STAFF_A);
         String detail = json(mvc.perform(get("/handovers/" + id).header(HttpHeaders.AUTHORIZATION, staff))
@@ -687,5 +687,36 @@ long reporter = newcomer(38, "A-207", "B");
                 .param("a", reporter).query(Long.class).single()).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM asg_item_charge WHERE furniture_item_id = :i").param("i", shared)
                 .query(Long.class).single()).isOne();
+    }
+
+    /**
+     * TC-ASG-782: a major difference gets its visit by itself, visit_within_days after the submit at the start of the
+     * visit hours (spec 2026-12-06 R8); Staff move it within the verification limit, not past it.
+     */
+    @Test
+    void majorDifferenceGetsItsVisitDate() throws Exception {
+        newcomer(39, "A-203", "A");
+        doorCode("A-203");
+        meterCut("A-203", 300, 30);
+        String student = bearer(mvc, StayFlow.student(39));
+        String id = JsonPath.read(json(send(post("/students/me/handover/start"), student, "")), "$.id");
+        String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
+        send(post("/students/me/handover/submit"), student, answers(view, "Good", 360, 30))
+                .andExpect(jsonPath("$.status").value("Verifying"));
+
+        java.time.ZonedDateTime visit = jdbc.sql("SELECT visit_at FROM asg_handover WHERE id = :id")
+                .param("id", Long.parseLong(id.replace("HO-", ""))).query(java.sql.Timestamp.class).single()
+                .toInstant().atZone(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE);
+        assertThat(visit.toLocalDate()).isEqualTo(java.time.LocalDate.now(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE)
+                .plusDays(3));
+        assertThat(visit.getHour()).isEqualTo(8);
+
+        String staff = bearer(mvc, STAFF_A);
+        java.time.ZonedDateTime later = java.time.LocalDate.now(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE)
+                .plusDays(10).atTime(9, 0).atZone(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE);
+        send(post("/handovers/" + id + "/visit"), staff, "{\"visitAt\":\"" + later.toInstant() + "\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.row.status").value("Verifying"));
+        send(post("/handovers/" + id + "/visit"), staff,
+                "{\"visitAt\":\"" + later.plusDays(60).toInstant() + "\"}").andExpect(status().isBadRequest());
     }
 }

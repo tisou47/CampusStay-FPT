@@ -467,6 +467,23 @@ class HandoverCore {
         events.publishEvent(new CheckInInventoryFinal(a.studentId(), bed == null ? "" : bed.roomCode(), readAt));
     }
 
+    /**
+     * The visit a major difference gets by itself (spec 2026-12-06 R8): {@code handover.visit_within_days} after the
+     * flag, at the start of the visit hours (campus time).
+     */
+    Instant autoVisit(Instant flaggedAt) {
+        int from = Math.clamp(parameters.intValue("handover.visit_from_hour"), 1, 23);
+        int days = Math.max(0, parameters.intValue("handover.visit_within_days"));
+        return LocalDate.ofInstant(flaggedAt, TimeConfig.CAMPUS_ZONE).plusDays(days).atTime(from, 0)
+                .atZone(TimeConfig.CAMPUS_ZONE).toInstant();
+    }
+
+    /** The last day a flagged report's visit may be set to: the verification limit after the flag (spec R6, R8). */
+    LocalDate visitLimit(Instant flaggedAt) {
+        return LocalDate.ofInstant(flaggedAt, TimeConfig.CAMPUS_ZONE)
+                .plusDays(parameters.intValue("checkout.verify_limit_days"));
+    }
+
     static String code(long id) {
         return "HO-" + String.format("%06d", id);
     }
