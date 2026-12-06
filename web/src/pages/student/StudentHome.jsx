@@ -50,7 +50,8 @@ function HomeContent({ home }) {
   const checkedOut = !!checkOut.data?.checkedOutAt
   // A resident who leaves at the end of the Term (not continuing, or terminated): check-out is the next step.
   const mine = useQuery(['allocation', 'mine'], ({ signal }) => api.me.allocation(undefined, { signal }), { enabled: Boolean(home.allocation && home.checkedIn && !checkedOut) })
-  const leave = mine.data?.termination ?? (mine.data?.nextTerm?.state === 'Not continuing' ? mine.data.nextTerm : null)
+  const nextTerm = mine.data?.nextTerm
+  const leave = mine.data?.termination ?? (nextTerm?.state === 'Not continuing' || nextTerm?.moving ? nextTerm : null)
   const leaveBy = mine.data?.termination?.moveOutBy ?? mine.data?.nextTerm?.window?.checkOutBy ?? mine.data?.nextTerm?.checkOutBy
   const stage = stageOf(home)
   const { term, application: app, allocation, dueInvoice } = home

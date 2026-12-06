@@ -124,11 +124,8 @@ public class MyCheckOut {
                 .single();
         notSubmitted(allocationId);
         Target t = store.targetOf(allocationId);
-        if (jdbc.sql("""
-                SELECT count(*) > 1 FROM asg_allocation WHERE student_id = :s AND status = 'ACTIVE'
-                """).param("s", me).query(Boolean.class).single()) {
-            // shortcut: movers and continuing residents check out with their move (spec R4, PR 3); until then refused,
-            // since completing would cancel their next-Term Bed.
+        if (desk.nextTermBed(allocationId).filter(NextTermBeds.Next::sameRoom).isPresent()) {
+            // A continuing resident keeps the Room: nothing to check out of. A mover checks out of the old Room.
             throw ApiException.conflict("NEXT_TERM_BED_HELD",
                     "You still hold a Bed for the next Term: you move or stay, you do not check out.");
         }
@@ -209,7 +206,10 @@ public class MyCheckOut {
         return jdbc.sql("""
                 SELECT a.id FROM asg_allocation a LEFT JOIN asg_check_out c ON c.allocation_id = a.id
                 WHERE a.student_id = :s AND a.status = 'ACTIVE' AND (c.id IS NULL OR c.status <> 'COMPLETED')
-                ORDER BY (c.id IS NOT NULL) DESC, (a.resident_at IS NOT NULL) DESC, a.id DESC LIMIT 1
+                -- A mover resident in both Rooms on the release day checks out of the earlier Term's first.
+                ORDER BY (c.id IS NOT NULL) DESC, (a.resident_at IS NOT NULL) DESC,
+                         EXISTS (SELECT 1 FROM asg_allocation o WHERE o.student_id = a.student_id
+                                 AND o.status = 'ACTIVE' AND o.term_id > a.term_id) DESC, a.id DESC LIMIT 1
                 """).param("s", me).query(Long.class).optional()
                 .orElseThrow(() -> ApiException.notFound("You do not hold a Bed this Term."));
     }

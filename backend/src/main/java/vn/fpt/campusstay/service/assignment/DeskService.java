@@ -207,12 +207,14 @@ public class DeskService {
     private final Clock clock;
     private final CheckOutFurnitureService furnitureCharges;
     private final DeskStore store;
+    private final NextTermBeds nextBeds;
 
     public DeskService(JdbcClient jdbc, CurrentUser currentUser, BlockScope blockScope, TermCatalog terms,
             Inventory inventory, Catalog catalog, Lookups lookups, UserDirectory users, Billing billing, AuditLog audit,
             ApplicationEventPublisher events, TerminationService terminations, JdbcStays stays, Clock clock,
             CheckOutFurnitureService furnitureCharges, DeskStore store) {
         this.jdbc = jdbc;
+        this.nextBeds = new NextTermBeds(jdbc, inventory);
         this.currentUser = currentUser;
         this.blockScope = blockScope;
         this.terms = terms;
@@ -328,9 +330,9 @@ public class DeskService {
             long damage = record == null ? 0 : nz(record.damage());
             Billing.Settlement s;
             try {
-                s = billing.estimateCheckOut(request(p, reading, damage));
+                s = billing.estimateCheckOut(request(p, reading, damage, nextBeds.movingTo(p.alloc().id()).isPresent()));
             } catch (ApiException e) {
-                s = billing.estimateCheckOut(request(p, null, damage)); // a draft reading below the last one
+                s = billing.estimateCheckOut(request(p, null, damage, nextBeds.movingTo(p.alloc().id()).isPresent())); // a draft reading below the last one
             }
             settlement = view(s);
         }
@@ -438,6 +440,11 @@ public class DeskService {
         return complete(p, cmd, studentId);
     }
 
+    /** The student's Bed of a later Term, if any (a mover's lies in another Room). */
+    Optional<NextTermBeds.Next> nextTermBed(long allocationId) {
+        return nextBeds.of(allocationId);
+    }
+
     /** Completes a check-out and settles it; the caller checked who may. */
     private CheckedOut complete(Placed p, CheckOutCommand cmd, long actorId) {
         if ("COMPLETED".equals(p.outStatus())) {
@@ -459,7 +466,9 @@ public class DeskService {
                 : furniture.recorded() ? furniture.total()
                 : cmd.damageCharge() == null ? 0 : cmd.damageCharge();
         Reading reading = new Reading(cmd.electricity(), cmd.water());
-        Billing.SettlementRequest request = request(p, reading, damage);
+        // A mover (spec R4) leaves the old Room for a next-Term Bed in another one: damage only, the deposit stays.
+        Optional<Long> movingTo = nextBeds.movingTo(p.alloc().id());
+        Billing.SettlementRequest request = request(p, reading, damage, movingTo.isPresent());
         Instant now = Instant.now(clock);
         String reason = p.reason() == null ? DeskStore.DEFAULT_REASON : p.reason();
 
@@ -479,20 +488,24 @@ public class DeskService {
             }
         }
         jdbc.sql("""
-                UPDATE asg_allocation SET status = 'ENDED', ended_at = :now, end_reason = 'CHECK_OUT', version = version + 1
+                UPDATE asg_allocation SET status = 'ENDED', ended_at = :now, end_reason = 'CHECK_OUT', moved_to = :to,
+                       version = version + 1
                 WHERE id = :id AND status = 'ACTIVE'
-                """).param("now", Timestamp.from(now)).param("id", p.alloc().id()).update();
+                """).param("now", Timestamp.from(now)).param("to", movingTo.orElse(null)).param("id", p.alloc().id())
+                .update();
         if (p.alloc().residentAt() != null) {
             events.publishEvent(new ResidentLeftRoom(p.bed().roomId(), "CHECK_OUT"));
         }
         boolean terminated = terminations.checkedOut(p.alloc().id(), actorId);
-        // A resident who leaves now does not continue: a Bed held for the next Term is released.
-        jdbc.sql("""
-                SELECT id FROM asg_allocation
-                WHERE student_id = :s AND status = 'ACTIVE' AND renewal IS NOT NULL AND id <> :id
-                """).param("s", p.alloc().studentId()).param("id", p.alloc().id()).query(Long.class).list()
-                .forEach(id -> stays.cancel(id, terminated ? "TERMINATED" : "END_OF_STAY"));
-        stays.endIfLeft(p.alloc().studentId(), terminated);
+        // A resident who leaves now does not continue: a Bed held for the next Term is released (a mover keeps it).
+        if (movingTo.isEmpty()) {
+            jdbc.sql("""
+                    SELECT id FROM asg_allocation
+                    WHERE student_id = :s AND status = 'ACTIVE' AND renewal IS NOT NULL AND id <> :id
+                    """).param("s", p.alloc().studentId()).param("id", p.alloc().id()).query(Long.class).list()
+                    .forEach(id -> stays.cancel(id, terminated ? "TERMINATED" : "END_OF_STAY"));
+            stays.endIfLeft(p.alloc().studentId(), terminated);
+        }
         long refund = settled.settlement().refund();
         Billing.Settlement s = settled.settlement();
         events.publishEvent(new CheckOutCompleted(p.alloc().studentId(), p.bed().roomCode(), refund,
@@ -608,10 +621,10 @@ public class DeskService {
                 .param("now", Timestamp.from(now)).update();
     }
 
-    private Billing.SettlementRequest request(Placed p, Reading reading, long damage) {
+    private Billing.SettlementRequest request(Placed p, Reading reading, long damage, boolean mover) {
         return new Billing.SettlementRequest(p.alloc().termId(), p.alloc().studentId(), p.alloc().id(),
                 stays.allocationsOfStay(p.alloc().id()), p.bed().roomId(), p.bed().roomCode(), p.bed().buildingId(),
-                reading == null ? null : reading.electricity(), reading == null ? null : reading.water(), damage);
+                reading == null ? null : reading.electricity(), reading == null ? null : reading.water(), damage, mover);
     }
 
     /** A resident's or a checked-out Allocation in the user's scope. */

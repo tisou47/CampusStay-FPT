@@ -203,13 +203,14 @@ class CheckOutChargeStore {
 
     SettlementPreview estimateSettlement(Target t, BigDecimal electricity, BigDecimal water, long damage) {
         List<Long> stayIds = stays.allocationsOfStay(t.allocationId());
+        boolean mover = new NextTermBeds(jdbc, inventory).movingTo(t.allocationId()).isPresent();
         Billing.Settlement s;
         try {
             s = billing.estimateCheckOut(new Billing.SettlementRequest(t.termId(), t.studentId(), t.allocationId(),
-                    stayIds, t.roomId(), t.roomCode(), t.buildingId(), electricity, water, damage));
+                    stayIds, t.roomId(), t.roomCode(), t.buildingId(), electricity, water, damage, mover));
         } catch (ApiException e) {
             s = billing.estimateCheckOut(new Billing.SettlementRequest(t.termId(), t.studentId(), t.allocationId(),
-                    stayIds, t.roomId(), t.roomCode(), t.buildingId(), null, null, damage));
+                    stayIds, t.roomId(), t.roomCode(), t.buildingId(), null, null, damage, mover));
         }
         return new SettlementPreview(s.held(), s.periodLabel(), s.share(), s.unpaid(), s.damage(), s.refund());
     }

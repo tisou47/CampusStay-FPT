@@ -330,7 +330,7 @@ class RenewalIT {
 
     /**
      * TC-ASG-042: the turnover: from the next Term's check-in start a paid continuing resident receives the Room's code
-     * and lives in the next Term (the current Term's Allocation ends); a mover's old Room needs a new code; the
+     * and lives in the next Term (the current Term's Allocation ends); a mover keeps the old Room until their check-out; the
      * turnover list shows leavers, movers and the Rooms whose residents change, and Staff record their meter readings.
      */
     @Test
@@ -380,10 +380,17 @@ class RenewalIT {
                 .andExpect(jsonPath("$.term.name").value(RenewalFlow.NEXT_NAME))
                 .andExpect(jsonPath("$.allocation.room").value("A-210"))
                 .andExpect(jsonPath("$.allocation.status").value("Resident"));
+        // A mover leaves the old Room at their check-out (or at the deadline), not at the new Room's code release
+        // (spec 2026-12-06, PR 3): the old Allocation stays and the old Room's code does not change yet.
+        assertThat(jdbc.sql("""
+                SELECT a.status FROM asg_allocation a JOIN auth_user u ON u.id = a.student_id
+                WHERE u.email = :e AND a.term_id = :t
+                """).param("e", StayFlow.student(12)).param("t", stay.termId()).query(String.class).single())
+                .isEqualTo("ACTIVE");
         assertThat(jdbc.sql("""
                 SELECT count(*) FROM inv_door_code_task t JOIN inv_room r ON r.id = t.room_id
                 WHERE r.code = 'A-110' AND t.done_at IS NULL
-                """).query(Long.class).single()).isEqualTo(1);
+                """).query(Long.class).single()).isZero();
 
         getAs("/turnover?termId=" + next, staff)
                 .andExpect(status().isOk())
@@ -393,7 +400,7 @@ class RenewalIT {
                 .andExpect(jsonPath("$.leavers[0].damage").doesNotExist())
                 .andExpect(jsonPath("$.movers[0].student.studentCode").value("SE190012"))
                 .andExpect(jsonPath("$.movers[0].to").value("A-210-A"))
-                .andExpect(jsonPath("$.movers[0].moved").value(true))
+                .andExpect(jsonPath("$.movers[0].moved").value(false)) // not checked out of A-110 yet (PR 3)
                 .andExpect(jsonPath("$.rooms[*].room", hasItem("A-110")))
                 .andExpect(jsonPath("$.rooms[*].room", not(hasItem("A-101"))));
         postJson("/turnover/meter-cuts", staff, "{\"room\":\"A-110\",\"electricity\":1250.5,\"water\":80}")

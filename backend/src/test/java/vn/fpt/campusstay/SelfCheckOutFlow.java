@@ -1,13 +1,17 @@
 package vn.fpt.campusstay;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static vn.fpt.campusstay.TestAuth.bearer;
 
 import java.time.LocalDate;
 
 import org.springframework.http.HttpHeaders;
+
+import com.jayway.jsonpath.JsonPath;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
@@ -110,5 +114,34 @@ final class SelfCheckOutFlow {
         return mvc.perform(post("/refunds/" + refund + "/decision")
                 .header(HttpHeaders.AUTHORIZATION, bearer(mvc, TestAuth.MANAGER_A))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"decision\":\"Approved\"}"));
+    }
+
+    /** Closes this month in Block A ({@code room}, if any, used 100 kWh and 5 m³, the other Rooms nothing); reopens it first. */
+    void closeCurrentMonth(String room) throws Exception {
+        String staff = bearer(mvc, "staff.a2@campusstay.test");
+        String json = mvc.perform(get("/meter-periods").param("block", "A").header(HttpHeaders.AUTHORIZATION, staff))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String period = JsonPath.read(json, "$.items[0].id");
+        jdbc.sql("UPDATE bil_meter_period SET closed_at = NULL, closed_by = NULL WHERE id = :p")
+                .param("p", Long.parseLong(period)).update();
+        mvc.perform(get("/meter-periods/" + period + "/readings").param("pageSize", "100")
+                .header(HttpHeaders.AUTHORIZATION, staff)).andExpect(status().isOk());
+        if (room != null) {
+            mvc.perform(put("/meter-periods/" + period + "/readings/" + room).header(HttpHeaders.AUTHORIZATION, staff)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"electricity\":1100,\"water\":45}"))
+                    .andExpect(status().isNoContent());
+        }
+        jdbc.sql("""
+                UPDATE bil_meter_reading SET electricity_curr = coalesce(electricity_prev, 0),
+                       water_curr = coalesce(water_prev, 0), status = 'CONFIRMED'
+                WHERE period_id = :p AND status NOT IN ('ENTERED', 'CONFIRMED')
+                """).param("p", Long.parseLong(period)).update();
+        jdbc.sql("UPDATE cfg_parameter SET value = 'true' WHERE key = 'utility.close_before_month_end'").update();
+        try {
+            mvc.perform(post("/meter-periods/" + period + "/close").header(HttpHeaders.AUTHORIZATION, staff))
+                    .andExpect(status().isOk());
+        } finally {
+            jdbc.sql("UPDATE cfg_parameter SET value = 'false' WHERE key = 'utility.close_before_month_end'").update();
+        }
     }
 }

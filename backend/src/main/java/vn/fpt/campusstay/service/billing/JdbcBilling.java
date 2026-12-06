@@ -571,7 +571,16 @@ class JdbcBilling implements Billing {
     @Override
     @Transactional(readOnly = true, noRollbackFor = ApiException.class) // callers estimate again without the reading
     public Settlement estimateCheckOut(SettlementRequest request) {
-        return settlements.compute(request).settlement();
+        Settlement s = settlements.compute(request).settlement();
+        return request.mover() ? moverSettlement(request) : s;
+    }
+
+    /**
+     * A mover's check-out (spec 2026-12-06 R4): damage only; the close bills both Rooms' Utility by time and the
+     * Utility Deposit carries over to the new Room.
+     */
+    private static Settlement moverSettlement(SettlementRequest r) {
+        return new Settlement(0, null, 0, 0, r.damageCharge(), -r.damageCharge(), null, null);
     }
 
     @Override
@@ -589,6 +598,16 @@ class JdbcBilling implements Billing {
                 .param("room", r.roomId()).param("day", LocalDate.ofInstant(now, TimeConfig.CAMPUS_ZONE))
                 .param("electricity", r.electricity()).param("water", r.water()).param("allocation", r.allocationId())
                 .param("by", recordedBy).update();
+        if (r.mover()) {
+            Settlement s = moverSettlement(r);
+            Optional<IssuedInvoice> invoice = r.damageCharge() <= 0 ? Optional.empty()
+                    : Optional.of(issueCharge(new ChargeRequest(r.termId(), r.studentId(), r.allocationId(),
+                            r.buildingId(), "DAMAGE", "Check-out damage", r.damageCharge(),
+                            List.of(new ChargeLine("Damage charge", r.damageCharge())),
+                            now.plus(Duration.ofDays(utility.prices().paymentDueDays())),
+                            "Check-out · Room " + r.room())));
+            return new SettledCheckOut(s, Optional.empty(), invoice);
+        }
         return settle(computed, r.termId(), r.studentId(), r.allocationId(), r.buildingId(), r.room(), "Check-out", now);
     }
 
@@ -608,8 +627,11 @@ class JdbcBilling implements Billing {
         if (cut != null) {
             BigDecimal electricity = r.electricity() == null ? cut.electricity() : r.electricity();
             BigDecimal water = r.water() == null ? cut.water() : r.water();
-            before = settlements.shareAt(r.roomId(), r.studentId(), cut.id(), cut.at(), cut.electricity(), cut.water());
-            after = settlements.shareAt(r.roomId(), r.studentId(), cut.id(), cut.at(), electricity, water);
+            // A mover's Utility is billed by the close from the corrected cut: only the damage is corrected here.
+            if (!r.mover()) {
+                before = settlements.shareAt(r.roomId(), r.studentId(), cut.id(), cut.at(), cut.electricity(), cut.water());
+                after = settlements.shareAt(r.roomId(), r.studentId(), cut.id(), cut.at(), electricity, water);
+            }
             jdbc.sql("UPDATE bil_meter_cut SET electricity = :e, water = :w WHERE id = :id").param("e", electricity)
                     .param("w", water).param("id", cut.id()).update();
         } else if (r.electricity() != null || r.water() != null) {
@@ -651,6 +673,33 @@ class JdbcBilling implements Billing {
             issueCharge(new ChargeRequest(r.termId(), r.studentId(), r.allocationId(), r.buildingId(), "DAMAGE",
                     "Check-out correction", rest, lines,
                     now.plus(Duration.ofDays(utility.prices().paymentDueDays())), "Check-out correction · " + room));
+        } else if (rest < 0 && r.mover()) {
+            // A mover has no deposit refund to put it back on: less damage first comes off the unpaid damage Invoices
+            // (voided, the rest issued again), and only what was paid is refunded.
+            long credit = -rest;
+            List<long[]> unpaid = jdbc.sql("""
+                    SELECT id, amount FROM bil_invoice
+                    WHERE allocation_id = :a AND type = 'DAMAGE' AND (title LIKE 'Check-out damage%' OR title LIKE 'Check-out correction%')
+                      AND status IN ('UNPAID', 'OVERDUE') ORDER BY id DESC
+                    """).param("a", r.allocationId()).query((rs, i) -> new long[] {rs.getLong(1), rs.getLong(2)})
+                    .list();
+            for (long[] inv : unpaid) {
+                if (credit <= 0 || !voidUnpaid(inv[0], "Check-out corrected by Staff")) {
+                    continue;
+                }
+                long kept = inv[1] - Math.min(inv[1], credit);
+                credit -= inv[1] - kept;
+                if (kept > 0) {
+                    issueCharge(new ChargeRequest(r.termId(), r.studentId(), r.allocationId(), r.buildingId(), "DAMAGE",
+                            "Check-out correction", kept, List.of(new ChargeLine("Damage after Staff's record", kept)),
+                            now.plus(Duration.ofDays(utility.prices().paymentDueDays())),
+                            "Check-out correction · " + room));
+                }
+            }
+            if (credit > 0) {
+                insertRefund(new RefundDraft(r.termId(), r.studentId(), r.buildingId(), null, "OTHER", r.allocationId(),
+                        "Check-out correction · " + room, null, credit, credit, false));
+            }
         } else if (rest < 0) {
             insertRefund(new RefundDraft(r.termId(), r.studentId(), r.buildingId(), null, "OTHER", r.allocationId(),
                     "Check-out correction · " + room, null, -rest, -rest, false));

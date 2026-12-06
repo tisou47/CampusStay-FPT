@@ -98,7 +98,7 @@ public class StudentAllocationService {
      */
     public record NextTermView(TermRef term, String state, String room, String bed, String roomTypeName,
             String roomClassName, Long termPrice, Fee fee, WindowView window, String endReason,
-            LocalDate checkOutBy) {
+            LocalDate checkOutBy, boolean moving) {
     }
 
     static final String UNPAID = "Assigned – unpaid";
@@ -245,7 +245,7 @@ public class StudentAllocationService {
         Held r = row.get();
         if (!r.status().equals("ACTIVE")) {
             return new NextTermView(ref, "Not continuing", null, null, null, null, null, null, window,
-                    ENDINGS.getOrDefault(r.endReason(), r.endReason()), w.previousCheckOutBy());
+                    ENDINGS.getOrDefault(r.endReason(), r.endReason()), w.previousCheckOutBy(), false);
         }
         Inventory.BedSlot bed = inventory.beds(w.termId(), List.of(r.bedId())).get(r.bedId());
         Billing.InvoiceLine fee = billing.termFees(List.of(r.id())).get(r.id());
@@ -255,9 +255,17 @@ public class StudentAllocationService {
                 .map(Catalog.RoomClassInfo::name).findFirst().orElse(null);
         OptionalLong price = bed == null ? OptionalLong.empty()
                 : fees.termPrice(w.termId(), bed.roomTypeId(), bed.roomClassId());
+        // A next-Term Bed in another Room: the student moves and checks out of this Room by its deadline (R4).
+        boolean moving = bed != null && jdbc.sql("""
+                SELECT bed_id FROM asg_allocation WHERE student_id = :me AND term_id = :t
+                ORDER BY (status = 'ACTIVE') DESC, id DESC LIMIT 1
+                """).param("me", me).param("t", current.id()).query(Long.class).optional()
+                .map(b -> inventory.beds(current.id(), List.of(b)).get(b))
+                .filter(from -> from.roomId() != bed.roomId()).isPresent();
         return new NextTermView(ref, "Continuing", bed == null ? null : bed.roomCode(), bed == null ? null : bed.bedLabel(),
                 type, roomClass, price.isPresent() ? price.getAsLong() : null,
-                fee == null ? null : new Fee(fee.code(), fee.amount(), fee.status(), fee.dueAt()), window, null, null);
+                fee == null ? null : new Fee(fee.code(), fee.amount(), fee.status(), fee.dueAt()), window, null,
+                moving ? w.previousCheckOutBy() : null, moving);
     }
 
     private TermSummary term(long me, Long termId) {

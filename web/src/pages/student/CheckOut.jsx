@@ -32,7 +32,8 @@ function Period({ allocation: a }) {
   const termination = a?.termination
   const next = a?.nextTerm
   const by = termination?.moveOutBy ?? next?.window?.checkOutBy ?? next?.checkOutBy
-  const leaving = !!termination || next?.state === 'Not continuing'
+  // A mover (next-Term Bed in another Room) checks out of this Room too (spec 2026-12-06 R4).
+  const leaving = !!termination || next?.state === 'Not continuing' || !!next?.moving
   const checkedOut = termination?.status === 'Checked out'
   return (
     <Card className="flex flex-col gap-3">

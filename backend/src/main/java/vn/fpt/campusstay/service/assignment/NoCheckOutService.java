@@ -8,6 +8,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -24,8 +25,8 @@ import vn.fpt.campusstay.service.setting.TermCatalog;
 /**
  * A leaver or a terminated student who has not checked out by their deadline (spec 2026-12-06 R2): their Allocation
  * ends at 23:59 campus time of that day with {@code NO_CHECK_OUT}. Their Utility runs to that instant and is settled
- * by the monthly close. Students holding another Allocation (continuing residents, movers) are left alone: movers
- * leave their old Room with their move (spec R4, PR 3).
+ * by the monthly close. A continuing resident (a next-Term Bed in the same Room) is left alone; a mover (a next-Term Bed
+ * in another Room) leaves the old Room the same way and keeps the next-Term Bed (spec R4).
  */
 @Service
 public class NoCheckOutService {
@@ -49,7 +50,10 @@ public class NoCheckOutService {
         this.audit = audit;
         this.events = events;
         this.clock = clock;
+        this.nextBeds = new NextTermBeds(jdbc, inventory);
     }
+
+    private final NextTermBeds nextBeds;
 
     private record Due(long id, long studentId, long bedId, LocalDate day, boolean terminated) {
     }
@@ -78,8 +82,6 @@ public class NoCheckOutService {
                     SELECT a.id, a.student_id, a.bed_id, CAST(:day AS date) AS day, false AS terminated
                     FROM asg_allocation a
                     WHERE a.term_id = :term AND a.status = 'ACTIVE' AND a.resident_at IS NOT NULL
-                      AND NOT EXISTS (SELECT 1 FROM asg_allocation o
-                                      WHERE o.student_id = a.student_id AND o.status = 'ACTIVE' AND o.id <> a.id)
                       AND NOT EXISTS (SELECT 1 FROM asg_termination t
                                       WHERE t.allocation_id = a.id AND t.status IN ('NOTICE_SENT', 'OVERDUE'))
                     FOR UPDATE OF a SKIP LOCKED
@@ -89,12 +91,17 @@ public class NoCheckOutService {
         Map<Long, Inventory.BedSlot> beds = inventory.beds(due.stream().map(Due::bedId).distinct().toList());
         int ended = 0;
         for (Due d : due) {
+            Optional<NextTermBeds.Next> next = d.terminated() ? Optional.empty() : nextBeds.of(d.id());
+            if (next.filter(NextTermBeds.Next::sameRoom).isPresent()) {
+                continue; // continuing in the same Room
+            }
+            Long movedTo = next.map(NextTermBeds.Next::allocationId).orElse(null);
             Instant at = d.day().atTime(END_OF_DAY).atZone(TimeConfig.CAMPUS_ZONE).toInstant();
             int n = jdbc.sql("""
                     UPDATE asg_allocation SET status = 'ENDED', ended_at = :at, end_reason = 'NO_CHECK_OUT',
-                           version = version + 1
+                           moved_to = :to, version = version + 1
                     WHERE id = :id AND status = 'ACTIVE'
-                    """).param("at", Timestamp.from(at)).param("id", d.id()).update();
+                    """).param("at", Timestamp.from(at)).param("to", movedTo).param("id", d.id()).update();
             if (n == 0) {
                 continue;
             }
@@ -105,7 +112,9 @@ public class NoCheckOutService {
             if (bed != null && !d.terminated()) {
                 events.publishEvent(new ResidentLeftRoom(bed.roomId(), "MOVE_OUT"));
             }
-            stays.endIfLeft(d.studentId(), d.terminated());
+            if (movedTo == null) {
+                stays.endIfLeft(d.studentId(), d.terminated());
+            }
             audit.record(Actor.SYSTEM, "NO_CHECK_OUT", AuditLog.Tone.WARNING, "Allocation", d.id(),
                     bed == null ? null : "Room " + bed.roomCode() + " · Bed " + bed.bedLabel(),
                     Map.of("deadline", d.day().toString()));

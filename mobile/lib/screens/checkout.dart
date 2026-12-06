@@ -91,7 +91,8 @@ class _CheckOutState extends State<_CheckOut> {
     }
     final termination = a?.obj('termination');
     final next = a?.obj('nextTerm');
-    final leaving = termination != null || next?.str('state') == 'Not continuing';
+    // A mover (next-Term Bed in another Room) checks out of this Room too (spec 2026-12-06 R4).
+    final leaving = termination != null || next?.str('state') == 'Not continuing' || (next?.flag('moving') ?? false);
     final saved = c?.flag('saved') ?? false;
     final checkedOut = termination?.str('status') == 'Checked out' || c?.str('checkedOutAt') != null;
     final declared = _items.where((i) => i.str('reportedCondition') != null).length;
