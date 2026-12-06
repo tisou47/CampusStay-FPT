@@ -1,5 +1,5 @@
 import { forwardRef } from 'react'
-import { AlertTriangle, CheckCircle2, Receipt, Save } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Receipt } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Alert } from '@/components/ui/Display'
 import { Tag } from '@/components/ui/Tag'
@@ -20,7 +20,6 @@ export const CheckOutSettlementSection = forwardRef(function CheckOutSettlementS
     hasSharedSplit,
     submitPending,
     onJumpFurniture,
-    onSaveDraft,
     onOpenSummary,
     estimating = false,
     usage = null,
@@ -135,13 +134,13 @@ export const CheckOutSettlementSection = forwardRef(function CheckOutSettlementS
       )}
 
       {!done && (
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 border-t border-line pt-4">
-          <Button icon={Save} disabled={submitPending} onClick={onSaveDraft}>
-            {t('Save draft')}
-          </Button>
+        <div className="flex flex-col gap-2 border-t border-line pt-4">
           <Button variant="primary" block disabled={submitPending || !condition} onClick={onOpenSummary}>
-            {t('Confirm check-out')}
+            {t("Check out on the student's behalf")}
           </Button>
+          <p className="text-xs text-fg-tertiary">
+            {t('Confirming settles the check-out and sends the student the settlement: the refund or the Invoice.')}
+          </p>
         </div>
       )}
     </section>

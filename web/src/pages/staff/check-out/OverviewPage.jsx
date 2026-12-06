@@ -13,7 +13,7 @@ import { TableStatus } from '@/components/ui/States'
 import { Table, TBody, THead, Td, Th, Tr } from '@/components/ui/Table'
 import { StatusTag, Tag } from '@/components/ui/Tag'
 import { Tabs } from '@/components/ui/Tabs'
-import { formatDate, formatNumber } from '@/lib/format'
+import { formatDate, formatDateTime, formatNumber } from '@/lib/format'
 import { t, tr } from '@/i18n'
 import { ProgressSegmentBar } from '../checkin-reports/components/ReportUI'
 import { CHECKOUT_TONES } from './checkOutShared'
@@ -21,7 +21,7 @@ import { CHECKOUT_TONES } from './checkOutShared'
 const STATUS_TABS = [
   { key: 'All', label: 'All', hint: 'All leavers in the current scope' },
   { key: 'Pending', label: 'Pending', hint: 'Leavers waiting at the check-out desk' },
-  { key: 'Draft', label: 'Draft', hint: 'Meter readings or condition saved as draft' },
+  { key: 'Declared', label: 'Declaration submitted', hint: 'The student submitted the check-out declaration with the meter photos: check the Room' },
   { key: 'Overdue', label: 'Overdue', hint: 'Past the check-out deadline and still holding a bed' },
   { key: 'Checked out', label: 'Checked out', hint: 'Completed check-out and settlement' },
 ]
@@ -64,15 +64,18 @@ export default function CheckOutOverviewPage() {
     page,
     pageSize,
   }
-  const list = useQuery(['check-out', filters], ({ signal }) => api.desk.checkOutList(filters, { signal }))
+  // Live: a declaration a student submits on the app appears here within a few seconds.
+  const list = useQuery(['check-out', filters], ({ signal }) => api.desk.checkOutList(filters, { signal }), {
+    refetchInterval: 5000,
+  })
   const items = list.data?.items ?? []
   const statusCounts = list.data?.statusCounts ?? {}
 
   const pendingCount = statusCounts.Pending ?? list.data?.pendingCount ?? 0
-  const draftCount = statusCounts.Draft ?? 0
+  const declaredCount = statusCounts.Declared ?? 0
   const overdueCount = statusCounts.Overdue ?? list.data?.overdueCount ?? 0
   const checkedOutCount = statusCounts['Checked out'] ?? 0
-  const totalCount = statusCounts.All ?? pendingCount + draftCount + checkedOutCount
+  const totalCount = statusCounts.All ?? pendingCount + checkedOutCount
 
   const firstActionable = items[0]
   const tipText = list.data?.checkOutBy
@@ -95,9 +98,9 @@ export default function CheckOutOverviewPage() {
               note={list.data?.checkOutBy ? t('Check out by {date}', { date: formatDate(list.data.checkOutBy) }) : null}
               segments={[
                 { key: 'done', label: 'Checked out', value: checkedOutCount, className: 'bg-success' },
-                { key: 'draft', label: 'Draft', value: draftCount, className: 'bg-info' },
+                { key: 'declared', label: 'Declaration submitted', value: declaredCount, className: 'bg-info' },
                 { key: 'overdue', label: 'Overdue', value: overdueCount, className: 'bg-error' },
-                { key: 'pending', label: 'Pending', value: Math.max(0, pendingCount - overdueCount), className: 'bg-warning' },
+                { key: 'pending', label: 'Pending', value: Math.max(0, pendingCount - overdueCount - declaredCount), className: 'bg-warning' },
               ]}
             />
             <Button
@@ -194,6 +197,11 @@ export default function CheckOutOverviewPage() {
                 <Td>
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusTag status={r.status} tone={CHECKOUT_TONES[r.status]} />
+                    {r.status !== 'Checked out' && r.declaredAt && (
+                      <span title={formatDateTime(r.declaredAt)}>
+                        <Tag tone="info">Declaration submitted</Tag>
+                      </span>
+                    )}
                     {r.overdue && <Tag tone="error">Overdue</Tag>}
                   </div>
                 </Td>

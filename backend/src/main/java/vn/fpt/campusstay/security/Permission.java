@@ -32,7 +32,6 @@ public enum Permission {
     RECONCILE_ENROLLMENT("Reconcile the enrolled list with residents and applicants", Role.MANAGER),
     DECIDE_REFUNDS("Decide refunds", Role.MANAGER),
     DECIDE_LATE_CHECK_INS("Decide late check-ins", Role.MANAGER),
-    REVIEW_CHECK_OUT_CHARGES("Keep or drop furniture charges a student did not accept at check-out", Role.MANAGER),
     TERMINATE_STAYS("Start and cancel terminations of stays", Role.MANAGER),
     MANAGE_BLOCK("Manage staff, routing and Block settings", Role.MANAGER),
     MANAGE_FAMILY_DAYS("Organise Family Days: create, publish, cancel and close them; cancel registrations",

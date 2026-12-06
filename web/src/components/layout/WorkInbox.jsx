@@ -33,7 +33,6 @@ export const KINDS = {
   assignment: 'Blocks submitted for approval',
   'next-term-fee': 'Next-term fees to issue',
   'late-check-in': 'Late check-in requests',
-  'check-out-charge': 'Check-out charges to decide',
   'termination-overdue': 'Terminations past the move-out date',
   'swap-manager': 'Swaps across Blocks to approve',
   escalation: 'Overdue requests escalated to you',

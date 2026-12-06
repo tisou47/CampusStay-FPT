@@ -73,9 +73,6 @@ const TermTransition = () => import('@/pages/transition/TermTransition')
 const CheckInDesk = () => import('@/pages/staff/CheckInDesk')
 const CheckOutOverview = () => import('@/pages/staff/check-out/OverviewPage')
 const CheckOutStudent = () => import('@/pages/staff/check-out/StudentCheckOutPage')
-const CheckOutMeters = () => import('@/pages/staff/check-out/MeterReadingPage')
-const CheckOutFurniture = () => import('@/pages/staff/check-out/FurnitureCheckPage')
-const CheckOutSettlement = () => import('@/pages/staff/check-out/SettlementPage')
 const CheckinOverview = () => import('@/pages/staff/checkin-reports/OverviewPage')
 const CheckinStudentReports = () => import('@/pages/staff/checkin-reports/StudentReportsPage')
 const CheckinReportDetail = () => import('@/pages/staff/checkin-reports/ReportDetailPage')
@@ -89,7 +86,6 @@ const InspectionRoomPage = () => import('@/pages/staff/inspections/InspectionRoo
 // Manager — 07 Web – Manager
 const ManagerDashboard = () => import('@/pages/manager/ManagerDashboard')
 const Approvals = () => import('@/pages/manager/Approvals')
-const CheckOutReviews = () => import('@/pages/manager/CheckOutReviews')
 const BlockFinance = () => import('@/pages/manager/BlockFinance')
 const BlockStaff = () => import('@/pages/manager/BlockStaff')
 const RoutingRules = () => import('@/pages/manager/RoutingRules')
@@ -272,9 +268,6 @@ export const router = createBrowserRouter([
         { path: 'final-reports', ...page(FinalReports) },
         { path: 'check-out', ...page(CheckOutOverview) },
         { path: 'check-out/:id', ...page(CheckOutStudent) },
-        { path: 'check-out/:id/meters', ...page(CheckOutMeters) },
-        { path: 'check-out/:id/furniture', ...page(CheckOutFurniture) },
-        { path: 'check-out/:id/settlement', ...page(CheckOutSettlement) },
         { path: 'students', ...page(Students) },
         { path: 'students/:id', ...page(StudentHub) },
         { path: 'family-days', ...page(FamilyDays) },
@@ -292,7 +285,6 @@ export const router = createBrowserRouter([
         { index: true, ...page(ManagerDashboard) },
         { path: 'approvals', ...page(Approvals, { tab: 'late-check-in' }) },
         { path: 'approvals/late-check-in', ...page(Approvals, { tab: 'late-check-in' }) },
-        { path: 'approvals/check-out-charges', ...page(CheckOutReviews) },
         { path: 'applications', ...page(ApplicationQueue) },
         { path: 'applications/:id', ...page(ApplicationReview) },
         { path: 'assignment', ...page(AssignmentRuns) },

@@ -16,10 +16,6 @@ import vn.fpt.campusstay.event.CheckInInventorySubmitted;
 import vn.fpt.campusstay.event.CheckInToAgree;
 import vn.fpt.campusstay.event.CheckInVisit;
 import vn.fpt.campusstay.event.CheckOutCompleted;
-import vn.fpt.campusstay.event.CheckOutDisputeAnswered;
-import vn.fpt.campusstay.event.CheckOutDisputed;
-import vn.fpt.campusstay.event.CheckOutToAgree;
-import vn.fpt.campusstay.event.DamageToAcknowledge;
 
 /**
  * The check-in inventory and furniture charges: the student hears when they may move in, before the inventory is
@@ -76,37 +72,22 @@ class HandoverNotificationListener {
                 Map.of("room", e.room(), "from", when(e.utilityFrom())), "/student/room/inventory");
     }
 
-    @AfterCommit
-    void on(DamageToAcknowledge e) {
-        notifier.notify(e.studentId(), "DAMAGE_TO_ACKNOWLEDGE", Map.of("item", e.item(), "room", e.room(),
-                "condition", e.condition(), "dueAt", when(e.dueAt()), "amount", money(e.amount())), "/student/room/check-out");
-    }
-
-    @AfterCommit
-    void on(CheckOutToAgree e) {
-        notifier.notify(e.studentId(), "CHECK_OUT_TO_AGREE", Map.of("room", e.room(), "amount", money(e.amount())),
-                "/student/room/check-out");
-    }
-
-    @AfterCommit
-    void on(CheckOutDisputed e) {
-        notifier.notify(e.staffId(), "CHECK_OUT_DISPUTED", Map.of("student", e.student(), "room", e.room(),
-                "reason", e.reason()), "/staff/check-out");
-    }
-
-    @AfterCommit
-    void on(CheckOutDisputeAnswered e) {
-        notifier.notify(e.studentId(), "CHECK_OUT_DISPUTE_ANSWERED", Map.of("room", e.room(),
-                "amount", money(e.amount()), "answer", e.answer()), "/student/room/check-out");
-    }
-
+    /**
+     * The student is told the settlement of their check-out: the Utility Deposit held, the final utilities, unpaid
+     * Invoices and furniture damage, and the outcome (a refund waiting for a Manager, an Invoice, or nothing left).
+     */
     @AfterCommit
     void on(CheckOutCompleted e) {
+        Map<String, String> vars = new java.util.HashMap<>(Map.of("room", e.room(), "deposit", money(e.held()),
+                "utility", money(e.utility()), "unpaid", money(e.unpaid()), "damage", money(e.damage())));
         if (e.refundPending() && e.refund() > 0) {
-            notifier.notify(e.studentId(), "CHECK_OUT_REFUND_PENDING",
-                    Map.of("room", e.room(), "amount", money(e.refund())), "/student/invoices");
+            vars.put("amount", money(e.refund()));
+            notifier.notify(e.studentId(), "CHECK_OUT_REFUND_PENDING", vars, "/student/invoices");
+        } else if (e.refund() < 0) {
+            vars.put("amount", money(-e.refund()));
+            notifier.notify(e.studentId(), "CHECK_OUT_INVOICED", vars, "/student/invoices");
         } else {
-            notifier.notify(e.studentId(), "CHECK_OUT_COMPLETED", Map.of("room", e.room()), "/student/invoices");
+            notifier.notify(e.studentId(), "CHECK_OUT_COMPLETED", vars, "/student/invoices");
         }
     }
 

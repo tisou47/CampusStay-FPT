@@ -25,14 +25,12 @@ class ResidenceJobs implements CatchUpJob.Source {
     private final DoorCodeRelease release;
     private final TerminationService terminations;
     private final HandoverJobService handovers;
-    private final CheckOutFurnitureService furniture;
 
     private final ScheduledJobs jobs;
 
     ResidenceJobs(ScheduledJobs jobs, ForfeitService forfeits, DoorCodeRelease release, TerminationService terminations,
-            HandoverJobService handovers, CheckOutFurnitureService furniture) {
+            HandoverJobService handovers) {
         this.jobs = jobs;
-        this.furniture = furniture;
         this.handovers = handovers;
         this.forfeits = forfeits;
         this.release = release;
@@ -85,10 +83,6 @@ class ResidenceJobs implements CatchUpJob.Source {
         });
         step("inventory reminders", () -> {
             handovers.remind();
-            return 0;
-        });
-        step("furniture claims", () -> {
-            furniture.expireClaims();
             return 0;
         });
         n += step("terminations", () -> {

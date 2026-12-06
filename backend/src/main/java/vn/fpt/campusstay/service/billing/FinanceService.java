@@ -6,6 +6,7 @@ import java.text.NumberFormat;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
@@ -126,11 +127,13 @@ public class FinanceService {
     private final CheckOutSettlements settlements;
     private final Parameters parameters;
     private final Clock clock;
+    private final RefundHolds holds;
 
     public FinanceService(JdbcClient jdbc, InvoiceScope scope, CurrentUser currentUser, TermCatalog terms,
             FeePolicy fees, ApplicationEventPublisher events, AuditLog audit, RefundAccounts accounts,
             vn.fpt.campusstay.config.PaymentProperties payment, CheckOutSettlements settlements,
-            Parameters parameters, Clock clock) {
+            Parameters parameters, Clock clock, RefundHolds holds) {
+        this.holds = holds;
         this.settlements = settlements;
         this.parameters = parameters;
         this.payment = payment;
@@ -598,6 +601,15 @@ public class FinanceService {
             throw ApiException.conflict("REFUND_ON_HOLD", "A payment claim of this student waits for a decision. "
                     + "Confirm or reject it first: it changes this refund.");
         }
+        // A check-out refund waits for its release day (spec 2026-12-06 R4): damage found until then comes off it.
+        jdbc.sql("SELECT source_id FROM bil_refund WHERE id = :id AND source_type = 'CHECK_OUT'")
+                .param("id", refundId).query(Long.class).optional().flatMap(holds::releaseDay)
+                .filter(day -> LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE)).isBefore(day))
+                .ifPresent(day -> {
+                    throw ApiException.conflict("REFUND_ON_HOLD", "This refund is paid from "
+                            + DateTimeFormatter.ofPattern("dd/MM/yyyy").format(day)
+                            + ": damage found until then is taken from it.");
+                });
     }
 
     private Map<String, Object> params(InvoiceScope.Scope s, TermSummary term) {
