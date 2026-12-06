@@ -59,7 +59,12 @@ public class CheckOutFurnitureService {
     public record Charges(String allocationId, String room, String bed, List<Line> items, long total, boolean saved,
             Map<String, Integer> conditionRates, List<Inventory.ConditionLevel> conditionLevels,
             BigDecimal electricity, BigDecimal water, SettlementPreview settlement, CheckInReport checkInReport,
-            int residents, StudentMeters studentMeters, Instant declarationSubmittedAt, Instant checkedOutAt) {
+            int residents, StudentMeters studentMeters, Instant declarationSubmittedAt, Instant checkedOutAt,
+            Flag flag) {
+    }
+
+    /** Staff flagged the report for verification (spec 2026-12-06 R6); {@code verifiedAt} once Staff recorded it. */
+    public record Flag(Instant flaggedAt, String note, Instant verifiedAt) {
     }
 
     /**

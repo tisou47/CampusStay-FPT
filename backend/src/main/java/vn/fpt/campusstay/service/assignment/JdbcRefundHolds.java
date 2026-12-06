@@ -31,6 +31,22 @@ class JdbcRefundHolds implements RefundHolds {
 
     @Override
     public Optional<LocalDate> releaseDay(long allocationId) {
+        Optional<LocalDate> day = releaseDayUnflagged(allocationId);
+        // A flagged report not yet verified holds the refund to the end of its verification limit (spec R4, R6).
+        Optional<LocalDate> flag = jdbc.sql("""
+                SELECT (flagged_at AT TIME ZONE :zone)::date FROM asg_check_out
+                WHERE allocation_id = :a AND flagged_at IS NOT NULL AND verified_at IS NULL
+                """).param("a", allocationId).param("zone", TimeConfig.CAMPUS_ZONE.getId())
+                .query(LocalDate.class).optional()
+                .map(d -> d.plusDays(parameters.intValue("checkout.verify_limit_days") + 1L));
+        if (flag.isEmpty()) {
+            return day;
+        }
+        return day.isPresent() && day.get().isAfter(flag.get()) ? day : flag;
+    }
+
+    /** The release day without an open flag: Staff may flag the report until then (spec R6). */
+    Optional<LocalDate> releaseDayUnflagged(long allocationId) {
         record Stay(long termId, long bedId, LocalDate terminatedOut) {
         }
         Optional<Stay> stay = jdbc.sql("""

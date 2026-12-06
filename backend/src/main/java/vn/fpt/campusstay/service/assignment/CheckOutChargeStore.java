@@ -143,7 +143,18 @@ class CheckOutChargeStore {
         return new Charges(String.valueOf(t.allocationId()), t.roomCode(), t.bedLabel(), items, total, recorded,
                 conditionRates, inventory.conditionLevels(), meta.electricity(), meta.water(), settlement,
                 checkInReport(t.allocationId()), charges.roommates(t.allocationId(), t.termId(), t.roomId()).size() + 1,
-                studentMeters(t.allocationId()), declarationSubmitted(t.allocationId()), meta.completed());
+                studentMeters(t.allocationId()), declarationSubmitted(t.allocationId()), meta.completed(),
+                flag(t.allocationId()));
+    }
+
+    CheckOutFurnitureService.Flag flag(long allocationId) {
+        return jdbc.sql("""
+                SELECT flagged_at, flag_note, verified_at FROM asg_check_out
+                WHERE allocation_id = :a AND flagged_at IS NOT NULL
+                """).param("a", allocationId)
+                .query((rs, i) -> new CheckOutFurnitureService.Flag(HandoverCore.instant(rs, "flagged_at"),
+                        rs.getString("flag_note"), HandoverCore.instant(rs, "verified_at")))
+                .optional().orElse(null);
     }
 
     Instant declarationSubmitted(long allocationId) {
