@@ -1,6 +1,7 @@
 package vn.fpt.campusstay;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -9,6 +10,7 @@ import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -18,6 +20,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import vn.fpt.campusstay.config.TimeConfig;
+import vn.fpt.campusstay.service.assignment.NoCheckOutService;
 
 /**
  * A mover (next-Term Allocation in another Room) checks out of the old Room like a leaver, damage only, keeping the
@@ -35,6 +38,9 @@ class MoverCheckOutIT {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    NoCheckOutService noCheckOut;
 
     SelfCheckOutFlow flow;
 
@@ -133,5 +139,67 @@ class MoverCheckOutIT {
 
         assertThat(jdbc.sql("SELECT count(*) FROM bil_invoice WHERE allocation_id = :a AND type = 'UTILITY'")
                 .param("a", old).query(Long.class).single()).isOne();
+    }
+
+    /** TC-ASG-773: a mover who did not check out leaves the old Room at the deadline; the next-Term Bed stays. */
+    @Test
+    void moverWithoutCheckOutLeavesAtTheDeadline() throws Exception {
+        flow.resident(4, "A-104");
+        long old = flow.allocationOf(4);
+        long next = nextTermBed(4, "A-203", "A");
+        flow.resident(5, "A-105");
+        long continuing = flow.allocationOf(5);
+        nextTermBed(5, "A-105", "B");
+        LocalDate checkOutBy = jdbc.sql("SELECT check_out_by FROM cfg_term WHERE id = :t")
+                .param("t", flow.stay.termId()).query(LocalDate.class).single();
+
+        noCheckOut.endDue(checkOutBy.plusDays(1));
+
+        assertThat(state(old)).isEqualTo("ENDED NO_CHECK_OUT");
+        assertThat(movedTo(old)).isEqualTo(next);
+        assertThat(state(next)).isEqualTo("ACTIVE -");
+        assertThat(state(continuing)).isEqualTo("ACTIVE -");
+    }
+
+    /** TC-BIL-644: the close bills a mover's no-check-out share as a UTILITY Invoice: nothing deferred or settled. */
+    @Test
+    void closeBillsAMoverWhoDidNotCheckOut() throws Exception {
+        flow.resident(6, "A-106");
+        long old = flow.allocationOf(6);
+        long next = nextTermBed(6, "A-204", "A");
+        LocalDate monthStart = LocalDate.now(TimeConfig.CAMPUS_ZONE).withDayOfMonth(1);
+        jdbc.sql("""
+                UPDATE asg_allocation SET resident_at = CAST(:since AS timestamptz),
+                       allocated_at = CAST(:since AS timestamptz), utility_from = CAST(:since AS timestamptz),
+                       status = 'ENDED', end_reason = 'NO_CHECK_OUT', moved_to = :next,
+                       ended_at = now() - interval '1 hour'
+                WHERE id = :a
+                """).param("since", monthStart.atStartOfDay(TimeConfig.CAMPUS_ZONE).toOffsetDateTime().toString())
+                .param("next", next).param("a", old).update();
+
+        flow.closeCurrentMonth("A-106");
+
+        assertThat(jdbc.sql("SELECT count(*) FROM bil_invoice WHERE allocation_id = :a AND type = 'UTILITY'")
+                .param("a", old).query(Long.class).single()).isOne();
+        assertThat(jdbc.sql("SELECT count(*) FROM bil_deferred_utility WHERE allocation_id = :a").param("a", old)
+                .query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM bil_no_check_out_settlement WHERE allocation_id = :a")
+                .param("a", old).query(Long.class).single()).isZero();
+    }
+
+    /** TC-ASG-774: a mover's My Room says they move: nextTerm.moving with the check-out deadline. */
+    @Test
+    void myRoomSaysTheyMove() throws Exception {
+        String auth = flow.resident(7, "A-107");
+        nextTermBed(7, "A-205", "A");
+        // The requests window of the next Term opened (as RenewalService does at M2).
+        jdbc.sql("INSERT INTO asg_renewal (term_id, previous_term_id, opened_at) VALUES (:t, :p, now()) ON CONFLICT DO NOTHING")
+                .param("t", flow.renewal.nextTermId()).param("p", flow.stay.termId()).update();
+
+        mvc.perform(get("/students/me/allocation").header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextTerm.moving").value(true))
+                .andExpect(jsonPath("$.nextTerm.room").value("A-205"))
+                .andExpect(jsonPath("$.nextTerm.checkOutBy").exists());
     }
 }
