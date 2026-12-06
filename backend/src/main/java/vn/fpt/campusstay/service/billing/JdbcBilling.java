@@ -673,6 +673,33 @@ class JdbcBilling implements Billing {
             issueCharge(new ChargeRequest(r.termId(), r.studentId(), r.allocationId(), r.buildingId(), "DAMAGE",
                     "Check-out correction", rest, lines,
                     now.plus(Duration.ofDays(utility.prices().paymentDueDays())), "Check-out correction · " + room));
+        } else if (rest < 0 && r.mover()) {
+            // A mover has no deposit refund to put it back on: less damage first comes off the unpaid damage Invoices
+            // (voided, the rest issued again), and only what was paid is refunded.
+            long credit = -rest;
+            List<long[]> unpaid = jdbc.sql("""
+                    SELECT id, amount FROM bil_invoice
+                    WHERE allocation_id = :a AND type = 'DAMAGE' AND (title LIKE 'Check-out damage%' OR title LIKE 'Check-out correction%')
+                      AND status IN ('UNPAID', 'OVERDUE') ORDER BY id DESC
+                    """).param("a", r.allocationId()).query((rs, i) -> new long[] {rs.getLong(1), rs.getLong(2)})
+                    .list();
+            for (long[] inv : unpaid) {
+                if (credit <= 0 || !voidUnpaid(inv[0], "Check-out corrected by Staff")) {
+                    continue;
+                }
+                long kept = inv[1] - Math.min(inv[1], credit);
+                credit -= inv[1] - kept;
+                if (kept > 0) {
+                    issueCharge(new ChargeRequest(r.termId(), r.studentId(), r.allocationId(), r.buildingId(), "DAMAGE",
+                            "Check-out correction", kept, List.of(new ChargeLine("Damage after Staff's record", kept)),
+                            now.plus(Duration.ofDays(utility.prices().paymentDueDays())),
+                            "Check-out correction · " + room));
+                }
+            }
+            if (credit > 0) {
+                insertRefund(new RefundDraft(r.termId(), r.studentId(), r.buildingId(), null, "OTHER", r.allocationId(),
+                        "Check-out correction · " + room, null, credit, credit, false));
+            }
         } else if (rest < 0) {
             insertRefund(new RefundDraft(r.termId(), r.studentId(), r.buildingId(), null, "OTHER", r.allocationId(),
                     "Check-out correction · " + room, null, -rest, -rest, false));

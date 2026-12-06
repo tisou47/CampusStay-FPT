@@ -130,7 +130,7 @@ public class TurnoverService {
 
         List<Held> residents = before.stream().filter(h -> h.resident()
                 && (h.status().equals("ACTIVE") || "CHECK_OUT".equals(h.endReason())
-                        || "TERM_END".equals(h.endReason()))).toList();
+                        || "TERM_END".equals(h.endReason()) || "NO_CHECK_OUT".equals(h.endReason()))).toList();
         Map<Long, UserDirectory.Student> students = users.students(Stream.concat(residents.stream(), after.stream())
                 .map(Held::studentId).collect(Collectors.toSet()));
 
@@ -247,7 +247,7 @@ public class TurnoverService {
     private List<Held> held(long termId) {
         return jdbc.sql("""
                 SELECT id, student_id, bed_id, status, end_reason, resident_at IS NOT NULL AS resident, renewal
-                FROM asg_allocation WHERE term_id = :t AND (status = 'ACTIVE' OR end_reason IN ('CHECK_OUT', 'TERM_END'))
+                FROM asg_allocation WHERE term_id = :t AND (status = 'ACTIVE' OR end_reason IN ('CHECK_OUT', 'TERM_END', 'NO_CHECK_OUT'))
                 """).param("t", termId)
                 .query((rs, i) -> new Held(rs.getLong("id"), rs.getLong("student_id"), rs.getLong("bed_id"),
                         rs.getString("status"), rs.getString("end_reason"), rs.getBoolean("resident"),

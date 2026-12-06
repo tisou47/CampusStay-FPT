@@ -184,6 +184,14 @@ class JdbcStays implements Stays {
             Optional<TermCatalog.Renewal> renewal = terms.renewal(h.termId());
             Inventory.BedSlot bed = inventory.beds(h.termId(), List.of(h.bedId())).get(h.bedId());
             settleFee(h.id(), reason, bed == null ? "" : bed.roomCode());
+            // A mover who already left the old Room (spec 2026-12-06 R4) no longer moves: the old stay is settled at
+            // the next close like one without a check-out (Utility Deposit, unpaid Invoices), and the Stay ends.
+            if (jdbc.sql("""
+                    UPDATE asg_allocation SET moved_to = NULL, end_reason = 'NO_CHECK_OUT', version = version + 1
+                    WHERE moved_to = :id AND status <> 'ACTIVE'
+                    """).param("id", h.id()).update() > 0) {
+                endIfLeft(h.studentId(), "TERMINATED".equals(reason));
+            }
             events.publishEvent(new NextTermAllocationCancelled(h.id(), h.studentId(), h.termId(),
                     renewal.map(TermCatalog.Renewal::name).orElse(""), bed == null ? "" : bed.roomCode(), reason,
                     renewal.map(TermCatalog.Renewal::previousCheckOutBy).orElse(null)));

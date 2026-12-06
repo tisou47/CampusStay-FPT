@@ -206,7 +206,10 @@ public class MyCheckOut {
         return jdbc.sql("""
                 SELECT a.id FROM asg_allocation a LEFT JOIN asg_check_out c ON c.allocation_id = a.id
                 WHERE a.student_id = :s AND a.status = 'ACTIVE' AND (c.id IS NULL OR c.status <> 'COMPLETED')
-                ORDER BY (c.id IS NOT NULL) DESC, (a.resident_at IS NOT NULL) DESC, a.id DESC LIMIT 1
+                -- A mover resident in both Rooms on the release day checks out of the earlier Term's first.
+                ORDER BY (c.id IS NOT NULL) DESC, (a.resident_at IS NOT NULL) DESC,
+                         EXISTS (SELECT 1 FROM asg_allocation o WHERE o.student_id = a.student_id
+                                 AND o.status = 'ACTIVE' AND o.term_id > a.term_id) DESC, a.id DESC LIMIT 1
                 """).param("s", me).query(Long.class).optional()
                 .orElseThrow(() -> ApiException.notFound("You do not hold a Bed this Term."));
     }
