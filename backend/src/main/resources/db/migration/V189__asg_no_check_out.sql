@@ -17,7 +17,7 @@ CREATE TABLE bil_deferred_utility (
     period_id     BIGINT      NOT NULL REFERENCES bil_meter_period (id),
     room_id       BIGINT      NOT NULL,
     amount        BIGINT      NOT NULL CHECK (amount >= 0),
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT app_now(),
     settled_at    TIMESTAMPTZ,
     UNIQUE (allocation_id, period_id)
 );
@@ -26,5 +26,5 @@ CREATE INDEX ix_deferred_utility_open ON bil_deferred_utility (student_id) WHERE
 -- A stay without a check-out is settled once (by the close covering its end, or a later one).
 CREATE TABLE bil_no_check_out_settlement (
     allocation_id BIGINT PRIMARY KEY,
-    settled_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+    settled_at    TIMESTAMPTZ NOT NULL DEFAULT app_now()
 );
