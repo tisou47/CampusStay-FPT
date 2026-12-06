@@ -203,6 +203,11 @@ class DeskRegressionIT {
     @Test
     void furnitureDeclarationPhotosReachTheCheckOutDesk() throws Exception {
         long allocation = r.livesIn(12, "A-109", "A", true);
+        // Check-out is open for a stay a Manager ended (spec 2026-12-06 R1); the final submit checks out.
+        jdbc.sql("""
+                INSERT INTO asg_termination (allocation_id, term_id, student_id, reason, note, started_at, move_out_by)
+                SELECT id, term_id, student_id, 'MANAGER', 'Test', now(), CURRENT_DATE + 7 FROM asg_allocation WHERE id = :a
+                """).param("a", allocation).update();
         long item = jdbc.sql("""
                 SELECT i.id FROM inv_furniture_item i JOIN inv_room ro ON ro.id = i.room_id
                 WHERE ro.code = 'A-109' AND i.bed_id IS NULL AND i.status <> 'DISPOSED' ORDER BY i.id LIMIT 1
@@ -270,14 +275,30 @@ class DeskRegressionIT {
         for (long other : others) {
             declarePhoto(student, other);
         }
-        mvc.perform(post("/students/me/check-out/submit").header(HttpHeaders.AUTHORIZATION, student))
+        mvc.perform(post("/students/me/check-out/submit").header(HttpHeaders.AUTHORIZATION, student)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"electricity\":%s,\"water\":%s}".formatted(
+                        lastReading("electricity", "A-109"), lastReading("water", "A-109"))))
                 .andExpect(status().isOk());
         String desk3 = RegressionSupport.body(r.getAs("/check-outs/" + allocation + "/furniture", r.bearer(TestAuth.STAFF_A)));
         assertThat((String) JsonPath.read(desk3, "$.declarationSubmittedAt")).isNotNull();
-        mvc.perform(multipart("/students/me/check-out/meters/photos")
+        assertThat(jdbc.sql("SELECT end_reason FROM asg_allocation WHERE id = :a").param("a", allocation)
+                .query(String.class).single()).isEqualTo("CHECK_OUT");
+        int again = mvc.perform(multipart("/students/me/check-out/meters/photos")
                 .file(new MockMultipartFile("photo", "meter.png", "image/png", PNG)).param("meter", "WATER")
-                .header(HttpHeaders.AUTHORIZATION, student))
-                .andExpect(status().isConflict()); // final once submitted
+                .header(HttpHeaders.AUTHORIZATION, student)).andReturn().getResponse().getStatus();
+        assertThat(again).as("final once submitted").isBetween(400, 499);
+    }
+
+    /** The Room's latest reading of one meter (0 when none), so a check-out reading is never lower. */
+    private java.math.BigDecimal lastReading(String meter, String room) {
+        return jdbc.sql("""
+                SELECT coalesce(max(v), 0) FROM (
+                    SELECT CASE WHEN :m = 'electricity' THEN c.electricity ELSE c.water END AS v
+                    FROM bil_meter_cut c JOIN inv_room r ON r.id = c.room_id WHERE r.code = :room
+                    UNION ALL
+                    SELECT CASE WHEN :m = 'electricity' THEN g.electricity_curr ELSE g.water_curr END
+                    FROM bil_meter_reading g JOIN inv_room r ON r.id = g.room_id WHERE r.code = :room) x
+                """).param("m", meter).param("room", room).query(java.math.BigDecimal.class).single();
     }
 
     /** TC-ASG-075 (BE-ASG-10): a shared item's damage split among 3 residents invoices each roommate full/3 (rounded down). */

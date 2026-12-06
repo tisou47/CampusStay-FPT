@@ -247,4 +247,50 @@ class SelfCheckOutIT {
 
         approve(refund).andExpect(status().is2xxSuccessful());
     }
+
+    /** TC-ASG-760: a resident who also won a next-Term Bed by applying (no renewal) cannot check out alone either. */
+    @Test
+    void appliedNextTermBedHolderCannotSelfCheckOut() throws Exception {
+        String auth = resident(9, "A-109");
+        jdbc.sql("""
+                INSERT INTO asg_allocation (term_id, student_id, bed_id, source, allocated_at)
+                SELECT :next, a.student_id, a.bed_id, 'ROUND2', now() FROM asg_allocation a WHERE a.id = :a
+                """).param("next", renewal.nextTermId()).param("a", allocationOf(9)).update();
+
+        submit(auth, 1100, 45).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NEXT_TERM_BED_HELD"));
+    }
+
+    /** TC-ASG-761: with no next-Term fee deadline there is no check-out window yet. */
+    @Test
+    void noNextTermNoWindow() throws Exception {
+        String auth = resident(10, "A-110");
+        try {
+            jdbc.sql("UPDATE cfg_term SET status = 'DRAFT' WHERE code = :c").param("c", RenewalFlow.NEXT_CODE).update();
+            submit(auth, 1100, 45).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("CHECK_OUT_NOT_OPEN"));
+        } finally {
+            jdbc.sql("UPDATE cfg_term SET status = 'PUBLISHED' WHERE code = :c").param("c", RenewalFlow.NEXT_CODE).update();
+        }
+    }
+
+    /** TC-ASG-762: furniture Staff recorded before the student submits is kept, not replaced by their report. */
+    @Test
+    void staffRecordIsKept() throws Exception {
+        String auth = resident(11, "A-201");
+        long allocation = allocationOf(11);
+        long item = jdbc.sql("""
+                SELECT i.id FROM inv_furniture_item i JOIN inv_room r ON r.id = i.room_id
+                WHERE r.code = 'A-201' AND i.bed_id IS NULL AND i.status <> 'DISPOSED' ORDER BY i.id LIMIT 1
+                """).query(Long.class).single();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .put("/check-outs/" + allocation + "/furniture").header(HttpHeaders.AUTHORIZATION, bearer(mvc, TestAuth.STAFF_A))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"items\":[{\"itemId\":\"%d\",\"condition\":\"Damaged\",\"note\":\"Cracked\"}]}".formatted(item)))
+                .andExpect(status().isOk());
+        submit(auth, 1100, 45).andExpect(status().isOk());
+
+        assertThat(jdbc.sql("SELECT damage_charge FROM asg_check_out WHERE allocation_id = :a")
+                .param("a", allocation).query(Long.class).single()).isPositive();
+    }
 }

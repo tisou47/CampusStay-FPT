@@ -71,7 +71,8 @@ public class MyCheckOut {
         Optional<Long> allocation = jdbc.sql("""
                 SELECT a.id FROM asg_allocation a LEFT JOIN asg_check_out c ON c.allocation_id = a.id
                 WHERE a.student_id = :s AND (a.status = 'ACTIVE' OR c.status = 'COMPLETED')
-                ORDER BY (a.status = 'ACTIVE' AND c.id IS NOT NULL) DESC, (a.status = 'ACTIVE') DESC, a.id DESC LIMIT 1
+                ORDER BY (a.status = 'ACTIVE' AND c.id IS NOT NULL) DESC, (a.status = 'ACTIVE') DESC,
+                         (a.resident_at IS NOT NULL) DESC, a.id DESC LIMIT 1
                 """).param("s", me).query(Long.class).optional();
         // the current stay before an older completed check-out (BE-ASG-19)
         return allocation.map(id -> store.charges(store.targetOf(id))).orElse(null);
@@ -124,8 +125,7 @@ public class MyCheckOut {
         notSubmitted(allocationId);
         Target t = store.targetOf(allocationId);
         if (jdbc.sql("""
-                SELECT count(*) > 1 AND bool_or(renewal IS NOT NULL) FROM asg_allocation
-                WHERE student_id = :s AND status = 'ACTIVE'
+                SELECT count(*) > 1 FROM asg_allocation WHERE student_id = :s AND status = 'ACTIVE'
                 """).param("s", me).query(Boolean.class).single()) {
             // shortcut: movers and continuing residents check out with their move (spec R4, PR 3); until then refused,
             // since completing would cancel their next-Term Bed.
@@ -158,8 +158,15 @@ public class MyCheckOut {
                 .query((rs, i) -> new CheckOutFurnitureService.Answer(String.valueOf(rs.getLong("furniture_item_id")),
                         rs.getString("condition"), rs.getString("note"), null, null))
                 .list();
-        // The readings are checked by the settlement against the last closed month (spec R1), not here.
-        furniture.recordAs(t, answers, null, null, me);
+        // The readings are checked by the settlement against the last closed month (spec R1), not here. Furniture
+        // Staff already recorded for this check-out stands: the student's report does not replace it.
+        boolean recorded = jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM asg_check_out_damage d JOIN asg_check_out c ON c.id = d.check_out_id
+                               WHERE c.allocation_id = :a)
+                """).param("a", allocationId).query(Boolean.class).single();
+        if (!recorded) {
+            furniture.recordAs(t, answers, null, null, me);
+        }
         desk.checkOutOwn(allocationId,
                 new DeskService.CheckOutCommand(electricity, water, answers.isEmpty(), null, null, null), me);
         return store.charges(t);
@@ -167,7 +174,7 @@ public class MyCheckOut {
 
     /**
      * Check-out opens when the next Term's remaining fees are due (spec R1); a student whose stay a Manager ends
-     * checks out any time before their move-out day. No next Term: open.
+     * checks out any time before their move-out day. No next Term with a fee deadline yet: not open.
      */
     private void checkOutOpen(long allocationId, long termId) {
         boolean terminated = jdbc.sql("""
@@ -178,12 +185,14 @@ public class MyCheckOut {
             return;
         }
         Instant now = Instant.now(clock);
-        terms.renewals().stream().filter(r -> r.previousTermId() == termId && r.feesDueAt() != null)
-                .filter(r -> now.isBefore(r.feesDueAt())).findFirst().ifPresent(r -> {
-                    LocalDate day = r.feesDueAt().atZone(TimeConfig.CAMPUS_ZONE).toLocalDate();
-                    throw ApiException.conflict("CHECK_OUT_NOT_OPEN",
-                            "Check-out opens on " + DateTimeFormatter.ofPattern("dd/MM/yyyy").format(day) + ".");
-                });
+        Instant opens = terms.renewals().stream().filter(r -> r.previousTermId() == termId && r.feesDueAt() != null)
+                .map(TermCatalog.Renewal::feesDueAt).findFirst()
+                .orElseThrow(() -> ApiException.conflict("CHECK_OUT_NOT_OPEN", "Check-out is not open yet."));
+        if (now.isBefore(opens)) {
+            LocalDate day = opens.atZone(TimeConfig.CAMPUS_ZONE).toLocalDate();
+            throw ApiException.conflict("CHECK_OUT_NOT_OPEN",
+                    "Check-out opens on " + DateTimeFormatter.ofPattern("dd/MM/yyyy").format(day) + ".");
+        }
     }
 
     /** A submitted check-out declaration is final. */
@@ -200,7 +209,7 @@ public class MyCheckOut {
         return jdbc.sql("""
                 SELECT a.id FROM asg_allocation a LEFT JOIN asg_check_out c ON c.allocation_id = a.id
                 WHERE a.student_id = :s AND a.status = 'ACTIVE' AND (c.id IS NULL OR c.status <> 'COMPLETED')
-                ORDER BY (c.id IS NOT NULL) DESC, a.id DESC LIMIT 1
+                ORDER BY (c.id IS NOT NULL) DESC, (a.resident_at IS NOT NULL) DESC, a.id DESC LIMIT 1
                 """).param("s", me).query(Long.class).optional()
                 .orElseThrow(() -> ApiException.notFound("You do not hold a Bed this Term."));
     }
