@@ -9,7 +9,7 @@ import { Alert, Card } from '@/components/ui/Display'
 import { Modal } from '@/components/ui/Overlay'
 import { QueryState } from '@/components/ui/States'
 import { Table, TBody, THead, Td, Th, Tr } from '@/components/ui/Table'
-import { formatDateTime, formatNumber, formatVnd } from '@/lib/format'
+import { formatDate, formatDateTime, formatNumber, formatVnd } from '@/lib/format'
 import { t, tr } from '@/i18n'
 
 // Term transition › Next-Term fees — Managers (spec §5.1 M6, §6.10 step 4, D-15). Each continuing resident receives one
@@ -17,7 +17,9 @@ import { t, tr } from '@/i18n'
 // stays held. Possible once filing closed, every request is decided and the enrolled list is reconciled. Leavers then
 // receive their end-of-stay notice. Issuing again only bills those without a fee (nobody is charged twice).
 // GET /next-term-fees?termId → { term, dueAt, count, total, groups: [{ block, roomType, roomClass, count, total }],
-//   blockers: [{ code, text }], issued: { at, by, count, paid, total } | null, leavers }
+//   blockers: [{ code, text }], issued: { at, by, count, paid, total } | null, leavers,
+//   payBy, debtors: [{ allocationId, studentId, name, studentCode, pastPayBy }] } (spec 2026-12-06 R10)
+// POST /next-term-fees/debtors/:allocationId/remind | /end → 204
 // POST /next-term-fees/issue { termId } → { issued, total, notices }
 
 export default function NextTermFees({ termId }) {
@@ -88,6 +90,7 @@ export default function NextTermFees({ termId }) {
               </TBody>
             </Table>
           </Card>
+          <Debtors payBy={p.payBy} debtors={p.debtors ?? []} />
           <Modal
             open={confirming}
             onClose={() => setConfirming(false)}
@@ -109,5 +112,78 @@ export default function NextTermFees({ termId }) {
         </div>
       )}
     </QueryState>
+  )
+}
+
+/**
+ * Continuing residents who still owe an overdue Invoice before the next-Term fees (spec 2026-12-06 R10): the system only
+ * marks them; a Manager reminds them, and past the pay-by date may end their next-Term stay.
+ */
+function Debtors({ payBy, debtors }) {
+  const { notify } = useToast()
+  const [ending, setEnding] = useState(null)
+  const options = { invalidates: ['next-term-fees', 'renewal-overview'], onError: () => {} }
+  const remind = useMutation((d) => api.renewals.remindDebtor(d.allocationId), {
+    ...options,
+    onSuccess: (_, d) => notify({ title: 'Reminder sent', message: t('{name} was reminded to pay by {date}.', { name: d.name, date: formatDate(payBy) }) }),
+  })
+  const end = useMutation((d) => api.renewals.endForDebt(d.allocationId), {
+    ...options,
+    onSuccess: (_, d) => {
+      notify({ title: 'Next-term stay ended', message: t('{name} no longer holds a bed for the next term.', { name: d.name }) })
+      setEnding(null)
+    },
+  })
+  if (debtors.length === 0) {
+    return null
+  }
+  return (
+    <Card padding="none" className="flex shrink-0 flex-col">
+      <Alert type="warning" title={t('{n} continuing residents still owe an overdue invoice', { n: formatNumber(debtors.length) })}>
+        {t('Debts are paid by {date}. Remind them; after that date you may end their next-term stay.', { date: formatDate(payBy) })}
+      </Alert>
+      {remind.error && <Alert type="error" title="Could not send the reminder">{remind.error.message}</Alert>}
+      <Table>
+        <THead>
+          <tr>
+            <Th>Student</Th>
+            <Th className="w-32">Student code</Th>
+            <Th className="w-72" />
+          </tr>
+        </THead>
+        <TBody>
+          {debtors.map((d) => (
+            <Tr key={d.allocationId}>
+              <Td>{d.name}</Td>
+              <Td>{d.studentCode}</Td>
+              <Td align="right">
+                <span className="flex justify-end gap-2">
+                  <Button disabled={remind.pending} onClick={() => remind.run(d)}>Send reminder</Button>
+                  {d.pastPayBy && (
+                    <Button variant="danger" disabled={end.pending} onClick={() => setEnding(d)}>End next-term stay</Button>
+                  )}
+                </span>
+              </Td>
+            </Tr>
+          ))}
+        </TBody>
+      </Table>
+      <Modal
+        open={ending != null}
+        onClose={() => setEnding(null)}
+        title={t('End the next-term stay of {name}?', { name: ending?.name ?? '' })}
+        footer={
+          <>
+            <Button onClick={() => setEnding(null)}>Cancel</Button>
+            <Button variant="danger" disabled={end.pending} onClick={() => end.run(ending)}>End next-term stay</Button>
+          </>
+        }
+      >
+        {end.error && <Alert type="error" title="Could not end the stay">{end.error.message}</Alert>}
+        <p className="text-base text-fg-secondary">
+          {t('Their bed for the next term is released and they are told why. They check out at the end of this term.')}
+        </p>
+      </Modal>
+    </Card>
   )
 }

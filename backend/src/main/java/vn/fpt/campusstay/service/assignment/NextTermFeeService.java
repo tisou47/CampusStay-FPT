@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.OptionalLong;
 import java.util.stream.Collectors;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.fpt.campusstay.common.audit.AuditLog;
 import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.service.setting.Parameters;
+import vn.fpt.campusstay.event.DebtReminderSent;
 import vn.fpt.campusstay.exception.ApiException;
 import vn.fpt.campusstay.security.AuthenticatedUser;
 import vn.fpt.campusstay.security.CurrentUser;
@@ -58,7 +60,11 @@ public class NextTermFeeService {
      * @param leavers   residents of the current Term who do not continue (they leave unless they hold a Bed for the next Term)
      */
     public record Preview(TermRef term, Instant dueAt, long count, long total, List<Group> groups,
-            List<Blocker> blockers, Issued issued, long leavers) {
+            List<Blocker> blockers, Issued issued, long leavers, Instant payBy, List<Debtor> debtors) {
+    }
+
+    /** A continuing resident who owes an overdue Invoice (spec 2026-12-06 R10); {@code pastPayBy}: may be released. */
+    public record Debtor(String allocationId, String studentId, String name, String studentCode, boolean pastPayBy) {
     }
 
     public record Issued(Instant at, String by, long count, long paid, long total) {
@@ -70,6 +76,8 @@ public class NextTermFeeService {
     private record Candidate(long allocationId, long studentId, Inventory.BedSlot bed, OptionalLong price) {
     }
 
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+            .withZone(TimeConfig.CAMPUS_ZONE);
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
             .withZone(TimeConfig.CAMPUS_ZONE);
 
@@ -86,12 +94,13 @@ public class NextTermFeeService {
     private final AuditLog audit;
     private final Parameters parameters;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     public NextTermFeeService(JdbcClient jdbc, CurrentUser currentUser, JdbcStays stays, Inventory inventory,
             Catalog catalog, FeePolicy fees, Billing billing,
             OpenRenewalRequests openRequests, Reconciliations reconciliations,
             UserDirectory users, AuditLog audit,
-            Parameters parameters, Clock clock) {
+            Parameters parameters, Clock clock, ApplicationEventPublisher events) {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.stays = stays;
@@ -105,6 +114,7 @@ public class NextTermFeeService {
         this.audit = audit;
         this.parameters = parameters;
         this.clock = clock;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -133,7 +143,79 @@ public class NextTermFeeService {
         long total = candidates.stream().filter(c -> c.price().isPresent()).mapToLong(c -> c.price().getAsLong()).sum();
         return new Preview(new TermRef(String.valueOf(w.termId()), w.termName()), dueAt(w),
                 candidates.stream().filter(c -> c.price().isPresent()).count(), total, groups,
-                blockers(w, candidates), issued(w), leavers(w).size());
+                blockers(w, candidates), issued(w), leavers(w).size(), payBy(w), debtors(w));
+    }
+
+    /** A Manager reminds a debtor to pay by the pay-by date. */
+    @Transactional
+    public void remindDebtor(long allocationId) {
+        currentUser.require(Permission.ISSUE_TERM_FEES);
+        Debt d = debt(allocationId);
+        events.publishEvent(new DebtReminderSent(d.studentId(), d.window().termName(), payBy(d.window())));
+        audit.record("DEBT_REMINDER_SENT", AuditLog.Tone.INFO, "Allocation", allocationId, d.window().termName(),
+                Map.of("payBy", WHEN.format(payBy(d.window()))));
+    }
+
+    /** Past the pay-by date a Manager ends a debtor's next-Term stay; the system only marks (R10). */
+    @Transactional
+    public void endForDebt(long allocationId) {
+        currentUser.require(Permission.ISSUE_TERM_FEES);
+        Debt d = debt(allocationId);
+        Instant payBy = payBy(d.window());
+        if (!Instant.now(clock).isAfter(payBy)) {
+            throw ApiException.conflict("BEFORE_PAY_BY", "Wait until the pay-by date "
+                    + DAY.format(payBy) + ".");
+        }
+        stays.cancel(allocationId, "DEBT");
+        audit.record("NEXT_TERM_ENDED_FOR_DEBT", AuditLog.Tone.WARNING, "Allocation", allocationId,
+                d.window().termName(), Map.of("payBy", WHEN.format(payBy)));
+    }
+
+    private record Debt(long studentId, Stays.Window window) {
+    }
+
+    /** A continuing next-Term Allocation whose student owes an overdue Invoice. */
+    private Debt debt(long allocationId) {
+        record Row(long studentId, long termId) {
+        }
+        Row r = jdbc.sql("""
+                SELECT student_id, term_id FROM asg_allocation
+                WHERE id = :a AND status = 'ACTIVE' AND renewal = 'CONTINUING'
+                """).param("a", allocationId).query((rs, i) -> new Row(rs.getLong(1), rs.getLong(2))).optional()
+                .orElseThrow(() -> ApiException.notFound("This next-Term Bed does not exist."));
+        if (!billing.hasOverdueInvoice(r.studentId())) {
+            throw ApiException.conflict("NOT_A_DEBTOR", "This student owes nothing overdue.");
+        }
+        return new Debt(r.studentId(), window(r.termId()));
+    }
+
+    /** One pay-by date for everyone: the next-Term fee deadline minus {@code debt.pay_by_months}. */
+    private Instant payBy(Stays.Window w) {
+        return w.feesDueAt().atZone(TimeConfig.CAMPUS_ZONE)
+                .minusMonths(Math.max(0, parameters.intValue("debt.pay_by_months"))).toInstant();
+    }
+
+    /** Continuing residents who owe an overdue Invoice, once the mark window opened ({@code debt.mark_days}). */
+    private List<Debtor> debtors(Stays.Window w) {
+        Instant payBy = payBy(w);
+        Instant now = Instant.now(clock);
+        if (now.isBefore(payBy.minus(Duration.ofDays(Math.max(0, parameters.intValue("debt.mark_days")))))) {
+            return List.of();
+        }
+        record Row(long id, long studentId) {
+        }
+        List<Debtor> result = new ArrayList<>();
+        for (Row r : jdbc.sql("""
+                SELECT id, student_id FROM asg_allocation
+                WHERE term_id = :t AND status = 'ACTIVE' AND renewal = 'CONTINUING' ORDER BY id
+                """).param("t", w.termId()).query((rs, i) -> new Row(rs.getLong(1), rs.getLong(2))).list()) {
+            if (billing.hasOverdueInvoice(r.studentId())) {
+                UserDirectory.StudentProfile p = users.studentProfile(r.studentId()).orElse(null);
+                result.add(new Debtor(String.valueOf(r.id()), String.valueOf(r.studentId()),
+                        p == null ? "" : p.name(), p == null ? "" : p.studentCode(), now.isAfter(payBy)));
+            }
+        }
+        return result;
     }
 
     @Transactional
