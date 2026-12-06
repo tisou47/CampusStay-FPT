@@ -355,6 +355,17 @@ class JdbcBilling implements Billing {
 
     @Override
     @Transactional(readOnly = true)
+    public Set<Long> withOverdueInvoice(Collection<Long> studentIds) {
+        if (studentIds.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(jdbc.sql("SELECT DISTINCT i.student_id FROM bil_invoice i WHERE i.student_id = ANY(:students) AND "
+                        + InvoiceStore.DEBT)
+                .param("students", studentIds.toArray(Long[]::new)).query(Long.class).list());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean hasClaimWaiting(long studentId) {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM bil_payment_claim WHERE student_id = :s AND status = 'CLAIMED')")
                 .param("s", studentId).query(Boolean.class).single();

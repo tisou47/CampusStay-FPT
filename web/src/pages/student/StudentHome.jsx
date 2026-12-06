@@ -70,10 +70,12 @@ function HomeContent({ home }) {
         : t('Registration is not open yet.'),
     'awaiting-deposit': t('Pay the deposit to send {id} to the dormitory office.', { id: app?.id }),
     applied: t('Your application is with the dormitory office.'),
-    allocated: dueInvoice
+    allocated: home.checkedOutAt
+      ? t('You checked out of {room} on {date}.', { room: allocation?.room, date: formatDate(home.checkedOutAt) })
+      : dueInvoice
       ? t('Your room for {term} is ready. Pay the balance to keep it.', { term: term?.name ?? t('this term') })
       : leave && !checkedOut && leaveBy
-        ? t('Check out at the desk by {date}.', { date: formatDate(leaveBy) })
+        ? t('Check out by {date}.', { date: formatDate(leaveBy) })
       : t('Your room for {term} is confirmed.', { term: term?.name ?? t('this term') }),
   }[stage]
 
@@ -147,12 +149,29 @@ function HomeContent({ home }) {
         The dormitory office reviews applications after registration closes, then assigns rooms and beds.
       </NextAction>
     )
+  } else if (home.checkedOutAt) {
+    // Checked out of this term's bed: say so, with the settlement one click away (what is still owed shows above).
+    next = (
+      <NextAction
+        icon={LogOut}
+        title={t('You checked out · {room} · Bed {bed}', { room: allocation.room, bed: allocation.bed })}
+        deadline={formatDateTime(home.checkedOutAt)}
+        deadlineIcon={CalendarCheck}
+        action={
+          <Button variant="primary" to="/student/room/check-out">
+            See the check-out
+          </Button>
+        }
+      >
+        Your settlement and the refund of your utility deposit are on the check-out page.
+      </NextAction>
+    )
   } else if (leave && !checkedOut) {
     next = (
       <NextAction
         icon={LogOut}
         title="Check-out period"
-        deadline={leaveBy ? t('Check out at the desk by {date}.', { date: formatDate(leaveBy) }) : null}
+        deadline={leaveBy ? t('Check out by {date}.', { date: formatDate(leaveBy) }) : null}
         deadlineIcon={CalendarCheck}
         action={
           <Button variant="primary" to="/student/room/check-out">
@@ -160,7 +179,7 @@ function HomeContent({ home }) {
           </Button>
         }
       >
-        You do not continue next Term. Photograph every item and the meters, declare what is not Good, and submit before you check out at the desk.
+        You do not continue next Term. Photograph every item and the meters, declare what is not Good, and submit: submitting checks you out.
       </NextAction>
     )
   } else {

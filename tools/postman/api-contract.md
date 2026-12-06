@@ -77,7 +77,7 @@ Applications have no `period` field and no stay length (`stayTerms` was removed 
 
 ### Home, profile, catalog
 
-- `GET /students/me/home?termId` → `{ firstName, term, application: { id, status, roomTypeName, roomClassName } | null, allocation: { room, bed, block, floor } | null (`block` is the label "Block A", translated by the client; `floor` is the number), checkedIn, dueInvoice: { id, type, title, amount, dueAt } | null, invoices: { due, total }, openRequests }`
+- `GET /students/me/home?termId` → `{ firstName, term, application: { id, status, roomTypeName, roomClassName } | null, allocation: { room, bed, block, floor } | null (`block` is the label "Block A", translated by the client; `floor` is the number), checkedIn, checkedOutAt (set when the student checked out of this Term's Bed; `allocation` is then that Bed), dueInvoice: { id, type, title, amount, dueAt } | null, invoices: { due, total }, openRequests }`
 - `GET /students/me/profile` → `{ name, studentCode, gender, major, cohort, hometown, contact: { phone, email, emergencyName, relationship, emergencyPhone } }`
 - `GET /students/me/board` → `{ items: [{ id: 'ann-<n>', category, title, body, changes: [{ field, type, before, after }] | null, link, pinned, shownFrom, createdAt, read }], unread }`: the dormitory board, pinned first (A-30)
 - `GET /catalog?termId` (prices, `depositRate` and `utilityDeposit` of that Term; without it the Term open for registration, else the current Term, C-41) → `{ roomTypes: [{ id, name, beds, description? }], roomClasses: [{ id, name, surchargeRate, amenities: [string] }], prices: [{ roomTypeId, roomClassId, termPrice }], depositRate, utilityDeposit, preferenceOptions: { region: [string], semester: [string], major: [string] }, relationships: [string] }`

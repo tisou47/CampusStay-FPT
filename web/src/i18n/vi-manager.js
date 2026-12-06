@@ -369,7 +369,7 @@ export default {
   "By {name} on {date}": "Bởi {name} ngày {date}",
   "Cancelled: {reason}": "Đã hủy: {reason}",
   "Terminate and notify": "Chấm dứt và thông báo",
-  "The student is told at once and must check out at the desk within the configured days. At the check-out the utility deposit settles the debt and the unused room fee is refunded by its rule.": "Sinh viên được thông báo ngay và phải trả phòng tại quầy trong số ngày đã cấu hình. Khi trả phòng, tiền đặt cọc điện nước dùng để trừ nợ và tiền phòng chưa dùng được hoàn theo quy định.",
+  "The student is told at once and must check out in CampusStay within the configured days. At the check-out the utility deposit settles the debt and the unused room fee is refunded by its rule.": "Sinh viên được thông báo ngay và phải trả phòng trên CampusStay trong số ngày đã cấu hình. Khi trả phòng, tiền đặt cọc điện nước dùng để trừ nợ và tiền phòng chưa dùng được hoàn theo quy định.",
   "Cancel the termination of {name}": "Hủy việc chấm dứt hợp đồng ở của {name}",
   "Cancel termination": "Hủy chấm dứt",
   "Waiting for the check-out": "Chờ trả phòng",

@@ -54,10 +54,10 @@ INSERT INTO ntf_announcement (category, audience, term_id, title, title_vi, body
                               created_by, created_at)
 SELECT 'OPERATIONS', 'RESIDENTS', t.n_id, 'Check-out before ' || to_char(t.n_end + 1, 'DD/MM/YYYY'),
        'Trả phòng trước ' || to_char(t.n_end + 1, 'DD/MM/YYYY'),
-       'Residents who leave at the end of ' || t.n_name || ' check out at the desk of their Block by '
+       'Residents who leave at the end of ' || t.n_name || ' check out in CampusStay (My Room › Check out) by '
            || to_char(t.n_end + 1, 'DD/MM/YYYY') || '. Continuing residents keep their Room or move on the first day of '
            || t.x_name || '.',
-       'Sinh viên rời KTX cuối ' || t.n_name || ' làm thủ tục trả phòng tại quầy của Block trước '
+       'Sinh viên rời KTX cuối ' || t.n_name || ' làm thủ tục trả phòng trên CampusStay (Phòng của tôi › Trả phòng) trước '
            || to_char(t.n_end + 1, 'DD/MM/YYYY') || '. Sinh viên tiếp tục ở giữ phòng hoặc chuyển phòng vào ngày đầu '
            || t.x_name || '.',
        TRUE, t.now - interval '2 days', 'MANUAL', (SELECT id FROM demo_staff WHERE account = 'manager01'),

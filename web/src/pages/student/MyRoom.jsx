@@ -93,7 +93,7 @@ function Room({ data }) {
           }
           className="shrink-0"
         >
-          {t('You do not continue next Term. Photograph every item and the meters, declare what is not Good, and submit before you check out at the desk.')}
+          {t('You do not continue next Term. Photograph every item and the meters, declare what is not Good, and submit: submitting checks you out.')}
         </Alert>
       )}
       {termination && (
@@ -109,7 +109,7 @@ function Room({ data }) {
         >
           {t('Reason: {reason}.', { reason: tr(termination.reason) })}
           {termination.note ? ' ' + termination.note : ''}
-          {termination.status !== 'Checked out' && ' ' + t('Check out at the desk by {date}.', { date: formatDate(termination.moveOutBy) })}
+          {termination.status !== 'Checked out' && ' ' + t('Check out by {date}.', { date: formatDate(termination.moveOutBy) })}
         </Alert>
       )}
       {!resident && a.status === 'Assigned – unpaid' && (
@@ -128,7 +128,7 @@ function Room({ data }) {
               <DoorCodeCard />
               <BalanceCard balance={balance} />
               {!checkIn?.checkedInAt && !resident && <LateCheckInCard />}
-              <RoomQuickLinksCard rulesUrl={data.rulesUrl} />
+              <RoomQuickLinksCard rulesUrl={data.rulesUrl} leaving={Boolean(termination) || data.nextTerm?.state === 'Not continuing'} />
             </div>
           </div>
         )}

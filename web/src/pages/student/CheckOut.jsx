@@ -56,7 +56,7 @@ function Period({ allocation: a }) {
         )}
         {by && !checkedOut && (
           <div className="rounded-lg bg-subtle/60 px-3 py-2">
-            <dt className="text-xs text-fg-secondary">{t('Check out at the desk by')}</dt>
+            <dt className="text-xs text-fg-secondary">{t('Check out by')}</dt>
             <dd className="font-medium text-fg">{formatDate(by)}</dd>
           </div>
         )}

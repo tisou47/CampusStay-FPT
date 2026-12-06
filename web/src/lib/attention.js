@@ -19,7 +19,7 @@ const WORDS = {
   maintenance: (v) => ({ title: t('{n} urgent maintenance requests open', { n: formatNumber(v.count) }), body: t('High priority, not resolved yet.') }),
   queue: (v) => ({ title: t('{n} applications to review', { n: formatNumber(v.count) }), body: t('{s} Submitted · {u} Under Review', { s: v.submitted, u: v.underReview }) }),
   room: (v) => ({ title: t('{n} rooms out of service', { n: formatNumber(v.count) }), body: t('Oldest: {room} since {date}', { room: v.room, date: formatDate(v.since) }) }),
-  'check-out': (v) => ({ title: t('{n} leavers past the check-out date', { n: formatNumber(v.count) }), body: t('They have not checked out at the desk.') }),
+  'check-out': (v) => ({ title: t('{n} leavers past the check-out date', { n: formatNumber(v.count) }), body: t('They have not checked out yet.') }),
   'meter-period': (v) => ({
     title: t('Meter period {period} of Block {block} not closed', { period: v.period, block: v.block }),
     body: t('The month ended {n} days ago; its residents get no utility invoice until it is closed.', { n: formatNumber(v.days) }),

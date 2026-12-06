@@ -17,6 +17,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.service.application.Applications;
 import vn.fpt.campusstay.security.CurrentUser;
 import vn.fpt.campusstay.security.Role;
@@ -278,6 +279,14 @@ public class StudentAllocationService {
                 ORDER BY (renewal IS NOT NULL AND resident_at IS NULL), allocated_at DESC LIMIT 1
                 """).param("me", me).query(Long.class).optional()
                 .flatMap(terms::findPublished)
+                // Checked out: the Term they left while it runs (its stay end, the check-out), not the next one open.
+                .or(() -> jdbc.sql("""
+                        SELECT term_id FROM asg_allocation
+                        WHERE student_id = :me AND status = 'ENDED' AND end_reason = 'CHECK_OUT'
+                        ORDER BY ended_at DESC NULLS LAST, id DESC LIMIT 1
+                        """).param("me", me).query(Long.class).optional()
+                        .flatMap(terms::findPublished)
+                        .filter(t -> !LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE)).isAfter(t.stayEnd())))
                 .or(terms::openForRegistration)
                 // Registration closed with no Bed yet (Not placed, waiting for Round 2): the Term of the Application.
                 .or(() -> terms.publishedTerms().stream().filter(t -> applications.live(me, t.id()).isPresent())

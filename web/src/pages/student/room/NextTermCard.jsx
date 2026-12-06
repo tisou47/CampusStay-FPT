@@ -48,7 +48,7 @@ export function NextTermCard({ data }) {
       </div>
       {n.state === 'Not continuing' ? (
         <Alert type="warning" title="No bed for the next term">
-          {t('Reason: {reason}.', { reason: tr(n.endReason) })} {n.checkOutBy && t('Check out at the desk by {date}.', { date: formatDate(n.checkOutBy) })}
+          {t('Reason: {reason}.', { reason: tr(n.endReason) })} {n.checkOutBy && t('Check out by {date}.', { date: formatDate(n.checkOutBy) })}
         </Alert>
       ) : (
         <>

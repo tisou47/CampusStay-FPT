@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { KpiTile } from '@/components/ui/Charts'
 import { Alert, Card } from '@/components/ui/Display'
 import { Modal } from '@/components/ui/Overlay'
+import { Pagination } from '@/components/ui/Pagination'
 import { QueryState } from '@/components/ui/States'
 import { Table, TBody, THead, Td, Th, Tr } from '@/components/ui/Table'
 import { formatDate, formatDateTime, formatNumber, formatVnd } from '@/lib/format'
@@ -122,6 +123,8 @@ export default function NextTermFees({ termId }) {
 function Debtors({ payBy, debtors }) {
   const { notify } = useToast()
   const [ending, setEnding] = useState(null)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const options = { invalidates: ['next-term-fees', 'renewal-overview'], onError: () => {} }
   const remind = useMutation((d) => api.renewals.remindDebtor(d.allocationId), {
     ...options,
@@ -152,7 +155,7 @@ function Debtors({ payBy, debtors }) {
           </tr>
         </THead>
         <TBody>
-          {debtors.map((d) => (
+          {debtors.slice((page - 1) * pageSize, page * pageSize).map((d) => (
             <Tr key={d.allocationId}>
               <Td>{d.name}</Td>
               <Td>{d.studentCode}</Td>
@@ -168,6 +171,10 @@ function Debtors({ payBy, debtors }) {
           ))}
         </TBody>
       </Table>
+      {/* Always shown: it also moves back a page when ending a debtor empties the last one. */}
+      <div className="flex justify-end p-3">
+        <Pagination total={debtors.length} page={page} pageSize={pageSize} onChange={setPage} onPageSizeChange={(n) => { setPageSize(n); setPage(1) }} noun={['student', 'students']} />
+      </div>
       <Modal
         open={ending != null}
         onClose={() => setEnding(null)}

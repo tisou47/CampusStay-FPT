@@ -22,6 +22,13 @@ public interface StudentAllocations {
     /** Active Bed currently held by the student in the given Term (including continuing stays). */
     Optional<Placement> ofStudent(long studentId, long termId);
 
+    /** The Bed the student checked out of and when: their last Allocation of the Term, if it ended by a check-out. */
+    record CheckedOut(Placement placement, Instant at) {
+    }
+
+    /** Empty while the student holds a Bed in the Term, or never checked out of it. */
+    Optional<CheckedOut> checkedOutOf(long studentId, long termId);
+
     /** Of the given Applications, those whose stay is over: an Allocation ended and none is left that has not. */
     Set<Long> stayEnded(Collection<Long> applicationIds);
 

@@ -140,6 +140,51 @@ class SelfCheckOutIT {
                 .andExpect(jsonPath("$.settlement.shareFrom.water").value(40));
     }
 
+    /**
+     * TC-ASG-794: once checked out, the student's room screens keep the Term they left while it runs (the stay end and
+     * the check-out shown), not the Term open for registration.
+     */
+    @Test
+    void checkedOutStudentKeepsTheTermTheyLeft() throws Exception {
+        String auth = resident(13, "A-203");
+        submit(auth, 1100, 45).andExpect(status().isOk());
+        // As in production on 06/12/2026: the next Term is open for registration.
+        java.util.Map<String, Object> window = jdbc.sql(
+                "SELECT registration_opens_at AS o, registration_closes_at AS c FROM cfg_term WHERE id = :t")
+                .param("t", renewal.nextTermId()).query().singleRow();
+        jdbc.sql("""
+                UPDATE cfg_term SET registration_opens_at = now() - interval '1 day',
+                                    registration_closes_at = now() + interval '1 day' WHERE id = :t
+                """).param("t", renewal.nextTermId()).update();
+        try {
+            mvc.perform(get("/students/me/allocation").header(HttpHeaders.AUTHORIZATION, auth))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.term.id").value(String.valueOf(stay.termId())))
+                    .andExpect(jsonPath("$.allocation").doesNotExist());
+        } finally {
+            jdbc.sql("""
+                    UPDATE cfg_term SET registration_opens_at = :o, registration_closes_at = :c WHERE id = :t
+                    """).param("o", window.get("o")).param("c", window.get("c")).param("t", renewal.nextTermId())
+                    .update();
+        }
+    }
+
+    /**
+     * TC-APP-051: Home says a checked-out student checked out of the Bed they left (not "under review" with no Room),
+     * and stays on that Term so what they still owe for it shows.
+     */
+    @Test
+    void homeSaysTheStudentCheckedOut() throws Exception {
+        String auth = resident(14, "A-204");
+        submit(auth, 1100, 45).andExpect(status().isOk());
+
+        mvc.perform(get("/students/me/home").header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.term.id").value(String.valueOf(stay.termId())))
+                .andExpect(jsonPath("$.allocation.room").value("A-204"))
+                .andExpect(jsonPath("$.checkedOutAt").isNotEmpty());
+    }
+
     /** TC-ASG-751: a second submit (a double tap) settles nothing more. */
     @Test
     void secondSubmitIsRefused() throws Exception {

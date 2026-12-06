@@ -131,6 +131,8 @@ class _RoomState extends State<_Room> {
     final next = data.obj('nextTerm');
     final attention =
         (balance != null && balance.str('status') != 'Paid') || next?.obj('fee')?.str('status') == 'Unpaid';
+    // A student who leaves (terminated, or no Bed next Term) has no next-Term Bed to change or swap.
+    final leaving = termination != null || next?.str('state') == 'Not continuing';
 
     return Cards(
       children: [
@@ -154,8 +156,8 @@ class _RoomState extends State<_Room> {
               ?termination.str('note'),
               if (termination.str('status') != 'Checked out')
                 t(
-                  'Check out at the desk by ${day(termination.str('moveOutBy'))}.',
-                  'Trả phòng tại quầy trước ${day(termination.str('moveOutBy'))}.',
+                  'Check out by ${day(termination.str('moveOutBy'))}.',
+                  'Trả phòng trước ${day(termination.str('moveOutBy'))}.',
                 ),
             ].join(' '),
           ),
@@ -232,16 +234,18 @@ class _RoomState extends State<_Room> {
                     trailing: const Icon(Icons.open_in_new, size: 18, color: Tokens.fgSecondary),
                     onTap: () => openUrl(data.text('rulesUrl')),
                   ),
-                StatusRow(
-                  icon: Icons.swap_horiz,
-                  title: t('Request a Room change for next Term', 'Yêu cầu đổi phòng cho học kỳ sau'),
-                  onTap: () => _open(const NewRoomChangeScreen()),
-                ),
-                StatusRow(
-                  icon: Icons.people_outline,
-                  title: t('Swap next-Term Beds with another student', 'Hoán đổi giường học kỳ sau với sinh viên khác'),
-                  onTap: () => _open(const SwapScreen()),
-                ),
+                if (!leaving) ...[
+                  StatusRow(
+                    icon: Icons.swap_horiz,
+                    title: t('Request a Room change for next Term', 'Yêu cầu đổi phòng cho học kỳ sau'),
+                    onTap: () => _open(const NewRoomChangeScreen()),
+                  ),
+                  StatusRow(
+                    icon: Icons.people_outline,
+                    title: t('Swap next-Term Beds with another student', 'Hoán đổi giường học kỳ sau với sinh viên khác'),
+                    onTap: () => _open(const SwapScreen()),
+                  ),
+                ],
               ],
             ),
           ],
@@ -776,7 +780,7 @@ class _CheckOutCardState extends State<_CheckOutCard> {
           if (by != null && !checkedOut)
             InfoRow(
               icon: Icons.event_outlined,
-              name: t('Check out at the desk by', 'Trả phòng tại quầy trước'),
+              name: t('Check out by', 'Trả phòng trước'),
               value: day(by),
             ),
           if (termination != null)
@@ -1162,8 +1166,8 @@ class _NextTermCard extends StatelessWidget {
               t('Reason: ${label(n.str('endReason'))}.', 'Lý do: ${label(n.str('endReason'))}.'),
               if (n.str('checkOutBy') != null)
                 t(
-                  'Check out at the desk by ${day(n.str('checkOutBy'))}.',
-                  'Trả phòng tại quầy trước ${day(n.str('checkOutBy'))}.',
+                  'Check out by ${day(n.str('checkOutBy'))}.',
+                  'Trả phòng trước ${day(n.str('checkOutBy'))}.',
                 ),
             ].join(' '),
           )

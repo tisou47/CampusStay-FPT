@@ -1150,7 +1150,7 @@ void main() {
     });
     await show(tester, const CheckOutScreen());
     expect(find.text('Check-out period'), findsWidgets);
-    expect(find.text('Check out at the desk by'), findsOneWidget);
+    expect(find.text('Check out by'), findsOneWidget);
     expect(find.text('Your Bed'), findsOneWidget);
     expect(find.text('Shared items'), findsOneWidget);
     expect(find.textContaining('Take the photos still missing'), findsOneWidget);
