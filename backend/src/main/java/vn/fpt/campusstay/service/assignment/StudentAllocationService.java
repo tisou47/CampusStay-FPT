@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.service.application.Applications;
+import vn.fpt.campusstay.service.application.StudentAllocations;
 import vn.fpt.campusstay.security.CurrentUser;
 import vn.fpt.campusstay.security.Role;
 import vn.fpt.campusstay.service.auth.UserDirectory;
@@ -68,10 +69,14 @@ public class StudentAllocationService {
      * @param termination the termination of the stay (not a cancelled one), null without one
      * @param stay        the student's Stay (Terms used), null before they became a resident
      * @param nextTerm    where the student stays in the next Term once its requests window opened, else null
+     * @param checkedOut  the Bed of the Term the student checked out of (then {@code allocation} is null), else null
      */
     public record MyRoom(TermRef term, AllocationView allocation, List<Roommate> roommates, Integer roommateCapacity,
             CheckIn checkIn, Balance balance, ApplicationRef application, String rulesUrl,
-            TerminationService.MyTermination termination, StayInfo stay, NextTermView nextTerm) {
+            TerminationService.MyTermination termination, StayInfo stay, NextTermView nextTerm, CheckedOut checkedOut) {
+    }
+
+    public record CheckedOut(String room, String bed, Instant at) {
     }
 
     /** @param status {@code Active} or {@code Ended} */
@@ -122,12 +127,14 @@ public class StudentAllocationService {
     private final Stays stays;
     private final FeePolicy fees;
     private final RoomClassFurniture furniture;
+    private final StudentAllocations studentAllocations;
     private final Clock clock;
 
     public StudentAllocationService(JdbcClient jdbc, CurrentUser currentUser, TermCatalog terms,
             Applications applications, Inventory inventory, Catalog catalog,
             Billing billing, UserDirectory users, TerminationService terminations, Stays stays, FeePolicy fees,
-            RoomClassFurniture furniture, Clock clock) {
+            RoomClassFurniture furniture, StudentAllocations studentAllocations, Clock clock) {
+        this.studentAllocations = studentAllocations;
         this.stays = stays;
         this.furniture = furniture;
         this.fees = fees;
@@ -149,7 +156,7 @@ public class StudentAllocationService {
         long me = currentUser.require(Role.STUDENT).userId();
         TermSummary term = term(me, termId);
         if (term == null) {
-            return new MyRoom(null, null, List.of(), null, null, null, null, null, null, null, null);
+            return new MyRoom(null, null, List.of(), null, null, null, null, null, null, null, null, null);
         }
         Optional<Row> row = jdbc.sql("""
                 SELECT id, application_id, bed_id, allocated_at, checked_in_at, resident_at, code_released_at
@@ -169,7 +176,8 @@ public class StudentAllocationService {
         Inventory.BedSlot bed = row.map(r -> inventory.beds(term.id(), List.of(r.bedId())).get(r.bedId())).orElse(null);
         if (bed == null) {
             return new MyRoom(termRef, null, List.of(), null, null, null, appRef, null, null,
-                    stayInfo(me), nextTerm(me, term));
+                    stayInfo(me), nextTerm(me, term), studentAllocations.checkedOutOf(me, term.id())
+                            .map(c -> new CheckedOut(c.placement().room(), c.placement().bed(), c.at())).orElse(null));
         }
         Row allocation = row.get();
         Catalog.RoomClassInfo roomClass = catalog.roomClasses().stream().filter(c -> c.id() == bed.roomClassId())
@@ -207,7 +215,7 @@ public class StudentAllocationService {
                 .map(i -> new Balance(i.code(), i.amount(), i.status(), i.dueAt(), i.paidAt()))
                 .orElse(null);
         return new MyRoom(termRef, view, roommates, Math.max(0, roomBeds.size() - 1), checkIn, balance, appRef, null,
-                terminations.ofAllocation(allocation.id()).orElse(null), stayInfo(me), nextTerm(me, term));
+                terminations.ofAllocation(allocation.id()).orElse(null), stayInfo(me), nextTerm(me, term), null);
     }
 
     private StayInfo stayInfo(long me) {

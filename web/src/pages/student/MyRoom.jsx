@@ -165,6 +165,21 @@ export default function MyRoom() {
         <LoadingState />
       ) : data === undefined ? (
         <ErrorState error={query.error} onRetry={query.reload} />
+      ) : !data.allocation && data.checkedOut ? (
+        <Card padding="none" className="flex min-h-0 flex-1 flex-col">
+          <EmptyBlock
+            icon={LogOut}
+            title={t('You checked out · {room} · Bed {bed}', { room: data.checkedOut.room, bed: data.checkedOut.bed })}
+            action={
+              <Button variant="primary" size="lg" icon={LogOut} to="/student/room/check-out">
+                See the check-out
+              </Button>
+            }
+          >
+            {t('You checked out of {room} on {date}.', { room: data.checkedOut.room, date: formatDate(data.checkedOut.at) })}{' '}
+            {t('Your settlement and the refund of your utility deposit are on the check-out page.')}
+          </EmptyBlock>
+        </Card>
       ) : !data.allocation ? (
         <Card padding="none" className="flex min-h-0 flex-1 flex-col">
           <EmptyBlock

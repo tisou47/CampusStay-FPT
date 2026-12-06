@@ -372,6 +372,21 @@ void main() {
     expect(find.text('Start application'), findsOneWidget);
   });
 
+  testWidgets('My Room: a checked-out student sees the Bed they left, not "no Room"', (tester) async {
+    useApi({
+      '/students/me/allocation': {
+        'allocation': null,
+        'application': {'id': 'APP-1', 'status': 'Allocated'},
+        'term': {'name': 'Fall 2026'},
+        'checkedOut': {'room': 'A-108', 'bed': 'C', 'at': '2026-12-06T12:11:00Z'},
+      },
+    });
+    await show(tester, const RoomScreen());
+    expect(find.text('You checked out · A-108 · Bed C'), findsOneWidget);
+    expect(find.text('See the check-out'), findsOneWidget);
+    expect(find.text('No Room assigned yet'), findsNothing);
+  });
+
   testWidgets('My Room: the Room, the door code, the next Term and its requests', (tester) async {
     useApi({
       '/students/me/allocation': {

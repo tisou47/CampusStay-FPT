@@ -185,6 +185,20 @@ class SelfCheckOutIT {
                 .andExpect(jsonPath("$.checkedOutAt").isNotEmpty());
     }
 
+    /** TC-ASG-795: My Room says a checked-out student left the Bed (not "no Room assigned yet"). */
+    @Test
+    void myRoomSaysTheStudentCheckedOut() throws Exception {
+        String auth = resident(15, "A-205");
+        submit(auth, 1100, 45).andExpect(status().isOk());
+
+        mvc.perform(get("/students/me/allocation").header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.term.id").value(String.valueOf(stay.termId())))
+                .andExpect(jsonPath("$.allocation").doesNotExist())
+                .andExpect(jsonPath("$.checkedOut.room").value("A-205"))
+                .andExpect(jsonPath("$.checkedOut.at").isNotEmpty());
+    }
+
     /** TC-ASG-751: a second submit (a double tap) settles nothing more. */
     @Test
     void secondSubmitIsRefused() throws Exception {
