@@ -130,9 +130,12 @@ public class DeskService {
     public record PreviousReading(BigDecimal electricity, BigDecimal water, LocalDate date) {
     }
 
-    /** @param freeKwh free electricity per person taken off the share; null on a completed check-out (not kept) */
+    /**
+     * @param freeKwh   free electricity per person taken off the share; null on a completed check-out (not kept)
+     * @param shareFrom the Room's reading the final share starts from (the last closed month), null without one
+     */
     public record SettlementView(long held, String periodLabel, long share, long unpaid, long damage, long refund,
-            BigDecimal freeKwh, BigDecimal freeM3) {
+            BigDecimal freeKwh, BigDecimal freeM3, PreviousReading shareFrom) {
     }
 
     public record HandoverReportItem(String itemId, String assetCode, String type, String typeVi, String bed,
@@ -324,7 +327,8 @@ public class DeskService {
         String refundStatus = null;
         if (record != null && "COMPLETED".equals(record.status())) {
             settlement = new SettlementView(nz(record.held()), record.period(), nz(record.share()), nz(record.unpaid()),
-                    nz(record.damage()), nz(record.settled()), null, null);
+                    nz(record.damage()), nz(record.settled()), null, null,
+                    billing.checkOutShareStart(p.bed().roomId(), p.alloc().id()).map(DeskService::previous).orElse(null));
             refundStatus = billing.checkOutRefundStatus(p.alloc().id()).orElse("None");
         } else {
             long damage = record == null ? 0 : nz(record.damage());
@@ -353,8 +357,9 @@ public class DeskService {
                     d == null ? null : d.note());
         }).toList();
         HandoverReport handoverReport = handoverReport(p.alloc().id(), p.bed().roomId());
-        PreviousReading previousReading = billing.lastReading(p.bed().roomId())
-                .map(r -> new PreviousReading(r.electricity(), r.water(), r.date()))
+        // A finished check-out compares with the reading before its own cut, not with that cut.
+        PreviousReading previousReading = billing.readingBeforeCheckOut(p.bed().roomId(), p.alloc().id())
+                .map(DeskService::previous)
                 .orElseGet(() -> handoverReport != null && handoverReport.electricity() != null
                         && handoverReport.water() != null
                         ? new PreviousReading(handoverReport.electricity(), handoverReport.water(),
@@ -673,7 +678,11 @@ public class DeskService {
 
     private static SettlementView view(Billing.Settlement s) {
         return new SettlementView(s.held(), s.periodLabel(), s.share(), s.unpaid(), s.damage(), s.refund(), s.freeKwh(),
-                s.freeM3());
+                s.freeM3(), s.shareFrom() == null ? null : previous(s.shareFrom()));
+    }
+
+    private static PreviousReading previous(Billing.MeterValue m) {
+        return new PreviousReading(m.electricity(), m.water(), m.date());
     }
 
     private Names names() {

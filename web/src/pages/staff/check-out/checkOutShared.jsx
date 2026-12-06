@@ -178,11 +178,13 @@ export function useCheckOutWorkspace(allocationId) {
   )
   const s = (!done && typed && estimateQuery.data?.settlement) || d?.settlement || { held: 0, share: 0, unpaid: 0, damage: 0 }
   const estimating = Boolean(typed && !done && estimateQuery.loading)
+  // The Room's usage the final share covers: from the reading the settlement starts at (its period), not the latest one.
+  const from = s.shareFrom
   const usage =
-    d?.previousReading && typed
+    from && typed
       ? {
-          kwh: Math.max(0, typed.electricity - Number(d.previousReading.electricity ?? 0)),
-          m3: Math.max(0, typed.water - Number(d.previousReading.water ?? 0)),
+          kwh: Math.max(0, typed.electricity - Number(from.electricity ?? 0)),
+          m3: Math.max(0, typed.water - Number(from.water ?? 0)),
         }
       : null
   const byCondition = Boolean(fData?.saved)

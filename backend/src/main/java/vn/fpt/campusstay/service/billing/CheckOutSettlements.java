@@ -43,6 +43,9 @@ class CheckOutSettlements {
     static final Set<String> SETTLED_TYPES = Set.of("UTILITY", "DAMAGE");
 
     private record Reading(LocalDate date, BigDecimal electricity, BigDecimal water) {
+        Billing.MeterValue meter() {
+            return new Billing.MeterValue(date, electricity, water);
+        }
     }
 
     private record Unpaid(long id, long amount) {
@@ -94,7 +97,7 @@ class CheckOutSettlements {
         long unpaidTotal = unpaid.stream().mapToLong(Unpaid::amount).sum();
         long held = held(stay);
         return new Computed(new Billing.Settlement(held, periodLabel, share, unpaidTotal, 0, held - share - unpaidTotal,
-                BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2)), unpaid.stream().map(Unpaid::id).toList());
+                BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2), null), unpaid.stream().map(Unpaid::id).toList());
     }
 
     private long held(List<Long> stay) {
@@ -126,6 +129,7 @@ class CheckOutSettlements {
         String periodLabel = null;
         BigDecimal freeKwh = BigDecimal.ZERO;
         BigDecimal freeM3 = BigDecimal.ZERO;
+        Billing.MeterValue shareFrom = null;
         Optional<Reading> last = lastReading(r.roomId());
         if (r.electricity() != null && r.water() != null && last.isPresent()) {
             Reading latest = last.get();
@@ -152,10 +156,11 @@ class CheckOutSettlements {
             freeKwh = mine.map(UtilitySplit.Share::freeKwh).orElse(BigDecimal.ZERO);
             freeM3 = mine.map(UtilitySplit.Share::freeM3).orElse(BigDecimal.ZERO);
             periodLabel = "since " + DAY.format(from.date());
+            shareFrom = from.meter();
         }
         long refund = held - share - unpaidTotal - r.damageCharge();
         return new Computed(new Billing.Settlement(held, periodLabel, share, unpaidTotal, r.damageCharge(), refund,
-                freeKwh.setScale(2, RoundingMode.HALF_UP), freeM3.setScale(2, RoundingMode.HALF_UP)),
+                freeKwh.setScale(2, RoundingMode.HALF_UP), freeM3.setScale(2, RoundingMode.HALF_UP), shareFrom),
                 unpaid.stream().map(Unpaid::id).toList());
     }
 
@@ -246,7 +251,7 @@ class CheckOutSettlements {
     /** The Room's latest reading: a reading taken at a resident change, or a monthly reading. */
     /** The latest reading for other features ({@link Billing#lastReading}). */
     Optional<Billing.MeterValue> lastMeter(long roomId) {
-        return lastReading(roomId).map(r -> new Billing.MeterValue(r.date(), r.electricity(), r.water()));
+        return lastReading(roomId).map(Reading::meter);
     }
 
     /** {@link #lastMeter} of many Rooms in one query (same ordering per Room). */
@@ -336,20 +341,50 @@ class CheckOutSettlements {
     }
 
     private Optional<Reading> lastReading(long roomId) {
+        return lastReading(roomId, null);
+    }
+
+    /**
+     * The Room's latest reading; with {@code checkedOut}, the latest before that Allocation's check-out cut (its own
+     * cut and anything read after it left out), so a finished check-out still compares with the reading before it.
+     */
+    private Optional<Reading> lastReading(long roomId, Long checkedOut) {
         return jdbc.sql("""
+                WITH own AS (
+                    SELECT id, cut_date FROM bil_meter_cut
+                    WHERE room_id = :room AND allocation_id = CAST(:allocation AS BIGINT) AND reason = 'CHECK_OUT'
+                    ORDER BY id DESC LIMIT 1
+                )
                 SELECT day, electricity, water FROM (
-                    SELECT cut_date AS day, electricity, water, 1 AS rank, created_at AS at
-                    FROM bil_meter_cut WHERE room_id = :room
+                    SELECT c.cut_date AS day, c.electricity, c.water, 1 AS rank, c.created_at AS at
+                    FROM bil_meter_cut c WHERE c.room_id = :room
+                      AND NOT EXISTS (SELECT 1 FROM own WHERE c.id >= own.id)
                     UNION ALL
                     SELECT p.period_end, r.electricity_curr, r.water_curr, 0, coalesce(r.confirmed_at, r.entered_at)
                     FROM bil_meter_reading r JOIN bil_meter_period p ON p.id = r.period_id
                     WHERE r.room_id = :room AND r.electricity_curr IS NOT NULL AND r.water_curr IS NOT NULL
+                      AND NOT EXISTS (SELECT 1 FROM own WHERE p.period_end > own.cut_date)
                 ) readings
                 ORDER BY day DESC, rank DESC, at DESC NULLS LAST
                 LIMIT 1
-                """).param("room", roomId)
+                """).param("room", roomId).param("allocation", checkedOut)
                 .query((rs, i) -> new Reading(rs.getObject("day", LocalDate.class), rs.getBigDecimal("electricity"),
                         rs.getBigDecimal("water")))
                 .optional();
+    }
+
+    /** {@link Billing#readingBeforeCheckOut}. */
+    Optional<Billing.MeterValue> meterBeforeCheckOut(long roomId, long allocationId) {
+        return lastReading(roomId, allocationId).map(Reading::meter);
+    }
+
+    /** {@link Billing#checkOutShareStart}: the month closed before the Allocation's check-out cut, as {@link #shareAt}. */
+    Optional<Billing.MeterValue> checkOutShareStart(long roomId, long allocationId) {
+        return jdbc.sql("""
+                SELECT created_at FROM bil_meter_cut
+                WHERE room_id = :room AND allocation_id = :allocation AND reason = 'CHECK_OUT'
+                ORDER BY id DESC LIMIT 1
+                """).param("room", roomId).param("allocation", allocationId).query(java.sql.Timestamp.class)
+                .optional().flatMap(at -> lastClosedReading(roomId, at.toInstant())).map(Reading::meter);
     }
 }

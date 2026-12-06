@@ -109,6 +109,15 @@ public interface Billing {
     /** The Room's latest reading (a cut at a resident change or a monthly reading); empty when it has none. */
     Optional<MeterValue> lastReading(long roomId);
 
+    /**
+     * The Room's latest reading before the Allocation's check-out cut (its own cut and later readings left out): what a
+     * finished check-out's reading is compared with; {@link #lastReading} when it has no check-out cut.
+     */
+    Optional<MeterValue> readingBeforeCheckOut(long roomId, long allocationId);
+
+    /** The closed monthly reading a finished check-out's final Utility share started from; empty when none. */
+    Optional<MeterValue> checkOutShareStart(long roomId, long allocationId);
+
     /** {@link #lastReading} of many Rooms in one query: Room id → its latest reading; Rooms without one left out. */
     Map<Long, MeterValue> lastReadings(Collection<Long> roomIds);
 
@@ -138,9 +147,10 @@ public interface Billing {
      * @param refund      held − share − unpaid − damage; negative = what the student still owes
      * @param freeKwh     free electricity per person taken off the share (the days since the last reading), 0 for none
      * @param freeM3      free water per person taken off the share
+     * @param shareFrom   the Room's reading the share starts from (the last closed month), null without a reading
      */
     record Settlement(long held, String periodLabel, long share, long unpaid, long damage, long refund,
-            BigDecimal freeKwh, BigDecimal freeM3) {
+            BigDecimal freeKwh, BigDecimal freeM3, MeterValue shareFrom) {
     }
 
     /**

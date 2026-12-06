@@ -477,8 +477,30 @@ class Cards extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(16, 12, 16, bottom),
       itemCount: children.length,
       separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (_, i) => children[i],
+      // A card scrolled out of sight would be disposed and built again from its first data: forms lost what the
+      // student did (the check-out declaration's photos, 06/12/2026). Screens hold a few cards, so all stay alive.
+      itemBuilder: (_, i) => _KeptAlive(child: children[i]),
     );
+  }
+}
+
+class _KeptAlive extends StatefulWidget {
+  const _KeptAlive({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_KeptAlive> createState() => _KeptAliveState();
+}
+
+class _KeptAliveState extends State<_KeptAlive> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 
