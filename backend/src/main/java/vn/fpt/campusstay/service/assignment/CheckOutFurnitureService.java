@@ -123,7 +123,11 @@ public class CheckOutFurnitureService {
     @Transactional
     public Charges record(String allocationId, List<Answer> answers, BigDecimal electricity, BigDecimal water) {
         AuthenticatedUser me = currentUser.require(Permission.DESK);
-        Target t = store.target(allocationId, true);
+        return recordAs(store.target(allocationId, true), answers, electricity, water, me.userId());
+    }
+
+    /** {@link #record} for a caller already checked (the student's own check-out records their own answers). */
+    Charges recordAs(Target t, List<Answer> answers, BigDecimal electricity, BigDecimal water, long actorId) {
         if ("COMPLETED".equals(t.status())) {
             throw ApiException.conflict("ALREADY_CHECKED_OUT", "This student has already checked out.");
         }
@@ -152,7 +156,7 @@ public class CheckOutFurnitureService {
                 throw FieldErrors.single("items", "Record only the items this student answers for.");
             }
         }
-        long checkOutId = checkOutRow(t, me.userId());
+        long checkOutId = checkOutRow(t, actorId);
         Map<Long, Saved> before = store.saved(checkOutId);
         jdbc.sql("DELETE FROM asg_check_out_damage WHERE check_out_id = :c").param("c", checkOutId).update();
         long total = 0;

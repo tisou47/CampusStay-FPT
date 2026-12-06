@@ -75,7 +75,12 @@ class CheckOutFurnitureController {
     }
 
     @PostMapping("/students/me/check-out/submit")
-    CheckOutFurnitureService.Charges submitDeclaration() {
-        return myCheckOut.submitMyDeclaration();
+    CheckOutFurnitureService.Charges submitDeclaration(@RequestBody(required = false) SubmitBody body) {
+        return myCheckOut.submitMyDeclaration(body == null ? null : body.electricity(),
+                body == null ? null : body.water());
+    }
+
+    /** The meter readings the student reads from their photos. */
+    record SubmitBody(BigDecimal electricity, BigDecimal water) {
     }
 }

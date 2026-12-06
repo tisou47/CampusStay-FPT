@@ -419,10 +419,27 @@ public class DeskService {
                 ho.electricity(), ho.water(), ho.comparison(), ho.comparisonNote(), staffName, ho.submittedAt(), items);
     }
 
+    /** Staff check a student out on their behalf (one who did not submit their own declaration). */
     @Transactional
     public CheckedOut checkOut(String allocationId, CheckOutCommand cmd) {
         AuthenticatedUser user = currentUser.require(Permission.DESK);
-        Placed p = checkOutTarget(allocationId, true);
+        return complete(checkOutTarget(allocationId, true), cmd, user.userId());
+    }
+
+    /**
+     * The student's own check-out ({@link MyCheckOut}): the Allocation is theirs, so no Block scope. Locks the
+     * Allocation first, so a second submit sees the first one completed.
+     */
+    CheckedOut checkOutOwn(long allocationId, CheckOutCommand cmd, long studentId) {
+        jdbc.sql("SELECT id FROM asg_allocation WHERE id = :id FOR UPDATE").param("id", allocationId)
+                .query(Long.class).optional();
+        Placed p = store.checkOutRows(null, null, allocationId).stream().findFirst()
+                .orElseThrow(() -> ApiException.notFound("You do not hold a Bed this Term."));
+        return complete(p, cmd, studentId);
+    }
+
+    /** Completes a check-out and settles it; the caller checked who may. */
+    private CheckedOut complete(Placed p, CheckOutCommand cmd, long actorId) {
         if ("COMPLETED".equals(p.outStatus())) {
             throw ApiException.conflict("ALREADY_CHECKED_OUT", "This student has already checked out.");
         }
@@ -446,16 +463,16 @@ public class DeskService {
         Instant now = Instant.now(clock);
         String reason = p.reason() == null ? DeskStore.DEFAULT_REASON : p.reason();
 
-        Billing.SettledCheckOut settled = billing.settleCheckOut(request, user.userId());
+        Billing.SettledCheckOut settled = billing.settleCheckOut(request, actorId);
         upsert(p.alloc().id(), reason, "COMPLETED", cmd, damage, settled.settlement(),
-                settled.refundId().isPresent() ? "PENDING" : "NONE", user.userId(), now);
+                settled.refundId().isPresent() ? "PENDING" : "NONE", actorId, now);
         saveDamages(p.alloc().id(), cmd.damages() == null ? null : damages);
         String where = "Room " + p.bed().roomCode() + " · Bed " + p.bed().bedLabel();
         damages.forEach((itemId, d) -> events.publishEvent(new FurnitureDamaged(itemId,
-                "Damaged at the check-out of " + where + (d.note() == null ? "" : ": " + d.note()), user.userId())));
+                "Damaged at the check-out of " + where + (d.note() == null ? "" : ": " + d.note()), actorId)));
         if (cmd.damages() == null) {
             furniture.worse().forEach(w -> events.publishEvent(new FurnitureDamaged(w.itemId(), w.condition(),
-                    "Condition " + w.condition() + " at the check-out of " + where, user.userId())));
+                    "Condition " + w.condition() + " at the check-out of " + where, actorId)));
             // Shared items' damage split among the residents: the roommates' shares become their Invoices.
             if (furniture.recorded()) {
                 furnitureCharges.chargeRoommates(p.alloc().id(), null);
@@ -468,7 +485,7 @@ public class DeskService {
         if (p.alloc().residentAt() != null) {
             events.publishEvent(new ResidentLeftRoom(p.bed().roomId(), "CHECK_OUT"));
         }
-        boolean terminated = terminations.checkedOut(p.alloc().id(), user.userId());
+        boolean terminated = terminations.checkedOut(p.alloc().id(), actorId);
         // A resident who leaves now does not continue: a Bed held for the next Term is released.
         jdbc.sql("""
                 SELECT id FROM asg_allocation

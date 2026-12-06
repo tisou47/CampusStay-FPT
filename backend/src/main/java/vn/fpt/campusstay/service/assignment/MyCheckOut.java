@@ -1,8 +1,12 @@
 package vn.fpt.campusstay.service.assignment;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -17,16 +21,17 @@ import vn.fpt.campusstay.exception.FieldErrors;
 import vn.fpt.campusstay.security.CurrentUser;
 import vn.fpt.campusstay.security.Role;
 import vn.fpt.campusstay.service.setting.Parameters;
+import vn.fpt.campusstay.service.setting.TermCatalog;
+import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.service.assignment.CheckOutChargeStore.Target;
 import vn.fpt.campusstay.service.assignment.CheckOutFurnitureService.Charges;
 import vn.fpt.campusstay.service.assignment.CheckOutFurnitureService.MeterPhoto;
 import vn.fpt.campusstay.service.assignment.CheckOutFurnitureService.StudentMeters;
 
 /**
- * The resident's own check-out: the furniture declaration and a photo of each meter (electricity, water), sent to
- * Staff with the declaration. The student does not type the readings (Staff read them from the photos) and is not
- * asked to agree with the charges: Staff check the Room and confirm the check-out, and the student is told the
- * settlement.
+ * The resident's own check-out (spec 2026-12-06 R1): the furniture declaration, a photo of each meter (electricity,
+ * water) and the readings they show. Submitting it checks the student out and settles at once, with no Staff
+ * confirmation; Staff verify afterwards.
  */
 @Service
 public class MyCheckOut {
@@ -38,9 +43,13 @@ public class MyCheckOut {
     private final FileLinks links;
     private final FileStore files;
     private final CheckOutChargeStore store;
+    private final DeskService desk;
+    private final CheckOutFurnitureService furniture;
+    private final TermCatalog terms;
 
     public MyCheckOut(JdbcClient jdbc, CurrentUser currentUser, Parameters parameters,
-            Clock clock, FileLinks links, FileStore files, CheckOutChargeStore store) {
+            Clock clock, FileLinks links, FileStore files, CheckOutChargeStore store, DeskService desk,
+            CheckOutFurnitureService furniture, TermCatalog terms) {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.parameters = parameters;
@@ -48,6 +57,9 @@ public class MyCheckOut {
         this.links = links;
         this.files = files;
         this.store = store;
+        this.desk = desk;
+        this.furniture = furniture;
+        this.terms = terms;
     }
 
     // ---------------------------------------------------------------- student
@@ -98,15 +110,29 @@ public class MyCheckOut {
     }
 
     /**
-     * The student submits their check-out declaration: every item of their Bed and every shared item of the Room has a
-     * photo (when {@code checkout.photos_required}), and the electricity and water meters each have a photo. Final
-     * after this: Staff check the Room against it and read the meters from the photos.
+     * The student submits their check-out declaration with the meter readings: every item of their Bed and every
+     * shared item of the Room has a photo (when {@code checkout.photos_required}), both meters have a photo, and the
+     * check-out is open. Checks them out and settles at once: their own item reports set the damage.
      */
     @Transactional
-    public Charges submitMyDeclaration() {
+    public Charges submitMyDeclaration(BigDecimal electricity, BigDecimal water) {
+        long me = currentUser.require(Role.STUDENT).userId();
         long allocationId = myOpenAllocation();
+        // Lock before reading the state: a second submit (a double tap) waits and then finds the first one done.
+        jdbc.sql("SELECT id FROM asg_allocation WHERE id = :a FOR UPDATE").param("a", allocationId).query(Long.class)
+                .single();
         notSubmitted(allocationId);
         Target t = store.targetOf(allocationId);
+        if (jdbc.sql("""
+                SELECT count(*) > 1 AND bool_or(renewal IS NOT NULL) FROM asg_allocation
+                WHERE student_id = :s AND status = 'ACTIVE'
+                """).param("s", me).query(Boolean.class).single()) {
+            // shortcut: movers and continuing residents check out with their move (spec R4, PR 3); until then refused,
+            // since completing would cancel their next-Term Bed.
+            throw ApiException.conflict("NEXT_TERM_BED_HELD",
+                    "You still hold a Bed for the next Term: you move or stay, you do not check out.");
+        }
+        checkOutOpen(allocationId, t.termId());
         boolean photos = parameters.boolValue("checkout.photos_required");
         long withoutPhoto = jdbc.sql("""
                 SELECT count(*) FROM inv_furniture_item i JOIN inv_furniture_type ty ON ty.id = i.furniture_type_id
@@ -121,10 +147,43 @@ public class MyCheckOut {
         errors.check(!photos || withoutPhoto == 0, "items", "Add a photo of every item of your Bed and Room.");
         errors.check(meters.electricity() != null, "electricity", "Take a photo of the electricity meter.");
         errors.check(meters.water() != null, "water", "Take a photo of the water meter.");
+        errors.check(electricity == null || electricity.signum() >= 0, "electricity", "Enter the electricity reading.");
+        errors.check(water == null || water.signum() >= 0, "water", "Enter the water reading.");
         errors.throwIfAny();
         jdbc.sql("INSERT INTO asg_check_out_declaration (allocation_id, submitted_at) VALUES (:a, :now)")
                 .param("a", allocationId).param("now", Timestamp.from(Instant.now(clock))).update();
-        return mine();
+        List<CheckOutFurnitureService.Answer> answers = jdbc.sql("""
+                SELECT furniture_item_id, condition, note FROM asg_furniture_report WHERE allocation_id = :a
+                """).param("a", allocationId)
+                .query((rs, i) -> new CheckOutFurnitureService.Answer(String.valueOf(rs.getLong("furniture_item_id")),
+                        rs.getString("condition"), rs.getString("note"), null, null))
+                .list();
+        // The readings are checked by the settlement against the last closed month (spec R1), not here.
+        furniture.recordAs(t, answers, null, null, me);
+        desk.checkOutOwn(allocationId,
+                new DeskService.CheckOutCommand(electricity, water, answers.isEmpty(), null, null, null), me);
+        return store.charges(t);
+    }
+
+    /**
+     * Check-out opens when the next Term's remaining fees are due (spec R1); a student whose stay a Manager ends
+     * checks out any time before their move-out day. No next Term: open.
+     */
+    private void checkOutOpen(long allocationId, long termId) {
+        boolean terminated = jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM asg_termination
+                               WHERE allocation_id = :a AND status IN ('NOTICE_SENT', 'OVERDUE'))
+                """).param("a", allocationId).query(Boolean.class).single();
+        if (terminated) {
+            return;
+        }
+        Instant now = Instant.now(clock);
+        terms.renewals().stream().filter(r -> r.previousTermId() == termId && r.feesDueAt() != null)
+                .filter(r -> now.isBefore(r.feesDueAt())).findFirst().ifPresent(r -> {
+                    LocalDate day = r.feesDueAt().atZone(TimeConfig.CAMPUS_ZONE).toLocalDate();
+                    throw ApiException.conflict("CHECK_OUT_NOT_OPEN",
+                            "Check-out opens on " + DateTimeFormatter.ofPattern("dd/MM/yyyy").format(day) + ".");
+                });
     }
 
     /** A submitted check-out declaration is final. */

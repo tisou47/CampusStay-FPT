@@ -1283,3 +1283,5 @@ This swap is decided or closed, so it can no longer be cancelled. ⟶ Yêu cầu
 Choose the electricity or the water meter. ⟶ Hãy chọn đồng hồ điện hoặc công tơ nước.
 Take a photo of the electricity meter. ⟶ Hãy chụp ảnh đồng hồ điện.
 Take a photo of the water meter. ⟶ Hãy chụp ảnh công tơ nước.
+You still hold a Bed for the next Term: you move or stay, you do not check out. ⟶ Bạn vẫn giữ giường cho học kỳ sau: bạn chuyển phòng hoặc ở tiếp, không check-out.
+Check-out opens on {0}. ⟶ Check-out mở từ ngày {0}.

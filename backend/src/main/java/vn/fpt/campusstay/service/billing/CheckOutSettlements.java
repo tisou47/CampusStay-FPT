@@ -109,21 +109,23 @@ class CheckOutSettlements {
         Optional<Reading> last = lastReading(r.roomId());
         if (r.electricity() != null && r.water() != null && last.isPresent()) {
             Reading latest = last.get();
-            FieldErrors errors = new FieldErrors();
-            NumberFormat number = NumberFormat.getNumberInstance(Locale.US);
-            errors.check(r.electricity().compareTo(latest.electricity()) >= 0, "electricity",
-                    "The reading is lower than the last one (" + number.format(latest.electricity()) + " kWh on "
-                            + DAY.format(latest.date()) + ").");
-            errors.check(r.water().compareTo(latest.water()) >= 0, "water",
-                    "The reading is lower than the last one (" + number.format(latest.water()) + " m³ on "
-                            + DAY.format(latest.date()) + ").");
-            checkFar(errors, latest, r.electricity(), r.water(), "electricity", "water");
-            errors.throwIfAny();
             // The share runs from the last closed month (spec R3): a month read but not closed yet skips this student
             // at its close (their stay is settled), so it belongs to this settlement. Split as the close does: by time
             // lived, every resident of the Room whatever their Term, segments cut by the readings taken in between.
             // shortcut: no closed month yet, the latest reading starts the period.
             Reading from = lastClosedReading(r.roomId()).orElse(latest);
+            FieldErrors errors = new FieldErrors();
+            NumberFormat number = NumberFormat.getNumberInstance(Locale.US);
+            // spec R1: lower than a roommate's check-out reading is accepted (a wrong one is Staff's to verify, R6);
+            // lower than the last closed month is not.
+            errors.check(r.electricity().compareTo(from.electricity()) >= 0, "electricity",
+                    "The reading is lower than the last one (" + number.format(from.electricity()) + " kWh on "
+                            + DAY.format(from.date()) + ").");
+            errors.check(r.water().compareTo(from.water()) >= 0, "water",
+                    "The reading is lower than the last one (" + number.format(from.water()) + " m³ on "
+                            + DAY.format(from.date()) + ").");
+            checkFar(errors, latest, r.electricity(), r.water(), "electricity", "water");
+            errors.throwIfAny();
             Instant start = from.date().plusDays(1).atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant();
             Instant now = Instant.now(clock);
             List<UtilitySplit.Point> points = new ArrayList<>();
