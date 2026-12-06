@@ -20,6 +20,8 @@
     <properties>
         <java.version>21</java.version>
         <firebase-admin.version>9.11.0</firebase-admin.version>
+        <!-- Integration test JVMs run at once, each with its own PostgreSQL container (-Dit.forks=1 for one) -->
+        <it.forks>3</it.forks>
     </properties>
 
     <dependencies>
@@ -128,6 +130,14 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <forkCount>${it.forks}</forkCount>
+                    <reuseForks>true</reuseForks>
+                    <systemPropertyVariables>
+                        <!-- uploads of one JVM never meet another's (some tests count the files) -->
+                        <campusstay.files.dir>target/test-files-${surefire.forkNumber}</campusstay.files.dir>
+                    </systemPropertyVariables>
+                </configuration>
                 <executions>
                     <execution>
                         <goals>

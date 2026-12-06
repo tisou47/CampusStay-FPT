@@ -17,6 +17,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import vn.fpt.campusstay.PostgresTestcontainer;
+import vn.fpt.campusstay.common.job.ScheduledJobs;
 import vn.fpt.campusstay.config.MailProperties;
 
 /** Review finding BE-PLT-13: retries back off, then the email is given up as FAILED. */
@@ -28,6 +29,10 @@ class EmailOutboxDispatcherIT {
 
     @MockitoBean
     EmailSender sender;
+
+    /** No scheduled run (the first one starts with the context) may claim the row while the test dispatches it. */
+    @MockitoBean
+    ScheduledJobs jobs;
 
     @Autowired
     EmailOutboxDispatcher dispatcher;
