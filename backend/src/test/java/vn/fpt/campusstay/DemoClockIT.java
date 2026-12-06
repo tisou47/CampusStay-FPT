@@ -399,13 +399,13 @@ class DemoClockIT {
                 .isEqualTo("FAILED:true");
     }
 
-    /** TC-CFG-628: without a Term in its requests window the route still shows its 17 steps; the next Term's steps have no milestone and none is reached. */
+    /** TC-CFG-628: without a Term in its requests window the route still shows its 18 steps; the next Term's steps have no milestone and none is reached. */
     @Test
     void routeWithoutTerms() throws Exception {
         String json = DemoJumps.clockStatus(mvc, bearer(mvc, ADMIN));
         List<Object> keys = com.jayway.jsonpath.JsonPath.read(json, "$.route[?(@.step in [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16])].milestoneKey");
         List<Object> passed = com.jayway.jsonpath.JsonPath.read(json, "$.route[*].passed");
-        assertThat((List<?>) com.jayway.jsonpath.JsonPath.read(json, "$.route")).hasSize(17);
+        assertThat((List<?>) com.jayway.jsonpath.JsonPath.read(json, "$.route")).hasSize(18);
         assertThat(keys).containsOnlyNulls();
         assertThat(passed).containsOnly(false);
     }

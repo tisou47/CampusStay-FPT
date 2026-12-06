@@ -69,6 +69,18 @@ test('the Final report exists only once Staff recorded something in the Room', (
   assert.equal(d.items[0].final, 'Good')
 })
 
+test('report 3 is compared with report 1, not with the student report', () => {
+  const items = [
+    { itemId: '1', baseline: 'Worn', condition: 'Damaged', verified: 'Good', differs: true },
+    { itemId: '2', baseline: 'Good', condition: 'Good', verified: 'Damaged', differs: false },
+    { itemId: '3', baseline: 'Good', condition: 'Good', verified: 'Good', differs: false },
+  ]
+  const d = m.diffReports(detail({ items, electricity: { baseline: 2000, student: 2100, verified: 2250 } }))
+  assert.deepEqual(d.items.map((i) => i.finalDiff), [true, true, false])
+  assert.equal(d.finalDiffCount, 2)
+  assert.equal(d.meters[0].finalDelta, 250)
+})
+
 test('photos count as on when the student sent any, or when the API says they are required', () => {
   assert.equal(m.photosOn(detail()), false)
   assert.equal(m.photosOn(detail({ meterPhotos: [{ id: 'p' }] })), true)
@@ -104,4 +116,31 @@ test('a difference reads as words: the meter change, or the item from → to', (
   assert.equal(m.signedDelta(null, 'kWh'), null)
   const d = m.diffReports(detail({ differences: ['Electricity +45 kWh (allowed 2 kWh)'] }))
   assert.equal(m.diffText(d.meters[0]), 'Electricity +45 kWh')
+})
+
+test('the Final report never leaves a meter blank: Room reading, else the student\'s, else report 1', () => {
+  const items = [{ itemId: '1', baseline: 'Good', condition: 'Good', verified: 'Good', differs: false }]
+  const late = m.diffReports(detail({ items, metersFromReportOne: true, electricity: { baseline: 5180, student: null }, water: { baseline: 261, student: null } }))
+  assert.deepEqual(late.meters.map((x) => x.final), [5180, 261])
+  const lateSent = m.diffReports(detail({ items, metersFromReportOne: true }))
+  assert.deepEqual(lateSent.meters.map((x) => x.final), [2072, 80])
+  const blank = m.diffReports(detail({ items, electricity: { baseline: 2072, student: null }, water: { baseline: 80, student: 81 } }))
+  assert.deepEqual(blank.meters.map((x) => x.final), [2072, 81])
+  const visited = m.diffReports(detail({ items, electricity: { baseline: 2072, student: 2117, verified: 2120 } }))
+  assert.equal(visited.meters[0].final, 2120)
+})
+
+test('report 1 follows its repairs: report 2 against the record when filed, report 3 at the Final', () => {
+  const items = [
+    // Repaired before the student filed: the record is Good from then on, the Final counts it Good.
+    { itemId: '1', baseline: 'Damaged', recordNow: 'Good', recordAtFiling: 'Good', recordAtFinal: 'Good', recordRepairedAt: '2026-12-01T03:00:00Z', condition: 'Good', finalCondition: 'Good', differs: false },
+    // Still open when the student filed Damaged; repaired after the Final, which stays Damaged.
+    { itemId: '2', baseline: 'Damaged', recordNow: 'Good', recordAtFiling: 'Damaged', recordAtFinal: 'Damaged', recordRepairedAt: '2026-12-03T03:00:00Z', condition: 'Damaged', finalCondition: 'Damaged', differs: false },
+  ]
+  const d = m.diffReports(detail({ items, row: { status: 'Final' } }))
+  assert.deepEqual(d.items.map((i) => [i.base, i.baseMade, i.baseAtFiling, i.final, i.finalDiff]), [
+    ['Good', 'Damaged', 'Good', 'Good', false],
+    ['Good', 'Damaged', 'Damaged', 'Damaged', false],
+  ])
+  assert.equal(d.finalDiffCount, 0)
 })

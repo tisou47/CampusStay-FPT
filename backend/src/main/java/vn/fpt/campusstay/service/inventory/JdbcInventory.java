@@ -2,6 +2,7 @@ package vn.fpt.campusstay.service.inventory;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.fpt.campusstay.dto.setting.TermSummary;
+import vn.fpt.campusstay.exception.ApiException;
 import vn.fpt.campusstay.service.setting.TermCatalog;
 
 @Component
@@ -33,8 +35,10 @@ class JdbcInventory implements Inventory {
     private final JdbcClient jdbc;
     private final TermCatalog terms;
     private final java.time.Clock clock;
+    private final FurnitureBeds beds;
 
-    JdbcInventory(JdbcClient jdbc, TermCatalog terms, java.time.Clock clock) {
+    JdbcInventory(JdbcClient jdbc, TermCatalog terms, java.time.Clock clock, FurnitureBeds beds) {
+        this.beds = beds;
         this.clock = clock;
         this.jdbc = jdbc;
         this.terms = terms;
@@ -196,6 +200,15 @@ class JdbcInventory implements Inventory {
             "DESTROYED", "Missing");
 
     @Override
+    public List<FurnitureType> furnitureTypes() {
+        return jdbc.sql("""
+                SELECT id, code, name, name_vi, status FROM inv_furniture_type
+                ORDER BY status = 'ACTIVE' DESC, sort_order, name
+                """).query((rs, i) -> new FurnitureType(rs.getLong("id"), rs.getString("code"), rs.getString("name"),
+                rs.getString("name_vi"), "ACTIVE".equals(rs.getString("status")))).list();
+    }
+
+    @Override
     public List<ConditionLevel> conditionLevels() {
         List<ConditionLevel> rows = jdbc.sql("""
                 SELECT code, name, name_vi, value_percent
@@ -239,6 +252,117 @@ class JdbcInventory implements Inventory {
                 .param("reason", reason.length() > 300 ? reason.substring(0, 300) : reason).param("by", by)
                 .param("now", java.sql.Timestamp.from(clock.instant())).update());
         return spare.map(Spare::assetCode);
+    }
+
+    private static final String SPARE = """
+            SELECT i.id, i.asset_code, t.id AS type_id, t.name, t.name_vi, i.condition, i.note, b.code AS block
+            FROM inv_furniture_item i JOIN inv_furniture_type t ON t.id = i.furniture_type_id
+            JOIN inv_building b ON b.id = i.store_building_id
+            JOIN inv_room r ON r.building_id = i.store_building_id
+            WHERE r.id = :room AND i.furniture_type_id = :type AND i.status = 'IN_STORE'
+              AND NOT EXISTS (SELECT 1 FROM inv_furniture_move m WHERE m.item_id = i.id AND m.status = 'PLANNED')
+            """;
+
+    private static Spare spare(ResultSet rs, int i) throws SQLException {
+        return new Spare(rs.getLong("id"), rs.getString("asset_code"), rs.getLong("type_id"), rs.getString("name"),
+                rs.getString("name_vi"), rs.getString("condition"), rs.getString("note"), rs.getString("block"));
+    }
+
+    @Override
+    public List<Spare> spares(long roomId, long furnitureTypeId) {
+        return jdbc.sql(SPARE + " ORDER BY (i.condition = 'GOOD') DESC, i.asset_code")
+                .param("room", roomId).param("type", furnitureTypeId).query(JdbcInventory::spare).list();
+    }
+
+    @Override
+    public List<FurnitureLine> furnitureItems(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                SELECT i.id, i.asset_code, t.id AS type_id, t.name, t.name_vi, t.use_scope, i.bed_id, b.label AS bed_label,
+                       i.status, i.condition
+                FROM inv_furniture_item i JOIN inv_furniture_type t ON t.id = i.furniture_type_id
+                LEFT JOIN inv_bed b ON b.id = i.bed_id
+                WHERE i.id IN (:ids) AND i.status <> 'DISPOSED'
+                ORDER BY i.id
+                """).param("ids", List.copyOf(ids))
+                .query((rs, i) -> new FurnitureLine(rs.getLong("id"), rs.getString("asset_code"), rs.getLong("type_id"),
+                        rs.getString("name"), rs.getString("name_vi"), "PERSONAL".equals(rs.getString("use_scope")),
+                        rs.getObject("bed_id", Long.class), rs.getString("bed_label"), rs.getString("status"),
+                        rs.getString("condition")))
+                .list();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Spare replaceFromStore(long roomId, long itemId, long spareId, String reason, long by) {
+        record Old(long id, String assetCode, long typeId, String status, long roomId, Long bedId, String room,
+                long buildingId, String block) {
+        }
+        Old old = jdbc.sql("""
+                SELECT i.id, i.asset_code, i.furniture_type_id, i.status, i.room_id, i.bed_id, r.code AS room,
+                       r.building_id, b.code AS block
+                FROM inv_furniture_item i JOIN inv_room r ON r.id = i.room_id JOIN inv_building b ON b.id = r.building_id
+                WHERE i.id = :id FOR UPDATE OF i
+                """).param("id", itemId)
+                .query((rs, i) -> new Old(rs.getLong("id"), rs.getString("asset_code"), rs.getLong("furniture_type_id"),
+                        rs.getString("status"), rs.getLong("room_id"), rs.getObject("bed_id", Long.class),
+                        rs.getString("room"), rs.getLong("building_id"), rs.getString("block")))
+                .optional().filter(o -> o.roomId() == roomId)
+                .orElseThrow(() -> ApiException.notFound("This furniture item is not in the Room."));
+        Spare spare = jdbc.sql(SPARE + " AND i.id = :spare FOR UPDATE OF i")
+                .param("room", roomId).param("type", old.typeId()).param("spare", spareId)
+                .query(JdbcInventory::spare).optional()
+                .orElseThrow(() -> ApiException.conflict("SPARE_NOT_AVAILABLE",
+                        "This spare is no longer free in the Block store. Choose another one."));
+        Timestamp now = Timestamp.from(clock.instant());
+        String roomLabel = "Room " + old.room();
+        String storeLabel = "Block " + old.block() + " store";
+        // The item leaves for the store (Broken: its repair is on the way), freeing its Bed for the spare.
+        String oldStatus = "IN_USE".equals(old.status()) ? "BROKEN" : old.status();
+        jdbc.sql("""
+                UPDATE inv_furniture_item SET room_id = NULL, store_building_id = :store, bed_id = NULL, status = :status,
+                       updated_at = :now, version = version + 1
+                WHERE id = :id
+                """).param("store", old.buildingId()).param("status", oldStatus).param("now", now).param("id", old.id())
+                .update();
+        jdbc.sql("""
+                UPDATE inv_furniture_item SET room_id = :room, store_building_id = NULL, bed_id = :bed, status = 'IN_USE',
+                       updated_at = :now, version = version + 1
+                WHERE id = :id
+                """).param("room", roomId).param("bed", old.bedId()).param("now", now).param("id", spare.id()).update();
+        String back = "Replaced by " + spare.assetCode() + " · " + reason;
+        String in = "Replaces " + old.assetCode() + " · " + reason;
+        move(old.id(), roomId, null, null, old.buildingId(), back, by, now);
+        move(spare.id(), null, old.buildingId(), roomId, null, in, by, now);
+        history(old.id(), "MOVED", roomLabel, storeLabel, back, by, now);
+        history(spare.id(), "MOVED", storeLabel, roomLabel, in, by, now);
+        history(spare.id(), "STATUS", "In store", "In use", in, by, now);
+        beds.relink(roomId);
+        return spare;
+    }
+
+    private void move(long itemId, Long fromRoom, Long fromStore, Long toRoom, Long toStore, String reason, long by,
+            Timestamp now) {
+        jdbc.sql("""
+                INSERT INTO inv_furniture_move (item_id, from_room_id, from_store_building_id, to_room_id,
+                                                to_store_building_id, reason, status, created_by, created_at, closed_by,
+                                                closed_at)
+                VALUES (:item, :fromRoom, :fromStore, :toRoom, :toStore, :reason, 'DONE', :by, :now, :by, :now)
+                """).param("item", itemId).param("fromRoom", fromRoom).param("fromStore", fromStore)
+                .param("toRoom", toRoom).param("toStore", toStore)
+                .param("reason", reason.length() > 300 ? reason.substring(0, 300) : reason).param("by", by)
+                .param("now", now).update();
+    }
+
+    private void history(long itemId, String kind, String from, String to, String reason, long by, Timestamp now) {
+        jdbc.sql("""
+                INSERT INTO inv_furniture_event (item_id, kind, from_value, to_value, reason, by_user, at)
+                VALUES (:item, :kind, :from, :to, :reason, :by, :now)
+                """).param("item", itemId).param("kind", kind).param("from", from).param("to", to)
+                .param("reason", reason.length() > 500 ? reason.substring(0, 500) : reason).param("by", by)
+                .param("now", now).update();
     }
 
     /** The current Term (stay includes today, else the next to start); null when nothing is published. */

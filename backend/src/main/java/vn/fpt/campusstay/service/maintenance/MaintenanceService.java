@@ -44,13 +44,26 @@ public class MaintenanceService {
     public record StaffOption(String id, String name, List<String> skills) {
     }
 
-    /** A furniture item of the Room the request may name; {@code label} e.g. {@code Air conditioner · AC-A501-1}. */
-    public record FurnitureOption(String id, String assetCode, String type, String typeVi) {
+    /**
+     * A furniture item of the Room the request may name; {@code label} e.g. {@code Air conditioner · AC-A501-1}.
+     *
+     * @param categories the MAINTENANCE_CATEGORY labels a student's request about the item may have (V201)
+     * @param location   the MAINTENANCE_LOCATION label of where the item stands
+     */
+    public record FurnitureOption(String id, String assetCode, String type, String typeVi, List<String> categories,
+            String location) {
     }
 
-    /** {@code furniture}: the items of the student's Room (empty for staff and for students not living in a Room). */
+    /** Locations grouped by where they are: in the student's Room or outside it (corridor, common area). */
+    public record LocationGroup(String name, boolean inRoom, List<String> locations) {
+    }
+
+    /**
+     * {@code furniture}: the items of the student's Room (empty for staff and for students not living in a Room);
+     * {@code locationGroups}: {@code locations} in two groups, the Room first.
+     */
     public record Options(List<String> categories, List<String> locations, List<String> priorities,
-            List<StaffOption> staff, List<FurnitureOption> furniture) {
+            List<StaffOption> staff, List<FurnitureOption> furniture, List<LocationGroup> locationGroups) {
     }
 
     public record Photo(String name, byte[] bytes) {
@@ -86,10 +99,15 @@ public class MaintenanceService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final RequestAudience audience;
+    private final ReportOneRepairs reportOne;
+    private final MaintenanceLevels levels;
 
     public MaintenanceService(JdbcClient jdbc, RequestStore requests, CurrentUser currentUser, BlockScope blockScope,
             Residences residences, UserDirectory users, Lookups lookups, Parameters parameters, FileStore files,
-            Inventory inventory, ApplicationEventPublisher events, Clock clock, RequestAudience audience) {
+            Inventory inventory, ApplicationEventPublisher events, Clock clock, RequestAudience audience,
+            ReportOneRepairs reportOne, MaintenanceLevels levels) {
+        this.levels = levels;
+        this.reportOne = reportOne;
         this.audience = audience;
         this.jdbc = jdbc;
         this.requests = requests;
@@ -105,20 +123,29 @@ public class MaintenanceService {
         this.clock = clock;
     }
 
+    /** Locations in the student's own Room; the other active ones (corridor, common area) are outside it. */
+    private static final Set<String> IN_ROOM_LOCATIONS = Set.of("ROOM", "BATHROOM", "BALCONY");
+
     /** @param forWhom {@code student} or {@code staff}; the staff list needs a back-office user */
     @Transactional(readOnly = true)
     public Options options(String forWhom) {
         AuthenticatedUser user = currentUser.get();
         List<String> categories = labels("MAINTENANCE_CATEGORY");
         List<String> locations = labels("MAINTENANCE_LOCATION");
+        List<Lookups.Lookup> places = lookups.list("MAINTENANCE_LOCATION");
+        List<LocationGroup> groups = List.of(
+                new LocationGroup("In your Room", true, places.stream()
+                        .filter(l -> IN_ROOM_LOCATIONS.contains(l.code())).map(Lookups.Lookup::label).toList()),
+                new LocationGroup("Outside your Room", false, places.stream()
+                        .filter(l -> !IN_ROOM_LOCATIONS.contains(l.code())).map(Lookups.Lookup::label).toList()));
         if (!"staff".equalsIgnoreCase(forWhom == null ? "" : forWhom.trim()) || !user.role().isBackOffice()) {
             List<FurnitureOption> furniture = user.role() != Role.STUDENT ? List.of()
                     : residences.current(user.userId()).filter(Residences.Residence::resident)
                             .map(home -> furnitureOf(home.roomId())).orElse(List.of());
-            return new Options(categories, locations, List.of(), List.of(), furniture);
+            return new Options(categories, locations, List.of(), List.of(), furniture, groups);
         }
-        return new Options(categories, locations, RequestStore.PRIORITY_LABELS, staffOptions(blockScope.resolve(null).ids()),
-                List.of());
+        return new Options(categories, locations, levels.activePriorityLabels(), staffOptions(blockScope.resolve(null).ids()),
+                List.of(), groups);
     }
 
     /** The staff of these Blocks, maintenance handlers first, each with the kinds of work they handle. */
@@ -137,10 +164,41 @@ public class MaintenanceService {
                 .toList();
     }
 
-    /** The Room's furniture items, as the request forms list them. */
+    /** One row of {@code mnt_category_furniture}: a category a furniture type belongs to, and where it stands. */
+    private record TypeCategory(long typeId, String category, String location) {
+    }
+
+    private List<TypeCategory> typeCategories() {
+        return jdbc.sql("SELECT furniture_type_id, category, location FROM mnt_category_furniture")
+                .query((rs, i) -> new TypeCategory(rs.getLong(1), rs.getString(2), rs.getString(3))).list();
+    }
+
+    /**
+     * The category codes a type belongs to. A type with no row at all (added by Admin after V201) belongs to
+     * {@code OTHER} only, so it can still be reported.
+     */
+    private static List<String> categoriesOf(long typeId, List<TypeCategory> rows) {
+        List<String> codes = rows.stream().filter(r -> r.typeId() == typeId).map(TypeCategory::category).toList();
+        return codes.isEmpty() ? List.of("OTHER") : codes;
+    }
+
+    private static String locationOf(long typeId, List<TypeCategory> rows) {
+        return rows.stream().filter(r -> r.typeId() == typeId).map(TypeCategory::location).findFirst().orElse("ROOM");
+    }
+
+    /** The Room's furniture items, as the request forms list them, each with its categories and location. */
     List<FurnitureOption> furnitureOf(long roomId) {
-        return inventory.furnitureOf(roomId).stream()
-                .map(f -> new FurnitureOption(String.valueOf(f.id()), f.assetCode(), f.type(), f.typeVi())).toList();
+        List<TypeCategory> rows = typeCategories();
+        Map<String, String> categoryLabels = lookups.list("MAINTENANCE_CATEGORY").stream()
+                .collect(Collectors.toMap(Lookups.Lookup::code, Lookups.Lookup::label));
+        Map<Long, Long> typeOf = inventory.furnitureLines(roomId).stream()
+                .collect(Collectors.toMap(Inventory.FurnitureLine::id, Inventory.FurnitureLine::typeId));
+        return inventory.furnitureOf(roomId).stream().map(f -> {
+            long type = typeOf.getOrDefault(f.id(), -1L);
+            return new FurnitureOption(String.valueOf(f.id()), f.assetCode(), f.type(), f.typeVi(),
+                    categoriesOf(type, rows).stream().filter(categoryLabels::containsKey).map(categoryLabels::get).toList(),
+                    label("MAINTENANCE_LOCATION", locationOf(type, rows)));
+        }).toList();
     }
 
     /** The item, when it is one of the Room's; null for a blank id. */
@@ -171,9 +229,6 @@ public class MaintenanceService {
         String category = lookups.find("MAINTENANCE_CATEGORY", cmd.category() == null ? "" : cmd.category().trim())
                 .map(Lookups.Lookup::code).orElse(null);
         errors.check(category != null, "category", "Choose a category.");
-        String location = lookups.find("MAINTENANCE_LOCATION", cmd.location() == null ? "" : cmd.location().trim())
-                .map(Lookups.Lookup::code).orElse(null);
-        errors.check(location != null, "location", "Choose where the problem is.");
         String urgency = RequestStore.urgencyCode(cmd.urgency() == null ? "Normal" : cmd.urgency()).orElse(null);
         errors.check(urgency != null, "urgency", "Choose Normal or Urgent.");
         List<Photo> photos = cmd.photos() == null ? List.of()
@@ -184,6 +239,18 @@ public class MaintenanceService {
         errors.check(photos.stream().allMatch(p -> p.bytes().length <= maxBytes), "photos",
                 "Each photo must be " + parameters.intValue("upload.max_photo_mb") + " MB or smaller.");
         Long furnitureItem = furnitureItem(cmd.furnitureItemId(), home.roomId(), errors);
+        String location = lookups.find("MAINTENANCE_LOCATION", cmd.location() == null ? "" : cmd.location().trim())
+                .map(Lookups.Lookup::code).orElse(null);
+        if (furnitureItem != null) {
+            // The item must be one the category is about (V201), and the request is where the item stands.
+            List<TypeCategory> rows = typeCategories();
+            long type = inventory.furnitureLines(home.roomId()).stream().filter(l -> l.id() == furnitureItem)
+                    .mapToLong(Inventory.FurnitureLine::typeId).findFirst().orElse(-1L);
+            errors.check(category == null || categoriesOf(type, rows).contains(category), "furnitureItemId",
+                    "Choose an item of this category.");
+            location = locationOf(type, rows);
+        }
+        errors.check(location != null, "location", "Choose where the problem is.");
         errors.throwIfAny();
 
         Instant now = Instant.now(clock);
@@ -206,7 +273,7 @@ public class MaintenanceService {
                 .param("building", home.buildingId()).param("roomCode", home.room()).param("reporter", me)
                 .param("title", title).param("description", description).param("category", category)
                 .param("location", location).param("urgency", urgency)
-                .param("priority", urgency.equals("URGENT") ? "HIGH" : "MEDIUM").param("mayEnter", staffMayEnter)
+                .param("priority", levels.priorityForStudent(category, urgency)).param("mayEnter", staffMayEnter)
                 .param("now", Timestamp.from(now)).param("item", furnitureItem)
                 .query((rs, i) -> new Inserted(rs.getLong("id"), rs.getString("code"))).single();
         for (Photo photo : photos) {
@@ -257,8 +324,11 @@ public class MaintenanceService {
                 """).param("now", Timestamp.from(now))
                 .param("before", Timestamp.from(now.minus(java.time.Duration.ofDays(days))))
                 .query(Long.class).list();
-        closed.forEach(id -> requests.event(id, null, "SYSTEM", "Closed automatically",
-                "Closed automatically " + days + (days == 1 ? " day" : " days") + " after it was resolved.", false, now));
+        closed.forEach(id -> {
+            requests.event(id, null, "SYSTEM", "Closed automatically",
+                    "Closed automatically " + days + (days == 1 ? " day" : " days") + " after it was resolved.", false, now);
+            requests.find(String.valueOf(id), false).ifPresent(reportOne::repaired);
+        });
         return closed.size();
     }
 
@@ -281,6 +351,7 @@ public class MaintenanceService {
                     WHERE id = :id
                     """).param("now", Timestamp.from(now)).param("id", r.id()).update();
             requests.event(r.id(), me, "STUDENT", "Fix confirmed by the student", note, false, now);
+            reportOne.repaired(r);
         } else {
             jdbc.sql("""
                     UPDATE mnt_request SET status = :status, resolved_at = NULL, confirmed_fixed = FALSE,

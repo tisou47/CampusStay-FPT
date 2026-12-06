@@ -353,6 +353,29 @@ export function FurnitureCard({ furnitureQuery, myBed }) {
                           {Object.keys(statusCounts).length > 1 && <span className="font-medium">({count})</span>}
                         </span>
                       ))}
+                      {/* The item's condition and its open repair: a Worn item stays In use while it waits. */}
+                      {g.items
+                        .filter((ri) => ri.condition && ri.condition !== 'Good')
+                        .map((ri) => (
+                          <Tag key={`cond-${ri.itemId}`} tone={conditionTone[ri.condition] ?? 'warning'}>
+                            {conditionName(ri.condition)}
+                          </Tag>
+                        ))}
+                      {g.items
+                        .filter((ri) => ri.repairCode)
+                        .map((ri) => (
+                          <Tag key={`repair-${ri.itemId}`} tone="warning">
+                            <Wrench size={12} aria-hidden="true" />
+                            {t('In maintenance {code} · {status}', { code: ri.repairCode, status: tr(ri.repairStatus) })}
+                          </Tag>
+                        ))}
+                      {g.items
+                        .filter((ri) => ri.replacedFor)
+                        .map((ri) => (
+                          <Tag key={`spare-${ri.itemId}`} tone="info">
+                            {t('Replaced from the store · the old one is in repair ({code})', { code: ri.replacedFor })}
+                          </Tag>
+                        ))}
                       {groupReported.map((ri) => (
                         <Tag key={ri.itemId} tone={conditionTone[ri.reportedCondition] ?? 'warning'}>
                           <AlertTriangle size={12} aria-hidden="true" />

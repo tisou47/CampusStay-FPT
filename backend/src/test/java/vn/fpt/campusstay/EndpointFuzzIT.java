@@ -125,7 +125,7 @@ class EndpointFuzzIT {
 
     /** TC-API-001: no endpoint answers 5xx, and every refusal has a message, on the stages of the demo timeline. */
     @ParameterizedTest
-    @ValueSource(strings = { "A", "C", "D" })
+    @ValueSource(strings = { "A", "B", "C" })
     void neverAServerError(String stage) throws Exception {
         seen.clear();
         tokens.clear();

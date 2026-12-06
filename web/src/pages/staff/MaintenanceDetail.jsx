@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router'
-import { Check, Clock, MessageSquare, RotateCcw, SearchX, UserCheck, Wrench } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { ArrowLeft, ArrowRight, Check, Clock, MessageSquare, Package, SearchX, UserCheck, Users, Wrench } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
 import { useToast } from '@/app/toast'
@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/layout/BackOfficeLayout'
 import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Choice'
 import { Alert, Avatar, Breadcrumb, Card } from '@/components/ui/Display'
+import { Modal } from '@/components/ui/Overlay'
 import { InfoTip } from '@/components/ui/Tooltip'
 import { DatePicker, TimeRangePicker } from '@/components/ui/date-time'
 import { Field, Select, Textarea } from '@/components/ui/Field'
@@ -18,6 +19,7 @@ import { cx } from '@/lib/cx'
 import { campusToday, formatDateTime, formatTime } from '@/lib/format'
 import { conditionName, conditionTone, typeName } from '@/lib/furniture'
 import { useRoleBase } from '@/lib/useRoleBase'
+import { isUrgentPriority, priorityVariant, useMaintenanceLevels } from '@/lib/maintenanceLevels'
 import { t, tr } from '@/i18n'
 
 // SCR-MNT-11 Maintenance Detail (Figma 42:2739). Shared with the Manager portal.
@@ -30,7 +32,7 @@ import { t, tr } from '@/i18n'
 //   staff: [{ id, name, skills }] (who may be assigned: the staff of the request's own Block),
 //   furnitureItemFixed (the item came with the request, from an inspection: shown as text) }
 // Staff only take an unassigned request for themselves (assigneeId = their own id); Managers assign anyone.
-// PATCH /maintenance-requests/:id { priority, furnitureItemId, assigneeId, visitWindow, status }
+// PATCH /maintenance-requests/:id { furnitureItemId, assigneeId, visitWindow, status }
 // POST /maintenance-requests/:id/updates { message, internal }
 
 const OPEN = ['Submitted', 'Assigned', 'In progress']
@@ -88,6 +90,9 @@ function FurnitureItem({ r }) {
       </Fact>
     )
   }
+  if (!r.furnitureItem && (r.furnitureItemFixed || r.inspectionFinding || r.reporter?.role === 'Inspection' || !(r.furnitureOptions?.length > 0))) {
+    return <Fact label="Furniture item">{t('Not about a furniture item')}</Fact>
+  }
   return (
     <Fact label="Furniture item" tip="The item's history lists this request when it is reported and resolved.">
       <Select
@@ -101,6 +106,63 @@ function FurnitureItem({ r }) {
   )
 }
 
+const SPARE_SWAP_RE = /^(?:Replaced|Phiên bản cũ) by (\S+)(?: from the(?: Block (\S+))? store)?\.?$|^Đã thay bằng (\S+) từ kho(?: tòa (\S+))?\.?$/i
+const FOUND_IN_RE = /^(?:Found in|Phát hiện khi) (.+?)\.?$/i
+
+function parseMaintenanceDescription(description, findingNote) {
+  let spareCode = null
+  let spareBlock = null
+  let sourceRef = null
+  const notes = []
+
+  const scan = (raw, keepNotes) => {
+    if (!raw) return
+    for (const seg of String(raw).split(' · ')) {
+      const s = seg.trim()
+      if (!s) continue
+      const sm = SPARE_SWAP_RE.exec(s)
+      if (sm) {
+        spareCode = spareCode || sm[1] || sm[3]
+        spareBlock = spareBlock || sm[2] || sm[4] || null
+        continue
+      }
+      const fm = FOUND_IN_RE.exec(s)
+      if (fm) {
+        sourceRef = sourceRef || fm[1].trim()
+        continue
+      }
+      if (keepNotes) notes.push(s)
+    }
+  }
+
+  scan(description, true)
+  scan(findingNote, false)
+
+  let sourceLabel = null
+  let sourceCode = null
+  if (sourceRef) {
+    const ho = /HO-\d+/i.exec(sourceRef)
+    const ins = /INS-\d+/i.exec(sourceRef)
+    if (ho) {
+      sourceCode = ho[0].toUpperCase()
+      sourceLabel = `Kiểm kê ${sourceCode}`
+    } else if (ins) {
+      sourceCode = ins[0].toUpperCase()
+      sourceLabel = `Kiểm tra ${sourceCode}`
+    } else {
+      sourceLabel = tr(sourceRef)
+    }
+  }
+
+  return {
+    spareCode,
+    spareBlock,
+    sourceCode,
+    sourceLabel,
+    cleanNote: notes.join(' · ').trim(),
+  }
+}
+
 /**
  * What the inspection that created the request found (Report 1): the item's condition, kept apart from the request's
  * own status, with the inspector's note, the run and the time.
@@ -109,6 +171,13 @@ function InspectionFinding({ finding, item }) {
   if (!finding) return null
   const label = finding.condition ? conditionName(finding.condition) : t(finding.result ?? 'Fail')
   const tone = finding.condition ? conditionTone[finding.condition] ?? 'neutral' : 'error'
+  const cleanedFindingNote = finding.note
+    ? finding.note
+        .split(' · ')
+        .filter((s) => !SPARE_SWAP_RE.test(s.trim()))
+        .join(' · ')
+        .trim()
+    : ''
   return (
     <div className="flex flex-col gap-1.5 rounded-md border border-line bg-subtle/60 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -122,27 +191,56 @@ function InspectionFinding({ finding, item }) {
       </div>
       <p className="text-sm text-fg-secondary">
         {[finding.runId, finding.inspectedAt ? formatDateTime(finding.inspectedAt) : null].filter(Boolean).join(' · ')}
-        {finding.note ? <span className="text-fg"> · {finding.note}</span> : null}
+        {cleanedFindingNote ? <span className="text-fg"> · {cleanedFindingNote}</span> : null}
       </p>
     </div>
   )
 }
 
-function RequestDetail({ r, staff, priorities }) {
+function RequestDetail({ r, staff }) {
   const base = useRoleBase()
   const { notify, notifyError } = useToast()
-  const [priority, setPriority] = useState(r.priority)
   const [assigneeId, setAssigneeId] = useState(r.assignee?.id ?? r.suggestedAssigneeId ?? '')
   const [visit, setVisit] = useState(r.visitWindow ?? '')
   const [message, setMessage] = useState('')
   const [internal, setInternal] = useState(false)
+  const [residentsOpen, setResidentsOpen] = useState(false)
+  const [confirmAction, setConfirmAction] = useState(null) // 'start' | 'resolve_empty' | 'resolve_occupied'
   useEffect(() => {
-    setPriority(r.priority)
     setAssigneeId(r.assignee?.id ?? r.suggestedAssigneeId ?? '')
     setVisit(r.visitWindow ?? '')
   }, [r])
 
-  const studentRequest = r.reporter?.role === 'Student'
+  const roomCode = (r.room ?? '').replace(/^Room\s+/i, '').trim()
+  const roomParts = roomCode.split('-')
+  const blockCode = roomParts[0] || undefined
+  const floorNum = roomParts[1] ? Number(String(roomParts[1]).slice(0, -2)) || undefined : undefined
+  const roomBedsQuery = useQuery(
+    ['inventory-room-residents', roomCode],
+    ({ signal }) => api.inventory.list({ block: blockCode, floor: floorNum, q: roomCode }, { signal }),
+    { enabled: Boolean(roomCode) && !r.roomSummary?.residentList },
+  )
+  const fallbackResidents = (() => {
+    const rooms = roomBedsQuery.data?.rooms ?? []
+    const matched = rooms.find((rm) => String(rm.code).toUpperCase() === roomCode.toUpperCase())
+    if (!matched) return []
+    return (matched.beds ?? [])
+      .filter((b) => b.resident && (b.status === 'Occupied' || b.resident?.studentCode))
+      .map((b) => ({
+        studentCode: b.resident.studentCode,
+        name: b.resident.name,
+        bed: b.bed ?? b.code?.split('-').pop(),
+        status: b.status === 'Occupied' ? 'Đang ở' : 'Đã xếp giường',
+      }))
+  })()
+  const residentList = r.roomSummary?.residentList ?? fallbackResidents
+  const residentCount = Math.max(r.roomSummary?.residents ?? 0, residentList.length)
+  const isEmptyRoom = residentCount === 0
+  const canMarkResolved = isEmptyRoom || r.status === 'In progress'
+  // A Room somebody lives in: the visit time is saved before the work starts (409 VISIT_TIME_REQUIRED). Empty: none.
+  const needsVisitTime = !isEmptyRoom && !r.visitWindow
+
+  const studentRequest = r.reporter?.role?.toLowerCase() === 'student'
   const open = OPEN.includes(r.status)
   const options = { invalidates: ['maintenance', 'dashboard'] }
 
@@ -152,13 +250,18 @@ function RequestDetail({ r, staff, priorities }) {
   const isStaff = user?.role === 'staff'
   const mine = r.assignee && String(r.assignee.id) === String(user?.id)
   const someoneElse = isStaff && r.assignee && !mine
+  const visitChanged = Boolean(visit.trim()) && visit.trim() !== (r.visitWindow ?? '')
   // The student hears of a new assignee or visit, not of the priority alone.
   const tells = studentRequest && ((!isStaff && assigneeId && String(assigneeId) !== String(r.assignee?.id ?? '')) || visit.trim() !== (r.visitWindow ?? ''))
   const save = useMutation(
-    () => api.maintenance.update(r.id, { priority, ...(isStaff ? {} : { assigneeId: assigneeId || null }), visitWindow: visit.trim() || null }),
+    () => api.maintenance.update(r.id, { ...(isStaff ? {} : { assigneeId: assigneeId || null }), visitWindow: visit.trim() || null }),
     {
       ...options,
-      onSuccess: () => notify({ title: tells ? 'Saved and student notified' : 'Saved', message: tells ? t('{name} was notified.', { name: r.reporter.name }) : t('{id} was updated.', { id: r.id }) }),
+      onSuccess: () =>
+        // A new visit time goes to every student living in the Room (and the reporter), so they can be there.
+        visitChanged && !isEmptyRoom
+          ? notify({ title: 'Visit time sent to the students', message: t('The students of Room {room} are told {time} and asked to be in the Room.', { room: roomCode, time: visit.trim() }) })
+          : notify({ title: tells ? 'Saved and student notified' : 'Saved', message: tells ? t('{name} was notified.', { name: r.reporter.name }) : t('{id} was updated.', { id: r.id }) }),
       onError: (e) => notifyError(e, 'Could not save'),
     },
   )
@@ -193,13 +296,21 @@ function RequestDetail({ r, staff, priorities }) {
   // Where the problem is, always naming the room: "Room A-801 · Bed A", or "Balcony · Room A-801".
   const place = r.bed ? t('{room} · Bed {bed}', { room: r.room, bed: r.bed }) : r.room
   const where = !r.location || r.location === 'Room' ? t('Room {code}', { code: place }) : `${tr(r.location)} · ${t('Room {code}', { code: place })}`
+  const navigate = useNavigate()
 
   return (
     <>
       <PageHeader
-        breadcrumb={<Breadcrumb items={[{ label: 'Maintenance', to: `${base}/maintenance` }, { label: r.id }]} />}
+        breadcrumb={
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="secondary" size="sm" icon={ArrowLeft} onClick={() => navigate(-1)}>
+              {t('Back')}
+            </Button>
+            <Breadcrumb items={[{ label: 'Maintenance', to: `${base}/maintenance` }, { label: r.id }]} />
+          </div>
+        }
         title={
-          <span className="block max-w-[34vw] truncate" title={tr(r.title)}>
+          <span className="block max-w-[52vw] truncate" title={tr(r.title)}>
             {tr(r.title)}
           </span>
         }
@@ -218,20 +329,27 @@ function RequestDetail({ r, staff, priorities }) {
           <>
             {someoneElse && r.status !== 'Closed' ? null : open ? (
               <>
-                <Button variant={r.status === 'In progress' ? 'primary' : 'default'} icon={Check} onClick={() => setStatus.run('Resolved')} disabled={busy}>
+                <Button
+                  variant={r.status === 'In progress' || isEmptyRoom ? 'primary' : 'default'}
+                  icon={Check}
+                  onClick={() => setConfirmAction(isEmptyRoom ? 'resolve_empty' : 'resolve_occupied')}
+                  disabled={busy || !canMarkResolved}
+                  tip={!canMarkResolved ? 'Phòng có SV ở: bấm "Bắt đầu xử lý" trước.' : undefined}
+                >
                   Mark resolved
                 </Button>
-                {r.status !== 'In progress' && (
-                  <Button variant="primary" icon={Wrench} onClick={() => setStatus.run('In progress')} disabled={busy}>
+                {!isEmptyRoom && r.status !== 'In progress' && (
+                  <Button
+                    variant="primary"
+                    icon={Wrench}
+                    onClick={() => setConfirmAction('start')}
+                    disabled={busy || needsVisitTime}
+                    tip={needsVisitTime ? 'Phòng có SV ở: hẹn giờ đến phòng và bấm Lưu trước.' : undefined}
+                  >
                     Start work
                   </Button>
                 )}
               </>
-            ) : r.status === 'Resolved' ? (
-              // A Closed request cannot be reopened by the server: only a Resolved one (WEB-OPS-05).
-              <Button icon={RotateCcw} onClick={() => setStatus.run(r.assignee ? 'Assigned' : 'Submitted')} disabled={busy}>
-                Reopen
-              </Button>
             ) : null}
           </>
         }
@@ -244,17 +362,30 @@ function RequestDetail({ r, staff, priorities }) {
       )}
       {isStaff && mine && open && (
         <Alert type="info" title="You are in charge of this request" className="shrink-0">
-          Start the work, keep the student updated and mark it resolved when it is fixed.
+          {isEmptyRoom
+            ? 'Phòng trống: sửa xong bấm "Đánh dấu đã xử lý" là hoàn tất.'
+            : needsVisitTime
+              ? `Phòng có ${residentCount} SV: chọn giờ đến ở mục Phân công xử lý, bấm Lưu, rồi mới "Bắt đầu xử lý".`
+              : r.status !== 'In progress'
+              ? `Phòng có ${residentCount} SV: tới phòng thì bấm "Bắt đầu xử lý".`
+              : `Đang sửa (phòng có ${residentCount} SV): xong thì bấm "Đánh dấu đã xử lý" để SV xác nhận.`}
         </Alert>
       )}
-      {r.status === 'Resolved' && studentRequest && (
-        <Alert title={t('Waiting for {name} to confirm the fix', { name: r.reporter.name })} className="shrink-0">
-          The request closes when the student confirms, or automatically after a few days.
+      {r.status === 'Resolved' && !isEmptyRoom && (
+        <Alert title={studentRequest ? t('Waiting for {name} to confirm the fix', { name: r.reporter.name }) : 'Chờ SV trong phòng xác nhận'} className="shrink-0">
+          SV xác nhận trên app để đóng đơn; nếu không, hệ thống tự đóng sau vài ngày.
+        </Alert>
+      )}
+      {r.status === 'Resolved' && isEmptyRoom && (
+        <Alert type="success" title="Resolved (empty Room)" className="shrink-0">
+          Hạng mục trong biên bản đã về Đạt / Nguyên vẹn.
         </Alert>
       )}
       {r.status === 'Closed' && (
         <Alert type="success" title="Closed" className="shrink-0">
-          The student confirmed that the issue is fixed.
+          {isEmptyRoom
+            ? 'Đã hoàn tất · Biên bản về Đạt / Nguyên vẹn.'
+            : 'The student confirmed that the issue is fixed.'}
         </Alert>
       )}
 
@@ -262,11 +393,58 @@ function RequestDetail({ r, staff, priorities }) {
       <div className="grid flex-1 grid-cols-1 items-start gap-4 pb-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-4">
           {/* What the student reported */}
-          <Card className="flex shrink-0 flex-col gap-4">
+          <Card className="flex shrink-0 flex-col gap-3.5">
             <InspectionFinding finding={r.inspectionFinding} item={r.furnitureItem} />
-            {r.description && r.description.trim() !== r.inspectionFinding?.note?.trim() && (
-              <p className="rounded-md bg-subtle px-4 py-3 text-base whitespace-pre-line text-fg">{tr(r.description)}</p>
-            )}
+            {(() => {
+              const parsed = parseMaintenanceDescription(r.description, r.inspectionFinding?.note)
+              const showNote =
+                (parsed.cleanNote && parsed.cleanNote !== r.inspectionFinding?.note?.trim()) ||
+                (!r.inspectionFinding && parsed.sourceLabel)
+              return (
+                <>
+                  {parsed.spareCode && (
+                    <div className="grid grid-cols-1 gap-2.5 rounded-lg border border-line bg-subtle/40 p-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center">
+                      <div className="flex flex-col gap-1 rounded-md border border-line bg-surface px-3 py-2">
+                        <span className="text-xs font-medium text-fg-tertiary">Nội thất cũ (thiếu / cần xử lý)</span>
+                        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                          {r.furnitureItem && <span className="text-fg-secondary">{typeName(r.furnitureItem)} ·</span>}
+                          <span className="rounded bg-warning-bg px-1.5 py-0.5 font-mono text-xs font-semibold text-warning-fg">
+                            {r.furnitureItem?.assetCode ?? '—'}
+                          </span>
+                        </div>
+                      </div>
+                      <ArrowRight size={16} aria-hidden="true" className="mx-auto hidden shrink-0 text-fg-tertiary sm:block" />
+                      <div className="flex flex-col gap-1 rounded-md border border-emerald-200 bg-success-bg/60 px-3 py-2">
+                        <span className="flex items-center gap-1 text-xs font-medium text-success-fg">
+                          <Package size={13} aria-hidden="true" className="shrink-0" />
+                          <span>Nội thất mới lấy từ kho{parsed.spareBlock ? ` (Kho Tòa ${parsed.spareBlock})` : ''}</span>
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                          {r.furnitureItem && <span className="text-fg-secondary">{typeName(r.furnitureItem)} ·</span>}
+                          <span className="rounded border border-emerald-300 bg-surface px-1.5 py-0.5 font-mono text-xs font-semibold text-success-fg">
+                            {parsed.spareCode}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  {showNote && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-subtle px-3.5 py-2 text-sm text-fg">
+                      {parsed.cleanNote ? (
+                        <span className="min-w-0 flex-1 whitespace-pre-line">{tr(parsed.cleanNote)}</span>
+                      ) : (
+                        <span className="text-fg-secondary">Ghi nhận từ biên bản phòng</span>
+                      )}
+                      {parsed.sourceLabel && (
+                        <span className="shrink-0 rounded border border-line bg-surface px-2 py-0.5 font-mono text-xs font-medium text-fg-secondary">
+                          {parsed.sourceLabel}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </>
+              )
+            })()}
             {r.photos?.length > 0 && (
               <ul className="flex flex-wrap gap-2" aria-label={t('Photos')}>
                 {r.photos.map((p) => (
@@ -278,11 +456,24 @@ function RequestDetail({ r, staff, priorities }) {
                 ))}
               </ul>
             )}
-            {/* One row: the three facts take their own width, the furniture item the rest; one label style throughout. */}
-            <dl className="grid grid-cols-2 gap-x-10 gap-y-4 lg:grid-cols-[auto_auto_auto_minmax(240px,1fr)]">
+            {/* One row: the facts take their own width, the furniture item the rest; one label style throughout. */}
+            <dl className="grid grid-cols-2 gap-x-8 gap-y-4 lg:grid-cols-[auto_auto_auto_minmax(220px,1fr)]">
               <Fact label="Where">{where}</Fact>
+              <Fact label="Occupancy status">
+                {isEmptyRoom ? (
+                  <Tag tone="neutral">Phòng trống</Tag>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setResidentsOpen(true)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-primary/30 bg-primary-subtle px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-fg-brand transition-colors hover:border-primary hover:bg-primary hover:text-fg-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                  >
+                    <Users size={13} className="shrink-0" aria-hidden="true" />
+                    <span className="tabular">{`${residentCount} sinh viên`}</span>
+                  </button>
+                )}
+              </Fact>
               <Fact label="Category">{tr(r.category) || '—'}</Fact>
-              <Fact label="Entry when absent">{t(r.staffMayEnter === false ? 'Not allowed' : 'Allowed')}</Fact>
               <FurnitureItem r={r} />
             </dl>
           </Card>
@@ -330,9 +521,16 @@ function RequestDetail({ r, staff, priorities }) {
               <SlaBadge dueAt={r.slaDueAt} />
             </div>
           )}
-          <Field label="Priority" helper={studentRequest && r.urgency ? t('The student marked it {urgency}.', { urgency: tr(r.urgency) }) : undefined}>
-            {(id) => <Select id={id} value={priority ?? ''} onChange={(e) => setPriority(e.target.value)} options={priorities} />}
-          </Field>
+          {/* The priority follows Admin › Maintenance levels alone (user decision 02/12/2026): shown, never chosen here. */}
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium text-fg">{t('Priority')}</span>
+            <div className="flex min-h-10 items-center justify-between gap-3 rounded-md border border-line bg-subtle px-3 py-2">
+              <StatusTag tone={priorityVariant(r.priority)}>{tr(r.priority)}</StatusTag>
+              <Link to={`${base}/maintenance-levels`} className="text-sm font-medium text-fg-brand hover:underline">
+                {t('See the levels')}
+              </Link>
+            </div>
+          </div>
           {isStaff ? (
             // Staff see who is in charge; they can only take an unassigned request for themselves.
             <div className="flex flex-col gap-1.5">
@@ -360,12 +558,161 @@ function RequestDetail({ r, staff, priorities }) {
               )}
             </Field>
           )}
-          <VisitWindowField value={visit} onChange={setVisit} hours={r.visitHours} />
+          {isEmptyRoom ? (
+            <p className="rounded-md bg-subtle px-3 py-2 text-sm text-fg-secondary">Phòng trống: không cần hẹn giờ xuống phòng.</p>
+          ) : (
+            <>
+              <VisitWindowField value={visit} onChange={setVisit} hours={r.visitHours} />
+              {needsVisitTime && open && <p className="text-sm text-warning-fg">Bắt buộc hẹn giờ vì phòng đang có sinh viên ở.</p>}
+            </>
+          )}
           <Button variant="primary" icon={Check} block onClick={() => save.run()} disabled={busy}>
             {tells ? 'Save and notify student' : 'Save'}
           </Button>
         </Card>
       </div>
+
+      {/* Modal: Danh sách sinh viên trong phòng */}
+      {residentsOpen && (
+        <Modal
+          open
+          onClose={() => setResidentsOpen(false)}
+          width={560}
+          title={`Sinh viên phòng ${roomCode}`}
+          description={`${residentCount} SV đang ở. Sửa xong, một SV bất kỳ xác nhận trên app.`}
+          footer={
+            <Button variant="primary" onClick={() => setResidentsOpen(false)}>
+              Đóng
+            </Button>
+          }
+        >
+          <ul className="flex flex-col divide-y divide-line">
+            {residentList.map((stu) => (
+              <li key={stu.studentCode ?? stu.bed} className="flex items-center justify-between gap-3 py-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <Avatar name={stu.name} size={36} />
+                  <div className="flex min-w-0 flex-col">
+                    <span className="truncate font-semibold text-fg">{stu.name}</span>
+                    <span className="font-mono text-xs text-fg-secondary">
+                      {[stu.studentCode, stu.phone].filter(Boolean).join(' · ')}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {stu.bed && <Tag tone="info" dot={false}>{`Giường ${stu.bed}`}</Tag>}
+                  <Tag tone="success">{stu.status ?? 'Đang ở'}</Tag>
+                </div>
+              </li>
+            ))}
+            {residentList.length === 0 && (
+              <li className="py-4 text-center text-sm text-fg-secondary">
+                Đang có {residentCount} sinh viên được ghi nhận lưu trú tại phòng {roomCode}.
+              </li>
+            )}
+          </ul>
+        </Modal>
+      )}
+
+      {/* Modal xác nhận quy trình bảo trì theo phòng trống / phòng có sinh viên */}
+      {confirmAction === 'start' && (
+        <Modal
+          open
+          onClose={() => setConfirmAction(null)}
+          width={520}
+          title={`Bắt đầu sửa · Phòng ${roomCode}`}
+          footer={
+            <>
+              <Button onClick={() => setConfirmAction(null)}>Hủy</Button>
+              <Button
+                variant="primary"
+                icon={Wrench}
+                disabled={setStatus.pending}
+                onClick={() => {
+                  setStatus.run('In progress')
+                  setConfirmAction(null)
+                }}
+              >
+                Đã tới phòng, bắt đầu sửa
+              </Button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-3 text-sm text-fg">
+            <Alert type="info" title={`Phòng có ${residentCount} SV đang ở`}>
+              Xác nhận bạn <strong>đã tới phòng {roomCode}</strong> và đang sửa. Sau đó mở khóa nút <strong>Đánh dấu đã xử lý</strong>.
+            </Alert>
+          </div>
+        </Modal>
+      )}
+
+      {confirmAction === 'resolve_empty' && (
+        <Modal
+          open
+          onClose={() => setConfirmAction(null)}
+          width={520}
+          title={`Đã sửa xong · Phòng trống ${roomCode}`}
+          footer={
+            <>
+              <Button onClick={() => setConfirmAction(null)}>Kiểm tra lại</Button>
+              <Button
+                variant="primary"
+                icon={Check}
+                disabled={setStatus.pending}
+                onClick={() => {
+                  setStatus.run('Resolved')
+                  setConfirmAction(null)
+                }}
+              >
+                Xác nhận đã sửa xong
+              </Button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-3 text-sm text-fg">
+            <Alert type="warning" title="Empty Room: you confirm for the students">
+              Đơn <strong>{r.id}</strong> sẽ đóng ngay và hạng mục trong biên bản về <strong>Đạt / Nguyên vẹn</strong>.
+            </Alert>
+            <p className="text-fg-secondary">
+              Đã sửa xong <strong>{tr(r.title)}</strong>?
+            </p>
+          </div>
+        </Modal>
+      )}
+
+      {confirmAction === 'resolve_occupied' && (
+        <Modal
+          open
+          onClose={() => setConfirmAction(null)}
+          width={560}
+          title={`Sửa xong · Phòng ${roomCode}`}
+          description={`${residentCount} SV đang ở`}
+          footer={
+            <>
+              <Button onClick={() => setConfirmAction(null)}>Kiểm tra lại</Button>
+              <Button
+                variant="primary"
+                icon={Check}
+                disabled={setStatus.pending}
+                onClick={() => {
+                  setStatus.run('Resolved')
+                  setConfirmAction(null)
+                }}
+              >
+                Sửa xong, gửi SV xác nhận
+              </Button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-3 text-sm text-fg">
+            <Alert type="info" title="A student confirms to close the request">
+              Bạn đã <strong>sửa xong</strong> tại phòng <strong>{roomCode}</strong> và đã báo cho SV.
+            </Alert>
+            <p className="text-fg-secondary">
+              Đơn chuyển sang <strong>Đã xử lý</strong>, chờ SV bấm <strong>Xác nhận đã sửa xong</strong> trên app để đóng.
+            </p>
+          </div>
+        </Modal>
+      )}
     </>
   )
 }
@@ -435,15 +782,95 @@ function nextDay(isoDay) {
 }
 
 export default function MaintenanceDetail() {
+  useMaintenanceLevels()
   const { id } = useParams()
   const base = useRoleBase()
-  const query = useQuery(['maintenance', id], ({ signal }) => api.maintenance.get(id, { signal }))
+  const navigate = useNavigate()
+  const query = useQuery(
+    ['maintenance', id],
+    async ({ signal }) => {
+      try {
+        return await api.maintenance.get(id, { signal })
+      } catch (err) {
+        if (err?.status === 404) throw err
+        // Fallback when an older backend instance throws 500 on non-furniture inspection findings (null condition in Map.of)
+        const page = await api.maintenance.list({ q: id, pageSize: 20 }, { signal }).catch(() => null)
+        const item = (page?.items ?? []).find((x) => String(x.id).toUpperCase() === String(id).toUpperCase())
+        if (!item) throw err
+        return {
+          id: item.id,
+          title: item.title,
+          status: item.status,
+          room: item.room,
+          bed: null,
+          category: item.category,
+          location: 'Room',
+          reportedAt: item.reportedAt,
+          reporter: { name: t('Inspection'), role: 'Inspection' },
+          urgency: isUrgentPriority(item.priority) ? 'Urgent' : 'Normal',
+          priority: item.priority,
+          staffMayEnter: true,
+          description: item.title,
+          photos: [],
+          assignee: item.assignee,
+          suggestedAssigneeId: null,
+          visitWindow: null,
+          events: [
+            {
+              who: 'CampusStay',
+              role: 'System',
+              at: item.reportedAt,
+              text: t('Found in the inspection'),
+              message: tr(item.title),
+              internal: false,
+            },
+            ...(item.assignee
+              ? [
+                  {
+                    who: 'CampusStay',
+                    role: 'System',
+                    at: item.reportedAt,
+                    text: t('Assigned to {name}', { name: item.assignee.name }),
+                    message: null,
+                    internal: false,
+                  },
+                ]
+              : []),
+          ],
+          roomSummary: null,
+          slaDueAt: item.slaDueAt,
+          furnitureItem: null,
+          furnitureOptions: [],
+          inspectionFinding: {
+            condition: null,
+            result: 'Fail',
+            note: tr(item.title),
+            runId: null,
+            inspectedAt: item.reportedAt,
+          },
+          staff: [],
+          furnitureItemFixed: true,
+          visitHours: null,
+        }
+      }
+    },
+  )
   const options = useQuery(['maintenance-options', 'staff'], ({ signal }) => api.maintenance.options({ for: 'staff' }, { signal }))
 
-  if (query.data) return <RequestDetail r={query.data} staff={query.data.staff ?? options.data?.staff ?? []} priorities={options.data?.priorities ?? [query.data.priority].filter(Boolean)} />
+  if (query.data) return <RequestDetail r={query.data} staff={query.data.staff ?? options.data?.staff ?? []} />
   return (
     <>
-      <PageHeader breadcrumb={<Breadcrumb items={[{ label: 'Maintenance', to: `${base}/maintenance` }, { label: id }]} />} title={id} />
+      <PageHeader
+        breadcrumb={
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="secondary" size="sm" icon={ArrowLeft} onClick={() => navigate(-1)}>
+              {t('Back')}
+            </Button>
+            <Breadcrumb items={[{ label: 'Maintenance', to: `${base}/maintenance` }, { label: id }]} />
+          </div>
+        }
+        title={id}
+      />
       {query.loading ? (
         <LoadingState />
       ) : query.error?.status === 404 ? (

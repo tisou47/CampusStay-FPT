@@ -30,6 +30,7 @@ import vn.fpt.campusstay.common.file.FileLinks;
 import vn.fpt.campusstay.service.setting.Catalog;
 import vn.fpt.campusstay.service.inventory.Inventory;
 import vn.fpt.campusstay.service.billing.Billing;
+import vn.fpt.campusstay.repository.maintenance.RequestStore;
 import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.dto.PageQuery;
 import vn.fpt.campusstay.service.maintenance.InspectionRunService.ChecklistView;
@@ -136,32 +137,81 @@ public class InspectionRuns {
                 .forEach(requestIds::add);
         checkResults.values().stream().flatMap(List::stream).map(StoredCheck::requestId).filter(Objects::nonNull)
                 .forEach(requestIds::add);
-        Map<Long, String> requestCodes = requestIds.isEmpty() ? Map.of()
-                : jdbc.sql("SELECT id, code FROM mnt_request WHERE id IN (:ids)")
-                        .param("ids", List.copyOf(requestIds))
-                        .query((rs, i) -> Map.entry(rs.getLong("id"), rs.getString("code")))
-                        .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        record ReqMeta(String code, String status, Instant repairedAt, int residents) {
+        }
+        Map<Long, ReqMeta> reqMeta = new HashMap<>();
+        if (!requestIds.isEmpty()) {
+            jdbc.sql("""
+                    SELECT r.id, r.code, r.status, coalesce(r.closed_at, r.resolved_at) AS repaired_at,
+                           (SELECT count(*) FROM asg_allocation a
+                            JOIN inv_bed b ON b.id = a.bed_id
+                            WHERE b.room_id = r.room_id AND a.status = 'ACTIVE' AND a.resident_at IS NOT NULL) AS residents
+                    FROM mnt_request r WHERE r.id IN (:ids)
+                    """)
+                    .param("ids", List.copyOf(requestIds))
+                    .query((rs, i) -> Map.entry(rs.getLong("id"),
+                            new ReqMeta(rs.getString("code"), rs.getString("status"),
+                                    rs.getTimestamp("repaired_at") == null ? null : rs.getTimestamp("repaired_at").toInstant(),
+                                    rs.getInt("residents"))))
+                    .list().forEach(e -> reqMeta.put(e.getKey(), e.getValue()));
+        }
         List<RoomItem> items = rows.stream().skip(page.offset()).limit(page.limit()).map(r -> {
             Inventory.BedSlot info = roomInfo.get(r.roomId());
             List<Stored> stored = results.getOrDefault(r.id(), List.of());
             List<StoredCheck> answered = checkResults.getOrDefault(r.id(), List.of());
-            List<Result> all = new ArrayList<>(stored.stream()
-                    .map(s -> new Result(String.valueOf(s.itemId()), InspectionRunStore.RESULTS.get(s.result()), s.note())).toList());
-            answered.forEach(c -> all.add(new Result(InspectionRunStore.checkId(c.key()), InspectionRunStore.RESULTS.get(c.result()), c.note(),
-                    c.condition() == null ? null : InspectionRunService.CONDITIONS.get(c.condition()), null)));
+            List<Result> all = new ArrayList<>();
+            for (Stored s : stored) {
+                ReqMeta m = s.requestId() == null ? null : reqMeta.get(s.requestId());
+                boolean fixed = m != null && ("CLOSED".equals(m.status())
+                        || ("RESOLVED".equals(m.status()) && m.residents() == 0));
+                String resLabel = fixed ? "Pass" : InspectionRunStore.RESULTS.get(s.result());
+                String noteText = s.note();
+                if (fixed) {
+                    String rep = "Repaired: " + m.code();
+                    if (noteText == null || noteText.isBlank()) {
+                        noteText = rep;
+                    } else if (!noteText.contains(rep)) {
+                        noteText = noteText + " · " + rep;
+                    }
+                }
+                all.add(new Result(String.valueOf(s.itemId()), resLabel, noteText, null, null,
+                        m == null ? null : m.code(), m == null ? null : RequestStore.statusLabel(m.status()),
+                        fixed ? m.repairedAt() : null, null));
+            }
+            for (StoredCheck c : answered) {
+                ReqMeta m = c.requestId() == null ? null : reqMeta.get(c.requestId());
+                boolean fixed = m != null && ("CLOSED".equals(m.status())
+                        || ("RESOLVED".equals(m.status()) && m.residents() == 0));
+                boolean isFurn = c.key() != null && c.key().startsWith("FURNITURE:");
+                String resLabel = fixed ? "Pass" : InspectionRunStore.RESULTS.get(c.result());
+                String condLabel = fixed && isFurn ? "Good"
+                        : (c.condition() == null ? null : InspectionRunService.CONDITIONS.get(c.condition()));
+                String noteText = c.note();
+                if (fixed) {
+                    String rep = "Repaired: " + m.code();
+                    if (noteText == null || noteText.isBlank()) {
+                        noteText = rep;
+                    } else if (!noteText.contains(rep)) {
+                        noteText = noteText + " · " + rep;
+                    }
+                }
+                all.add(new Result(InspectionRunStore.checkId(c.key()), resLabel, noteText, condLabel, null,
+                        m == null ? null : m.code(), m == null ? null : RequestStore.statusLabel(m.status()),
+                        fixed ? m.repairedAt() : null, null));
+            }
             PreviousMeters previousMeters = billing.lastReading(r.roomId())
                     .map(m -> new PreviousMeters(m.electricity(), m.water(), m.date())).orElse(null);
             List<String> roomRequests = new java.util.LinkedHashSet<String>() {{
-                stored.stream().map(Stored::requestId).filter(Objects::nonNull).map(requestCodes::get)
-                        .filter(Objects::nonNull).forEach(this::add);
-                answered.stream().map(StoredCheck::requestId).filter(Objects::nonNull).map(requestCodes::get)
-                        .filter(Objects::nonNull).forEach(this::add);
+                stored.stream().map(Stored::requestId).filter(Objects::nonNull).map(reqMeta::get)
+                        .filter(Objects::nonNull).map(ReqMeta::code).forEach(this::add);
+                answered.stream().map(StoredCheck::requestId).filter(Objects::nonNull).map(reqMeta::get)
+                        .filter(Objects::nonNull).map(ReqMeta::code).forEach(this::add);
             }}.stream().toList();
             return new RoomItem(info == null ? null : info.roomCode(), info == null ? null : types.get(info.roomTypeId()),
                     info == null ? null : classes.get(info.roomClassId()),
                     status(r, stored.stream().anyMatch(s -> !s.result().equals("NOT_CHECKED"))
                             || answered.stream().anyMatch(c -> !c.result().equals("NOT_CHECKED"))),
-                    all, store.checks(r.roomId(), preArrival), r.meters(), preArrival, previousMeters,
+                    all, store.roomChecks(r.roomId(), preArrival, answered), r.meters(), preArrival, previousMeters,
                     photos.getOrDefault(r.id(), List.of()), inspectedAt.get(r.id()), roomRequests);
         }).toList();
         return new RoomsPage(items, rows.size());
@@ -183,8 +233,8 @@ public class InspectionRuns {
                 WHERE r.building_id IN (:b) AND r.run_date <= :today
                   AND (:staffOnly = FALSE OR r.inspector_id = :me OR r.inspector_id IS NULL)
                   AND (r.status <> 'SUBMITTED' OR r.run_date >= :since)
-                ORDER BY (s.kind = 'PRE_ARRIVAL' OR s.scope = 'INCOMING') DESC, (r.status = 'SUBMITTED'),
-                         (r.inspector_id = :me) DESC NULLS LAST, r.run_date, r.id
+                ORDER BY (r.status = 'SUBMITTED'), (s.kind = 'PRE_ARRIVAL' OR s.scope = 'INCOMING') DESC,
+                         (r.inspector_id = :me) DESC NULLS LAST, r.run_date DESC, r.id DESC
                 """).param("b", List.copyOf(buildings)).param("today", today)
                 .param("since", today.minusDays(SENT_RUNS_DAYS)).param("me", me.userId())
                 .param("staffOnly", staffOnly)
@@ -246,7 +296,9 @@ public class InspectionRuns {
         Map<Long, List<Stored>> results = store.results(roomIds);
         Map<Long, List<StoredCheck>> checkResults = store.checkResults(roomIds);
         int failed = (int) results.values().stream().flatMap(List::stream).filter(s -> s.result().equals("FAIL")).count()
-                + (int) checkResults.values().stream().flatMap(List::stream).filter(c -> c.result().equals("FAIL")).count();
+                + (int) checkResults.values().stream().flatMap(List::stream)
+                        .filter(c -> c.result().equals("FAIL") || "WORN".equals(c.condition())
+                                || "DAMAGED".equals(c.condition()) || "MISSING".equals(c.condition())).count();
         record Head(String name, String scope, Integer floor) {
         }
         Head head = run.scheduleId() == null ? new Head(null, null, null) : jdbc.sql(
@@ -263,7 +315,7 @@ public class InspectionRuns {
                 (int) rows.stream().filter(r -> r.status().equals("UNREACHABLE")).count(),
                 run.inspectorId() == null ? null : users.displayNames(List.of(run.inspectorId())).get(run.inspectorId()),
                 new ChecklistView(version.name(), "v" + version.version(), items),
-                run.status().equals("SUBMITTED") ? "Submitted" : "Open",
+                run.status().equals("SUBMITTED") ? "Submitted" : store.paused(run) ? "Paused" : "Open",
                 blockCodes.codesByIds(Set.of(run.buildingId())).get(run.buildingId()),
                 run.inspectorId() != null ? run.inspectorId() == currentUser.id()
                         : currentUser.require(Permission.PROCESS_MAINTENANCE).role() == Role.STAFF,

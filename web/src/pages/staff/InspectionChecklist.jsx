@@ -23,6 +23,7 @@ function Run({ run, switcher, onSubmitted }) {
   const { notify, notifyError } = useToast()
   const [page, setPage] = useState(1)
   const [roomFilter, setRoomFilter] = useState('all')
+  const [roomQuery, setRoomQuery] = useState('')
   const [calendar, setCalendar] = useState(false)
   const [reviewing, setReviewing] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -32,22 +33,38 @@ function Run({ run, switcher, onSubmitted }) {
   useEffect(() => {
     setPage(1)
     setRoomFilter('all')
+    setRoomQuery('')
   }, [run.id])
 
-  const rooms = useQuery(['inspections', 'rooms', run.id, page], ({ signal }) =>
-    api.inspections.rooms(run.id, { page, pageSize: 20 }, { signal }),
+  const rooms = useQuery(['inspections', 'rooms', run.id, 'all'], ({ signal }) =>
+    api.inspections.rooms(run.id, { page: 1, pageSize: 100 }, { signal }),
   )
   const upcoming = useQuery(['inspections', 'upcoming'], ({ signal }) => api.inspections.upcoming(undefined, { signal }), {
     enabled: calendar,
   })
 
   const allItems = rooms.data?.items ?? []
-  const items = allItems.filter((r) => {
-    if (roomFilter === 'todo') return r.status === 'To do' || r.status === 'In progress'
-    if (roomFilter === 'failed') return (r.results ?? []).some((x) => x.result === 'Fail' || x.condition === 'Damaged' || x.condition === 'Missing')
-    if (roomFilter === 'done') return r.status === 'Done' || r.status === 'Not reachable'
-    return true
+  const q = roomQuery.trim().toLowerCase()
+  const filteredItems = allItems.filter((r) => {
+    if (roomFilter === 'todo' && r.status !== 'To do' && r.status !== 'In progress') return false
+    if (
+      roomFilter === 'failed' &&
+      !(r.results ?? []).some(
+        (x) => x.result === 'Fail' || x.condition === 'Worn' || x.condition === 'Damaged' || x.condition === 'Missing',
+      )
+    ) {
+      return false
+    }
+    if (roomFilter === 'done' && r.status !== 'Done' && r.status !== 'Not reachable') return false
+    if (!q) return true
+    const roomHaystack = [r.room, r.roomTypeName, tr(r.roomTypeName), r.roomClassName, tr(r.roomClassName)]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+    return roomHaystack.includes(q)
   })
+  const pageSize = 20
+  const items = filteredItems.slice((page - 1) * pageSize, page * pageSize)
 
   const sent = run.status === 'Submitted'
   const mine = Boolean(run.mine)
@@ -121,16 +138,28 @@ function Run({ run, switcher, onSubmitted }) {
         onOpenReview={() => setReviewing(true)}
       />
 
+      {/* A paused run stays readable but greyed: its rooms open read only. */}
+      <div className={run.status === 'Paused' ? 'flex min-h-0 flex-1 flex-col opacity-60 grayscale' : 'contents'}>
       <RoomListPane
         run={run}
         roomsQuery={rooms}
         allItems={allItems}
+        filteredTotal={filteredItems.length}
         items={items}
         roomFilter={roomFilter}
-        onFilterChange={setRoomFilter}
+        onFilterChange={(next) => {
+          setRoomFilter(next)
+          setPage(1)
+        }}
+        roomQuery={roomQuery}
+        onRoomQueryChange={(val) => {
+          setRoomQuery(val)
+          setPage(1)
+        }}
         page={page}
         onPageChange={setPage}
       />
+      </div>
 
       {reviewing && (
         <SubmitReviewModal run={run} pending={submit.pending} onClose={() => setReviewing(false)} onSubmit={() => submit.run()} />

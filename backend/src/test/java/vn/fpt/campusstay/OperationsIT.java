@@ -86,7 +86,7 @@ class OperationsIT {
         var request = multipart("/maintenance-requests");
         request.header(HttpHeaders.AUTHORIZATION, auth);
         request.param("title", "Air conditioner drips").param("description", "Water drips from the unit at night.")
-                .param("category", "Electrical").param("location", "Room").param("urgency", urgency);
+                .param("category", "Air conditioning").param("location", "Room").param("urgency", urgency);
         if (furnitureItemId != null) {
             request.param("furnitureItemId", furnitureItemId);
         }
@@ -111,7 +111,7 @@ class OperationsIT {
 
         var wrong = multipart("/maintenance-requests");
         wrong.header(HttpHeaders.AUTHORIZATION, student);
-        wrong.param("title", "Fan").param("description", "Broken").param("category", "Electrical")
+        wrong.param("title", "Fan").param("description", "Broken").param("category", "Air conditioning")
                 .param("location", "Room").param("urgency", "Normal").param("furnitureItemId", furnitureOf("A-502", "AC"));
         mvc.perform(wrong).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.fields.furnitureItemId").value("Choose an item of this Room."));
@@ -137,7 +137,10 @@ class OperationsIT {
                 .andExpect(status().isNoContent());
         // The person in charge does the work (TC-MNT-009).
         String assignee = bearer(mvc, STAFF_A2);
-        patchAs("/maintenance-requests/" + urgent, assignee, "{\"status\":\"In progress\"}").andExpect(status().isNoContent());
+        String visit = java.time.LocalDate.now(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE).plusDays(1)
+                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        patchAs("/maintenance-requests/" + urgent, assignee, "{\"status\":\"In progress\",\"visitWindow\":\"%s 09:00 - 10:00\"}".formatted(visit))
+                .andExpect(status().isNoContent());
         patchAs("/maintenance-requests/" + urgent, assignee, "{\"status\":\"Resolved\"}").andExpect(status().isNoContent());
         getAs("/furniture/" + ac, staff).andExpect(status().isOk())
                 .andExpect(jsonPath("$.history[?(@.kind == 'Repair')].from", hasItem(urgent)))
@@ -145,6 +148,45 @@ class OperationsIT {
                 .andExpect(jsonPath("$.history[?(@.kind == 'Repair')].to", hasItem("Reported")));
         patchAs("/maintenance-requests/" + normal, staff, "{\"furnitureItemId\":\"" + furnitureOf("A-502", "AC") + "\"}")
                 .andExpect(status().isBadRequest());
+    }
+
+    /**
+     * TC-MNT-511: the student form lists each item with the categories it belongs to and where it stands, and the
+     * locations in two groups (in the Room, outside it); an item of another category is refused, and a request about
+     * an item is where the item stands (the water heater: the bathroom), whatever location was sent (V201).
+     */
+    @Test
+    void furnitureFollowsTheCategory() throws Exception {
+        if (livesNowhere(31)) {
+            stay.livesIn(31, "A-501", "A", true);
+        }
+        String student = bearer(mvc, StayFlow.student(31));
+        String ac = furnitureOf("A-501", "AC");
+        String heater = furnitureOf("A-501", "WH");
+        getAs("/maintenance-requests/options?for=student", student).andExpect(status().isOk())
+                .andExpect(jsonPath("$.furniture[?(@.id == '" + ac + "')].categories[*]", hasItem("Air conditioning")))
+                .andExpect(jsonPath("$.furniture[?(@.id == '" + heater + "')].categories[*]", hasItem("Plumbing")))
+                .andExpect(jsonPath("$.furniture[?(@.id == '" + heater + "')].location", hasItem("Bathroom")))
+                .andExpect(jsonPath("$.locationGroups[0].inRoom").value(true))
+                .andExpect(jsonPath("$.locationGroups[0].locations", hasItem("Sleeping and study area")))
+                .andExpect(jsonPath("$.locationGroups[1].locations", hasItem("Corridor")));
+
+        var wrong = multipart("/maintenance-requests");
+        wrong.header(HttpHeaders.AUTHORIZATION, student);
+        wrong.param("title", "Bed").param("description", "Broken slat").param("category", "Furniture")
+                .param("location", "Room").param("urgency", "Normal").param("furnitureItemId", ac);
+        mvc.perform(wrong).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details.fields.furnitureItemId").value("Choose an item of this category."));
+
+        var right = multipart("/maintenance-requests");
+        right.header(HttpHeaders.AUTHORIZATION, student);
+        right.param("title", "No hot water").param("description", "The heater leaks.").param("category", "Plumbing")
+                .param("location", "Corridor").param("urgency", "Normal").param("furnitureItemId", heater);
+        String code = JsonPath.read(mvc.perform(right).andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsString(), "$.id");
+        String location = jdbc.sql("SELECT location FROM mnt_request WHERE code = :c").param("c", code)
+                .query(String.class).single();
+        org.junit.jupiter.api.Assertions.assertEquals("BATHROOM", location);
     }
 
     /**

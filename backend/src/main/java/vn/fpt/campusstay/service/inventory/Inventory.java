@@ -109,10 +109,40 @@ public interface Inventory {
     /** The Admin-configured condition levels mapped to handover keys, ordered best first. */
     List<ConditionLevel> conditionLevels();
 
+    /** A furniture type of Admin › Furniture types, for the maintenance priority rules. */
+    record FurnitureType(long id, String code, String name, String nameVi, boolean active) {
+    }
+
+    /** Every furniture type, active ones first, then in the Admin's order. */
+    List<FurnitureType> furnitureTypes();
+
     /**
      * Plans a move of an item of the type from the Block's store to the Room (a missing item found in an inspection
      * or an inventory). Runs in the caller's transaction. @return the asset code of the planned item, or empty when
      * the store has none free
      */
     Optional<String> planRestock(long roomId, long furnitureTypeId, String reason, long by);
+
+    /** A free item of the Block store: In store, with no planned move. */
+    record Spare(long id, String assetCode, long typeId, String type, String typeVi, String condition, String note,
+            String block) {
+    }
+
+    /** The Room's Block store's free items of the type, by asset code. */
+    List<Spare> spares(long roomId, long furnitureTypeId);
+
+    /**
+     * Furniture items by id wherever they are now (a Room, a store), not disposed; {@code bedLabel} is their Bed's when
+     * they have one.
+     */
+    List<FurnitureLine> furnitureItems(Collection<Long> ids);
+
+    /**
+     * Replaces an item of the Room with a spare of its type from the Block store, at once (an inspection found it
+     * Damaged or Missing): the spare moves into the Room and takes the item's Bed, the item goes to the store (Broken,
+     * for its repair). Both moves are recorded as done, with their history. Runs in the caller's transaction.
+     *
+     * @throws vn.fpt.campusstay.exception.ApiException when the spare is not a free item of that type in the store
+     */
+    Spare replaceFromStore(long roomId, long itemId, long spareId, String reason, long by);
 }

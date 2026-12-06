@@ -82,7 +82,6 @@ export default {
   "Remove item": "Xóa mục",
   "Save item": "Lưu mục",
   "e.g. Ceiling fan works": "Ví dụ: Quạt trần hoạt động",
-  "Severity if failed": "Mức độ nếu không đạt",
   "Sets the priority of the request": "Quyết định mức ưu tiên của yêu cầu",
   "{name} v{n} published": "Đã công bố {name} v{n}",
   "New inspection runs use it. Runs already started keep their version.": "Các đợt kiểm tra mới dùng bản này. Đợt đã bắt đầu giữ bản cũ.",

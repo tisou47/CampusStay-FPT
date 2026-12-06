@@ -877,12 +877,13 @@ Room {0} is {1} from {2}. Your next-Term room fee uses it. ⟶ Phòng {0} thuộ
 A resident of Room {0} did not agree. ⟶ Một cư dân phòng {0} không đồng ý.
 Your Bed for {0} is now Room {1} · Bed {2}. ⟶ Giường của bạn cho {0} nay là phòng {1} · giường {2}.
 Choose an item of this Room. ⟶ Hãy chọn một đồ nội thất của phòng này.
+Choose an item of this category. ⟶ Hãy chọn một đồ nội thất thuộc loại sự cố này.
 List each damaged item of this Room once. ⟶ Mỗi đồ bị hư của phòng này chỉ ghi một lần.
 Enter a damage amount of 0 or more. ⟶ Hãy nhập tiền hư hỏng từ 0 trở lên.
 Keep each damage note under 300 characters. ⟶ Mỗi ghi chú hư hỏng không quá 300 ký tự.
 The file has more than 5,000 Room codes. ⟶ Tệp có hơn 5.000 mã phòng.
 The file has no Room codes below its header line. ⟶ Tệp không có mã phòng nào dưới dòng tiêu đề.
-Choose stage 0, A, B, C, D or E. ⟶ Hãy chọn giai đoạn 0, A, B, C, D hoặc E.
+Choose stage 0, A, B, C or E. ⟶ Hãy chọn giai đoạn 0, A, B, C hoặc E.
 Type TUA to confirm. ⟶ Gõ TUA để xác nhận.
 Choose a milestone that has not passed. ⟶ Chọn một mốc chưa qua.
 A jump is running. Wait for it to end, then try again. ⟶ Đang tua, chờ xong rồi thử lại.
@@ -1145,6 +1146,12 @@ The reading is far above the Room's record ({0} {1}). Check it for a typo. ⟶ C
 The visit cannot start in the past. Choose a later time. ⟶ Không thể hẹn giờ đến đã qua. Hãy chọn giờ muộn hơn.
 The visit starts and ends on the same day. ⟶ Giờ đến kiểm tra phải bắt đầu và kết thúc trong cùng một ngày.
 Plan the visit within the Block's hours, {0} – {1}. ⟶ Hãy hẹn trong giờ làm việc của tòa, {0} – {1}.
+The check-in period is over: students who did not file have report 1 as their final report. ⟶ Đợt nhận phòng đã kết thúc: sinh viên chưa nộp biên bản dùng report 1 làm biên bản final.
+Nobody to remind: the students chosen have no check-in inventory open to file (filed, staying on the same Bed or no door code yet). ⟶ Không có ai để nhắc: các sinh viên đã chọn không có biên bản kiểm kê nào đang mở để nộp (đã nộp, ở lại giường cũ hoặc chưa có mã cửa).
+Remind at most 500 students at a time. ⟶ Mỗi lần chỉ nhắc tối đa 500 sinh viên.
+Keep the message under 1,000 characters. ⟶ Nội dung tối đa 1.000 ký tự.
+A Manager paused this inspection schedule: the run is on hold until it is resumed. ⟶ Quản lý đã tạm dừng lịch kiểm tra này: đợt kiểm tra bị giữ lại cho đến khi được tiếp tục.
+Choose Pre-arrival or Periodic. ⟶ Hãy chọn Trước nhận phòng hoặc Định kỳ.
 This device still receives another account's notifications. Sign out of that account first. ⟶ Thiết bị này vẫn đang nhận thông báo của một tài khoản khác. Hãy đăng xuất tài khoản đó trước.
 
 # ---------- wave 3: refunds, claims ----------
@@ -1199,11 +1206,52 @@ Write what you checked and decided. ⟶ Hãy ghi bạn đã kiểm tra gì và q
 Keep the answer under 500 characters. ⟶ Câu trả lời tối đa 500 ký tự.
 The student has no disagreement to answer. ⟶ Sinh viên không có ý kiến không đồng ý nào cần trả lời.
 Staff are checking your disagreement; agree once they answer. ⟶ Nhân viên đang xem lại ý kiến của bạn; hãy đồng ý sau khi nhân viên trả lời.
+Only an active schedule can start a run. ⟶ Chỉ lịch đang hoạt động mới chạy được đợt kiểm tra.
+This schedule already has a run in progress: it must be submitted before another starts. ⟶ Lịch này đang có một đợt kiểm tra chưa nộp: phải nộp đợt đó trước khi chạy đợt mới.
+This schedule has a run Staff have not submitted yet: end it once that run is submitted. ⟶ Lịch này còn đợt kiểm tra nhân viên chưa nộp: chỉ kết thúc lịch sau khi đợt đó được nộp.
+No Room is in the scope of this schedule today. ⟶ Hôm nay không có phòng nào thuộc phạm vi của lịch này.
 Only a submitted application can be taken into review. ⟶ Chỉ đơn đã nộp mới có thể đưa vào xét duyệt.
 Enter the free electricity per person from 0 to 100,000 kWh. ⟶ Nhập lượng điện miễn phí mỗi người từ 0 đến 100.000 kWh.
 Enter the free water per person from 0 to 100,000 m³. ⟶ Nhập lượng nước miễn phí mỗi người từ 0 đến 100.000 m³.
 Free electricity per person per month (kWh) ⟶ Điện miễn phí mỗi người mỗi tháng (kWh)
 Free water per person per month (m³) ⟶ Nước miễn phí mỗi người mỗi tháng (m³)
+Nobody to remind: the students chosen have already submitted or finalized their check-in inventory. ⟶ Không có ai để nhắc: các sinh viên đã chọn đều đã nộp hoặc đã chốt biên bản kiểm kê nhận phòng.
+This room currently has residents. Start work (In progress) before marking the request resolved. ⟶ Phòng này đang có người ở. Hãy bắt đầu xử lý (Đang xử lý) trước khi đánh dấu yêu cầu đã xong.
+This room currently has residents. Plan the visit time before you start the work. ⟶ Phòng này đang có người ở. Hãy hẹn giờ xuống phòng trước khi bắt đầu xử lý.
+This spare is no longer free in the Block store. Choose another one. ⟶ Món dự phòng này không còn trống trong kho của tòa. Hãy chọn món khác.
+This furniture item is not in the Room. ⟶ Món nội thất này không có trong phòng.
+Choose a spare from the Block store. ⟶ Hãy chọn một món dự phòng trong kho của tòa.
+Choose a priority from the list. ⟶ Hãy chọn một mức ưu tiên trong danh sách.
+Keep at least one priority level. ⟶ Hãy giữ ít nhất một mức ưu tiên.
+Keep at least one severity level. ⟶ Hãy giữ ít nhất một mức độ.
+Use at most {0} levels. ⟶ Chỉ dùng tối đa {0} mức.
+This level does not exist. ⟶ Mức này không tồn tại.
+Choose a colour from the list. ⟶ Hãy chọn một màu trong danh sách.
+Keep at least one level on. ⟶ Hãy giữ ít nhất một mức đang dùng.
+"{0}" is still used by requests, severity levels or rules: turn it off instead. ⟶ "{0}" vẫn đang được yêu cầu bảo trì, mức độ hoặc quy tắc sử dụng: hãy tắt mức này thay vì xóa.
+"{0}" gives requests their priority in a severity level or a rule: choose another level there first. ⟶ "{0}" đang được một mức độ hoặc quy tắc dùng để gán ưu tiên: hãy chọn mức khác ở đó trước.
+Choose the priority of the request for "{0}". ⟶ Hãy chọn mức ưu tiên của yêu cầu cho "{0}".
+"{0}" is used by checklist items: turn it off instead. ⟶ "{0}" đang được các mục kiểm tra sử dụng: hãy tắt mức này thay vì xóa.
+Send the rules. ⟶ Hãy gửi các quy tắc.
+Choose Worn, Damaged or Missing. ⟶ Hãy chọn Cũ, Hư hoặc Thiếu.
+Choose a furniture type from the list. ⟶ Hãy chọn một loại nội thất trong danh sách.
+Give each furniture type and condition one rule. ⟶ Mỗi loại nội thất và tình trạng chỉ có một quy tắc.
+Keep a rule for any furniture type in each condition. ⟶ Hãy giữ một quy tắc áp dụng cho mọi loại nội thất ở từng tình trạng.
+Enter a name of at most {0} characters. ⟶ Hãy nhập tên tối đa {0} ký tự.
+Give each level its own name. ⟶ Mỗi mức cần một tên riêng.
+This student has no late check-in waiting for their arrival. ⟶ Sinh viên này không có đơn nhận phòng muộn đang chờ ngày đến.
+The priority follows the maintenance levels Admin sets and cannot be changed on the request. ⟶ Mức ưu tiên theo cấu hình mức độ bảo trì của Admin, không thể đổi trong yêu cầu.
+Choose a repair category from the list. ⟶ Hãy chọn danh mục sửa chữa trong danh sách.
+Give each repair category one rule. ⟶ Mỗi danh mục sửa chữa chỉ có một quy tắc.
+Describe each sign in at most {0} characters. ⟶ Hãy mô tả mỗi dấu hiệu tối đa {0} ký tự.
+Describe each level in at most {0} characters. ⟶ Hãy mô tả mỗi mức tối đa {0} ký tự.
+Give each furniture type and condition one description. ⟶ Mỗi loại nội thất và tình trạng chỉ có một mô tả.
+Choose an item of this inventory. ⟶ Hãy chọn một đồ nội thất của biên bản này.
+Choose a spare from the store. ⟶ Hãy chọn một món dự phòng trong kho.
+The student has not filed this inventory yet. ⟶ Sinh viên chưa nộp biên bản này.
+This item was already replaced from the store. ⟶ Đồ này đã được thay bằng đồ trong kho.
+Only a Missing or Damaged item is replaced from the store. ⟶ Chỉ đồ bị thiếu hoặc hư hỏng mới được thay bằng đồ trong kho.
+This item is no longer in the Room. ⟶ Đồ này không còn ở trong phòng.
 
 # ---------- money and Bed rules (plan 2026-12) ----------
 Bed is free ⟶ Giường đã trống

@@ -140,7 +140,6 @@ export default {
   "Your reason is written to the audit log for admin review.": "Lý do của bạn được ghi vào nhật ký kiểm tra để Admin xem lại.",
   "Reason for the exception": "Lý do ngoại lệ",
   "No refund requests": "Không có yêu cầu hoàn tiền",
-  "Reminder sent": "Đã gửi nhắc nhở",
   "{name} got an email and an in-app reminder for {id}.": "{name} đã nhận email và thông báo nhắc thanh toán {id}.",
   "Could not send the reminder": "Không gửi được nhắc nhở",
   "Reminded {date}": "Đã nhắc {date}",

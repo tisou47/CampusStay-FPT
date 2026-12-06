@@ -54,6 +54,21 @@ const CHUNKS = {
   admin: () => import('./vi-admin'),
 }
 const loaded = {}
+// Texts the API defines (names an Admin gives, e.g. maintenance levels): they win over the chunks loaded later.
+const extra = {}
+
+/** Adds Vietnamese texts for English keys that come from the data (Admin-defined names). */
+export function addTexts(texts) {
+  let changed = false
+  for (const [key, value] of Object.entries(texts)) {
+    if (key && value && vi[key] !== value) {
+      vi[key] = value
+      extra[key] = value
+      changed = true
+    }
+  }
+  if (changed) patterns = null
+}
 const portals = new Set()
 
 /** Loads one chunk once; a failed load resolves too (the screens then show English) and is tried again next time. */
@@ -61,6 +76,7 @@ function loadChunk(name) {
   loaded[name] ??= CHUNKS[name]().then(
     ({ default: texts }) => {
       Object.assign(vi, texts)
+      Object.assign(vi, extra)
       patterns = null
     },
     () => {

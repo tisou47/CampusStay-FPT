@@ -218,11 +218,14 @@ class MaintenanceIT {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.fields.visitWindow").isString());
         String day = LocalDate.now(TimeConfig.CAMPUS_ZONE).plusDays(1).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-        patchAs(path, manager, "{\"priority\":\"Medium\",\"assigneeId\":\"%d\",\"visitWindow\":\"%s 14:00 - 16:00\"}"
+        patchAs(path, manager, "{\"priority\":\"Low\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRIORITY_FROM_LEVELS"));
+        patchAs(path, manager, "{\"priority\":\"High\",\"assigneeId\":\"%d\",\"visitWindow\":\"%s 14:00 - 16:00\"}"
                 .formatted(a2, day)).andExpect(status().isNoContent());
         getAs(path, staff)
                 .andExpect(jsonPath("$.status").value("Assigned"))
-                .andExpect(jsonPath("$.priority").value("Medium"))
+                .andExpect(jsonPath("$.priority").value("High"))
                 .andExpect(jsonPath("$.assignee.id").value(String.valueOf(a2)))
                 .andExpect(jsonPath("$.assignee.name").value("Vo Thanh Tung"))
                 .andExpect(jsonPath("$.visitWindow").value(day + " 14:00 – 16:00"))
@@ -230,7 +233,12 @@ class MaintenanceIT {
         getAs(path, bearer(mvc, STAFF_A)).andExpect(status().isNotFound());
         getAs("/maintenance-requests?status=open", staff).andExpect(jsonPath("$.items[*].assignee.id",
                 everyItem(org.hamcrest.Matchers.is(String.valueOf(a2)))));
-        getAs("/notifications", auth).andExpect(jsonPath("$.items[0].title").value("Maintenance update"));
+        getAs("/notifications", auth)
+                .andExpect(jsonPath("$.items[*].title", hasItem("Maintenance update")))
+                .andExpect(jsonPath("$.items[*].title", hasItem("Repair visit · Room A-303")))
+                .andExpect(jsonPath("$.items[*].body", hasItem(
+                        "Staff will come to Room A-303 on " + day + " 14:00 – 16:00 to repair: Shower leaks. Please be in the Room at that time to let them in,"
+                                + " help with the repair and confirm the fix when it is done.")));
 
         postJson(path + "/updates", staff, "{\"message\":\"Order the valve first.\",\"internal\":true}")
                 .andExpect(status().isNoContent());
@@ -254,6 +262,7 @@ class MaintenanceIT {
         postJson(path + "/confirm", auth, "{\"fixed\":false,\"comment\":\"Still leaking at night.\"}")
                 .andExpect(status().isNoContent());
         getAs(path, auth).andExpect(jsonPath("$.status").value("Assigned"));
+        patchAs(path, assigneeAuth, "{\"status\":\"In progress\"}").andExpect(status().isNoContent());
         patchAs(path, assigneeAuth, "{\"status\":\"Resolved\"}").andExpect(status().isNoContent());
         postJson(path + "/confirm", auth, "{\"fixed\":true}").andExpect(status().isNoContent());
         getAs(path, auth).andExpect(jsonPath("$.status").value("Closed"));
@@ -291,7 +300,14 @@ class MaintenanceIT {
         patchAs(path, other, "{\"assigneeId\":\"%d\"}".formatted(a1))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("STAFF_ASSIGN_SELF_ONLY"));
-        patchAs(path, other, "{\"status\":\"In progress\"}").andExpect(status().isNoContent());
+        // A resident lives there: no work without a visit time.
+        patchAs(path, other, "{\"status\":\"In progress\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("VISIT_TIME_REQUIRED"));
+        String visit = java.time.LocalDate.now(vn.fpt.campusstay.config.TimeConfig.CAMPUS_ZONE).plusDays(1)
+                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        patchAs(path, other, "{\"status\":\"In progress\",\"visitWindow\":\"%s 09:00 - 10:00\"}".formatted(visit))
+                .andExpect(status().isNoContent());
 
         // The Manager moves it: the new person in charge works it, the former one no longer sees it.
         patchAs(path, manager, "{\"assigneeId\":\"%d\"}".formatted(a1)).andExpect(status().isNoContent());
@@ -342,12 +358,12 @@ class MaintenanceIT {
         jdbc.sql("UPDATE mnt_request SET visit_window_start = now() - interval '2 hours', "
                 + "visit_window_end = now() - interval '1 hour' WHERE code = :c").param("c", id).update();
         String kept = JsonPath.read(getAs(path, staff).andReturn().getResponse().getContentAsString(), "$.visitWindow");
-        patchAs(path, staff, "{\"priority\":\"Low\",\"visitWindow\":\"%s\"}".formatted(kept))
+        patchAs(path, staff, "{\"priority\":\"High\",\"visitWindow\":\"%s\"}".formatted(kept))
                 .andExpect(status().isNoContent());
         getAs(path, staff)
                 .andExpect(jsonPath("$.visitHours.from").value("07:30"))
                 .andExpect(jsonPath("$.visitHours.until").value("21:00"))
-                .andExpect(jsonPath("$.priority").value("Low"));
+                .andExpect(jsonPath("$.priority").value("High"));
     }
 
     /**
@@ -379,6 +395,8 @@ class MaintenanceIT {
 
         String day = LocalDate.now(TimeConfig.CAMPUS_ZONE).plusDays(1).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         patchAs(path, staff, "{\"visitWindow\":\"%s 14:00 - 15:00\"}".formatted(day)).andExpect(status().isNoContent());
+        // Everyone living in the Room hears when Staff come (user decision 02/12/2026).
+        getAs("/notifications", resident).andExpect(jsonPath("$.items[*].title", hasItem("Repair visit · Room A-307")));
         postJson(path + "/updates", staff, "{\"message\":\"Bringing a new drawer.\"}").andExpect(status().isNoContent());
 
         getAs("/students/me/requests?kind=maintenance", resident)
@@ -391,7 +409,7 @@ class MaintenanceIT {
                 .andExpect(jsonPath("$.events[*].message", hasItem("Bringing a new drawer.")));
         assertThat(jdbc.sql("""
                 SELECT count(*) FROM ntf_notification n JOIN auth_user u ON u.id = n.user_id
-                WHERE u.email = :e AND n.link = '/student/requests'
+                WHERE u.email = :e AND n.link LIKE '/student/requests%'
                 """).param("e", student(22)).query(Long.class).single()).isGreaterThanOrEqualTo(2);
         postJson(path + "/confirm", resident, "{\"fixed\":true}")
                 .andExpect(status().isConflict())
@@ -402,6 +420,9 @@ class MaintenanceIT {
         getAs(path, neighbour).andExpect(status().isNotFound());
 
         // Once resolved, a student living in the Room ends the flow by confirming the fix.
+        String visit = LocalDate.now(TimeConfig.CAMPUS_ZONE).plusDays(1).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        patchAs(path, staff, "{\"status\":\"In progress\",\"visitWindow\":\"%s 09:00 - 10:00\"}".formatted(visit))
+                .andExpect(status().isNoContent());
         patchAs(path, staff, "{\"status\":\"Resolved\"}").andExpect(status().isNoContent());
         postJson(path + "/confirm", neighbour, "{\"fixed\":true}").andExpect(status().isNotFound());
         postJson(path + "/confirm", resident, "{\"fixed\":true}").andExpect(status().isNoContent());
@@ -429,7 +450,7 @@ class MaintenanceIT {
         getAs("/maintenance-requests?q=" + id, bearer(mvc, MANAGER_B))
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].room").value("A-304"))
-                .andExpect(jsonPath("$.items[0].priority").value("Medium"))
+                .andExpect(jsonPath("$.items[0].priority").value("High"))
                 .andExpect(jsonPath("$.items[0].assignee").value((Object) null));
         getAs("/maintenance-requests?status=Waiting", bearer(mvc, STAFF_A))
                 .andExpect(status().isBadRequest())
@@ -447,5 +468,48 @@ class MaintenanceIT {
         patchAs("/maintenance-requests/" + id, bearer(mvc, STAFF_A), "{\"visitWindow\":\"01/01/2020 08:00 - 09:00\"}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.fields.visitWindow").value("Choose a visit window that has not ended yet."));
+    }
+
+    /**
+     * TC-MNT-512 (user decision 03/12/2026): a furniture item's status follows its open requests, whoever opened them:
+     * Broken while a request waits, In repair while it is In progress, back to In use when no request holds it. A
+     * request opened only for wear leaves the item In use.
+     */
+    @Test
+    void itemStatusFollowsItsRequests() {
+        long staffId = userId(STAFF_A);
+        long item = jdbc.sql("""
+                SELECT i.id FROM inv_furniture_item i JOIN inv_room r ON r.id = i.room_id
+                WHERE r.code = 'A-306' AND i.status = 'IN_USE' ORDER BY i.id LIMIT 1
+                """).query(Long.class).single();
+        java.util.function.Supplier<String> status = () -> jdbc.sql("SELECT status FROM inv_furniture_item WHERE id = :id")
+                .param("id", item).query(String.class).single();
+        long request = jdbc.sql("""
+                WITH next AS (SELECT nextval(pg_get_serial_sequence('mnt_request', 'id')) AS id)
+                INSERT INTO mnt_request (id, code, term_id, room_id, building_id, room_code, reporter_id, source, title,
+                                         description, category, location, urgency, priority, staff_may_enter,
+                                         reported_at, assignee_id, status, furniture_item_id)
+                OVERRIDING SYSTEM VALUE
+                SELECT next.id, 'MR-' || lpad(next.id::text, 6, '0'), :term, r.id, r.building_id, r.code, :staff,
+                       'STUDENT', 'Air conditioner leaks', 'Water drips from the unit.', 'FURNITURE', 'ROOM',
+                       'NORMAL', 'HIGH', TRUE, now(), :staff, 'ASSIGNED', :item
+                FROM next, inv_room r WHERE r.code = 'A-306'
+                RETURNING id
+                """).param("term", termId).param("staff", staffId).param("item", item).query(Long.class).single();
+        assertThat(status.get()).isEqualTo("BROKEN");
+        jdbc.sql("UPDATE mnt_request SET status = 'IN_PROGRESS' WHERE id = :id").param("id", request).update();
+        assertThat(status.get()).isEqualTo("IN_REPAIR");
+        jdbc.sql("UPDATE mnt_request SET status = 'ASSIGNED' WHERE id = :id").param("id", request).update();
+        assertThat(status.get()).isEqualTo("BROKEN");
+        jdbc.sql("UPDATE mnt_request SET rule_condition = 'WORN' WHERE id = :id").param("id", request).update();
+        assertThat(status.get()).isEqualTo("IN_USE");
+        jdbc.sql("UPDATE mnt_request SET rule_condition = NULL WHERE id = :id").param("id", request).update();
+        assertThat(status.get()).isEqualTo("BROKEN");
+        // The request names another item now: nothing holds this one.
+        jdbc.sql("UPDATE mnt_request SET furniture_item_id = NULL, status = 'CLOSED', closed_at = now() WHERE id = :id")
+                .param("id", request).update();
+        assertThat(status.get()).isEqualTo("IN_USE");
+        assertThat(jdbc.sql("SELECT count(*) FROM inv_furniture_event WHERE item_id = :id AND kind = 'STATUS'")
+                .param("id", item).query(Long.class).single()).isGreaterThanOrEqualTo(4);
     }
 }

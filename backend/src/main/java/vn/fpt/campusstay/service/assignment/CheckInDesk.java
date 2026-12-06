@@ -13,13 +13,17 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import vn.fpt.campusstay.event.CheckInReportReminded;
 import vn.fpt.campusstay.security.AuthenticatedUser;
 import vn.fpt.campusstay.service.auth.BlockDirectory;
 import vn.fpt.campusstay.security.BlockScope;
@@ -43,6 +47,7 @@ import vn.fpt.campusstay.service.assignment.DeskService.Lookup;
 import vn.fpt.campusstay.service.assignment.DeskService.Owes;
 import vn.fpt.campusstay.service.assignment.DeskService.Person;
 import vn.fpt.campusstay.service.assignment.DeskService.Recent;
+import vn.fpt.campusstay.service.assignment.DeskService.RemindersSent;
 import vn.fpt.campusstay.service.assignment.DeskService.Today;
 import vn.fpt.campusstay.service.assignment.DeskStore.Alloc;
 import vn.fpt.campusstay.service.assignment.DeskStore.Placed;
@@ -57,6 +62,19 @@ public class CheckInDesk {
     private record HandoverSummary(long id, long allocationId, String status, String source, String comparison,
             Instant openedAt, Instant submittedAt, Instant finalizedAt, Instant utilityFrom, BigDecimal electricity,
             BigDecimal water) {
+    }
+
+    private record LateInfo(long allocationId, String status, LocalDate requestedFor, LocalDate deadline,
+            String reason, Instant arrivedAt) {
+
+        /** The day the door code and the inventory open, while an approved late check-in still waits (V196). */
+        Optional<LocalDate> heldUntil(LocalDate today) {
+            if (!"APPROVED".equals(status) || arrivedAt != null || requestedFor == null) {
+                return Optional.empty();
+            }
+            LocalDate day = deadline != null && deadline.isBefore(requestedFor) ? deadline : requestedFor;
+            return day.isAfter(today) ? Optional.of(day) : Optional.empty();
+        }
     }
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -80,10 +98,13 @@ public class CheckInDesk {
     private final Clock clock;
     private final DoorCodeRelease doorCodes;
     private final DeskStore store;
+    private final ApplicationEventPublisher events;
 
     public CheckInDesk(JdbcClient jdbc, CurrentUser currentUser, BlockScope blockScope, BlockDirectory blocks,
             Buildings buildings, TermCatalog terms, Inventory inventory, Lookups lookups, UserDirectory users,
-            Billing billing, AuditLog audit, JdbcStays stays, Clock clock, DoorCodeRelease doorCodes, DeskStore store) {
+            Billing billing, AuditLog audit, JdbcStays stays, Clock clock, DoorCodeRelease doorCodes, DeskStore store,
+            ApplicationEventPublisher events) {
+        this.events = events;
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.blockScope = blockScope;
@@ -112,6 +133,7 @@ public class CheckInDesk {
         List<Long> allocIds = placed.stream().map(p -> p.alloc().id()).toList();
         Map<Long, Billing.CheckInDue> dues = billing.checkInDues(allocIds);
         Map<Long, HandoverSummary> handoverMap = handovers(allocIds);
+        Map<Long, LateInfo> lateMap = lateInfos(allocIds);
         List<Placed> checkedInAll = placed.stream().filter(p -> p.alloc().checkedInAt() != null)
                 .sorted(Comparator.comparing((Placed p) -> p.alloc().checkedInAt()).reversed()).toList();
         long checkedIn = checkedInAll.size();
@@ -125,7 +147,7 @@ public class CheckInDesk {
         Comparator<Placed> byBed = Comparator.comparing((Placed p) -> p.bed().code());
         List<Placed> inProgressAll = placed.stream()
                 .filter(p -> p.alloc().checkedInAt() == null && !dues.containsKey(p.alloc().id())
-                        && (handoverMap.containsKey(p.alloc().id()) || p.alloc().codeReleasedAt() != null))
+                        && handoverMap.containsKey(p.alloc().id()))
                 .sorted(byBed).toList();
         List<Placed> inProgressList = inProgressAll.stream().limit(SIDE_LIST).toList();
         List<Placed> waitingAll = placed.stream()
@@ -137,21 +159,30 @@ public class CheckInDesk {
                 .filter(p -> p.alloc().checkedInAt() == null && dues.containsKey(p.alloc().id()))
                 .sorted(byBed).toList();
         List<Placed> blockedList = blockedAll.stream().limit(SIDE_LIST).toList();
+        List<Placed> lateAll = placed.stream()
+                .filter(p -> lateMap.containsKey(p.alloc().id()))
+                .sorted(byBed).toList();
+        List<Placed> lateList = lateAll.stream().limit(SIDE_LIST).toList();
         Map<Long, UserDirectory.Student> students = users.students(java.util.stream.Stream
-                .of(recent, checkedInList, inProgressList, waitingList, blockedList)
+                .of(recent, checkedInList, inProgressList, waitingList, blockedList, lateList)
                 .flatMap(List::stream).map(p -> p.alloc().studentId()).distinct().toList());
         java.util.function.Function<Placed, Recent> side = p -> {
             UserDirectory.Student s = students.get(p.alloc().studentId());
             HandoverSummary h = handoverMap.get(p.alloc().id());
+            LateInfo l = lateMap.get(p.alloc().id());
             Instant at = p.alloc().checkedInAt() != null ? p.alloc().checkedInAt()
                     : h != null && h.submittedAt() != null ? h.submittedAt()
                     : h != null ? h.openedAt() : p.alloc().codeReleasedAt();
             String hStatus = h != null ? h.status() : p.alloc().checkedInAt() != null ? "Final" : null;
             Instant utilFrom = p.alloc().utilityFrom() != null ? p.alloc().utilityFrom()
                     : h == null ? null : h.utilityFrom();
+            String lateStatusLabel = l == null ? null : lateLabel(l.status());
             return new Recent(s == null ? null : s.name(), s == null ? null : s.studentCode(), p.bed().code(),
                     at, h == null ? null : HandoverCore.code(h.id()), hStatus, h == null ? null : h.comparison(),
-                    p.alloc().codeReleasedAt() != null || h != null, utilFrom);
+                    p.alloc().codeReleasedAt() != null || h != null, utilFrom,
+                    lateStatusLabel, l == null ? null : l.deadline(), l == null ? null : l.requestedFor(),
+                    dues.containsKey(p.alloc().id()),
+                    l == null ? null : l.heldUntil(today).orElse(null));
         };
         String code = scope.single() ? blocks.codesByIds(scope.ids()).get(scope.singleId()) : null;
         String window = term.checkInStart() == null || term.checkInEnd() == null ? null
@@ -162,7 +193,8 @@ public class CheckInDesk {
                 String.valueOf(term.id()), term.name(), term.checkInStart(), term.checkInEnd(), window,
                 waitingList.stream().map(side).toList(), blockedList.stream().map(side).toList(),
                 inProgressAll.size(), inProgressList.stream().map(side).toList(),
-                checkedInList.stream().map(side).toList());
+                checkedInList.stream().map(side).toList(),
+                lateAll.size(), lateList.stream().map(side).toList());
     }
 
     /** @param q a student code, a name or the pass payload {@code CSTAY-PASS:<allocationId>} */
@@ -192,7 +224,8 @@ public class CheckInDesk {
                 return new Lookup(null);
             }
             return new Lookup(new Person(student.name(), student.studentCode(), null, null, null, null, "not-allocated",
-                    List.of(), null, null, List.of(), null, null, null, null, false, null, null, null, null));
+                    List.of(), null, null, List.of(), null, null, null, null, false, null, null, null, null,
+                    null, null, null, null, null));
         }
         Alloc a = alloc.get();
         Inventory.BedSlot bed = inventory.beds(a.termId(), List.of(a.bedId())).get(a.bedId());
@@ -202,6 +235,137 @@ public class CheckInDesk {
         UserDirectory.StudentProfile profile = student != null ? student
                 : users.studentProfile(a.studentId()).orElse(null);
         return new Lookup(person(a, bed, profile, terms.findPublished(a.termId()).orElse(term)));
+    }
+
+    /**
+     * The desk reminds students to file their check-in inventory before the Term's check-in period ends (user
+     * decision 26/11/2026): Staff do not confirm a check-in, the student's inventory does (or report 1 once the period
+     * is over). A student is reminded while paid, not checked in and with no inventory submitted (none yet, or a
+     * draft). {@code studentCodes} empty = every such student of the Blocks of {@code block}; {@code message} blank =
+     * the standard reminder with the period's dates, else the Staff's own text.
+     */
+    @Transactional
+    public RemindersSent remindCheckInReport(Long termId, String block, List<String> studentCodes, String message) {
+        currentUser.require(Permission.DESK);
+        BlockSelection scope = blockScope.resolve(block);
+        TermSummary term = store.term(termId);
+        LocalDate today = store.today();
+        boolean periodOver = term.checkInEnd() != null && today.isAfter(term.checkInEnd());
+        String text = message == null || message.isBlank() ? null : message.strip();
+        List<Placed> placed = active(term.id(), scope.ids());
+        List<Long> allocIds = placed.stream().map(p -> p.alloc().id()).toList();
+        Map<Long, Billing.CheckInDue> dues = billing.checkInDues(allocIds);
+        Map<Long, HandoverSummary> handoverMap = handovers(allocIds);
+        Map<Long, LateInfo> lateMap = lateInfos(allocIds);
+        List<Placed> toFile = placed.stream()
+                .filter(p -> p.alloc().checkedInAt() == null)
+                .filter(p -> {
+                    LateInfo late = lateMap.get(p.alloc().id());
+                    boolean hasLateWindow = late != null && ("PENDING".equals(late.status())
+                            || ("APPROVED".equals(late.status())
+                                    && (late.deadline() == null || !today.isAfter(late.deadline()))));
+                    if (periodOver && !hasLateWindow) {
+                        return false;
+                    }
+                    HandoverSummary h = handoverMap.get(p.alloc().id());
+                    boolean unpaid = dues.containsKey(p.alloc().id());
+                    if (unpaid) {
+                        // Blocked (unpaid) student: remind to pay balance / utility deposit to proceed with check-in.
+                        return true;
+                    }
+                    if (h != null) {
+                        // Draft (open, not submitted yet): remind to submit inventory.
+                        return "Draft".equals(h.status());
+                    }
+                    // No handover record yet and no door code released yet (waiting to start check-in inventory),
+                    // or late check-in student who has not filed an inventory yet.
+                    return p.alloc().codeReleasedAt() == null || hasLateWindow;
+                }).toList();
+        if (periodOver && toFile.isEmpty()) {
+            throw ApiException.conflict("CHECK_IN_PERIOD_OVER",
+                    "The check-in period is over: students who did not file have report 1 as their final report.");
+        }
+        Map<Long, UserDirectory.Student> students = users.students(
+                toFile.stream().map(p -> p.alloc().studentId()).distinct().toList());
+        Set<String> asked = studentCodes == null ? Set.of() : studentCodes.stream().filter(Objects::nonNull)
+                .map(c -> c.trim().toUpperCase(Locale.ROOT)).filter(c -> !c.isEmpty())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        List<Placed> chosen = asked.isEmpty() ? toFile : toFile.stream().filter(p -> {
+            UserDirectory.Student s = students.get(p.alloc().studentId());
+            return s != null && asked.contains(s.studentCode().toUpperCase(Locale.ROOT));
+        }).toList();
+        if (chosen.isEmpty()) {
+            throw ApiException.conflict("CHECK_IN_NOTHING_TO_REMIND",
+                    "Nobody to remind: the students chosen have already submitted or finalized their check-in inventory.");
+        }
+        String startDay = term.checkInStart() == null ? "—" : DAY.format(term.checkInStart());
+        String endDay = term.checkInEnd() == null ? "—" : DAY.format(term.checkInEnd());
+        for (Placed p : chosen) {
+            boolean unpaid = dues.containsKey(p.alloc().id());
+            HandoverSummary h = handoverMap.get(p.alloc().id());
+            LateInfo late = lateMap.get(p.alloc().id());
+            String customOrAuto = text;
+            if (customOrAuto == null && late != null) {
+                String lateDay = late.deadline() != null ? DAY.format(late.deadline())
+                        : late.requestedFor() != null ? DAY.format(late.requestedFor()) : endDay;
+                if (unpaid) {
+                    customOrAuto = "Thông báo nhận phòng muộn " + term.name() + " (hạn đến ngày " + lateDay
+                            + "): Bạn vui lòng hoàn tất thanh toán tiền phòng còn lại / cọc điện nước cho phòng "
+                            + p.bed().roomCode() + " để nhận mã cửa và thực hiện biên bản kiểm kê nhận phòng khi đến KTX.";
+                } else {
+                    customOrAuto = "Thông báo nhận phòng muộn " + term.name() + " (hạn đến ngày " + lateDay
+                            + "): Khi đến KTX, hãy mở Phòng của tôi › Kiểm kê nhận phòng của phòng "
+                            + p.bed().roomCode()
+                            + " để nhận mã cửa, kiểm tra đối chiếu biên bản kiểm kê phòng và nộp trước hạn " + lateDay + ".";
+                }
+            } else if (customOrAuto == null && unpaid) {
+                customOrAuto = "Đợt nhận phòng " + term.name() + " từ ngày " + startDay + " đến hết ngày " + endDay
+                        + ". Bạn vui lòng hoàn tất thanh toán tiền phòng còn lại / cọc điện nước cho phòng "
+                        + p.bed().roomCode() + " để nhận mã cửa và tiến hành làm biên bản kiểm kê nhận phòng.";
+            } else if (customOrAuto == null && h == null) {
+                customOrAuto = "Đợt nhận phòng " + term.name() + " từ ngày " + startDay + " đến hết ngày " + endDay
+                        + ". Hãy mở Phòng của tôi › Kiểm kê nhận phòng của phòng " + p.bed().roomCode()
+                        + " để bắt đầu nhận mã cửa, khai tình trạng từng món và chỉ số công tơ rồi nộp trước hạn.";
+            } else if (customOrAuto == null) {
+                customOrAuto = "Đợt nhận phòng " + term.name() + " từ ngày " + startDay + " đến hết ngày " + endDay
+                        + ". Hãy mở Phòng của tôi › Kiểm kê nhận phòng của phòng " + p.bed().roomCode()
+                        + ", khai tình trạng từng món và chỉ số công tơ rồi nộp. Nếu đến hết ngày " + endDay
+                        + " bạn chưa nộp, biên bản kiểm kê phòng trước khi bạn vào của nhân viên sẽ là biên bản final của bạn và điện nước được tính từ lúc bạn nhận mã cửa.";
+            }
+            events.publishEvent(new CheckInReportReminded(p.alloc().studentId(), p.bed().roomCode(), term.name(),
+                    term.checkInStart(), late != null && late.deadline() != null ? late.deadline() : term.checkInEnd(),
+                    customOrAuto));
+        }
+        audit.record("CHECK_IN_REPORT_REMINDED", AuditLog.Tone.INFO, "Term", term.id(), term.name(),
+                Map.of("students", chosen.size(), "custom", text != null));
+        return new RemindersSent(chosen.size(), asked.isEmpty() ? 0 : asked.size() - chosen.size());
+    }
+
+    /**
+     * The student of an approved late check-in is at the desk before the day they asked for (user decision
+     * 02/12/2026): the wait ends, so the door code is released (when paid and the Room's code is set) and their
+     * check-in inventory opens as on their arrival day. @return the student as the desk shows them now
+     */
+    @Transactional
+    public Lookup lateArrived(Long termId, String studentCode) {
+        AuthenticatedUser user = currentUser.require(Permission.DESK);
+        UserDirectory.StudentProfile student = users.studentByCode(studentCode == null ? "" : studentCode.trim())
+                .orElseThrow(() -> ApiException.notFound("No Bed is allocated to this student."));
+        Alloc a = activeOf(student.userId(), termId, true)
+                .orElseThrow(() -> ApiException.notFound("No Bed is allocated to this student."));
+        Inventory.BedSlot bed = inventory.beds(a.termId(), List.of(a.bedId())).get(a.bedId());
+        blockScope.check(bed.buildingId());
+        LateInfo late = lateInfoOf(a.id()).orElse(null);
+        if (late == null || late.heldUntil(store.today()).isEmpty()) {
+            throw ApiException.conflict("NOT_WAITING_FOR_ARRIVAL",
+                    "This student has no late check-in waiting for their arrival.");
+        }
+        int released = doorCodes.lateArrived(a.id(), user.userId());
+        audit.record("LATE_CHECK_IN_ARRIVED", AuditLog.Tone.INFO, "Allocation", a.id(),
+                "Room " + bed.roomCode() + " · Bed " + bed.bedLabel(),
+                Map.of("expected", DAY.format(late.heldUntil(store.today()).get()), "doorCodeReleased", released > 0));
+        Alloc now = activeOf(student.userId(), termId, true).orElse(a);
+        return new Lookup(person(now, bed, student, terms.findPublished(a.termId()).orElseThrow()));
     }
 
     @Transactional
@@ -258,15 +422,33 @@ public class CheckInDesk {
         }
         checks.add(new Check("Balance paid", due.map(d -> d.balance() <= 0).orElse(true)));
         checks.add(new Check("Utility Deposit paid", due.map(d -> d.utilityDeposit() <= 0).orElse(true)));
+        LateInfo lateRecord = lateInfoOf(a.id()).orElse(null);
         if (term.checkInStart() != null && term.checkInEnd() != null) {
             boolean inWindow = !today.isBefore(term.checkInStart()) && !today.isAfter(term.checkInEnd());
-            Optional<LocalDate> late = inWindow ? Optional.empty() : lateDeadline(a.id(), today);
-            checks.add(late.map(d -> new Check("Late check-in approved until " + DAY.format(d), true))
-                    .orElseGet(() -> new Check("Within the check-in window (" + SHORT_DAY.format(term.checkInStart())
-                            + " – " + DAY.format(term.checkInEnd()) + ")", inWindow)));
+            Optional<LocalDate> held = lateRecord == null || a.checkedInAt() != null ? Optional.empty()
+                    : lateRecord.heldUntil(today);
+            Optional<LocalDate> late = lateDeadline(a.id(), today);
+            if (held.isPresent()) {
+                checks.add(new Check("Late check-in: arrives on " + DAY.format(held.get()), false,
+                        "The door code and the check-in inventory open on that day. If the student is here already,"
+                                + " press Student arrived."));
+            } else if (late.isPresent()) {
+                checks.add(new Check("Late check-in approved until " + DAY.format(late.get()), true));
+            } else if (lateRecord != null && "PENDING".equals(lateRecord.status())) {
+                checks.add(new Check("Late check-in requested for " + DAY.format(lateRecord.requestedFor())
+                        + " (awaiting Manager approval)", inWindow));
+            } else {
+                checks.add(new Check("Within the check-in window (" + SHORT_DAY.format(term.checkInStart())
+                        + " – " + DAY.format(term.checkInEnd()) + ")", inWindow));
+            }
         }
-        inventoryCheck(a).ifPresent(checks::add);
+        Optional<LocalDate> heldUntil = lateRecord == null || a.checkedInAt() != null ? Optional.empty()
+                : lateRecord.heldUntil(today);
+        inventoryCheck(a).map(c -> heldUntil.isPresent() && !c.passed() && a.codeReleasedAt() == null
+                ? new Check(c.label(), false, "Opens on " + DAY.format(heldUntil.get()) + " (late check-in).")
+                : c).ifPresent(checks::add);
         String status = a.checkedInAt() != null ? "checked-in"
+                : heldUntil.isPresent() ? "late"
                 : checks.stream().allMatch(Check::passed) ? "ready" : "blocked";
         List<String> items = a.checkedInAt() != null ? a.handOverItems()
                 : lookups.list("HAND_OVER_ITEM").stream().map(Lookups.Lookup::label).toList();
@@ -284,7 +466,48 @@ public class CheckInDesk {
                 due.map(d -> new Owes(d.balance(), d.utilityDeposit())).orElse(null), a.checkedInAt(), items,
                 h == null ? null : HandoverCore.code(h.id()), handoverStatus, h == null ? null : h.comparison(),
                 handoverSource, doorCodeAt != null, doorCodeAt, utilFrom,
-                h == null ? null : h.electricity(), h == null ? null : h.water());
+                h == null ? null : h.electricity(), h == null ? null : h.water(),
+                lateRecord == null ? null : lateLabel(lateRecord.status()),
+                lateRecord == null ? null : lateRecord.deadline(),
+                lateRecord == null ? null : lateRecord.requestedFor(),
+                lateRecord == null ? null : lateRecord.reason(), heldUntil.orElse(null));
+    }
+
+    private static String lateLabel(String status) {
+        return switch (status) {
+            case "APPROVED" -> "Approved";
+            case "PENDING" -> "Pending";
+            case "REJECTED" -> "Rejected";
+            default -> status;
+        };
+    }
+
+    private static LateInfo lateRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new LateInfo(rs.getLong("allocation_id"), rs.getString("status"),
+                rs.getObject("requested_for", LocalDate.class), rs.getObject("deadline", LocalDate.class),
+                rs.getString("reason"), rs.getTimestamp("arrived_at") == null ? null : rs.getTimestamp("arrived_at").toInstant());
+    }
+
+    private Optional<LateInfo> lateInfoOf(long allocationId) {
+        return jdbc.sql("""
+                SELECT allocation_id, status, requested_for, deadline, reason, arrived_at
+                FROM asg_late_check_in WHERE allocation_id = :id ORDER BY created_at DESC, id DESC LIMIT 1
+                """).param("id", allocationId).query((rs, i) -> lateRow(rs)).optional();
+    }
+
+    private Map<Long, LateInfo> lateInfos(List<Long> allocationIds) {
+        if (allocationIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, LateInfo> map = new HashMap<>();
+        jdbc.sql("""
+                SELECT DISTINCT ON (allocation_id) allocation_id, status, requested_for, deadline, reason, arrived_at
+                FROM asg_late_check_in
+                WHERE allocation_id IN (:ids)
+                ORDER BY allocation_id, created_at DESC, id DESC
+                """).param("ids", allocationIds)
+                .query((rs, i) -> lateRow(rs)).list().forEach(l -> map.put(l.allocationId(), l));
+        return map;
     }
 
     private Map<Long, HandoverSummary> handovers(List<Long> allocationIds) {

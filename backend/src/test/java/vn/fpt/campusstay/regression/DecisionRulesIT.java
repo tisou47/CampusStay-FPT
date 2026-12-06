@@ -160,7 +160,7 @@ class DecisionRulesIT {
     }
 
     /**
-     * TC-MNT-501: an inspected Room's furniture by condition (a damaged item becomes a Maintenance Request, a missing one
+     * TC-MNT-501: an inspected Room's furniture by condition (a damaged or worn item becomes a Maintenance Request, a missing one
      * takes a spare or becomes one too), what an answer refuses, and the meters: not lower unless the meter was replaced.
      */
     @Test
@@ -186,7 +186,8 @@ class DecisionRulesIT {
         String created = RegressionSupport.body(save(path, staff, answer(furniture.get(0), "\"condition\":\"Damaged\",\"note\":\"Cover broken\"") + ","
                 + answer(furniture.get(1), "\"condition\":\"Worn\",\"note\":\"Scratched\""), null).andExpect(status().isOk()));
         List<String> requests = JsonPath.read(created, "$.createdRequests");
-        assertThat(requests).as("the damaged item").hasSize(1);
+        // Worn opens a repair too (user decision 27/11/2026, ADR-40): one request for each item.
+        assertThat(requests).as("the damaged and the worn item").hasSize(2);
         // The same conditions again create nothing twice; a changed one does.
         save(path, staff, answer(furniture.get(0), "\"condition\":\"DAMAGED\"") + ","
                 + answer(furniture.get(1), "\"condition\":\"Missing\",\"restock\":true"), null).andExpect(status().isOk())

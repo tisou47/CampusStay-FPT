@@ -23,6 +23,7 @@ import {
   KeyRound,
   Layers,
   LayoutDashboard,
+  ListOrdered,
   LogIn,
   LogOut,
   Megaphone,
@@ -101,15 +102,7 @@ export const backOffice = {
         title: 'Check-in & Check-out',
         items: [
           { label: 'Check-in', icon: LogIn, to: '/staff/check-in', end: true },
-          {
-            label: 'Check-in inventories',
-            icon: ClipboardList,
-            to: '/staff/check-in/inventories',
-            tabs: [
-              { label: 'Check-in inventories', to: '/staff/check-in/inventories' },
-              { label: 'Final reports', to: '/staff/final-reports' },
-            ],
-          },
+          { label: 'Check-in inventories', icon: ClipboardList, to: '/staff/check-in/inventories' },
           { label: 'Check-out', icon: LogOut, to: '/staff/check-out' },
         ],
       },
@@ -137,7 +130,9 @@ export const backOffice = {
         title: 'Operations',
         items: [
           { label: 'Maintenance', icon: Wrench, to: '/staff/maintenance' },
+          { label: 'Maintenance levels', icon: ListOrdered, to: '/staff/maintenance-levels' },
           { label: 'Inspections', icon: ClipboardCheck, to: '/staff/inspections' },
+          { label: 'Final reports', icon: ScrollText, to: '/staff/final-reports' },
           { label: 'Meter readings', icon: Gauge, to: '/staff/meter-readings' },
           {
             label: 'Family Days',
@@ -217,7 +212,9 @@ export const backOffice = {
         title: 'Operations',
         items: [
           { label: 'Maintenance', icon: Wrench, to: '/manager/maintenance' },
+          { label: 'Maintenance levels', icon: ListOrdered, to: '/manager/maintenance-levels' },
           { label: 'Inspection schedules', icon: ClipboardCheck, to: '/manager/inspections' },
+          { label: 'Final reports', icon: ScrollText, to: '/manager/final-reports' },
           { label: 'Check-in inventories', icon: ClipboardList, to: '/manager/check-in/inventories' },
           {
             label: 'Family Days',
@@ -315,6 +312,7 @@ export const backOffice = {
           { label: 'Roommate matching', icon: Users, to: '/admin/matching' },
           { label: 'Refunds, penalties and terminations', icon: Scale, to: '/admin/refunds' },
           { label: 'Inspection checklists', icon: ClipboardCheck, to: '/admin/inspection-checklists' },
+          { label: 'Maintenance levels', icon: ListOrdered, to: '/admin/maintenance-levels' },
         ],
       },
       {

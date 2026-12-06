@@ -127,7 +127,7 @@ function Room({ data }) {
             <div className="flex flex-col gap-3">
               <DoorCodeCard />
               <BalanceCard balance={balance} />
-              {!checkIn?.checkedInAt && !resident && <LateCheckInCard />}
+              <LateCheckInCard />
               <RoomQuickLinksCard rulesUrl={data.rulesUrl} />
             </div>
           </div>

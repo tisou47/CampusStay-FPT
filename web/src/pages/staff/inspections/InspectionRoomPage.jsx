@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, CheckCheck, ClipboardCheck, FileText, Info, RotateCcw, Save, Zap } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
 import { useScopeQuery } from '@/app/session'
 import { useToast } from '@/app/toast'
 import { Button } from '@/components/ui/Button'
-import { Checkbox } from '@/components/ui/Choice'
 import { DetailFacts } from '@/components/ui/DetailFacts'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { ErrorState, LoadingState } from '@/components/ui/States'
@@ -14,10 +13,10 @@ import { Table, TBody, THead, Td, Th, Tr } from '@/components/ui/Table'
 import { Tag } from '@/components/ui/Tag'
 import { cx } from '@/lib/cx'
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format'
-import { parseReading } from '@/lib/numbers'
 import { conditionName, conditionOptions, conditionTone } from '@/lib/furniture'
 import { t, tr } from '@/i18n'
 import { printRoom, roomItems } from './inspectionPrint'
+import { SparePicker, SpareTags, canTakeSpare } from './SparePicker'
 
 const resultTone = { Pass: 'success', Fail: 'error', 'Not checked': 'neutral' }
 const statusTone = { 'In progress': 'info', Done: 'success', 'To do': 'neutral', 'Not reachable': 'warning' }
@@ -38,8 +37,8 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
       return [
         it.id,
         saved
-          ? { ...saved, note: saved.note ?? '', condition: saved.condition ?? null, restock: false }
-          : { result: 'Not checked', note: '', condition: null, restock: false },
+          ? { ...saved, note: saved.note ?? '', condition: saved.condition ?? null, restock: false, spareId: null }
+          : { result: 'Not checked', note: '', condition: null, restock: false, spareId: null },
       ]
     }),
   )
@@ -67,15 +66,18 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
   const mine = Boolean(run.mine)
   const assignee = run.assigneeName ?? run.inspectorName
   const done = sent || !mine || room.status === 'Done'
-  const failed = Object.values(results).filter((r) => r.result === 'Fail').length
+  const failed = Object.values(results).filter(
+    (r) => r.result === 'Fail' || r.condition === 'Worn' || r.condition === 'Damaged' || r.condition === 'Missing',
+  ).length
   const untouched = Object.values(results).every((r) => r.result === 'Not checked') && meters.electricity === '' && meters.water === ''
   const metersMissing = room.metersNeeded && (meters.electricity === '' || meters.water === '')
 
   const meterError = (key, unit) => {
     const raw = String(meters[key] ?? '').trim()
     if (raw === '') return t('Enter the reading ({unit}).', { unit })
-    const value = parseReading(raw)
-    if (Number.isNaN(value)) return Number(raw) < 0 ? t('The reading cannot be negative.') : t('Enter a valid number.')
+    const value = Number(raw)
+    if (!Number.isFinite(value)) return t('Enter a valid number.')
+    if (value < 0) return t('The reading cannot be negative.')
     const last = room.previousMeters?.[key]
     if (!meters.replaced && last != null && value < Number(last)) {
       return t('Lower than the last reading ({value} {unit}). Read the meter again.', { value: formatNumber(last), unit })
@@ -108,8 +110,9 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
     setResults((rs) => {
       const next = { ...rs }
       for (const it of items) {
+        if (it.replacedBy) continue // already went to the store: its answer stays
         next[it.id] = it.furniture
-          ? { ...next[it.id], condition: 'Good', result: 'Pass', restock: false }
+          ? { ...next[it.id], condition: 'Good', result: 'Pass', restock: false, spareId: null }
           : { ...next[it.id], result: 'Pass' }
       }
       return next
@@ -122,12 +125,18 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
         results: items.map((it) => {
           const r = results[it.id]
           return it.furniture && r.condition
-            ? { itemId: it.id, condition: r.condition, note: r.note || undefined, restock: r.condition === 'Missing' ? r.restock : undefined }
+            ? {
+                itemId: it.id,
+                condition: r.condition,
+                note: r.note || undefined,
+                restock: canTakeSpare(r.condition) && !it.replacedBy ? r.restock : undefined,
+                spareId: canTakeSpare(r.condition) && r.restock && r.spareId ? r.spareId : undefined,
+              }
             : { itemId: it.id, result: r.result, note: r.note || undefined }
         }),
         meters:
           meters.electricity !== '' || meters.water !== ''
-            ? { electricity: parseReading(meters.electricity), water: parseReading(meters.water), replaced: meters.replaced }
+            ? { electricity: Number(meters.electricity), water: Number(meters.water), replaced: meters.replaced }
             : undefined,
       }),
     {
@@ -168,8 +177,8 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
   return (
     <div className="flex flex-col gap-5 pb-8">
       {/* Sticky Header Segment Bar */}
-      <div className="sticky top-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface/95 px-3 py-2 backdrop-blur-xs">
-        <Button size="sm" icon={ArrowLeft} onClick={() => navigate('/staff/inspections')}>
+      <div className="sticky -top-6 z-20 -mx-1 flex flex-wrap items-center justify-between gap-3 rounded-b-lg border border-line bg-surface px-3 py-2.5 shadow-xs">
+        <Button size="sm" icon={ArrowLeft} onClick={() => (new URLSearchParams(window.location.search).get('from') ? navigate(-1) : navigate('/staff/inspections'))}>
           {t('Back to rooms')}
         </Button>
 
@@ -235,7 +244,21 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
               <Tag tone={statusTone[room.status] ?? 'neutral'}>{room.status}</Tag>
               {room.createdRequests?.length > 0 && (
                 <Tag tone="warning">
-                  {t('Maintenance requests: {ids}', { ids: room.createdRequests.join(', ') })}
+                  <span className="inline-flex flex-wrap items-center gap-1">
+                    <span>{t('Maintenance requests: {ids}', { ids: '' })}</span>
+                    {room.createdRequests.map((code, idx) => (
+                      <span key={code}>
+                        {mine ? (
+                          <Link to={`/staff/maintenance/${code}`} className="font-mono font-semibold underline hover:text-fg">
+                            {code}
+                          </Link>
+                        ) : (
+                          <span className="font-mono font-semibold">{code}</span>
+                        )}
+                        {idx < room.createdRequests.length - 1 ? ',' : ''}
+                      </span>
+                    ))}
+                  </span>
                 </Tag>
               )}
             </div>
@@ -267,6 +290,21 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
               { label: 'Checked', value: `${checkedCount}/${items.length}` },
             ]}
           />
+          {room.photos?.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t border-line pt-4">
+              {room.photos.map((p, idx) => (
+                <a
+                  key={p.id ?? idx}
+                  href={p.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block size-16 overflow-hidden rounded-md border border-line bg-subtle hover:border-primary"
+                >
+                  <img src={p.url} alt={p.name ?? `${room.room} #${idx + 1}`} className="size-full object-cover" />
+                </a>
+              ))}
+            </div>
+          )}
         </section>
       </div>
 
@@ -296,14 +334,16 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
               helper={
                 room.previousMeters
                   ? t('Previous reading: {value} kWh (recorded {date})', {
-                      value: formatNumber(room.previousMeters.electricity),
-                      date: formatDate(room.previousMeters.date),
-                    })
+                    value: formatNumber(room.previousMeters.electricity),
+                    date: formatDate(room.previousMeters.date),
+                  })
                   : undefined
               }
             >
               <Input
-                inputMode="decimal"
+                type="number"
+                min="0"
+                step="0.1"
                 disabled={done}
                 invalid={!done && touched.electricity && Boolean(electricityError)}
                 value={meters.electricity}
@@ -323,14 +363,16 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
               helper={
                 room.previousMeters
                   ? t('Previous reading: {value} m³ (recorded {date})', {
-                      value: formatNumber(room.previousMeters.water),
-                      date: formatDate(room.previousMeters.date),
-                    })
+                    value: formatNumber(room.previousMeters.water),
+                    date: formatDate(room.previousMeters.date),
+                  })
                   : undefined
               }
             >
               <Input
-                inputMode="decimal"
+                type="number"
+                min="0"
+                step="0.1"
                 disabled={done}
                 invalid={!done && touched.water && Boolean(waterError)}
                 value={meters.water}
@@ -399,6 +441,11 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
                         {item.assetCode && (
                           <span className="font-mono text-xs text-fg-tertiary">{item.assetCode}</span>
                         )}
+                        {(item.replacedBy || item.replaces) && (
+                          <span className="mt-1">
+                            <SpareTags item={item} />
+                          </span>
+                        )}
                       </div>
                     ) : (
                       <span className="text-sm font-medium text-fg">{item.label}</span>
@@ -406,10 +453,15 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
                   </Td>
                   <Td>
                     {item.furniture ? (
-                      done ? (
-                        <Tag tone={conditionTone[r.condition] ?? resultTone[r.result] ?? 'neutral'}>
-                          {r.condition ? conditionName(r.condition, run.conditionLevels) : r.result}
-                        </Tag>
+                      done || item.replacedBy ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Tag tone={conditionTone[r.condition] ?? resultTone[r.result] ?? 'neutral'}>
+                            {r.condition ? conditionName(r.condition, run.conditionLevels) : r.result}
+                          </Tag>
+                          {r.repairedAt && (
+                            <Tag tone="success">Đã bảo trì</Tag>
+                          )}
+                        </div>
                       ) : (
                         <div className="flex flex-col gap-1.5">
                           <Select
@@ -426,17 +478,24 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
                               </option>
                             ))}
                           </Select>
-                          {r.condition === 'Missing' && (
-                            <Checkbox
-                              label="Take a spare from the Block store"
-                              checked={!!r.restock}
-                              onChange={(e) => setResults((rs) => ({ ...rs, [item.id]: { ...rs[item.id], restock: e.target.checked } }))}
+                          {canTakeSpare(r.condition) && (
+                            <SparePicker
+                              run={run}
+                              room={room}
+                              item={item}
+                              value={r}
+                              onChange={(patch) => setResults((rs) => ({ ...rs, [item.id]: { ...rs[item.id], ...patch } }))}
                             />
                           )}
                         </div>
                       )
                     ) : done ? (
-                      <Tag tone={resultTone[r.result] ?? 'neutral'}>{r.result}</Tag>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Tag tone={resultTone[r.result] ?? 'neutral'}>{r.result}</Tag>
+                        {r.repairedAt && (
+                          <Tag tone="success">Đã bảo trì</Tag>
+                        )}
+                      </div>
                     ) : (
                       <div className="flex flex-wrap gap-2">
                         {[
@@ -463,7 +522,22 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
                   </Td>
                   <Td>
                     {done ? (
-                      <span className="text-sm text-fg">{r.note || '—'}</span>
+                      <div className="flex flex-col gap-0.5">
+                        {(() => {
+                          const cleaned = r.note
+                            ? String(tr(r.note))
+                                .replace(/<[^>]*>/g, '')
+                                .replace(r.repairedAt ? /\s*·\s*(?:Đã sửa xong|Repaired):\s*MR-\d+/gi : /$^/, '')
+                                .trim()
+                            : ''
+                          return <span className="text-sm text-fg">{cleaned || '—'}</span>
+                        })()}
+                        {r.repairedAt && (
+                          <span className="text-xs text-success-fg tabular">
+                            {`Cập nhật bảo trì (${r.requestCode ?? 'Đã xử lý'}): ${formatDateTime(r.repairedAt)}`}
+                          </span>
+                        )}
+                      </div>
                     ) : (
                       <Input
                         size="sm"
@@ -480,8 +554,8 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
           </TBody>
         </Table>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-          <div className="text-xs text-fg-secondary">
+        {(sent || !mine || saveHint) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-xs text-fg-secondary">
             {sent ? (
               <span className="font-medium text-fg">{t('This run was sent: read the Rooms, print a Room’s report or export the run.')}</span>
             ) : !mine ? (
@@ -494,20 +568,7 @@ function RoomInspectionForm({ run, room, nextTodoRoom }) {
               saveHint && <span className="font-medium text-warning-fg">{saveHint}</span>
             )}
           </div>
-          {!done && (
-            <Button
-              variant="primary"
-              icon={Save}
-              onClick={() => {
-                setTouched({ electricity: true, water: true })
-                if (canSave) save.run()
-              }}
-              disabled={!canSave || save.pending}
-            >
-              {metersMissing ? t('Save (meters still needed)') : t('Save room')}
-            </Button>
-          )}
-        </div>
+        )}
       </section>
     </div>
   )

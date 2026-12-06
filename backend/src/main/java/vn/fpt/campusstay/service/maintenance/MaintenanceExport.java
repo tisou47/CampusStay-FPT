@@ -34,7 +34,7 @@ class MaintenanceExport implements ReportExport {
         currentUser.require(Permission.PROCESS_MAINTENANCE);
         MaintenanceDeskService.QueuePage page = desk.queue(new MaintenanceDeskService.Filter(
                 ReportExport.longFilter(f, "termId"), f.get("block"), f.get("q"), f.get("status"), f.get("priority"),
-                f.get("category"), f.get("assigneeId")), ALL);
+                f.get("category"), f.get("assigneeId"), f.get("sort")), ALL);
         return new Table("maintenance-requests", List.of("Request", "Room", "Title", "Category", "Priority",
                 "Reported at", "Assignee", "Status"),
                 page.items().stream().map(i -> Arrays.<Object>asList(i.id(), i.room(), i.title(), i.category(), i.priority(),

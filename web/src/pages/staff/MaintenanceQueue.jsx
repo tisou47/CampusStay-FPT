@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
-import { ArrowLeft, Download, Wrench } from 'lucide-react'
+import { ArrowLeft, ArrowUpDown, Download, ListOrdered, Wrench } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
 import { useScopeQuery } from '@/app/session'
@@ -17,6 +17,7 @@ import { cx } from '@/lib/cx'
 import { formatDateTime } from '@/lib/format'
 import { useRoleBase } from '@/lib/useRoleBase'
 import { OverdueRequests } from '@/pages/manager/Escalations'
+import { priorityVariant, useMaintenanceLevels } from '@/lib/maintenanceLevels'
 import { t, tr } from '@/i18n'
 
 // SCR-MNT-10 Maintenance Queue (Figma 42:2251). Shared with the Manager portal, where it also holds the overdue
@@ -27,25 +28,29 @@ import { t, tr } from '@/i18n'
 //   summary: { open, urgent, urgentUnassigned, unassigned, oldestUnassignedAt, resolvedThisWeek, waitingConfirmation } }
 // GET /maintenance-requests/options → { categories, priorities, staff: [{ id, name }] }
 
-const statusFilters = [
-  { value: '', label: 'All' },
-  ...['Submitted', 'Assigned', 'In progress', 'Resolved', 'Closed'].map((s) => ({ value: s, label: s })),
-]
-
 /** The list each tab shows: its status and assignee filters. */
 const tabFilters = {
-  open: { status: 'open' },
   unassigned: { status: 'Submitted', assigneeId: 'none' },
+  assigned: { status: 'Assigned' },
+  in_progress: { status: 'In progress' },
+  resolved: { status: 'Resolved' },
+  closed: { status: 'Closed' },
 }
 
 export default function MaintenanceQueue() {
+  useMaintenanceLevels()
   const atManager = useRoleBase() === '/manager'
   const navigate = useNavigate()
   const location = useLocation()
   const base = useRoleBase()
   const [params, setParams] = useSearchParams()
   // Opened from a room of Rooms and beds (?from=inventory&back=…): a way back to that floor, room, filters and search.
-  const back = params.get('from') === 'inventory' && params.get('back')?.startsWith('/') ? params.get('back') : null
+  const back =
+    params.get('from') === 'inventory' && params.get('back')?.startsWith('/')
+      ? params.get('back')
+      : params.get('room')
+        ? `${base}/inventory?room=${encodeURIComponent(params.get('room'))}`
+        : null
   const scope = useScopeQuery()
   const { notifyError } = useToast()
   const options = useQuery(['maintenance-options', 'staff'], ({ signal }) => api.maintenance.options({ for: 'staff' }, { signal }))
@@ -53,14 +58,18 @@ export default function MaintenanceQueue() {
   // A room search (from the room hub) looks at every request of the room; a status link opens the All tab.
   const initialStatus = params.get('status') ?? ''
   const tabParam = params.get('tab')
-  // The page opens on All (a status link keeps its own filter there).
-  const tab = (['overdue', 'unassigned'].includes(tabParam) && !atManager) || !tabParam ? (initialStatus === 'open' ? 'open' : 'all') : tabParam
+  const validTabs = atManager
+    ? ['all', 'unassigned', 'assigned', 'in_progress', 'resolved', 'closed', 'overdue']
+    : ['all', 'assigned', 'in_progress', 'resolved', 'closed']
+  // The page opens on All (legacy ?tab=open or out-of-role tabs fall back cleanly to All).
+  const tab = validTabs.includes(tabParam) ? tabParam : 'all'
   const [q, setQ] = useState(params.get('room') ?? '')
   const [search, setSearch] = useState(params.get('room') ?? '')
-  const [status, setStatus] = useState(initialStatus === 'open' ? '' : initialStatus)
+  const [status] = useState(initialStatus === 'open' ? '' : initialStatus)
   const [priority, setPriority] = useState('')
   const [category, setCategory] = useState('')
   const [assigneeId, setAssigneeId] = useState('')
+  const [sort, setSort] = useState('newest')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
@@ -73,10 +82,18 @@ export default function MaintenanceQueue() {
   }, [q])
 
   const shown = tabFilters[tab] ?? { status, assigneeId }
-  const filters = { ...scope, q: search, priority, category, status: shown.status ?? '', assigneeId: shown.assigneeId ?? assigneeId, page, pageSize }
-  const query = useQuery(['maintenance', filters], ({ signal }) => api.maintenance.list(filters, { signal }))
+  const filters = { ...scope, q: search, priority, category, status: shown.status ?? '', assigneeId: shown.assigneeId ?? assigneeId, sort }
+  const query = useQuery(['maintenance', filters, page, pageSize], ({ signal }) => api.maintenance.list({ ...filters, page, pageSize }, { signal }))
   const overdue = useQuery(['escalations', scope], ({ signal }) => api.escalations.list(scope, { signal }), { enabled: atManager })
-  const items = query.data?.items ?? []
+  const statusRank = (st) => (st === 'Resolved' ? 1 : st === 'Closed' ? 2 : 0)
+  const items = [...(query.data?.items ?? [])].sort((a, b) => {
+    const rankDiff = statusRank(a.status) - statusRank(b.status)
+    if (rankDiff !== 0) return rankDiff
+    const timeDiff = (Date.parse(b.reportedAt ?? '') || 0) - (Date.parse(a.reportedAt ?? '') || 0)
+    if (timeDiff !== 0) return sort === 'oldest' ? -timeDiff : timeDiff
+    const idDiff = String(b.id ?? '').localeCompare(String(a.id ?? ''), undefined, { numeric: true })
+    return sort === 'oldest' ? -idDiff : idDiff
+  })
   const s = query.data?.summary
   const overdueOpen = (overdue.data?.items ?? []).filter((e) => !e.handled).length
   const exporting = useMutation(() => api.exports.download('maintenance', { ...filters, page: undefined, pageSize: undefined }, 'maintenance-requests.csv'), { onError: (e) => notifyError(e, 'Export failed') })
@@ -93,11 +110,15 @@ export default function MaintenanceQueue() {
     setPage(1)
   }
 
+  const totalAll = s?.assigned != null ? (s.open ?? 0) + (s.waitingConfirmation ?? 0) + (s.closed ?? 0) : undefined
   const tabs = [
-    { key: 'all', label: 'All' },
-    { key: 'open', label: 'Open', count: s?.open },
+    { key: 'all', label: 'All', count: totalAll },
     // Staff see only the requests assigned to them: no Unassigned tab and no Assignee column.
     ...(atManager ? [{ key: 'unassigned', label: 'Unassigned', count: s?.unassigned }] : []),
+    { key: 'assigned', label: 'Assigned', count: s?.assigned },
+    { key: 'in_progress', label: 'In progress', count: s?.inProgress },
+    { key: 'resolved', label: 'Resolved', count: s?.waitingConfirmation },
+    { key: 'closed', label: 'Closed', count: s?.closed },
     ...(atManager ? [{ key: 'overdue', label: 'Overdue', count: overdue.data ? overdueOpen : undefined }] : []),
   ]
 
@@ -113,13 +134,19 @@ export default function MaintenanceQueue() {
       )}
       <PageHeader
         title="Maintenance"
-        description={atManager ? undefined : 'Students set urgency; staff set the final priority.'}
+        description="Every request takes its priority from the maintenance levels Admin configures."
         actions={
-          tab !== 'overdue' && (
-            <Button icon={Download} onClick={() => exporting.run()} disabled={exporting.pending}>
-              Export
+          <>
+            {/* Admin › Maintenance levels, read-only: priorities, severities, rules and condition signs. */}
+            <Button icon={ListOrdered} to={`${base}/maintenance-levels`}>
+              Maintenance levels
             </Button>
-          )
+            {tab !== 'overdue' && (
+              <Button icon={Download} onClick={() => exporting.run()} disabled={exporting.pending}>
+                Export
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -140,7 +167,16 @@ export default function MaintenanceQueue() {
           <div className="flex shrink-0 flex-wrap items-center gap-3">
             <SearchInput wrapperClassName="min-w-64 flex-1" aria-label={t('Search')} placeholder="Search ID or room" value={q} onChange={(e) => setQ(e.target.value)} />
             <div className="flex flex-wrap items-center gap-3">
-              {tab === 'all' && <FilterSelect label="Status" value={status} onChange={pick(setStatus)} options={statusFilters} />}
+              <FilterSelect
+                icon={ArrowUpDown}
+                label="Sort"
+                value={sort}
+                onChange={pick(setSort)}
+                options={[
+                  { value: 'newest', label: 'Newest first' },
+                  { value: 'oldest', label: 'Oldest first' },
+                ]}
+              />
               <FilterSelect label="Priority" value={priority} onChange={pick(setPriority)} options={[{ value: '', label: 'All' }, ...(options.data?.priorities ?? []).map((p) => ({ value: p, label: tr(p) }))]} />
               <FilterSelect label="Category" value={category} onChange={pick(setCategory)} options={[{ value: '', label: 'All' }, ...(options.data?.categories ?? []).map((c) => ({ value: c, label: tr(c) }))]} />
               {/* Who is in charge is the Managers' filter: Staff do not filter the queue by assignee. */}
@@ -178,7 +214,7 @@ export default function MaintenanceQueue() {
                   <Td className="font-medium whitespace-nowrap">{r.room}</Td>
                   <Td className="whitespace-nowrap">{tr(r.category)}</Td>
                   <Td>
-                    <StatusTag status={r.priority} />
+                    <StatusTag status={r.priority} tone={priorityVariant(r.priority)} />
                   </Td>
                   <Td className="whitespace-nowrap text-fg-secondary tabular">{formatDateTime(r.reportedAt)}</Td>
                   {atManager && <Td className={cx('max-w-0 truncate', !r.assignee && 'text-fg-tertiary')}>{r.assignee?.name ?? t('Unassigned')}</Td>}

@@ -201,11 +201,13 @@ function Form({ data }) {
   const [answers, setAnswers] = useState(Object.fromEntries(data.items.map((i) => [i.itemId, { condition: i.condition ?? '', note: i.note ?? '' }])))
   const [electricity, setElectricity] = useState(data.electricity ?? '')
   const [water, setWater] = useState(data.water ?? '')
-  const readingsBad = Number.isNaN(parseReading(electricity)) || Number.isNaN(parseReading(water))
+  // Past the late check-in timeline the meters are the dormitory's: the student records the furniture only.
+  const metersRequired = data.metersRequired !== false
+  const readingsBad = metersRequired && (Number.isNaN(parseReading(electricity)) || Number.isNaN(parseReading(water)))
   const body = () => ({
     items: Object.entries(answers).filter(([, a]) => a.condition).map(([itemId, a]) => ({ itemId, condition: a.condition, note: a.note || undefined })),
-    electricity: parseReading(electricity) ?? undefined,
-    water: parseReading(water) ?? undefined,
+    electricity: metersRequired ? parseReading(electricity) ?? undefined : undefined,
+    water: metersRequired ? parseReading(water) ?? undefined : undefined,
   })
   const save = useMutation(() => api.handover.save(body()), {
     invalidates: ['handover'],
@@ -223,7 +225,7 @@ function Form({ data }) {
   })
   const answered = Object.values(answers).filter((a) => a.condition).length
   const meters = (electricity !== '' ? 1 : 0) + (water !== '' ? 1 : 0)
-  const complete = answered === data.items.length && meters === 2
+  const complete = answered === data.items.length && (!metersRequired || meters === 2)
   const pick = (itemId, condition) => setAnswers((s) => ({ ...s, [itemId]: { ...s[itemId], condition } }))
   const levels = data?.conditionLevels
 
@@ -290,6 +292,12 @@ function Form({ data }) {
 
       {/* The right column scrolls inside itself when the window is short, so the buttons are always reachable. */}
       <div className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto">
+        {!metersRequired && (
+          <Card className="shrink-0">
+            <p className="text-sm text-fg-secondary">{t('You check in late: record the furniture only. You do not enter the electricity and water meters.')}</p>
+          </Card>
+        )}
+        {metersRequired && (
         <Card className="flex shrink-0 flex-col gap-3">
           <GroupHeader icon={Gauge} title={t('Meters of the Room')} done={meters} total={2} />
           <div className="grid grid-cols-2 gap-3 px-1">
@@ -307,13 +315,14 @@ function Form({ data }) {
             </div>
           )}
         </Card>
+        )}
 
         <Card className="flex shrink-0 flex-col gap-3">
           <h3 className="text-base font-semibold text-fg">{t('Your progress')}</h3>
           <div className="flex flex-col gap-2">
             {[
               [t('Furniture'), answered, data.items.length],
-              [t('Meters'), meters, 2],
+              ...(metersRequired ? [[t('Meters'), meters, 2]] : []),
             ].map(([label, done, total]) => (
               <div key={label} className="flex items-center gap-3 text-sm">
                 <span className="w-20 shrink-0 text-fg-secondary">{label}</span>
@@ -325,7 +334,7 @@ function Form({ data }) {
             ))}
           </div>
           <p className={cx('text-sm', complete ? 'text-success-fg' : 'text-fg-tertiary')}>
-            {complete ? t('Everything is filled in: you can submit.') : t('Fill it in at the Room: a large difference with the Room’s record brings Staff to check it with you.')}
+            {complete ? t('Everything is filled in: you can submit.') : t('Fill it in at the Room, then submit. Staff will process your inventory.')}
           </p>
           <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
             <Button onClick={() => save.run()} disabled={save.pending || readingsBad}>
@@ -404,33 +413,54 @@ function Summary({ data }) {
               <h2 className="text-h3 font-semibold text-fg">{t('Furniture · Room {room}', { room: data.room })}</h2>
               <p className="text-sm text-fg-tertiary">{visited ? t('What you recorded, and what was checked with Staff.') : t('What you recorded.')}</p>
             </div>
-            {visited && (
               <span className="flex shrink-0 gap-2 text-sm text-fg-tertiary">
                 <span className="w-32 text-center">{t('You recorded')}</span>
-                <span className="w-32 text-center">{t('Checked with Staff')}</span>
+                {visited && <span className="w-32 text-center">{t('Checked with Staff')}</span>}
+                <span className="w-40 text-center">Bảo trì</span>
               </span>
-            )}
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
             {groupsOf(data.items, data.bed).map((g) => (
               <section key={g.key} className="flex flex-col">
                 <GroupHeader icon={g.icon} title={g.title} />
                 <ul className="flex flex-col divide-y divide-line px-1">
-                  {g.items.map((i) => (
-                    <li key={i.itemId} className="flex flex-col gap-1 px-2 py-2">
-                      <div className="flex items-center gap-2">
-                        <span className="min-w-0 flex-1">
-                          <ItemName item={i} />
-                        </span>
-                        <PhotoStrip photos={i.photos} size="sm" />
-                        <span className={cx('flex shrink-0 justify-center', visited && 'w-32')}>{tag(i.condition)}</span>
-                        {visited && <span className="flex w-32 shrink-0 justify-center">{tag(i.staffCondition)}</span>}
-                      </div>
-                      {(i.note || i.staffNote) && (
-                        <p className="text-sm text-fg-secondary">{[i.note && t('Your note: {note}', { note: i.note }), i.staffNote && t('Staff: {note}', { note: i.staffNote })].filter(Boolean).join(' · ')}</p>
-                      )}
-                    </li>
-                  ))}
+                  {g.items.map((i) => {
+                    const initCond = i.staffCondition ?? i.condition
+                    const mCode = i.maintenanceCode
+                    const mRepairedAt = i.maintenanceRepairedAt
+                    const mFixed = Boolean(mRepairedAt) || i.maintenanceStatus === 'Closed'
+                    const mCond = i.maintenanceCondition ?? initCond
+                    return (
+                      <li key={i.itemId} className="flex flex-col gap-1 px-2 py-2">
+                        <div className="flex items-center gap-2">
+                          <span className="min-w-0 flex-1">
+                            <ItemName item={i} />
+                          </span>
+                          <PhotoStrip photos={i.photos} size="sm" />
+                          <span className="flex w-32 shrink-0 justify-center">{tag(i.condition)}</span>
+                          {visited && <span className="flex w-32 shrink-0 justify-center">{tag(i.staffCondition)}</span>}
+                          <span className="flex w-40 shrink-0 flex-col items-center justify-center gap-0.5">
+                            {mCode ? (
+                              <>
+                                {tag(mCond)}
+                                <span className="text-[11px] font-medium text-fg-secondary">
+                                  {mFixed ? `Đã bảo trì · ${mCode}` : `${tr(i.maintenanceStatus)} · ${mCode}`}
+                                </span>
+                                {mRepairedAt && (
+                                  <span className="text-[10px] text-fg-tertiary tabular">{formatDateTime(mRepairedAt)}</span>
+                                )}
+                              </>
+                            ) : (
+                              tag(initCond)
+                            )}
+                          </span>
+                        </div>
+                        {(i.note || i.staffNote) && (
+                          <p className="text-sm text-fg-secondary">{[i.note && t('Your note: {note}', { note: i.note }), i.staffNote && t('Staff: {note}', { note: i.staffNote })].filter(Boolean).join(' · ')}</p>
+                        )}
+                      </li>
+                    )
+                  })}
                 </ul>
               </section>
             ))}
@@ -469,6 +499,7 @@ function Summary({ data }) {
                 </div>
               ))}
             </div>
+            {data.metersRequired !== false && (
             <div className="grid grid-cols-2 gap-2">
               <div className="flex flex-col rounded-lg bg-subtle/60 px-3 py-2">
                 <span className="flex items-center gap-1 text-sm text-fg-secondary">
@@ -483,6 +514,7 @@ function Summary({ data }) {
                 <span className="text-base font-semibold text-fg tabular">{(visited ? data.staffWater : null) ?? data.water ?? '—'} m³</span>
               </div>
             </div>
+            )}
             {data.meterPhotos?.length > 0 && (
               <div className="flex flex-col gap-1.5">
                 <span className="text-sm text-fg-secondary">{t('Photos of the meters')}</span>
@@ -612,6 +644,8 @@ function InventoryReport({ data, visited }) {
         </tbody>
       </table>
 
+      {data.metersRequired !== false && (
+      <>
       <h2 className="mt-5 mb-2 text-[13px] font-bold">{t('2. Meters of the Room')}</h2>
       <table className="w-full border-collapse">
         <thead>
@@ -634,6 +668,8 @@ function InventoryReport({ data, visited }) {
           </tr>
         </tbody>
       </table>
+      </>
+      )}
 
       {(data.studentComment || data.lateNote) && (
         <>
@@ -804,12 +840,12 @@ export default function CheckInInventory() {
             ) : d.status === 'Waiting' || d.status === 'Ready' ? (
               <>
                 {/* Owner decision 25/11/2026: the code is released when check-in opens, before any inventory. */}
-                <DoorCodeCard />
+                <DoorCodeCard compact />
                 <Start data={d} />
               </>
             ) : d.status === 'Draft' ? (
               <>
-                <DoorCodeCard />
+                <DoorCodeCard compact />
                 <Form key={d.id} data={d} />
               </>
             ) : (

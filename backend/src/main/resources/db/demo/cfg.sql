@@ -29,7 +29,7 @@ INSERT INTO cfg_term (code, name, status, stay_start, stay_end, registration_ope
 SELECT t.x_code, t.x_name, 'PUBLISHED', t.x_start, t.x_end, t.x_reg_open, t.x_reg_close, t.x_results, 48,
        f.deposit_hours, t.x_balance_due, t.x_ci_start, t.x_ci_end, t.x_out_by, t.x_m1, t.x_m1, t.x_m2, t.x_m3,
        t.x_m4, t.x_m5, t.x_m6, t.x_m7, t.x_r2_close, t.x_r2_results,
-       CASE WHEN t.stage <> 'A' THEN t.x_results END, CASE WHEN t.stage IN ('C', 'D') THEN t.x_r2_results END,
+       CASE WHEN t.stage <> 'A' THEN t.x_results END, CASE WHEN t.stage = 'C' THEN t.x_r2_results END,
        10, f.deposit_percent,
        coalesce((SELECT estimate_monthly * months_held FROM cfg_utility_policy LIMIT 1), 600000),
        (SELECT max(id) FROM cfg_matching_snapshot),

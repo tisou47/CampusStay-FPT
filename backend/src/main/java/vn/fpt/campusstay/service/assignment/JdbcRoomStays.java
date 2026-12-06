@@ -51,14 +51,15 @@ class JdbcRoomStays implements RoomStays {
             return List.of();
         }
         return jdbc.sql("""
-                SELECT id, student_id, term_id, bed_id, greatest(counted, allocated_at) AS since, ended_at, end_reason
+                SELECT id, student_id, term_id, bed_id,
+                       coalesce(utility_from, greatest(counted, allocated_at)) AS since, ended_at, end_reason
                 FROM (SELECT a.*, coalesce(a.utility_from, CASE WHEN a.handover_needed THEN NULL ELSE a.resident_at END)
                              AS counted
                       FROM asg_allocation a WHERE a.bed_id IN (:beds)) a
                 -- A resident who files a check-in inventory pays Utility from its meter reading (utility_from).
                 WHERE counted IS NOT NULL
                   AND (:ended AND end_reason = 'NO_CHECK_OUT' AND ended_at >= :from AND ended_at < :to
-                       OR NOT :ended AND greatest(counted, allocated_at) < :to
+                       OR NOT :ended AND coalesce(utility_from, greatest(counted, allocated_at)) < :to
                           AND (ended_at IS NULL OR ended_at > :from))
                 ORDER BY since, id
                 """)

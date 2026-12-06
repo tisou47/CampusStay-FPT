@@ -45,7 +45,7 @@ public class InspectionPhotos {
     public Photo addPhoto(String id, String roomCode, String itemId, String fileName, byte[] bytes) {
         AuthenticatedUser me = currentUser.require(Permission.PROCESS_MAINTENANCE);
         Run run = store.run(id, true);
-        InspectionRunStore.open(run);
+        store.open(run);
         RoomRow room = store.room(run, roomCode);
         String key = null;
         if (itemId != null && !itemId.isBlank()) {
@@ -82,7 +82,7 @@ public class InspectionPhotos {
     public void removePhoto(String id, String roomCode, String photoId) {
         currentUser.require(Permission.PROCESS_MAINTENANCE);
         Run run = store.run(id, true);
-        InspectionRunStore.open(run);
+        store.open(run);
         RoomRow room = store.room(run, roomCode);
         long photo = InspectionScheduleService.parse(photoId)
                 .orElseThrow(() -> ApiException.notFound("This photo does not exist."));

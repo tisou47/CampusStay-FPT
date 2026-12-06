@@ -72,15 +72,16 @@ public class LateCheckInService {
 
     /** The student's late check-in on My Room. */
     public record MyRequest(String id, String status, LocalDate requestedFor, LocalDate deadline, String reason,
-            String decisionReason, Instant createdAt, String source) {
+            String decisionReason, Instant createdAt, String source, Evidence evidence) {
     }
 
     /**
-     * @param canRequest the student may ask now (a Bed not checked in, no late check-in yet this Term, before the
+     * @param canRequest the student may ask now (a Bed not checked in and not lived in yet, no late check-in yet this Term, before the
      *                   arrival deadline when the Balance is paid)
      * @param latestDay  the latest day that may be asked for (the check-in end + the longest late check-in)
      */
-    public record Mine(MyRequest request, boolean canRequest, LocalDate checkInEnd, LocalDate latestDay) {
+    public record Mine(MyRequest request, boolean canRequest, LocalDate checkInStart, LocalDate checkInEnd,
+            LocalDate latestDay) {
     }
 
     public record OnlineCommand(String reason, String requestedFor, String evidenceName, byte[] evidence) {
@@ -114,11 +115,13 @@ public class LateCheckInService {
     private final ApplicationEventPublisher events;
     private final AuditLog audit;
     private final Parameters parameters;
+    private final DoorCodeRelease doorCodeRelease;
     private final Clock clock;
 
     public LateCheckInService(JdbcClient jdbc, CurrentUser currentUser, BlockScope blockScope, TermCatalog terms,
             Inventory inventory, UserDirectory users, Billing billing, FileStore files, FileLinks links,
-            ApplicationEventPublisher events, AuditLog audit, Parameters parameters, Clock clock) {
+            ApplicationEventPublisher events, AuditLog audit, Parameters parameters, DoorCodeRelease doorCodeRelease,
+            Clock clock) {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.blockScope = blockScope;
@@ -131,6 +134,7 @@ public class LateCheckInService {
         this.events = events;
         this.audit = audit;
         this.parameters = parameters;
+        this.doorCodeRelease = doorCodeRelease;
         this.clock = clock;
     }
 
@@ -152,7 +156,9 @@ public class LateCheckInService {
                 .orElseThrow(() -> ApiException.notFound("This student has no Bed waiting for check-in."));
         Inventory.BedSlot bed = inventory.beds(List.of(alloc.bedId())).get(alloc.bedId());
         blockScope.check(bed.buildingId());
+        Instant now = Instant.now(clock);
         LocalDate today = LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE));
+        TermSummary term = terms.findPublished(alloc.termId()).orElseThrow();
         FieldErrors errors = new FieldErrors();
         String reason = cmd.reason() == null ? "" : cmd.reason().trim();
         errors.check(!reason.isEmpty(), "reason", "Write why the student arrives late.");
@@ -166,13 +172,12 @@ public class LateCheckInService {
         errors.check(requestedFor != null, "requestedFor", "Choose the day the student will arrive.");
         errors.check(requestedFor == null || !requestedFor.isBefore(today), "requestedFor",
                 "Choose today or a later day.");
-        TermSummary term = terms.findPublished(alloc.termId()).orElseThrow();
-        // The same last day as an online request (BE-ASG-13).
+        // The same last day as an online request (BE-ASG-13): the check-in end + late_check_in.max_days, fixed.
         LocalDate latest = latestDay(term);
         errors.check(requestedFor == null || latest == null || !requestedFor.isAfter(latest), "requestedFor",
                 "Choose a day up to " + (latest == null ? "" : DAY.format(latest)) + ".");
         errors.throwIfAny();
-        Instant windowClosed = term.checkInEnd() == null ? Instant.now(clock)
+        Instant windowClosed = term.checkInEnd() == null ? now
                 : term.checkInEnd().plusDays(1).atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant();
         if (jdbc.sql("SELECT count(*) FROM asg_late_check_in WHERE allocation_id = :a").param("a", alloc.id())
                 .query(Long.class).single() > 0) {
@@ -198,6 +203,10 @@ public class LateCheckInService {
         }
     }
 
+    private Evidence evidenceOf(Long fileId) {
+        return fileId == null ? null : files.info(fileId).map(f -> new Evidence(f.name(), links.link(f.id()))).orElse(null);
+    }
+
     // ---------------------------------------------------------------- the student, online
 
     @Transactional(readOnly = true)
@@ -205,7 +214,7 @@ public class LateCheckInService {
         long me = currentUser.require(Role.STUDENT).userId();
         Optional<Waiting> waiting = waiting(me, false);
         if (waiting.isEmpty()) {
-            return new Mine(null, false, null, null);
+            return new Mine(null, false, null, null, null);
         }
         Waiting w = waiting.get();
         MyRequest request = jdbc.sql("""
@@ -214,10 +223,11 @@ public class LateCheckInService {
                 .query((rs, i) -> new MyRequest(String.valueOf(rs.getLong("id")), STATUSES.get(rs.getString("status")),
                         rs.getObject("requested_for", LocalDate.class), rs.getObject("deadline", LocalDate.class),
                         rs.getString("reason"), rs.getString("decision_reason"), instant(rs.getTimestamp("created_at")),
-                        sourceLabel(rs.getString("source"))))
+                        sourceLabel(rs.getString("source")),
+                        evidenceOf(rs.getObject("evidence_file_id", Long.class))))
                 .optional().orElse(null);
-        return new Mine(request, w.checkedInAt() == null && request == null && open(w), w.term().checkInEnd(),
-                latestDay(w.term()));
+        return new Mine(request, w.checkedInAt() == null && request == null && !arrived(w) && open(w), w.term().checkInStart(),
+                w.term().checkInEnd(), latestDay(w.term()));
     }
 
     /** The student asks online, before the arrival deadline, with an evidence file. */
@@ -226,7 +236,7 @@ public class LateCheckInService {
         AuthenticatedUser user = currentUser.require(Role.STUDENT);
         Waiting w = waiting(user.userId(), true)
                 .orElseThrow(() -> ApiException.notFound("You do not hold a Bed waiting for check-in."));
-        if (w.checkedInAt() != null) {
+        if (w.checkedInAt() != null || arrived(w)) {
             throw ApiException.conflict("ALREADY_CHECKED_IN", "You have already checked in.");
         }
         if (!open(w)) {
@@ -280,11 +290,11 @@ public class LateCheckInService {
     private record Waiting(long id, long termId, long bedId, Instant checkedInAt, TermSummary term) {
     }
 
-    /** The student's active Allocation that is not lived in yet, the latest Term first. */
+    /** The student's active Allocation that is not checked in yet, the latest Term first. */
     private Optional<Waiting> waiting(long studentId, boolean lock) {
         return jdbc.sql("""
                 SELECT id, term_id, bed_id, checked_in_at FROM asg_allocation
-                WHERE student_id = :s AND status = 'ACTIVE' AND resident_at IS NULL
+                WHERE student_id = :s AND status = 'ACTIVE' AND checked_in_at IS NULL
                 ORDER BY allocated_at DESC LIMIT 1""" + (lock ? " FOR UPDATE" : ""))
                 .param("s", studentId)
                 .query((rs, i) -> new Object[] { rs.getLong("id"), rs.getLong("term_id"), rs.getLong("bed_id"),
@@ -292,6 +302,15 @@ public class LateCheckInService {
                 .optional()
                 .flatMap(r -> terms.findPublished((Long) r[1]).map(t -> new Waiting((Long) r[0], (Long) r[1],
                         (Long) r[2], (Instant) r[3], t)));
+    }
+
+    /**
+     * The student already lives in the Room (door code released or a desk check-in): nothing to ask for, even while
+     * the check-in inventory is not final yet (user decision 03/12/2026).
+     */
+    private boolean arrived(Waiting w) {
+        return jdbc.sql("SELECT resident_at IS NOT NULL FROM asg_allocation WHERE id = :id").param("id", w.id())
+                .query(Boolean.class).single();
     }
 
     /** A paid student asks before the check-in end; an unpaid one before the Balance deadline (else forfeited). */
@@ -344,8 +363,7 @@ public class LateCheckInService {
             UserDirectory.Student s = students.get(r.studentId());
             Inventory.BedSlot bed = beds.get(r.bedId());
             Billing.CheckInDue due = dues.get(r.allocationId());
-            Evidence evidence = r.evidenceFileId() == null ? null : files.info(r.evidenceFileId())
-                    .map(f -> new Evidence(f.name(), links.link(f.id()))).orElse(null);
+            Evidence evidence = evidenceOf(r.evidenceFileId());
             items.add(new Item(String.valueOf(r.id()), s == null ? null : s.studentCode(), s == null ? null : s.name(),
                     "Room " + bed.roomCode() + " · Bed " + bed.bedLabel(), r.reason(), staff.get(r.receivedBy()),
                     due == null, due == null ? "Paid" : vnd.format(due.balance() + due.utilityDeposit()) + " VND unpaid",
@@ -418,6 +436,14 @@ public class LateCheckInService {
                     WHERE id = :id
                     """).param("day", day).param("by", user.userId()).param("now", Timestamp.from(now))
                     .param("id", t.id()).update();
+            Instant extendedDue = ForfeitService.endOf(day).minusSeconds(1);
+            jdbc.sql("""
+                    UPDATE asg_handover SET due_at = greatest(due_at, :due), version = version + 1
+                    WHERE allocation_id = :allocation AND status = 'DRAFT'
+                    """).param("due", Timestamp.from(extendedDue)).param("allocation", t.allocationId()).update();
+            // Once approved, immediately release the door code and open the check-in inventory if the student has
+            // already paid and check-in has started (no need to wait for the 15-minute cron job).
+            doorCodeRelease.releaseAllocations(List.of(t.allocationId()));
             sentence = "approved until " + DAY.format(day);
         } else if (d.equalsIgnoreCase("rejected")) {
             if (reason == null || reason.isBlank()) {

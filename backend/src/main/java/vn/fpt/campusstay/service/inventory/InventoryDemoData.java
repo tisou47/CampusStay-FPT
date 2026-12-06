@@ -22,8 +22,10 @@ class InventoryDemoData implements DemoData {
 
     private final JdbcTemplate jdbc;
     private final DoorCodeCipher cipher;
+    private final FurnitureBeds beds;
 
-    InventoryDemoData(JdbcTemplate jdbc, DoorCodeCipher cipher) {
+    InventoryDemoData(JdbcTemplate jdbc, DoorCodeCipher cipher, FurnitureBeds beds) {
+        this.beds = beds;
         this.jdbc = jdbc;
         this.cipher = cipher;
     }
@@ -36,9 +38,30 @@ class InventoryDemoData implements DemoData {
     @Override
     public void clear() {
         jdbc.execute("DELETE FROM inv_furniture_move WHERE status = 'PLANNED'");
+        // Items moved while trying a stage (a spare taken from the store in an inspection, an Admin move) go back where
+        // the base data put them: the place their first move left (the base data has no move).
+        jdbc.execute("""
+                UPDATE inv_furniture_item i SET room_id = f.from_room_id, store_building_id = f.from_store_building_id,
+                       bed_id = NULL, condition = 'GOOD',
+                       status = CASE WHEN i.status = 'DISPOSED' THEN 'DISPOSED'
+                                     WHEN f.from_room_id IS NULL THEN 'IN_STORE' ELSE 'IN_USE' END,
+                       updated_at = app_now(), version = i.version + 1
+                FROM (SELECT DISTINCT ON (item_id) item_id, from_room_id, from_store_building_id
+                      FROM inv_furniture_move WHERE status = 'DONE' ORDER BY item_id, closed_at, id) f
+                WHERE i.id = f.item_id
+                """);
+        jdbc.execute("""
+                DELETE FROM inv_furniture_event WHERE kind = 'MOVED'
+                  AND item_id IN (SELECT item_id FROM inv_furniture_move WHERE status = 'DONE')
+                """);
+        boolean moved = Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM inv_furniture_move)", Boolean.class));
+        jdbc.execute("DELETE FROM inv_furniture_move");
         jdbc.execute("DELETE FROM inv_door_code_task");
         jdbc.execute("DELETE FROM inv_door_code");
         jdbc.execute("DELETE FROM inv_room_class_term");
+        // Furniture history (status changes, repairs) is business data: the base data has none.
+        jdbc.execute("DELETE FROM inv_furniture_event WHERE kind IN ('STATUS', 'REPAIR')");
         // Damage recorded while trying a stage (inspections, inventories, check-outs) goes with the business data:
         // the base data has no broken item.
         jdbc.execute("""
@@ -46,6 +69,9 @@ class InventoryDemoData implements DemoData {
                        condition = 'GOOD', updated_at = app_now(), version = version + 1
                 WHERE status IN ('BROKEN', 'IN_REPAIR') OR condition <> 'GOOD'
                 """);
+        if (moved) {
+            beds.relink(null); // personal items back in their Room take their Bed again
+        }
     }
 
     @Override
@@ -73,36 +99,20 @@ class InventoryDemoData implements DemoData {
             ps.setLong(5, room.staffId());
             ps.setTimestamp(6, at);
         });
-        if ("D".equals(stage.code())) {
-            rotateForCheckIn();
-        }
+        awaitA901Code();
     }
 
     /**
-     * Check-in week (D): Staff set a new code on every Room a leaver left during the inspection, the day before
-     * check-in opened, except the Room of D8 (its code is still to set, so its new residents wait) and A-803.
+     * Every stage: A-901 waits for a new door code (its last resident left), so S40, paid with an approved late arrival,
+     * does not receive the Room yet. Once staffa01 inspects A-901 and confirms its new code, the release gives S40 the
+     * code and opens their check-in inventory by itself (user decision 25/11/2026: no start button).
      */
-    private void rotateForCheckIn() {
+    private void awaitA901Code() {
         jdbc.update("""
                 INSERT INTO inv_door_code_task (room_id, reason, created_at)
-                SELECT c.room_id, 'CHECK_OUT', ((t.n_end + 1) + TIME '09:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
-                FROM demo_checkin c CROSS JOIN demo_t t
-                WHERE c.named = 8
-                  AND NOT EXISTS (SELECT 1 FROM inv_door_code_task k WHERE k.room_id = c.room_id AND k.done_at IS NULL)
-                """);
-        jdbc.update("""
-                UPDATE inv_door_code d SET proposed_at = ((t.n_end + 2) + TIME '11:00') AT TIME ZONE 'Asia/Ho_Chi_Minh',
-                       confirmed_at = ((t.n_end + 2) + TIME '11:30') AT TIME ZONE 'Asia/Ho_Chi_Minh'
-                FROM demo_t t, inv_door_code_task k JOIN inv_room r ON r.id = k.room_id
-                WHERE d.room_id = k.room_id AND d.status = 'ACTIVE' AND k.done_at IS NULL AND r.code <> 'A-803'
-                  AND k.room_id <> coalesce((SELECT room_id FROM demo_checkin WHERE named = 8), -1)
-                """);
-        jdbc.update("""
-                UPDATE inv_door_code_task k SET done_at = ((t.n_end + 2) + TIME '11:30') AT TIME ZONE 'Asia/Ho_Chi_Minh',
-                       door_code_id = d.id
-                FROM demo_t t, inv_door_code d JOIN inv_room r ON r.id = d.room_id
-                WHERE d.room_id = k.room_id AND d.status = 'ACTIVE' AND k.done_at IS NULL AND r.code <> 'A-803'
-                  AND k.room_id <> coalesce((SELECT room_id FROM demo_checkin WHERE named = 8), -1)
+                SELECT r.id, 'CHECK_OUT', t.now - interval '1 day' FROM inv_room r CROSS JOIN demo_t t
+                WHERE r.code = 'A-901'
+                  AND NOT EXISTS (SELECT 1 FROM inv_door_code_task k WHERE k.room_id = r.id AND k.done_at IS NULL)
                 """);
     }
 }

@@ -641,12 +641,21 @@ public class MeterService {
             return result;
         }
         jdbc.sql("""
-                SELECT room_id, cut_date, created_at, electricity, water FROM bil_meter_cut
-                WHERE room_id IN (:rooms) AND cut_date >= :start AND cut_date <= :end
-                ORDER BY cut_date, created_at
+                SELECT mc.room_id, mc.cut_date,
+                       coalesce(
+                           CASE WHEN mc.reason = 'CHECK_IN' AND a.id IS NOT NULL
+                                THEN greatest(coalesce(a.utility_from, a.resident_at), a.allocated_at)
+                           END,
+                           mc.created_at
+                       ) AS cut_at,
+                       mc.electricity, mc.water
+                FROM bil_meter_cut mc
+                LEFT JOIN asg_allocation a ON a.id = mc.allocation_id
+                WHERE mc.room_id IN (:rooms) AND mc.cut_date >= :start AND mc.cut_date <= :end
+                ORDER BY mc.cut_date, cut_at, mc.id
                 """).param("rooms", roomIds).param("start", p.start()).param("end", p.end())
                 .query((rs, i) -> Map.entry(rs.getLong("room_id"), new CutRow(rs.getObject("cut_date", LocalDate.class),
-                        rs.getTimestamp("created_at").toInstant(), rs.getBigDecimal("electricity"),
+                        rs.getTimestamp("cut_at").toInstant(), rs.getBigDecimal("electricity"),
                         rs.getBigDecimal("water"))))
                 .list().forEach(e -> result.computeIfAbsent(e.getKey(), k -> new ArrayList<>()).add(e.getValue()));
         return result;
