@@ -74,6 +74,7 @@ class HandoverCore {
     record Baseline(String condition, String source, Instant at) {
     }
 
+    private final ItemDamageCharges itemCharges;
     private final JdbcClient jdbc;
     private final Inventory inventory;
     private final InspectionRecords inspections;
@@ -87,8 +88,9 @@ class HandoverCore {
 
     HandoverCore(JdbcClient jdbc, Inventory inventory, InspectionRecords inspections, Billing billing,
             Residences residences, Parameters parameters, ApplicationEventPublisher events, AuditLog audit,
-            Clock clock, vn.fpt.campusstay.service.setting.TermCatalog terms) {
+            Clock clock, vn.fpt.campusstay.service.setting.TermCatalog terms, ItemDamageCharges itemCharges) {
         this.terms = terms;
+        this.itemCharges = itemCharges;
         this.jdbc = jdbc;
         this.inventory = inventory;
         this.inspections = inspections;
@@ -285,10 +287,12 @@ class HandoverCore {
         for (Inventory.FurnitureLine line : linesFor(bed.roomId(), bed.bedId())) {
             Baseline b = baselines.get(line.id());
             jdbc.sql("""
-                    INSERT INTO asg_handover_item (handover_id, furniture_item_id, baseline_condition, baseline_source)
-                    VALUES (:h, :item, :condition, :source)
+                    INSERT INTO asg_handover_item (handover_id, furniture_item_id, baseline_condition, baseline_source,
+                                                   baseline_at)
+                    VALUES (:h, :item, :condition, :source, :at)
                     """).param("h", id).param("item", line.id()).param("condition", b == null ? null : b.condition())
-                    .param("source", b == null ? null : b.source()).update();
+                    .param("source", b == null ? null : b.source())
+                    .param("at", b == null ? null : Timestamp.from(b.at())).update();
         }
         return id;
     }
@@ -394,6 +398,25 @@ class HandoverCore {
             } else if ("WORN".equals(condition) && (i.baseline() == null || "GOOD".equals(i.baseline()))) {
                 events.publishEvent(new vn.fpt.campusstay.event.FurnitureDamaged(i.itemId(), "WORN",
                         "Worn in check-in inventory " + code(h.id()), by != null ? by : a.studentId()));
+            }
+        }
+        // Damage worse than the record is charged to who lived there since it, once Staff verified the report (R7).
+        if (source.equals("VERIFIED") || source.equals("STUDENT") && by != null && by != a.studentId()) {
+            Map<Long, Instant> since = new HashMap<>();
+            jdbc.sql("SELECT furniture_item_id, baseline_at FROM asg_handover_item WHERE handover_id = :h")
+                    .param("h", h.id()).query((rs, n) -> {
+                        Timestamp at = rs.getTimestamp("baseline_at");
+                        if (at != null) {
+                            since.put(rs.getLong("furniture_item_id"), at.toInstant());
+                        }
+                        return null;
+                    }).list();
+            Instant movedIn = a.residentAt() != null ? a.residentAt() : h.openedAt();
+            for (ItemRow i : items) {
+                if (i.finalCondition() != null && since.containsKey(i.itemId())) {
+                    itemCharges.charge(h.roomId(), i.itemId(), i.baseline(), since.get(i.itemId()), i.finalCondition(),
+                            movedIn, a.studentId(), "CHECK_IN", h.id(), "Damage found at check-in");
+                }
             }
         }
         BigDecimal electricity = source.equals("VERIFIED") && h.verifiedElectricity() != null ? h.verifiedElectricity()

@@ -639,4 +639,53 @@ class HandoverIT {
                 FROM asg_allocation a JOIN asg_handover h ON h.allocation_id = a.id WHERE a.id = :id
                 """).param("id", allocation).query(Boolean.class).single()).isTrue();
     }
+
+    /**
+     * TC-ASG-781: a check-in report Staff confirm with a item Damaged, against the Room's record (Good), charges
+     * who lived there since the record (spec 2026-12-06 R7); the reporter pays nothing, and the charge is made once.
+     */
+    @Test
+    void verifiedCheckInReportChargesTheEarlierResident() throws Exception {
+        stay.livesIn(44, "A-207", "A", true);
+        long earlier = jdbc.sql("""
+                SELECT a.id FROM asg_allocation a JOIN auth_user u ON u.id = a.student_id
+                WHERE u.email = :e AND a.status = 'ACTIVE'
+                """).param("e", StayFlow.student(44)).query(Long.class).single();
+        jdbc.sql("UPDATE asg_allocation SET resident_at = now() - interval '10 days' WHERE id = :a").param("a", earlier)
+                .update();
+        long record = jdbc.sql("""
+                INSERT INTO asg_handover (allocation_id, room_id, status, source, opened_at, due_at, finalized_at)
+                SELECT :a, id, 'FINAL', 'STUDENT', now() - interval '9 days', now() - interval '8 days', now() - interval '8 days'
+                FROM inv_room WHERE code = 'A-207' RETURNING id
+                """).param("a", earlier).query(Long.class).single();
+        jdbc.sql("""
+                INSERT INTO asg_handover_item (handover_id, furniture_item_id, condition)
+                SELECT :h, i.id, 'GOOD' FROM inv_furniture_item i JOIN inv_room r ON r.id = i.room_id
+                WHERE r.code = 'A-207' AND i.status <> 'DISPOSED'
+                """).param("h", record).update();
+long reporter = newcomer(38, "A-207", "B");
+        doorCode("A-207");
+        meterCut("A-207", 400, 40);
+        String student = bearer(mvc, StayFlow.student(38));
+        String id = JsonPath.read(json(send(post("/students/me/handover/start"), student, "")), "$.id");
+        String view = json(mvc.perform(get("/students/me/handover").header(HttpHeaders.AUTHORIZATION, student)));
+        // The first item of the report (a personal item of the empty Bed B counts as the Room's) is found Damaged.
+        String first = JsonPath.read(view, "$.items[0].itemId");
+        long shared = Long.parseLong(first.replace("furniture-", ""));
+        String body = answers(view, "Good", 401, 40).replaceFirst("\"condition\":\"Good\"",
+                "\"condition\":\"Damaged\"");
+        send(post("/students/me/handover/submit"), student, body).andExpect(jsonPath("$.status").value("Submitted"));
+
+        send(post("/handovers/" + id + "/confirm"), bearer(mvc, STAFF_A), "{\"reason\":\"Seen\"}")
+                .andExpect(status().isOk());
+
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM bil_invoice WHERE allocation_id = :a AND type = 'DAMAGE' AND amount > 0
+                  AND reference LIKE 'ITEM-CHECK_IN-%'
+                """).param("a", earlier).query(Long.class).single()).isOne();
+        assertThat(jdbc.sql("SELECT count(*) FROM bil_invoice WHERE allocation_id = :a AND type = 'DAMAGE'")
+                .param("a", reporter).query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM asg_item_charge WHERE furniture_item_id = :i").param("i", shared)
+                .query(Long.class).single()).isOne();
+    }
 }
