@@ -113,7 +113,8 @@ class TermRequestIT {
                 .andExpect(jsonPath("$.items[0].title").value("Registration period requested · Spring 2033"))
                 .andExpect(jsonPath("$.items[0].link").value("/admin/term-requests?id=" + id));
         mvc.perform(get("/notifications").header(HttpHeaders.AUTHORIZATION, bearer(mvc, MANAGER_B)))
-                .andExpect(jsonPath("$.items[0].link").value("/manager/term-requests?id=" + id));
+                // Other notifications (the weekly schedule reminder) may come first on some days and hours.
+                .andExpect(jsonPath("$.items[*].link", org.hamcrest.Matchers.hasItem("/manager/term-requests?id=" + id)));
         mvc.perform(get("/notifications").header(HttpHeaders.AUTHORIZATION, managerA))
                 .andExpect(jsonPath("$.items[*].title", not(hasItem("Registration period requested · Spring 2033"))));
     }

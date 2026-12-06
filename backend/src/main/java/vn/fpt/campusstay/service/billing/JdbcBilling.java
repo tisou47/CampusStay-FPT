@@ -602,13 +602,21 @@ class JdbcBilling implements Billing {
                 """).param("a", r.allocationId())
                 .query((rs, i) -> new Cut(rs.getLong("id"), rs.getTimestamp("created_at").toInstant(),
                         rs.getBigDecimal("electricity"), rs.getBigDecimal("water")))
-                .optional().orElseThrow(() -> new IllegalStateException("No check-out reading for " + r.allocationId()));
-        BigDecimal electricity = r.electricity() == null ? cut.electricity() : r.electricity();
-        BigDecimal water = r.water() == null ? cut.water() : r.water();
-        long before = settlements.shareAt(r.roomId(), r.studentId(), cut.id(), cut.at(), cut.electricity(), cut.water());
-        long after = settlements.shareAt(r.roomId(), r.studentId(), cut.id(), cut.at(), electricity, water);
-        jdbc.sql("UPDATE bil_meter_cut SET electricity = :e, water = :w WHERE id = :id").param("e", electricity)
-                .param("w", water).param("id", cut.id()).update();
+                .optional().orElse(null);
+        long before = 0;
+        long after = 0;
+        if (cut != null) {
+            BigDecimal electricity = r.electricity() == null ? cut.electricity() : r.electricity();
+            BigDecimal water = r.water() == null ? cut.water() : r.water();
+            before = settlements.shareAt(r.roomId(), r.studentId(), cut.id(), cut.at(), cut.electricity(), cut.water());
+            after = settlements.shareAt(r.roomId(), r.studentId(), cut.id(), cut.at(), electricity, water);
+            jdbc.sql("UPDATE bil_meter_cut SET electricity = :e, water = :w WHERE id = :id").param("e", electricity)
+                    .param("w", water).param("id", cut.id()).update();
+        } else if (r.electricity() != null || r.water() != null) {
+            // A check-out recorded without a reading (an older desk check-out): only the furniture can be corrected.
+            throw ApiException.conflict("NO_CHECK_OUT_READING",
+                    "This check-out has no meter reading to correct. Record the furniture only.");
+        }
         long difference = after - before + r.damageCharge();
         Instant now = Instant.now(clock);
         record Pending(long id, long amount, long paid) {

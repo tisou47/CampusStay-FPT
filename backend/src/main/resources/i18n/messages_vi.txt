@@ -1288,6 +1288,7 @@ Check-out opens on {0}. ⟶ Check-out mở từ ngày {0}.
 This refund is paid from {0}: damage found until then is taken from it. ⟶ Khoản hoàn này được trả từ ngày {0}: hư hỏng phát hiện trước ngày đó sẽ được trừ vào.
 Check-out is not open yet. ⟶ Chưa mở trả phòng.
 This student has not checked out yet. ⟶ Sinh viên này chưa trả phòng.
+This check-out has no meter reading to correct. Record the furniture only. ⟶ Lần trả phòng này không có chỉ số đồng hồ để sửa. Chỉ ghi nhận đồ đạc.
 This report is already flagged. ⟶ Báo cáo này đã được gắn cờ cần xác minh.
 This report could be flagged until {0}. ⟶ Chỉ được gắn cờ báo cáo này đến ngày {0}.
 Write what Staff should check. ⟶ Hãy ghi điều Nhân viên cần kiểm tra.

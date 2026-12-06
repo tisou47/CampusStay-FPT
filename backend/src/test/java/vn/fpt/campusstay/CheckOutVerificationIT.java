@@ -289,4 +289,22 @@ class CheckOutVerificationIT {
         recordRoom("A-111", "A", "{\"items\":[{\"itemId\":\"1\",\"condition\":\"\"}]}")
                 .andExpect(status().isBadRequest());
     }
+
+    /**
+     * TC-ASG-779: a flagged check-out without a meter reading (an older desk check-out) is verified for its furniture
+     * only; readings for it are refused (409), never a server error.
+     */
+    @Test
+    void verificationWithoutAReadingCorrectsFurnitureOnly() throws Exception {
+        String auth = flow.resident(14, "A-301");
+        flow.submit(auth, 1000, 40).andExpect(status().isOk());
+        long allocation = flow.allocationOf(14);
+        jdbc.sql("DELETE FROM bil_meter_cut WHERE allocation_id = :a AND reason = 'CHECK_OUT'").param("a", allocation)
+                .update();
+        flag(bearer(mvc, TestAuth.STAFF_A), allocation, "Old desk check-out").andExpect(status().isNoContent());
+
+        verify(allocation, "{\"electricity\":1100}").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NO_CHECK_OUT_READING"));
+        verify(allocation, "{}").andExpect(status().isOk()).andExpect(jsonPath("$.flag.verifiedAt").exists());
+    }
 }
