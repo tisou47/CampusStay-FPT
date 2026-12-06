@@ -202,4 +202,21 @@ class UtilitySplitTest {
         assertThat(result.shares().getFirst().freeM3()).isEqualByComparingTo(
                 new BigDecimal(3 * 33).divide(new BigDecimal(31), 4, java.math.RoundingMode.HALF_UP));
     }
+
+    /**
+     * TC-BIL-633: a reading taken a moment after another (two check-outs in the same second) still splits its usage
+     * among the residents then living there: no usage is lost.
+     */
+    @Test
+    void aSegmentOfNoTimeIsStillShared() {
+        Instant cut = at(10, 16);
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0),
+                new UtilitySplit.Point(LocalDate.of(2026, 10, 16), cut, BigDecimal.valueOf(50), BigDecimal.ZERO),
+                new UtilitySplit.Point(LocalDate.of(2026, 10, 16), cut.plusMillis(300), BigDecimal.valueOf(100),
+                        BigDecimal.ZERO)),
+                List.of(resident(1, at(9, 1), null, false), resident(2, at(9, 1), null, false)), PRICES);
+
+        // 100 kWh × 3,500 VND = 350,000 VND, half each.
+        assertThat(result.shares()).extracting(UtilitySplit.Share::amount).containsExactly(175_000L, 175_000L);
+    }
 }

@@ -222,19 +222,14 @@ class CheckOutChargeStore {
     }
 
     SettlementPreview estimateSettlement(Target t, BigDecimal electricity, BigDecimal water, long damage) {
-        List<Long> beds = inventory.bedsOfRoom(t.roomId()).stream().map(Inventory.BedSlot::bedId).toList();
-        int residents = beds.isEmpty() ? 1 : Math.max(1, jdbc.sql("""
-                SELECT count(*) FROM asg_allocation
-                WHERE term_id = :term AND status = 'ACTIVE' AND resident_at IS NOT NULL AND bed_id IN (:beds)
-                """).param("term", t.termId()).param("beds", beds).query(Integer.class).single());
         List<Long> stayIds = stays.allocationsOfStay(t.allocationId());
         Billing.Settlement s;
         try {
             s = billing.estimateCheckOut(new Billing.SettlementRequest(t.termId(), t.studentId(), t.allocationId(),
-                    stayIds, t.roomId(), t.roomCode(), t.buildingId(), electricity, water, damage, residents));
+                    stayIds, t.roomId(), t.roomCode(), t.buildingId(), electricity, water, damage));
         } catch (ApiException e) {
             s = billing.estimateCheckOut(new Billing.SettlementRequest(t.termId(), t.studentId(), t.allocationId(),
-                    stayIds, t.roomId(), t.roomCode(), t.buildingId(), null, null, damage, residents));
+                    stayIds, t.roomId(), t.roomCode(), t.buildingId(), null, null, damage));
         }
         return new SettlementPreview(s.held(), s.periodLabel(), s.share(), s.unpaid(), s.damage(), s.refund());
     }

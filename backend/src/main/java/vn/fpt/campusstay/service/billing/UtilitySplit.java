@@ -71,20 +71,29 @@ final class UtilitySplit {
                     .longValueExact();
             long waterCost = m3.multiply(BigDecimal.valueOf(prices.priceM3())).setScale(0, RoundingMode.HALF_UP)
                     .longValueExact();
-            Map<Long, Long> seconds = new LinkedHashMap<>();
+            Map<Long, Long> lived = new LinkedHashMap<>();
             for (Resident r : residents) {
                 Instant from = r.from().isAfter(a.at()) ? r.from() : a.at();
                 Instant to = r.to() == null || r.to().isAfter(b.at()) ? b.at() : r.to();
-                long overlap = Duration.between(from, to).getSeconds();
+                long overlap = Duration.between(from, to).toMillis();
                 if (overlap > 0) {
-                    seconds.merge(r.studentId(), overlap, Long::sum);
+                    lived.merge(r.studentId(), overlap, Long::sum);
                 }
             }
-            long all = seconds.values().stream().mapToLong(Long::longValue).sum();
+            if (lived.isEmpty() && b.at().compareTo(a.at()) <= 0) {
+                // Two readings at the same moment (two check-outs in one go): the usage between them is shared equally
+                // by whoever lived in the Room then, never lost.
+                for (Resident r : residents) {
+                    if (!r.from().isAfter(b.at()) && (r.to() == null || !r.to().isBefore(a.at()))) {
+                        lived.merge(r.studentId(), 1L, Long::sum);
+                    }
+                }
+            }
+            long all = lived.values().stream().mapToLong(Long::longValue).sum();
             Map<Long, BigDecimal> shares = new LinkedHashMap<>();
             if (all > 0) {
                 BigDecimal cost = BigDecimal.valueOf(electricityCost + waterCost);
-                seconds.forEach((student, s) -> {
+                lived.forEach((student, s) -> {
                     BigDecimal share = cost.multiply(BigDecimal.valueOf(s)).divide(BigDecimal.valueOf(all), 4,
                             RoundingMode.HALF_UP);
                     shares.put(student, share);
@@ -100,7 +109,7 @@ final class UtilitySplit {
                             BigDecimal::add);
                 });
             }
-            segments.add(new Segment(a.day(), b.day(), seconds.size(), kwh, m3, electricityCost, waterCost, shares));
+            segments.add(new Segment(a.day(), b.day(), lived.size(), kwh, m3, electricityCost, waterCost, shares));
         }
         List<Share> result = new ArrayList<>();
         Set<Long> seen = new HashSet<>();

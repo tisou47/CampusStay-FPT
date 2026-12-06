@@ -59,10 +59,9 @@ public interface Billing {
      * @param stayAllocationIds every Allocation of the student's Stay (Terms and moves): the Utility Deposit is held for
      *                          the whole Stay, so it is found on any of them
      * @param electricity       final reading in kWh; null (with {@code water}) for an estimate before the reading
-     * @param residents         residents of the Room for the last segment, the student included
      */
     record SettlementRequest(long termId, long studentId, long allocationId, List<Long> stayAllocationIds, long roomId,
-            String room, long buildingId, BigDecimal electricity, BigDecimal water, long damageCharge, int residents) {
+            String room, long buildingId, BigDecimal electricity, BigDecimal water, long damageCharge) {
     }
 
     /**
