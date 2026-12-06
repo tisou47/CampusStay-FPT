@@ -203,6 +203,11 @@ class DeskRegressionIT {
     @Test
     void furnitureDeclarationPhotosReachTheCheckOutDesk() throws Exception {
         long allocation = r.livesIn(12, "A-109", "A", true);
+        // Check-out is open for a stay a Manager ended (spec 2026-12-06 R1); the final submit checks out.
+        jdbc.sql("""
+                INSERT INTO asg_termination (allocation_id, term_id, student_id, reason, note, started_at, move_out_by)
+                SELECT id, term_id, student_id, 'MANAGER', 'Test', now(), CURRENT_DATE + 7 FROM asg_allocation WHERE id = :a
+                """).param("a", allocation).update();
         long item = jdbc.sql("""
                 SELECT i.id FROM inv_furniture_item i JOIN inv_room ro ON ro.id = i.room_id
                 WHERE ro.code = 'A-109' AND i.bed_id IS NULL AND i.status <> 'DISPOSED' ORDER BY i.id LIMIT 1
@@ -224,23 +229,22 @@ class DeskRegressionIT {
         assertThat((List<Object>) JsonPath.read(desk, "$.items[?(@.studentReportedNote == 'Leg cracked')].studentReportedPhotos[*]"))
                 .hasSize(1);
 
-        String meters = "{\"electricity\":1234.5,\"water\":56}";
-        mvc.perform(put("/students/me/check-out/meters").header(HttpHeaders.AUTHORIZATION, student)
-                .contentType(MediaType.APPLICATION_JSON).content(meters))
-                .andExpect(status().isBadRequest()); // a photo of the meters first
         mvc.perform(multipart("/students/me/check-out/meters/photos")
-                .file(new MockMultipartFile("photo", "meters.png", "image/png", PNG))
+                .file(new MockMultipartFile("photo", "meter.png", "image/png", PNG)).param("meter", "GAS")
                 .header(HttpHeaders.AUTHORIZATION, student))
-                .andExpect(status().isOk());
-        mvc.perform(put("/students/me/check-out/meters").header(HttpHeaders.AUTHORIZATION, student)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"electricity\":-1,\"water\":56}"))
-                .andExpect(status().isBadRequest());
-        mvc.perform(put("/students/me/check-out/meters").header(HttpHeaders.AUTHORIZATION, student)
-                .contentType(MediaType.APPLICATION_JSON).content(meters))
-                .andExpect(status().isOk());
+                .andExpect(status().isBadRequest()); // the electricity or the water meter only
+        for (String meter : List.of("ELECTRICITY", "ELECTRICITY", "WATER")) {
+            mvc.perform(multipart("/students/me/check-out/meters/photos")
+                    .file(new MockMultipartFile("photo", "meter.png", "image/png", PNG)).param("meter", meter)
+                    .header(HttpHeaders.AUTHORIZATION, student))
+                    .andExpect(status().isOk());
+        }
         String desk2 = RegressionSupport.body(r.getAs("/check-outs/" + allocation + "/furniture", r.bearer(TestAuth.STAFF_A)));
-        assertThat(((Number) JsonPath.read(desk2, "$.studentMeters.electricity")).doubleValue()).isEqualTo(1234.5);
-        assertThat((List<Object>) JsonPath.read(desk2, "$.studentMeters.photos")).hasSize(1);
+        assertThat((String) JsonPath.read(desk2, "$.studentMeters.electricity.url")).isNotBlank();
+        assertThat((String) JsonPath.read(desk2, "$.studentMeters.water.url")).isNotBlank();
+        long meterPhotos = jdbc.sql("SELECT count(*) FROM asg_furniture_report_photo WHERE allocation_id = :a AND meter IS NOT NULL")
+                .param("a", allocation).query(Long.class).single();
+        assertThat(meterPhotos).as("a retaken meter photo replaces the earlier one").isEqualTo(2);
         assertThat((List<Object>) JsonPath.read(desk2, "$.items[?(@.studentReportedNote == 'Leg cracked')].studentReportedPhotos[*]"))
                 .as("a meter photo is not an item's photo").hasSize(1);
 
@@ -271,13 +275,30 @@ class DeskRegressionIT {
         for (long other : others) {
             declarePhoto(student, other);
         }
-        mvc.perform(post("/students/me/check-out/submit").header(HttpHeaders.AUTHORIZATION, student))
+        mvc.perform(post("/students/me/check-out/submit").header(HttpHeaders.AUTHORIZATION, student)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"electricity\":%s,\"water\":%s}".formatted(
+                        lastReading("electricity", "A-109"), lastReading("water", "A-109"))))
                 .andExpect(status().isOk());
         String desk3 = RegressionSupport.body(r.getAs("/check-outs/" + allocation + "/furniture", r.bearer(TestAuth.STAFF_A)));
         assertThat((String) JsonPath.read(desk3, "$.declarationSubmittedAt")).isNotNull();
-        mvc.perform(put("/students/me/check-out/meters").header(HttpHeaders.AUTHORIZATION, student)
-                .contentType(MediaType.APPLICATION_JSON).content(meters))
-                .andExpect(status().isConflict()); // final once submitted
+        assertThat(jdbc.sql("SELECT end_reason FROM asg_allocation WHERE id = :a").param("a", allocation)
+                .query(String.class).single()).isEqualTo("CHECK_OUT");
+        int again = mvc.perform(multipart("/students/me/check-out/meters/photos")
+                .file(new MockMultipartFile("photo", "meter.png", "image/png", PNG)).param("meter", "WATER")
+                .header(HttpHeaders.AUTHORIZATION, student)).andReturn().getResponse().getStatus();
+        assertThat(again).as("final once submitted").isBetween(400, 499);
+    }
+
+    /** The Room's latest reading of one meter (0 when none), so a check-out reading is never lower. */
+    private java.math.BigDecimal lastReading(String meter, String room) {
+        return jdbc.sql("""
+                SELECT coalesce(max(v), 0) FROM (
+                    SELECT CASE WHEN :m = 'electricity' THEN c.electricity ELSE c.water END AS v
+                    FROM bil_meter_cut c JOIN inv_room r ON r.id = c.room_id WHERE r.code = :room
+                    UNION ALL
+                    SELECT CASE WHEN :m = 'electricity' THEN g.electricity_curr ELSE g.water_curr END
+                    FROM bil_meter_reading g JOIN inv_room r ON r.id = g.room_id WHERE r.code = :room) x
+                """).param("m", meter).param("room", room).query(java.math.BigDecimal.class).single();
     }
 
     /** TC-ASG-075 (BE-ASG-10): a shared item's damage split among 3 residents invoices each roommate full/3 (rounded down). */

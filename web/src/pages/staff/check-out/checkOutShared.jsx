@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
-import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardCheck, Download, FileText, LogOut, Receipt, Save, Upload, Zap } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, FileText, LogOut, Save, Upload } from 'lucide-react'
 import { api } from '@/api/endpoints'
 import { useMutation, useQuery } from '@/api/hooks'
 import { useToast } from '@/app/toast'
@@ -19,7 +18,6 @@ import { t, tr } from '@/i18n'
 
 export const CHECKOUT_TONES = {
   Pending: 'warning',
-  Draft: 'info',
   'Checked out': 'success',
   'Pending check-out': 'warning',
   'Settlement due': 'error',
@@ -80,6 +78,15 @@ export function useCheckOutWorkspace(allocationId) {
   const d = detailQuery.data
   const fData = furnitureQuery.data
   const done = d?.status === 'Checked out'
+
+  // What the student sends from the app (declaration, meter photos) shows up live while the desk waits: a quiet
+  // copy of the same record, refreshed every few seconds; the form keeps its own copy so typing is never reset.
+  const liveQuery = useQuery(
+    ['check-out-furniture', 'live', allocationId],
+    ({ signal }) => api.checkOutFurniture.view(allocationId, { signal }),
+    { enabled: Boolean(allocationId) && !done, refetchInterval: 5000 },
+  )
+  const student = (!done && liveQuery.data) || fData
   const cached = allocationId ? getCachedDraft(allocationId) : null
 
   const [electricity, setElectricityState] = useState('')
@@ -214,8 +221,17 @@ export function useCheckOutWorkspace(allocationId) {
 
   // An unreadable reading blocks saving instead of being sent as 0 (WEB-OPS-17); a blank one is sent as null.
   const readingsInvalid = [electricity, water].some((v) => Number.isNaN(parseReading(v)))
+  // The declaration arrived while the form is untouched: reload it so the student's answers prefill the items.
+  const submittedAt = liveQuery.data?.declarationSubmittedAt
+  const knownSubmittedAt = fData?.declarationSubmittedAt
+  const reloadFurniture = furnitureQuery.reload
+  const untouched = !furnitureSummary?.dirty
+  useEffect(() => {
+    if (submittedAt && !knownSubmittedAt && untouched) reloadFurniture()
+  }, [submittedAt, knownSubmittedAt, untouched, reloadFurniture])
+
   const submit = useMutation(
-    async (draft) => {
+    async () => {
       if (!d) return null
       if (readingsInvalid) throw new Error(t('Enter a number, e.g. 1360,5'))
       if (!done && condition && furnitureSummary?.dirty) {
@@ -225,21 +241,12 @@ export function useCheckOutWorkspace(allocationId) {
         electricity: parseReading(electricity),
         water: parseReading(water),
         conditionGood: condition === 'good',
-        draft,
       })
     },
     {
       invalidates: ['check-out', 'check-out-furniture', 'dashboard', 'refunds', 'turnover'],
-      onSuccess: (res, draft) => {
+      onSuccess: (res) => {
         if (d) clearCachedDraft(d.allocationId)
-        if (draft) {
-          notify({
-            type: 'info',
-            title: 'Draft saved',
-            message: t('Readings and condition for {name} are saved.', { name: d?.name }),
-          })
-          return
-        }
         const r = res?.refund ?? refund
         notify({
           title: t('{name} checked out', { name: d?.name }),
@@ -256,6 +263,7 @@ export function useCheckOutWorkspace(allocationId) {
   return {
     detailQuery,
     furnitureQuery,
+    student,
     d,
     fData,
     done,
@@ -316,45 +324,6 @@ export function CheckOutHeaderCard({ d, onOpenHandover }) {
         )}
       </div>
     </section>
-  )
-}
-
-export function CheckOutTopBar({ allocationId, active = 'overview', listQuery = '' }) {
-  const base = `/staff/check-out/${allocationId}`
-  const tabs = [
-    { key: 'overview', label: 'Overview', to: base, icon: LogOut },
-    { key: 'meters', label: '1. Final meter reading', to: `${base}/meters`, icon: Zap },
-    { key: 'furniture', label: '2. Room & furniture', to: `${base}/furniture`, icon: ClipboardCheck },
-    { key: 'settlement', label: '3. Settlement & confirm', to: `${base}/settlement`, icon: Receipt },
-  ]
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-2">
-        <Button size="sm" icon={ArrowLeft} to={`/staff/check-out${listQuery}`}>
-          {t('Check-out list')}
-        </Button>
-      </div>
-      <nav aria-label={t('Check-out steps')} className="flex flex-wrap items-center gap-1 rounded-lg border border-line bg-surface p-1">
-        {tabs.map((item) => {
-          const Icon = item.icon
-          const isCurrent = active === item.key
-          return (
-            <Link
-              key={item.key}
-              to={item.to}
-              aria-current={isCurrent ? 'page' : undefined}
-              className={cx(
-                'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
-                isCurrent ? 'bg-primary font-semibold text-fg-on-brand' : 'text-fg-secondary hover:bg-subtle hover:text-fg',
-              )}
-            >
-              <Icon size={14} strokeWidth={1.5} aria-hidden="true" />
-              <span>{t(item.label)}</span>
-            </Link>
-          )
-        })}
-      </nav>
-    </div>
   )
 }
 
@@ -447,7 +416,7 @@ export function SettlementSummaryModal({ open, onClose, d, s, damageAmount, dama
           <Button onClick={onClose} disabled={submit.pending}>
             {t('Go back')}
           </Button>
-          <Button variant="primary" loading={submit.pending} onClick={() => submit.run(false)}>
+          <Button variant="primary" loading={submit.pending} onClick={() => submit.run()}>
             {t('Confirm and complete')}
           </Button>
         </div>

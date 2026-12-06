@@ -19,12 +19,13 @@ import { FurnitureCharges, PhotoStrip } from './CheckInInventory'
 import { StudentPage } from './shared'
 
 // Student › My room › Check-out: the check-out period, the declaration of every item of the Bed and every shared item
-// (Good, or worn, damaged or missing with a note), the meter readings, submitting it, then Staff's check and the
-// charges. Photos are taken in the CampusStay app only (as for the check-in inventory): the web shows them.
+// (Good, or worn, damaged or missing with a note), a photo of the electricity meter and one of the water meter,
+// the readings, submitting it, which checks the student out with the settlement at once (spec 2026-12-06 R1).
+// Photos are taken in the CampusStay app only (as for the check-in inventory): the web shows them.
 // GET /students/me/allocation · GET /students/me/furniture → { items: [{ itemId, …, reportedCondition, reportedNote,
 //   reportedPhotos }] } · PUT /students/me/furniture/report { itemId, condition, note }
-// GET /students/me/check-out → { saved, claims, studentMeters { electricity, water, photos }, declarationSubmittedAt, … }
-// PUT /students/me/check-out/meters { electricity, water } · POST /students/me/check-out/submit
+// GET /students/me/check-out → { saved, studentMeters { electricity: { url, takenAt }, water }, declarationSubmittedAt,
+//   checkedOutAt, settlement, … } · POST /students/me/check-out/submit
 
 /** The check-out period: when the stay ends, the day to check out by, and why. */
 function Period({ allocation: a }) {
@@ -70,15 +71,12 @@ function Period({ allocation: a }) {
   )
 }
 
-/** Declare → Staff check → charges and deposit → checked out. */
+/** Declare (with the meter photos and readings) → checked out at once, with the settlement. */
 function Steps({ charges: c, checkedOut }) {
   const submitted = !!c?.declarationSubmittedAt
-  const saved = !!c?.saved
-  const settled = !!c?.agreedAt || checkedOut
   const steps = [
-    { title: t('Your check-out declaration'), at: c?.declarationSubmittedAt, done: submitted || saved || checkedOut },
-    { title: t('Staff check at the desk'), done: saved || checkedOut },
-    { title: t('Charges and deposit settlement'), at: c?.agreedAt, done: settled },
+    { title: t('Your check-out declaration'), at: c?.declarationSubmittedAt, done: submitted || checkedOut },
+    { title: t('Charges and deposit settlement'), at: c?.checkedOutAt, done: checkedOut },
     { title: t('Checked out'), done: checkedOut },
   ]
   const current = steps.findIndex((s) => !s.done)
@@ -226,42 +224,26 @@ function Declaration({ items, levels, locked }) {
   )
 }
 
-/** The meter readings the student enters, with the photos of the meters taken in the app. */
-function Meters({ data, locked }) {
-  const { notify, notifyError } = useToast()
-  const [electricity, setElectricity] = useState(data?.electricity ?? '')
-  const [water, setWater] = useState(data?.water ?? '')
-  const photos = data?.photos ?? []
-  const dirty = String(electricity) !== String(data?.electricity ?? '') || String(water) !== String(data?.water ?? '')
-  useUnsavedChanges(dirty)
-  const save = useMutation(() => api.checkOutFurniture.saveMeters({ electricity: Number(electricity), water: Number(water) }), {
-    invalidates: ['check-out-furniture'],
-    onSuccess: () => notify({ title: 'Meter readings saved' }),
-    onError: (e) => notifyError(e, 'Could not save the meter readings'),
-  })
+/** The photos of the electricity and water meters the student sent from the app with their readings. */
+function Meters({ data }) {
+  const meters = [
+    { key: 'electricity', icon: Zap, tone: 'text-warning-fg', label: t('Electricity meter'), photo: data?.electricity },
+    { key: 'water', icon: Droplets, tone: 'text-info-fg', label: t('Water meter'), photo: data?.water },
+  ]
   return (
     <Card className="flex flex-col gap-3">
-      <CardHeader title="Meter readings at check-out" description="Read the Room's meters before you leave. Staff compare them with their own reading at the desk." />
+      <CardHeader title="Meter photos" description="Staff check your readings against these photos." />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label={<span className="inline-flex items-center gap-1"><Zap size={14} aria-hidden="true" className="text-warning-fg" />{t('Electricity (kWh)')}</span>} required>
-          <Input type="number" min="0" step="0.1" inputMode="decimal" disabled={locked} value={electricity} onChange={(e) => setElectricity(e.target.value)} />
-        </Field>
-        <Field label={<span className="inline-flex items-center gap-1"><Droplets size={14} aria-hidden="true" className="text-info-fg" />{t('Water (m³)')}</span>} required>
-          <Input type="number" min="0" step="0.1" inputMode="decimal" disabled={locked} value={water} onChange={(e) => setWater(e.target.value)} />
-        </Field>
+        {meters.map((m) => (
+          <div key={m.key} className="flex flex-col gap-1.5">
+            <span className="inline-flex items-center gap-1 text-sm font-medium text-fg">
+              <m.icon size={14} aria-hidden="true" className={m.tone} />
+              {m.label}
+            </span>
+            {m.photo ? <PhotoStrip photos={[m.photo]} size="md" /> : <Photos photos={[]} />}
+          </div>
+        ))}
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-sm font-medium text-fg-secondary">{t('Photos of the meters')}</span>
-        <Photos photos={photos} />
-      </div>
-      {!locked && (
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          {!photos.length && <span className="text-sm text-error-fg">{t('Take a photo of the meters in the app first.')}</span>}
-          <Button variant="primary" disabled={!dirty || electricity === '' || water === '' || !photos.length || save.pending} onClick={() => save.run()}>
-            {dirty ? t('Save readings') : t('Readings saved')}
-          </Button>
-        </div>
-      )}
     </Card>
   )
 }
@@ -271,8 +253,8 @@ function DeclareInTheApp() {
   const steps = [
     t('Photograph every item of your Bed and the shared items'),
     t('Choose the condition of anything not Good and add a note'),
-    t('Enter the meter readings with a photo of the meters'),
-    t('Submit the check-out declaration'),
+    t('Take a photo of the electricity meter and one of the water meter'),
+    t('Type the two readings and submit: this checks you out')
   ]
   return (
     <Card className="flex flex-col gap-4 border-primary/40">
@@ -315,7 +297,7 @@ function CheckOutView({ allocation, furniture, charges: c }) {
       {checkedOut && (
         <Alert type="success" title={c?.checkedOutAt ? t('Check-out completed · {date}', { date: formatDateTime(c.checkedOutAt) }) : t('Check-out completed')}>
           {refund > 0 ? (
-            t('{amount} of your Utility Deposit is refunded to your refund account.', { amount: formatCurrency(refund) })
+            t('{amount} of your Utility Deposit is refunded to your refund account once a Manager approves.', { amount: formatCurrency(refund) })
           ) : refund < 0 ? (
             <>
               {t('You still owe {amount}: it is invoiced to you.', { amount: formatCurrency(-refund) })}{' '}
@@ -331,14 +313,14 @@ function CheckOutView({ allocation, furniture, charges: c }) {
       <Period allocation={allocation} />
       <Steps charges={c} checkedOut={checkedOut} />
       {!shown && <DeclareInTheApp />}
-      {submitted && !c?.saved && !checkedOut && (
+      {submitted && !checkedOut && (
         <Alert type="success" title="Declaration submitted">
-          {t('Submitted {date}. Come to the desk before the deadline with your keys; you get a notification when Staff record the charges.', { date: formatDateTime(c.declarationSubmittedAt) })}
+          {t('Submitted {date}. Staff check your Room against it and confirm your check-out; you get a notification with the settlement: the refund or the Invoice.', { date: formatDateTime(c.declarationSubmittedAt) })}
         </Alert>
       )}
       <FurnitureCharges />
       {shown && items.length > 0 && <Declaration key={JSON.stringify(items.map((i) => [i.itemId, i.reportedCondition, i.reportedNote, i.reportedPhotos?.length]))} items={items} levels={c?.conditionLevels} locked />}
-      {shown && c?.studentMeters?.electricity != null && <Meters key={`${c.studentMeters.electricity}-${c.studentMeters.water}`} data={c.studentMeters} locked />}
+      {shown && (c?.studentMeters?.electricity || c?.studentMeters?.water) && <Meters data={c.studentMeters} />}
     </div>
   )
 }
@@ -347,7 +329,10 @@ export default function CheckOut() {
   const { term } = useSession()
   const allocation = useQuery(['allocation', term?.id], ({ signal }) => api.me.allocation({ termId: term?.id }, { signal }))
   const furniture = useQuery(['my-furniture'], ({ signal }) => api.me.furniture(undefined, { signal }))
-  const charges = useQuery(['check-out-furniture', 'mine'], ({ signal }) => api.checkOutFurniture.mine(undefined, { signal }))
+  // Live: the page follows Staff's confirmation without a reload.
+  const charges = useQuery(['check-out-furniture', 'mine'], ({ signal }) => api.checkOutFurniture.mine(undefined, { signal }), {
+    refetchInterval: 10000,
+  })
   return (
     <StudentPage breadcrumb={[{ label: 'My room', to: '/student/room' }, { label: 'Check-out' }]} title="Check-out" width="max-w-5xl">
       <div className="flex flex-col gap-4">

@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.text.NumberFormat;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -393,10 +394,24 @@ public class MeterService {
         for (Reading r : rows) {
             Room room = rooms.get(r.roomId());
             List<CutRow> roomCuts = cuts.getOrDefault(r.roomId(), List.of());
-            UtilitySplit.Result split = UtilitySplit.split(points(p, r, roomCuts),
-                    residentsOf(all.stream().filter(s -> s.roomId() == r.roomId()).toList()), prices, p.from(), p.to());
+            List<RoomStays.Stay> roomStays = all.stream().filter(s -> s.roomId() == r.roomId()).toList();
+            UtilitySplit.Result split = UtilitySplit.split(points(p, r, roomCuts), residentsOf(roomStays), prices,
+                    p.from(), p.to());
+            // Each student's latest stay in the Room decides, as for a check-out (UtilitySplit).
+            Map<Long, RoomStays.Stay> latest = roomStays.stream().collect(Collectors.toMap(RoomStays.Stay::studentId,
+                    s -> s, (a, b) -> a.from().isAfter(b.from()) ? a : b));
             for (UtilitySplit.Share share : split.shares()) {
-                if (share.settled() || share.amount() <= 0) {
+                RoomStays.Stay last = latest.get(share.studentId());
+                if (!share.settled() && last != null && last.noCheckOut() && share.amount() > 0) {
+                    // Spec 2026-12-06 R2: no Utility Invoice; the share waits for the settlement below.
+                    jdbc.sql("""
+                            INSERT INTO bil_deferred_utility (allocation_id, student_id, period_id, room_id, amount)
+                            VALUES (:a, :s, :p, :r, :amount) ON CONFLICT (allocation_id, period_id) DO NOTHING
+                            """).param("a", last.allocationId()).param("s", share.studentId()).param("p", p.id())
+                            .param("r", r.roomId()).param("amount", share.amount()).update();
+                    continue;
+                }
+                if (share.settled() || (last != null && last.noCheckOut()) || share.amount() <= 0) {
                     continue;
                 }
                 billing.issueUtility(share.termId(), share.studentId(), share.allocationId(),
@@ -406,6 +421,17 @@ public class MeterService {
                         "Room " + room.code() + " · " + p.label());
                 issued++;
             }
+            for (RoomStays.Stay s : latest.values()) {
+                if (s.noCheckOut() && s.to() != null && !s.to().isAfter(p.to())) {
+                    billing.settleNoCheckOut(s, stays.allocationsOfStay(s.allocationId()), p.buildingId(), room.code());
+                }
+            }
+        }
+        // A stay the job ended inside a month closed before it ran: this close settles it (once).
+        for (RoomStays.Stay s : stays.endedWithoutCheckOut(rooms.keySet(), p.from().minus(Duration.ofDays(92)),
+                p.from())) {
+            billing.settleNoCheckOut(s, stays.allocationsOfStay(s.allocationId()), p.buildingId(),
+                    rooms.get(s.roomId()).code());
         }
         jdbc.sql("UPDATE bil_meter_period SET closed_at = :now, closed_by = :by WHERE id = :id")
                 .param("now", Timestamp.from(Instant.now(clock))).param("by", user.userId()).param("id", p.id()).update();

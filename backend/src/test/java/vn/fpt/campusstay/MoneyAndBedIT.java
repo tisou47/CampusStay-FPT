@@ -445,8 +445,15 @@ class MoneyAndBedIT {
         assertThat(jdbc.sql("SELECT amount FROM bil_refund WHERE id = CAST(:r AS BIGINT)").param("r", refund)
                 .query(Long.class).single()).isEqualTo(350_000L);
         assertThat(invoiceStatus(debt)).isEqualTo("VOID");
-        postJson("/refunds/" + refund + "/decision", manager, "{\"decision\":\"Approved\"}")
-                .andExpect(status().is2xxSuccessful());
+        // Its release day (spec 2026-12-06 R4): the day after the next Term's check-in ends.
+        jdbc.sql("UPDATE cfg_term SET check_in_start = CURRENT_DATE - 2, check_in_end = CURRENT_DATE - 1 WHERE id = :t")
+                .param("t", next).update();
+        try {
+            postJson("/refunds/" + refund + "/decision", manager, "{\"decision\":\"Approved\"}")
+                    .andExpect(status().is2xxSuccessful());
+        } finally {
+            jdbc.sql("UPDATE cfg_term SET check_in_end = DATE '2031-05-10' WHERE id = :t").param("t", next).update();
+        }
     }
 
     /** TC-REG-712 (R10): nobody is checked in to a Bed somebody still lives in. */

@@ -18,12 +18,12 @@ import { t, tr } from '@/i18n'
 
 // Check-out › furniture by condition (V78): the student's Bed items and the Room's shared items.
 // GET /check-outs/:allocationId/furniture → { items: [{ itemId, assetCode, type, typeVi, bed, personal, atCheckIn,
-//   atCheckOut, preExisting, unitPrice, percent, amount, source, note, review, reviewNote }], total, studentPresent,
-//   agreedAt, saved, claims, conditionRates, electricity, water, settlement, residents }
+//   atCheckOut, preExisting, unitPrice, percent, amount, source, note, review, reviewNote }], total, saved,
+//   conditionRates, electricity, water, settlement, residents }
 // A shared item's damage Staff record is split evenly among the Room's residents (items[].sharedWith, fullAmount): the
 // leaver pays their share with the rounding remainder, each roommate gets an Invoice for theirs at check-out.
-// PUT …/furniture { items: [{ itemId, condition, note, managerReview }], studentPresent, electricity, water }
-// POST …/damage-claims
+// PUT …/furniture { items: [{ itemId, condition, note }], electricity, water }: kept until Staff confirm the
+// check-out, which settles it; the student is not asked to agree.
 
 const reviewTone = { Pending: 'warning', Kept: 'error', Dropped: 'success' }
 const DEFAULT_RATES = { Good: 0, Worn: 25, Damaged: 50, Missing: 100 }
@@ -35,15 +35,6 @@ function reading(value) {
 }
 
 export function computeFurnitureCharge(item, chosenCondition, rates = DEFAULT_RATES) {
-  if (!item.personal && item.source === 'Acknowledged' && chosenCondition === item.atCheckOut) {
-    return {
-      startPct: 0,
-      nowPct: item.percent ?? 0,
-      deltaPct: item.percent ?? 0,
-      amount: item.amount ?? 0,
-      isWorse: (item.amount ?? 0) > 0,
-    }
-  }
   const startCond = item.atCheckIn ?? 'Good'
   const nowCond = chosenCondition ?? startCond
   const startPct = rates[startCond] ?? DEFAULT_RATES[startCond] ?? 0
@@ -81,9 +72,6 @@ export function FurnitureConditions({
   const levels = data?.conditionLevels
   const rates = conditionLossRates(levels, { ...DEFAULT_RATES, ...(data?.conditionRates ?? {}) })
   const [answers, setAnswers] = useState({})
-  // null = what the server last recorded (WEB-OPS-24)
-  const [present, setPresent] = useState(null)
-  const studentPresent = present ?? Boolean(data?.studentPresent)
   // A reading that is not a number ("1.360" is ambiguous) must not be dropped silently on Save (final review #5).
   const readingsBad = [electricity, water].some((v) => Number.isNaN(parseReading(v)))
 
@@ -130,8 +118,8 @@ export function FurnitureConditions({
     const a = answers[i.itemId] ?? { condition: i.atCheckOut ?? i.atCheckIn ?? 'Good', note: '' }
     const effCondition = condition === 'good' ? (i.atCheckIn ?? 'Good') : a.condition
     const whole = computeFurnitureCharge(i, effCondition, rates)
-    // A shared item (not acknowledged by the student) is split among the residents: the leaver's share here.
-    const split = !i.personal && i.source !== 'Acknowledged' && i.source !== 'Override' && whole.amount > 0 ? residents : 1
+    // A shared item is split among the residents: the leaver's share here.
+    const split = !i.personal && i.source !== 'Override' && whole.amount > 0 ? residents : 1
     const calc = { ...whole, fullAmount: whole.amount, split, amount: whole.amount - (split - 1) * Math.floor(whole.amount / split) }
     const effectiveReview = i.review === 'Dropped' || i.review === 'Kept' ? i.review : null
     const countedInTotal = effectiveReview !== 'Dropped'
@@ -185,7 +173,6 @@ export function FurnitureConditions({
           condition: l.answer.condition,
           note: l.answer.note?.trim() || undefined,
         })),
-        studentPresent: Boolean(data.studentPresent),
         electricity: reading(electricity),
         water: reading(water),
       },
@@ -204,7 +191,6 @@ export function FurnitureConditions({
           condition: l.answer.condition,
           note: l.answer.note?.trim() || undefined,
         })),
-        studentPresent,
         electricity: reading(electricity),
         water: reading(water),
       }),
@@ -402,24 +388,6 @@ export function FurnitureConditions({
             })}
           </ul>
         </div>
-      )}
-
-      {/* Shared damage claims list */}
-      {data.claims?.length > 0 && (
-        <ul className="flex flex-col gap-1 rounded-lg border border-line/60 bg-surface px-3 py-2 text-xs text-fg-secondary">
-          {data.claims.map((c) => (
-            <li key={c.id} className="flex items-center justify-between gap-2">
-              <span>
-                {t('{item}: {condition}, {status} ({amount})', {
-                  item: `${c.type} ${c.assetCode}`,
-                  condition: conditionName(c.condition),
-                  status: t(c.status),
-                  amount: formatVnd(c.amount),
-                })}
-              </span>
-            </li>
-          ))}
-        </ul>
       )}
 
       {/* End-of-section Summary of Damaged / Worn / Missing Items before sending to Student */}

@@ -21,7 +21,7 @@ import { parseReading } from '@/lib/numbers'
 import { DetailFacts } from '@/components/ui/DetailFacts'
 import { DeskModeSwitch } from './CheckInDesk'
 import { FurnitureConditions } from './check-out/FurnitureConditions'
-import { DisputeCard, StudentDeclaration, StudentMeters } from './check-out/StudentDeclaration'
+import { StudentDeclaration, StudentMeters } from './check-out/StudentDeclaration'
 
 import { t, tr } from '@/i18n'
 
@@ -31,15 +31,15 @@ import { t, tr } from '@/i18n'
 //   overdue }], total }
 // GET /check-out/:allocationId → { …row, reading: { electricity, water }, settlement: { held, periodLabel, share, unpaid, damage, refund },
 //   refundStatus, furniture: [{ itemId, assetCode, type, typeVi, amount, note }] }
-// POST /check-out/:allocationId { electricity, water, conditionGood, keyReturned, damages: [{ itemId, amount, note }], draft }
+// POST /check-out/:allocationId { electricity, water, conditionGood, keyReturned, damages: [{ itemId, amount, note }] }
 //   → { refund, refundStatus } — the damage charge is the sum of the items' damages (spec §6.16)
 
-const tones = { Pending: 'warning', Draft: 'info', 'Checked out': 'success', 'Pending check-out': 'warning', 'Settlement due': 'error' }
+const tones = { Pending: 'warning', 'Checked out': 'success', 'Pending check-out': 'warning', 'Settlement due': 'error' }
 
 const statusSegments = [
   { key: 'All', label: 'All' },
   { key: 'Pending', label: 'Pending' },
-  { key: 'Draft', label: 'Draft' },
+  { key: 'Declared', label: 'Declaration submitted' },
   { key: 'Overdue', label: 'Overdue' },
   { key: 'Checked out', label: 'Checked out' },
 ]
@@ -233,7 +233,7 @@ export function CheckOutPanel({ d, embedded = false }) {
     }
   }, [fData, condition])
 
-  // The summary reads the settlement of the readings now on screen (saved as a draft just before), WEB-OPS-02.
+  // The summary reads the settlement of the readings now on screen (estimated by the server, nothing saved), WEB-OPS-02.
   const s = (showSummary && fresh) || d.settlement || { held: 0, share: 0, unpaid: 0, damage: 0 }
   const damageAmount = done ? s.damage ?? 0 : condition === 'good' ? 0 : liveFurnitureTotal || (byCondition ? fData.total : 0)
   const refund = done ? s.refund : (s.held ?? 0) - (s.share ?? 0) - (s.unpaid ?? 0) - damageAmount
@@ -266,19 +266,18 @@ export function CheckOutPanel({ d, embedded = false }) {
         }))
   const hasSharedSplit = damageLines.some((l) => l.split > 1)
 
-  // Confirm first saves the readings on screen as a draft and reads the settlement back, so the summary read aloud
-  // matches what the check-out will settle (WEB-OPS-02).
+  // Confirm first saves the furniture recorded and reads the settlement of the readings on screen back (not saved), so
+  // the summary read aloud matches what the check-out will settle (WEB-OPS-02).
   const review = useMutation(
     async () => {
       if (condition && furnitureSummary?.dirty) {
         await api.checkOutFurniture.record(d.allocationId, furnitureSummary.payload)
       }
-      await api.desk.checkOut(d.allocationId, { electricity: eValue, water: wValue, conditionGood: condition === 'good', draft: true })
-      return api.desk.checkOutDetail(d.allocationId)
+      return api.desk.checkOutEstimate(d.allocationId, { electricity: eValue, water: wValue })
     },
     {
-      // No invalidation here: a refetch would show the draft status and remount this panel, closing the summary.
-      // The list refreshes when the check-out is completed (submit).
+      // No invalidation here: a refetch would remount this panel, closing the summary. The list refreshes when the
+      // check-out is completed (submit).
       onSuccess: (detail) => {
         setFresh(detail?.settlement ?? null)
         setShowSummary(true)
@@ -288,7 +287,7 @@ export function CheckOutPanel({ d, embedded = false }) {
   )
 
   const submit = useMutation(
-    async (draft) => {
+    async () => {
       if (!done && condition && furnitureSummary?.dirty) {
         await api.checkOutFurniture.record(d.allocationId, furnitureSummary.payload)
       }
@@ -296,16 +295,11 @@ export function CheckOutPanel({ d, embedded = false }) {
         electricity: eValue,
         water: wValue,
         conditionGood: condition === 'good',
-        draft,
       })
     },
     {
       invalidates: ['check-out', 'check-out-furniture', 'dashboard', 'refunds', 'turnover'],
-      onSuccess: (res, draft) => {
-        if (draft) {
-          notify({ type: 'info', title: 'Draft saved', message: t('Readings and condition for {name} are saved.', { name: d.name }) })
-          return
-        }
+      onSuccess: (res) => {
         setShowSummary(false)
         const r = res?.refund ?? refund
         notify({ title: t('{name} checked out', { name: d.name }), message: r >= 0 ? t('Refund of {amount} sent to a manager for approval.', { amount: formatVnd(r) }) : t('{amount} was invoiced to the student.', { amount: formatVnd(-r) }) })
@@ -439,8 +433,6 @@ export function CheckOutPanel({ d, embedded = false }) {
 
       {/* 2. SCROLLABLE BODY: Active Step Content */}
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
-        {/* The student's disagreement with the charges, whichever step is open. */}
-        <DisputeCard allocationId={d.allocationId} data={fData} />
         {/* Step 1: Final Meter Reading */}
         {step === 1 && (
           <>
@@ -532,20 +524,8 @@ export function CheckOutPanel({ d, embedded = false }) {
                   </span>
                 </div>
               )}
-              <StudentMeters
-                data={fData}
-                disabled={done}
-                onUse={(e, w) => {
-                  setElectricity(String(e))
-                  setWater(String(w))
-                }}
-              />
+              <StudentMeters data={fData} />
               <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
-                {!done && (
-                  <Button size="sm" onClick={() => submit.run(true)} disabled={submit.pending || readingsInvalid}>
-                    Save draft
-                  </Button>
-                )}
                 <Button variant="primary" size="sm" onClick={() => setStep(2)}>
                   <span className="inline-flex items-center gap-1.5">
                     {t('Next: Room & furniture')}
@@ -576,11 +556,6 @@ export function CheckOutPanel({ d, embedded = false }) {
               {t('Back')}
             </Button>
             <div className="flex items-center gap-2">
-              {!done && (
-                <Button size="sm" onClick={() => submit.run(true)} disabled={submit.pending || readingsInvalid}>
-                  Save draft
-                </Button>
-              )}
               <Button variant="primary" size="sm" onClick={() => setStep(3)}>
                 <span className="inline-flex items-center gap-1.5">
                   {t('Next: Settlement')}
@@ -696,21 +671,13 @@ export function CheckOutPanel({ d, embedded = false }) {
                 </Button>
                 <div className="flex items-center gap-2">
                   <Button
-                    tip="Keep what you entered and finish the check-out later."
-                    size="sm"
-                    onClick={() => submit.run(true)}
-                    disabled={submit.pending || readingsInvalid}
-                  >
-                    Save draft
-                  </Button>
-                  <Button
                     tip="Ends the student’s stay and frees the bed. A meter reading is taken."
                     variant="primary"
                     disabled={!condition || readingsInvalid || submit.pending || review.pending}
                     loading={review.pending}
                     onClick={() => review.run()}
                   >
-                    Confirm check-out
+                    Check out on the student&apos;s behalf
                   </Button>
                 </div>
               </div>
@@ -825,7 +792,7 @@ export function CheckOutPanel({ d, embedded = false }) {
               <Button
                 variant="primary"
                 loading={submit.pending}
-                onClick={() => submit.run(false)}
+                onClick={() => submit.run()}
               >
                 {t('Confirm and complete')}
               </Button>

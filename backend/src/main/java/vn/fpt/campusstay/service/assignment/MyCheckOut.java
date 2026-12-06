@@ -4,55 +4,62 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.fpt.campusstay.common.file.FileLinks;
 import vn.fpt.campusstay.common.file.FileStore;
-import vn.fpt.campusstay.event.CheckOutDisputed;
 import vn.fpt.campusstay.exception.ApiException;
 import vn.fpt.campusstay.exception.FieldErrors;
-import vn.fpt.campusstay.security.AuthenticatedUser;
 import vn.fpt.campusstay.security.CurrentUser;
 import vn.fpt.campusstay.security.Role;
 import vn.fpt.campusstay.service.setting.Parameters;
+import vn.fpt.campusstay.service.setting.TermCatalog;
+import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.service.assignment.CheckOutChargeStore.Target;
 import vn.fpt.campusstay.service.assignment.CheckOutFurnitureService.Charges;
-import vn.fpt.campusstay.service.assignment.CheckOutFurnitureService.Dispute;
 import vn.fpt.campusstay.service.assignment.CheckOutFurnitureService.MeterPhoto;
 import vn.fpt.campusstay.service.assignment.CheckOutFurnitureService.StudentMeters;
 
-/** The resident's own check-out: final meter readings, the declaration, and answers to the charges. */
+/**
+ * The resident's own check-out (spec 2026-12-06 R1): the furniture declaration, a photo of each meter (electricity,
+ * water) and the readings they show. Submitting it checks the student out and settles at once, with no Staff
+ * confirmation; Staff verify afterwards.
+ */
 @Service
 public class MyCheckOut {
 
     private final JdbcClient jdbc;
     private final CurrentUser currentUser;
     private final Parameters parameters;
-    private final vn.fpt.campusstay.service.auth.UserDirectory users;
-    private final ApplicationEventPublisher events;
     private final Clock clock;
     private final FileLinks links;
     private final FileStore files;
     private final CheckOutChargeStore store;
+    private final DeskService desk;
+    private final CheckOutFurnitureService furniture;
+    private final TermCatalog terms;
 
     public MyCheckOut(JdbcClient jdbc, CurrentUser currentUser, Parameters parameters,
-            vn.fpt.campusstay.service.auth.UserDirectory users, ApplicationEventPublisher events, Clock clock,
-            FileLinks links, FileStore files, CheckOutChargeStore store) {
+            Clock clock, FileLinks links, FileStore files, CheckOutChargeStore store, DeskService desk,
+            CheckOutFurnitureService furniture, TermCatalog terms) {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.parameters = parameters;
-        this.users = users;
-        this.events = events;
         this.clock = clock;
         this.links = links;
         this.files = files;
         this.store = store;
+        this.desk = desk;
+        this.furniture = furniture;
+        this.terms = terms;
     }
 
     // ---------------------------------------------------------------- student
@@ -64,87 +71,68 @@ public class MyCheckOut {
         Optional<Long> allocation = jdbc.sql("""
                 SELECT a.id FROM asg_allocation a LEFT JOIN asg_check_out c ON c.allocation_id = a.id
                 WHERE a.student_id = :s AND (a.status = 'ACTIVE' OR c.status = 'COMPLETED')
-                ORDER BY (a.status = 'ACTIVE' AND c.id IS NOT NULL) DESC, (a.status = 'ACTIVE') DESC, a.id DESC LIMIT 1
+                ORDER BY (a.status = 'ACTIVE' AND c.id IS NOT NULL) DESC, (a.status = 'ACTIVE') DESC,
+                         (a.resident_at IS NOT NULL) DESC, a.id DESC LIMIT 1
                 """).param("s", me).query(Long.class).optional();
         // the current stay before an older completed check-out (BE-ASG-19)
         return allocation.map(id -> store.charges(store.targetOf(id))).orElse(null);
     }
 
-    /** The student enters the Room's meter readings before checking out (until the check-out is completed). */
+    /**
+     * The student sends the photo of one meter ({@code ELECTRICITY} or {@code WATER}); taking it again replaces the
+     * previous one. Until the declaration is submitted.
+     */
     @Transactional
-    public Charges saveMyMeters(BigDecimal electricity, BigDecimal water) {
-        long allocationId = myOpenAllocation();
-        notSubmitted(allocationId);
-        FieldErrors errors = new FieldErrors();
-        errors.check(electricity == null || electricity.signum() >= 0, "electricity", "Enter a reading of 0 or more.");
-        errors.check(water == null || water.signum() >= 0, "water", "Enter a reading of 0 or more.");
-        errors.check(!parameters.boolValue("checkout.photos_required") || jdbc.sql("""
-                SELECT count(*) FROM asg_furniture_report_photo WHERE allocation_id = :a AND furniture_item_id IS NULL
-                """).param("a", allocationId).query(Long.class).single() > 0, "photo", "Add a photo of the meters.");
-        errors.throwIfAny();
-        jdbc.sql("""
-                INSERT INTO asg_check_out_meter_report (allocation_id, electricity, water, updated_at)
-                VALUES (:a, :e, :w, :now)
-                ON CONFLICT (allocation_id) DO UPDATE SET
-                    electricity = EXCLUDED.electricity, water = EXCLUDED.water, updated_at = EXCLUDED.updated_at
-                """).param("a", allocationId).param("e", electricity).param("w", water)
-                .param("now", Timestamp.from(Instant.now(clock))).update();
-        return mine();
-    }
-
-    /** Adds a photo of the meters to the student's check-out readings. */
-    @Transactional
-    public MeterPhoto addMyMeterPhoto(String fileName, byte[] bytes) {
-        long allocationId = myOpenAllocation();
-        notSubmitted(allocationId);
-        long already = jdbc.sql("""
-                SELECT count(*) FROM asg_furniture_report_photo WHERE allocation_id = :a AND furniture_item_id IS NULL
-                """).param("a", allocationId).query(Long.class).single();
-        int max = parameters.intValue("handover.max_photos");
-        if (already >= max) {
-            throw FieldErrors.single("photo", "Add at most " + max + " photos per item.");
+    public MeterPhoto addMyMeterPhoto(String meter, String fileName, byte[] bytes) {
+        String kind = meter == null ? "" : meter.trim().toUpperCase(Locale.ROOT);
+        if (!kind.equals("ELECTRICITY") && !kind.equals("WATER")) {
+            throw FieldErrors.single("meter", "Choose the electricity or the water meter.");
         }
+        long allocationId = myOpenAllocation();
+        notSubmitted(allocationId);
         if (bytes == null || bytes.length == 0) {
             throw FieldErrors.single("photo", "Choose a photo.");
         }
         long me = currentUser.require(Role.STUDENT).userId();
         FileStore.StoredFile file = files.store("asg", fileName, bytes, FileStore.IMAGES, me);
+        jdbc.sql("""
+                DELETE FROM asg_furniture_report_photo
+                WHERE allocation_id = :a AND furniture_item_id IS NULL AND (meter = :m OR meter IS NULL)
+                """).param("a", allocationId).param("m", kind).update();
+        Instant now = Instant.now(clock);
         long id = jdbc.sql("""
-                INSERT INTO asg_furniture_report_photo (allocation_id, furniture_item_id, file_id, taken_by, created_at)
-                VALUES (:a, NULL, :f, :u, :now) RETURNING id
+                INSERT INTO asg_furniture_report_photo (allocation_id, furniture_item_id, file_id, taken_by, created_at,
+                                                        meter)
+                VALUES (:a, NULL, :f, :u, :now, :m) RETURNING id
                 """).param("a", allocationId).param("f", file.id()).param("u", me)
-                .param("now", Timestamp.from(Instant.now(clock))).query(Long.class).single();
-        return new MeterPhoto(String.valueOf(id), links.link(file.id()));
-    }
-
-    /** Removes a photo of the meters from the student's check-out readings. */
-    @Transactional
-    public void removeMyMeterPhoto(String photoId) {
-        long allocationId = myOpenAllocation();
-        notSubmitted(allocationId);
-        long id;
-        try {
-            id = Long.parseLong(photoId == null ? "" : photoId.trim());
-        } catch (NumberFormatException e) {
-            throw ApiException.notFound("This photo does not exist.");
-        }
-        int deleted = jdbc.sql("""
-                DELETE FROM asg_furniture_report_photo WHERE id = :id AND allocation_id = :a AND furniture_item_id IS NULL
-                """).param("id", id).param("a", allocationId).update();
-        if (deleted == 0) {
-            throw ApiException.notFound("This photo does not exist.");
-        }
+                .param("now", Timestamp.from(now)).param("m", kind).query(Long.class).single();
+        return new MeterPhoto(String.valueOf(id), links.link(file.id()),
+                kind.equals("ELECTRICITY") ? "Electricity" : "Water", now);
     }
 
     /**
-     * The student submits their check-out declaration: every item of their Bed and every shared item of the Room has a
-     * photo, and the meter readings are entered with a photo (when {@code checkout.photos_required}). Final after this.
+     * The student submits their check-out declaration with the meter readings: every item of their Bed and every
+     * shared item of the Room has a photo (when {@code checkout.photos_required}), both meters have a photo, and the
+     * check-out is open. Checks them out and settles at once: their own item reports set the damage.
      */
     @Transactional
-    public Charges submitMyDeclaration() {
+    public Charges submitMyDeclaration(BigDecimal electricity, BigDecimal water) {
+        long me = currentUser.require(Role.STUDENT).userId();
         long allocationId = myOpenAllocation();
+        // Lock before reading the state: a second submit (a double tap) waits and then finds the first one done.
+        jdbc.sql("SELECT id FROM asg_allocation WHERE id = :a FOR UPDATE").param("a", allocationId).query(Long.class)
+                .single();
         notSubmitted(allocationId);
         Target t = store.targetOf(allocationId);
+        if (jdbc.sql("""
+                SELECT count(*) > 1 FROM asg_allocation WHERE student_id = :s AND status = 'ACTIVE'
+                """).param("s", me).query(Boolean.class).single()) {
+            // shortcut: movers and continuing residents check out with their move (spec R4, PR 3); until then refused,
+            // since completing would cancel their next-Term Bed.
+            throw ApiException.conflict("NEXT_TERM_BED_HELD",
+                    "You still hold a Bed for the next Term: you move or stay, you do not check out.");
+        }
+        checkOutOpen(allocationId, t.termId());
         boolean photos = parameters.boolValue("checkout.photos_required");
         long withoutPhoto = jdbc.sql("""
                 SELECT count(*) FROM inv_furniture_item i JOIN inv_furniture_type ty ON ty.id = i.furniture_type_id
@@ -157,12 +145,54 @@ public class MyCheckOut {
         StudentMeters meters = store.studentMeters(allocationId);
         FieldErrors errors = new FieldErrors();
         errors.check(!photos || withoutPhoto == 0, "items", "Add a photo of every item of your Bed and Room.");
-        errors.check(meters.electricity() != null && meters.water() != null, "meters", "Enter the meter readings.");
-        errors.check(!photos || !meters.photos().isEmpty(), "photo", "Add a photo of the meters.");
+        errors.check(meters.electricity() != null, "electricity", "Take a photo of the electricity meter.");
+        errors.check(meters.water() != null, "water", "Take a photo of the water meter.");
+        errors.check(electricity == null || electricity.signum() >= 0, "electricity", "Enter the electricity reading.");
+        errors.check(water == null || water.signum() >= 0, "water", "Enter the water reading.");
         errors.throwIfAny();
         jdbc.sql("INSERT INTO asg_check_out_declaration (allocation_id, submitted_at) VALUES (:a, :now)")
                 .param("a", allocationId).param("now", Timestamp.from(Instant.now(clock))).update();
-        return mine();
+        List<CheckOutFurnitureService.Answer> answers = jdbc.sql("""
+                SELECT furniture_item_id, condition, note FROM asg_furniture_report WHERE allocation_id = :a
+                """).param("a", allocationId)
+                .query((rs, i) -> new CheckOutFurnitureService.Answer(String.valueOf(rs.getLong("furniture_item_id")),
+                        rs.getString("condition"), rs.getString("note"), null, null))
+                .list();
+        // The readings are checked by the settlement against the last closed month (spec R1), not here. Furniture
+        // Staff already recorded for this check-out stands: the student's report does not replace it.
+        boolean recorded = jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM asg_check_out_damage d JOIN asg_check_out c ON c.id = d.check_out_id
+                               WHERE c.allocation_id = :a)
+                """).param("a", allocationId).query(Boolean.class).single();
+        if (!recorded) {
+            furniture.recordAs(t, answers, null, null, me);
+        }
+        desk.checkOutOwn(allocationId,
+                new DeskService.CheckOutCommand(electricity, water, answers.isEmpty(), null, null, null), me);
+        return store.charges(t);
+    }
+
+    /**
+     * Check-out opens when the next Term's remaining fees are due (spec R1); a student whose stay a Manager ends
+     * checks out any time before their move-out day. No next Term with a fee deadline yet: not open.
+     */
+    private void checkOutOpen(long allocationId, long termId) {
+        boolean terminated = jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM asg_termination
+                               WHERE allocation_id = :a AND status IN ('NOTICE_SENT', 'OVERDUE'))
+                """).param("a", allocationId).query(Boolean.class).single();
+        if (terminated) {
+            return;
+        }
+        Instant now = Instant.now(clock);
+        Instant opens = terms.renewals().stream().filter(r -> r.previousTermId() == termId && r.feesDueAt() != null)
+                .map(TermCatalog.Renewal::feesDueAt).findFirst()
+                .orElseThrow(() -> ApiException.conflict("CHECK_OUT_NOT_OPEN", "Check-out is not open yet."));
+        if (now.isBefore(opens)) {
+            LocalDate day = opens.atZone(TimeConfig.CAMPUS_ZONE).toLocalDate();
+            throw ApiException.conflict("CHECK_OUT_NOT_OPEN",
+                    "Check-out opens on " + DateTimeFormatter.ofPattern("dd/MM/yyyy").format(day) + ".");
+        }
     }
 
     /** A submitted check-out declaration is final. */
@@ -179,107 +209,8 @@ public class MyCheckOut {
         return jdbc.sql("""
                 SELECT a.id FROM asg_allocation a LEFT JOIN asg_check_out c ON c.allocation_id = a.id
                 WHERE a.student_id = :s AND a.status = 'ACTIVE' AND (c.id IS NULL OR c.status <> 'COMPLETED')
-                ORDER BY (c.id IS NOT NULL) DESC, a.id DESC LIMIT 1
+                ORDER BY (c.id IS NOT NULL) DESC, (a.resident_at IS NOT NULL) DESC, a.id DESC LIMIT 1
                 """).param("s", me).query(Long.class).optional()
                 .orElseThrow(() -> ApiException.notFound("You do not hold a Bed this Term."));
-    }
-
-    /**
-     * The student does not agree with the charges Staff recorded: the items they mean and why. The Staff member who
-     * recorded them is told; the student agrees once Staff have checked again and answered.
-     */
-    @Transactional
-    public Charges disputeMine(List<String> itemIds, String reason) {
-        AuthenticatedUser me = currentUser.require(Role.STUDENT);
-        record Open(long checkOutId, long allocationId, Long staffId, Instant agreedAt, java.math.BigDecimal charge) {
-        }
-        Open o = jdbc.sql("""
-                SELECT c.id, c.allocation_id, c.draft_by, c.student_agreed_at, c.damage_charge
-                FROM asg_check_out c JOIN asg_allocation a ON a.id = c.allocation_id
-                WHERE a.student_id = :s AND c.status <> 'COMPLETED'
-                ORDER BY c.id DESC LIMIT 1 FOR UPDATE OF c
-                """).param("s", me.userId())
-                .query((rs, i) -> new Open(rs.getLong("id"), rs.getLong("allocation_id"),
-                        rs.getObject("draft_by", Long.class),
-                        rs.getTimestamp("student_agreed_at") == null ? null : rs.getTimestamp("student_agreed_at").toInstant(),
-                        rs.getBigDecimal("damage_charge")))
-                .optional()
-                .orElseThrow(() -> ApiException.conflict("NOTHING_TO_DISPUTE", "Staff have not recorded your check-out yet."));
-        if (o.agreedAt() != null) {
-            throw ApiException.conflict("ALREADY_AGREED", "You have already agreed with these charges.");
-        }
-        Dispute last = store.dispute(o.allocationId());
-        if (last != null && "Open".equals(last.status())) {
-            throw ApiException.conflict("DISPUTE_OPEN", "Staff are already checking your disagreement.");
-        }
-        String text = reason == null ? "" : reason.trim();
-        if (text.isEmpty()) {
-            throw FieldErrors.single("reason", "Write why you do not agree.");
-        }
-        if (text.length() > 500) {
-            throw FieldErrors.single("reason", "Keep the reason under 500 characters.");
-        }
-        Target t = store.targetOf(o.allocationId());
-        long id = jdbc.sql("""
-                INSERT INTO asg_check_out_dispute (allocation_id, reason, status, created_at)
-                VALUES (:a, :r, 'OPEN', :now) RETURNING id
-                """).param("a", o.allocationId()).param("r", text).param("now", Timestamp.from(Instant.now(clock)))
-                .query(Long.class).single();
-        for (String itemId : itemIds == null ? List.<String>of() : itemIds) {
-            long item = StudentHandoverService.parseItem(itemId);
-            jdbc.sql("""
-                    INSERT INTO asg_check_out_dispute_item (dispute_id, furniture_item_id)
-                    SELECT :d, i.id FROM inv_furniture_item i WHERE i.id = :i AND i.room_id = :room
-                    ON CONFLICT DO NOTHING
-                    """).param("d", id).param("i", item).param("room", t.roomId()).update();
-        }
-        if (o.staffId() != null) {
-            String student = users.displayNames(List.of(me.userId())).getOrDefault(me.userId(), "");
-            events.publishEvent(new CheckOutDisputed(o.staffId(), student, t.roomCode(), text));
-        }
-        return mine();
-    }
-
-    @Transactional
-    public Charges agree() {
-        long me = currentUser.require(Role.STUDENT).userId();
-        if (jdbc.sql("""
-                SELECT count(*) FROM asg_check_out_dispute d JOIN asg_allocation a ON a.id = d.allocation_id
-                WHERE a.student_id = :s AND d.status = 'OPEN'
-                """).param("s", me).query(Long.class).single() > 0) {
-            throw ApiException.conflict("DISPUTE_OPEN", "Staff are checking your disagreement; agree once they answer.");
-        }
-        Long checkOutId = jdbc.sql("""
-                SELECT c.id FROM asg_check_out c JOIN asg_allocation a ON a.id = c.allocation_id
-                WHERE a.student_id = :s AND c.status <> 'COMPLETED' AND c.damage_charge IS NOT NULL
-                ORDER BY c.id DESC LIMIT 1 FOR UPDATE OF c
-                """).param("s", me).query(Long.class).optional()
-                .orElseThrow(() -> ApiException.conflict("NOTHING_TO_AGREE", "Staff have not recorded your check-out yet."));
-        jdbc.sql("UPDATE asg_check_out SET student_agreed_at = :now, version = version + 1 WHERE id = :id")
-                .param("now", Timestamp.from(Instant.now(clock))).param("id", checkOutId).update();
-        return mine();
-    }
-
-    /** The student confirms (or declines) damage to a shared item Staff attributed to them. */
-    @Transactional
-    public Charges answerClaim(String claimId, boolean acknowledge) {
-        long me = currentUser.require(Role.STUDENT).userId();
-        long id;
-        try {
-            id = Long.parseLong(claimId.trim());
-        } catch (RuntimeException e) {
-            throw ApiException.notFound("This damage record does not exist.");
-        }
-        int updated = jdbc.sql("""
-                UPDATE asg_damage_claim c SET status = :s, answered_at = :now
-                FROM asg_allocation a
-                WHERE c.id = :id AND a.id = c.allocation_id AND a.student_id = :me AND c.status = 'PENDING'
-                  AND c.due_at > :now
-                """).param("s", acknowledge ? "ACKNOWLEDGED" : "DECLINED").param("now", Timestamp.from(Instant.now(clock)))
-                .param("id", id).param("me", me).update();
-        if (updated == 0) {
-            throw ApiException.notFound("This damage record does not exist or can no longer be answered.");
-        }
-        return mine();
     }
 }

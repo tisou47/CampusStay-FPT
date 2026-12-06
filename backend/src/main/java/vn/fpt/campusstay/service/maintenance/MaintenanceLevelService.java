@@ -29,7 +29,7 @@ import vn.fpt.campusstay.service.inventory.Inventory;
 import vn.fpt.campusstay.service.setting.Lookups;
 
 /**
- * Admin › Maintenance levels (V191, V193): the priority levels of a Maintenance Request, the severity levels of an
+ * Admin › Maintenance levels (V195, V197): the priority levels of a Maintenance Request, the severity levels of an
  * inspection checklist item, the rules giving a request its priority and the signs of each furniture condition. Each
  * list is saved whole, like the furniture condition levels: a level sent with its code is changed, one without a code
  * is added and one left out is removed. A level still in use cannot be removed (it can be turned off); codes never
@@ -679,7 +679,7 @@ public class MaintenanceLevelService {
 
     /**
      * Gives every open request the priority the levels now give it, with an internal line in its history; then the
-     * finished requests follow too, without one (V196, {@code mnt_apply_priority_rules}), so every screen and report
+     * finished requests follow too, without one (V200, {@code mnt_apply_priority_rules}), so every screen and report
      * shows the levels Admin configured.
      */
     private int reapply(AuthenticatedUser user) {

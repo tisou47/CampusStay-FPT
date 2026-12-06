@@ -219,4 +219,6 @@ export default {
   "free {kwh} kWh · {m3} m³ each": "miễn phí {kwh} kWh · {m3} m³ mỗi người",
   "Reopen room": "Mở lại phòng",
   "Could not reopen the room": "Không mở lại được phòng",
+  "Confirming settles the check-out and sends the student the settlement: the refund or the Invoice.": "Xác nhận sẽ quyết toán trả phòng và gửi cho sinh viên kết quả: khoản hoàn cọc hoặc hóa đơn.",
+  "The student submitted the check-out declaration with the meter photos: check the Room": "Sinh viên đã nộp kê khai trả phòng kèm ảnh đồng hồ: xuống kiểm tra phòng",
 }

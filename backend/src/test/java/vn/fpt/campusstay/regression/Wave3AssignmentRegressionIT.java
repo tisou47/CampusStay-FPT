@@ -80,7 +80,7 @@ class Wave3AssignmentRegressionIT {
     private String furniture(long allocation, String item, String staff) throws Exception {
         return RegressionSupport.body(mvc.perform(put("/check-outs/" + allocation + "/furniture")
                 .header(HttpHeaders.AUTHORIZATION, staff).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"items\":[{\"itemId\":\"" + item + "\",\"condition\":\"Damaged\"}],\"studentPresent\":false}"))
+                .content("{\"items\":[{\"itemId\":\"" + item + "\",\"condition\":\"Damaged\"}]}"))
                 .andExpect(status().isOk()));
     }
 

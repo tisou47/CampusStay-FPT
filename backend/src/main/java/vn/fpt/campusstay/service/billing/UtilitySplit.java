@@ -5,13 +5,16 @@ import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.service.setting.UtilityPolicy;
 
 /**
@@ -69,20 +72,29 @@ final class UtilitySplit {
                     .longValueExact();
             long waterCost = m3.multiply(BigDecimal.valueOf(prices.priceM3())).setScale(0, RoundingMode.HALF_UP)
                     .longValueExact();
-            Map<Long, Long> seconds = new LinkedHashMap<>();
+            Map<Long, Long> lived = new LinkedHashMap<>();
             for (Resident r : residents) {
                 Instant from = r.from().isAfter(a.at()) ? r.from() : a.at();
                 Instant to = r.to() == null || r.to().isAfter(b.at()) ? b.at() : r.to();
-                long overlap = Duration.between(from, to).getSeconds();
+                long overlap = Duration.between(from, to).toMillis();
                 if (overlap > 0) {
-                    seconds.merge(r.studentId(), overlap, Long::sum);
+                    lived.merge(r.studentId(), overlap, Long::sum);
                 }
             }
-            long all = seconds.values().stream().mapToLong(Long::longValue).sum();
+            if (lived.isEmpty() && b.at().compareTo(a.at()) <= 0) {
+                // Two readings at the same moment (two check-outs in one go): the usage between them is shared equally
+                // by whoever lived in the Room then, never lost.
+                for (Resident r : residents) {
+                    if (!r.from().isAfter(b.at()) && (r.to() == null || !r.to().isBefore(a.at()))) {
+                        lived.merge(r.studentId(), 1L, Long::sum);
+                    }
+                }
+            }
+            long all = lived.values().stream().mapToLong(Long::longValue).sum();
             Map<Long, BigDecimal> shares = new LinkedHashMap<>();
             if (all > 0) {
                 BigDecimal cost = BigDecimal.valueOf(electricityCost + waterCost);
-                seconds.forEach((student, s) -> {
+                lived.forEach((student, s) -> {
                     BigDecimal share = cost.multiply(BigDecimal.valueOf(s)).divide(BigDecimal.valueOf(all), 4,
                             RoundingMode.HALF_UP);
                     shares.put(student, share);
@@ -98,7 +110,7 @@ final class UtilitySplit {
                             BigDecimal::add);
                 });
             }
-            segments.add(new Segment(a.day(), b.day(), seconds.size(), kwh, m3, electricityCost, waterCost, shares));
+            segments.add(new Segment(a.day(), b.day(), lived.size(), kwh, m3, electricityCost, waterCost, shares));
         }
         List<Share> result = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
@@ -111,8 +123,8 @@ final class UtilitySplit {
                         .mapToLong(x -> overlap(x, periodFrom, periodTo)).sum();
                 BigDecimal kwh = kwhs.get(r.studentId());
                 BigDecimal m3 = m3s.get(r.studentId());
-                BigDecimal freeKwh = prorate(prices.freeKwh(), lived, periodFrom, periodTo);
-                BigDecimal freeM3 = prorate(prices.freeM3(), lived, periodFrom, periodTo);
+                BigDecimal freeKwh = prorate(prices.freeKwh(), lived, periodFrom);
+                BigDecimal freeM3 = prorate(prices.freeM3(), lived, periodFrom);
                 // Electricity and water are netted apart: one under its allowance never lowers the other.
                 BigDecimal electricity = electricityShares.get(r.studentId());
                 BigDecimal water = waterShares.get(r.studentId());
@@ -122,8 +134,10 @@ final class UtilitySplit {
                 BigDecimal due = prices.freeKwh() == 0 && prices.freeM3() == 0 ? total
                         : electricity.add(water).subtract(discount);
                 long amount = prices.round(due.max(BigDecimal.ZERO).setScale(0, RoundingMode.CEILING).longValueExact());
+                // The check-out settles all their time in the Room since the last close, earlier stays (a renewal on
+                // the same Bed, a Bed change) included: their latest stay decides.
                 boolean settled = residents.stream().filter(x -> x.studentId() == r.studentId())
-                        .allMatch(Resident::settled);
+                        .max(Comparator.comparing(Resident::from)).map(Resident::settled).orElse(false);
                 result.add(0, new Share(r.studentId(), r.allocationId(), r.termId(), amount, settled, kwh, m3, freeKwh,
                         freeM3, discount));
             }
@@ -139,7 +153,7 @@ final class UtilitySplit {
 
     /**
      * The free part of a utility's cost: all of it when the usage is within the allowance, else cost × allowance ÷
-     * usage. Shared with the check-out settlement.
+     * usage.
      */
     static BigDecimal discount(BigDecimal cost, BigDecimal usage, BigDecimal free) {
         if (usage.signum() <= 0 || free.signum() <= 0) {
@@ -148,8 +162,12 @@ final class UtilitySplit {
         return usage.compareTo(free) <= 0 ? cost : cost.multiply(free).divide(usage, 4, RoundingMode.HALF_UP);
     }
 
-    private static BigDecimal prorate(long free, long lived, Instant from, Instant to) {
-        long period = Duration.between(from, to).getSeconds();
+    /** The allowance is per month: lived time over the month of {@code from} (the monthly close: that month). */
+    private static BigDecimal prorate(long free, long lived, Instant from) {
+        // shortcut: a span over two months uses the first month's length; split per month if their lengths matter.
+        ZonedDateTime start = from.atZone(TimeConfig.CAMPUS_ZONE).toLocalDate().withDayOfMonth(1)
+                .atStartOfDay(TimeConfig.CAMPUS_ZONE);
+        long period = Duration.between(start, start.plusMonths(1)).getSeconds();
         return period <= 0 ? BigDecimal.ZERO
                 : BigDecimal.valueOf(free).multiply(BigDecimal.valueOf(lived)).divide(BigDecimal.valueOf(period), 4,
                         RoundingMode.HALF_UP);

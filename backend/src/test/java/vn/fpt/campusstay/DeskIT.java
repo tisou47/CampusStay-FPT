@@ -263,26 +263,23 @@ class DeskIT {
                 .andExpect(jsonPath("$.settlement.refund").value(600_000));
 
         String path = "/check-out/" + p.allocationId();
-        postJson(path, staff, "{\"electricity\":10,\"water\":1,\"conditionGood\":true,\"keyReturned\":true,\"draft\":true}")
+        postJson(path, staff, "{\"electricity\":10,\"water\":1,\"conditionGood\":true,\"keyReturned\":true}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.fields.electricity").isString());
         // 50 kWh × 3,500 + 5 m³ × 15,000 = 250,000, split evenly between the residents now in the Room: the engine fills
         // Rooms that already have residents first (BE-ASG-25), so another test's resident may share it.
         int residents = jdbc.sql("""
                 SELECT count(*) FROM asg_allocation a JOIN inv_bed b ON b.id = a.bed_id JOIN inv_room r ON r.id = b.room_id
-                WHERE r.code = :room AND a.term_id = :term AND a.status = 'ACTIVE' AND a.resident_at IS NOT NULL
-                """).param("room", p.room()).param("term", termId).query(Integer.class).single();
+                WHERE r.code = :room AND a.status = 'ACTIVE' AND a.resident_at IS NOT NULL
+                """).param("room", p.room()).query(Integer.class).single();
         long share = 250_000 / residents;
-        postJson(path, staff, "{\"electricity\":100,\"water\":10,\"conditionGood\":true,\"keyReturned\":true,"
-                + "\"damageCharge\":50000,\"draft\":true}")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.refund").value(550_000 - share));
-        getAs(path, staff)
-                .andExpect(jsonPath("$.status").value("Draft"))
+        // No drafts: the desk sees the settlement estimated from the readings it types, nothing is saved.
+        getAs(path + "?electricity=100&water=10", staff)
+                .andExpect(jsonPath("$.status").value("Pending"))
                 .andExpect(jsonPath("$.reading.electricity").value(100))
                 .andExpect(jsonPath("$.settlement.periodLabel").value(since))
                 .andExpect(jsonPath("$.settlement.share").value(share))
-                .andExpect(jsonPath("$.settlement.damage").value(50_000));
+                .andExpect(jsonPath("$.settlement.refund").value(600_000 - share));
         // Rooms open with a door code: no key is asked at check-out.
         postJson(path, staff, "{\"electricity\":100,\"water\":10,\"conditionGood\":false,\"damageCharge\":50000}")
                 .andExpect(status().isOk())
@@ -354,8 +351,9 @@ class DeskIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rooms").value(1))
                 .andExpect(jsonPath("$.problems.length()").value(0));
+        // The reading waits with the check-out record; the leaver is still Pending (no drafts are shown).
         getAs("/check-out/" + p.allocationId(), staff)
-                .andExpect(jsonPath("$.status").value("Draft"))
+                .andExpect(jsonPath("$.status").value("Pending"))
                 .andExpect(jsonPath("$.reading.electricity").value(120))
                 .andExpect(jsonPath("$.reading.water").value(12));
 
@@ -522,7 +520,10 @@ class DeskIT {
                 .andExpect(jsonPath("$.code").value("CHECK_IN_PERIOD_OVER"));
     }
 
-    /** TC-BIL-616: the check-out share is charged only above the free allowance of the days since the last reading. */
+    /**
+     * TC-BIL-616: the check-out share is charged only above the free allowance of the time lived since the last reading
+     * (the share runs from the day after it, split by time as the monthly close does).
+     */
     @Test
     void checkOutDeductsAProratedAllowance() throws Exception {
         String staff = bearer(mvc, STAFF_A);
@@ -539,19 +540,29 @@ class DeskIT {
                 SELECT count(*) FROM asg_allocation a JOIN inv_bed b ON b.id = a.bed_id JOIN inv_room r ON r.id = b.room_id
                 WHERE r.code = :room AND a.term_id = :term AND a.status = 'ACTIVE' AND a.resident_at IS NOT NULL
                 """).param("room", p.room()).param("term", termId).query(Integer.class).single();
+        // Every resident of the Room lived there before the reading: the usage since then is shared evenly.
+        jdbc.sql("""
+                UPDATE asg_allocation a SET resident_at = :since, allocated_at = :since,
+                       utility_from = CASE WHEN a.utility_from IS NOT NULL THEN CAST(:since AS timestamptz) END FROM inv_bed b JOIN inv_room r ON r.id = b.room_id
+                WHERE b.id = a.bed_id AND r.code = :room AND a.status = 'ACTIVE' AND a.resident_at IS NOT NULL
+                """).param("since", java.sql.Timestamp.from(today.minusDays(3).atStartOfDay(TimeConfig.CAMPUS_ZONE)
+                .toInstant())).param("room", p.room()).update();
         jdbc.sql("UPDATE cfg_utility_policy SET free_kwh_per_person = 30, free_m3_per_person = 0 WHERE id = 1").update();
         try {
-            // 50 kWh and 5 m³ since the last reading two days ago, shared evenly; 30 kWh × 2 / days of the month free.
-            BigDecimal free = BigDecimal.valueOf(60).divide(BigDecimal.valueOf(today.lengthOfMonth()), 4,
+            // 50 kWh and 5 m³ since the reading two days ago, shared evenly; 30 kWh free per month, for the time from
+            // the day after the reading until now.
+            java.time.ZonedDateTime start = today.minusDays(1).atStartOfDay(TimeConfig.CAMPUS_ZONE);
+            java.time.ZonedDateTime first = start.withDayOfMonth(1);
+            long month = java.time.Duration.between(first, first.plusMonths(1)).getSeconds();
+            long lived = java.time.Duration.between(start, java.time.ZonedDateTime.now(TimeConfig.CAMPUS_ZONE))
+                    .getSeconds();
+            BigDecimal free = BigDecimal.valueOf(30L * lived).divide(BigDecimal.valueOf(month), 4,
                     RoundingMode.HALF_UP);
             BigDecimal kwh = BigDecimal.valueOf(50).divide(BigDecimal.valueOf(residents), 4, RoundingMode.HALF_UP);
             BigDecimal cost = BigDecimal.valueOf(250_000).divide(BigDecimal.valueOf(residents), 4, RoundingMode.HALF_UP)
                     .subtract(kwh.min(free).multiply(BigDecimal.valueOf(3500)));
             long share = Math.ceilDiv(cost.setScale(0, RoundingMode.CEILING).longValueExact(), 1000) * 1000;
-            postJson("/check-out/" + p.allocationId(), staff,
-                    "{\"electricity\":100,\"water\":10,\"conditionGood\":true,\"keyReturned\":true,\"draft\":true}")
-                    .andExpect(status().isOk());
-            getAs("/check-out/" + p.allocationId(), staff)
+            getAs("/check-out/" + p.allocationId() + "?electricity=100&water=10", staff)
                     .andExpect(jsonPath("$.settlement.share").value(share))
                     .andExpect(jsonPath("$.settlement.freeKwh").value(free.setScale(2, RoundingMode.HALF_UP).doubleValue()))
                     .andExpect(jsonPath("$.settlement.freeM3").value(0));

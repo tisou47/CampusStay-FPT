@@ -74,7 +74,7 @@ const _labels = {
   'Assigned – unpaid': 'Đã xếp – chưa thanh toán',
   'Paid – waiting for the door code': 'Đã thanh toán – chờ mã cửa',
   'Resident': 'Đang ở',
-  // Maintenance form (V197): categories and where the problem is.
+  // Maintenance form (V201): categories and where the problem is.
   'Electrical': 'Điện',
   'Plumbing': 'Nước',
   'Air conditioning': 'Máy lạnh',

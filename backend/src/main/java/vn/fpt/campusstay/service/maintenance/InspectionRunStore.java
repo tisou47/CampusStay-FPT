@@ -45,7 +45,7 @@ class InspectionRunStore {
 
     static final Map<String, String> RESULTS = Map.of("PASS", "Pass", "FAIL", "Fail", "NOT_CHECKED", "Not checked");
 
-    /** @param spareItemId the store item that replaced this furniture item in the inspection (V190) */
+    /** @param spareItemId the store item that replaced this furniture item in the inspection (V194) */
     record StoredCheck(String key, String result, String note, Long requestId, String condition, Long spareItemId) {
     }
 

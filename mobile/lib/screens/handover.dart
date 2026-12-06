@@ -16,7 +16,7 @@ import 'room.dart' show DoorCodeCard;
 /// student. The same page answers the furniture charges of a check-out, with the Utility Deposit settlement, and the
 /// damage to a shared item Staff ask the student to confirm.
 /// `GET /students/me/handover`, `POST …/start|submit|agree|late`, `PUT …`, `POST …/photos`, `DELETE …/photos/{id}`,
-/// `GET /students/me/check-out`, `POST /students/me/check-out/agree`, `POST /students/me/damage-claims/{id}`.
+/// `GET /students/me/check-out` (the furniture charges, read-only once the student has checked out).
 
 const _conditions = ['Good', 'Worn', 'Damaged', 'Missing'];
 
@@ -66,15 +66,14 @@ class PhotoThumbs extends StatelessWidget {
 }
 
 /// The furniture charges of a check-out with the Utility Deposit settlement (`GET /students/me/check-out`), for other
-/// screens (the Check-out page); nothing until Staff save the charges or ask to confirm damage.
+/// screens (the Check-out page); nothing until Staff record the charges. Read-only: the student is not asked to agree.
 class FurnitureCharges extends StatelessWidget {
-  const FurnitureCharges({super.key, required this.data, required this.reload});
+  const FurnitureCharges({super.key, required this.data});
 
   final Json data;
-  final Future<void> Function() reload;
 
   @override
-  Widget build(BuildContext context) => _Charges(data: data, reload: reload);
+  Widget build(BuildContext context) => _Charges(data: data);
 }
 
 /// How a final inventory was recorded.
@@ -92,7 +91,7 @@ String _where(Json item) => joinDot([
       : t('Shared', 'Dùng chung'),
 ]);
 
-/// My Room: what the inventory or the furniture charges ask of the student now (web `HandoverBanner`); once filed or
+/// My Room: what the inventory asks of the student now (web `HandoverBanner`); once filed or
 /// final, the way back to the record. Nothing when there is no inventory.
 class HandoverCard extends StatefulWidget {
   const HandoverCard({super.key});
@@ -103,7 +102,6 @@ class HandoverCard extends StatefulWidget {
 
 class _HandoverCardState extends State<HandoverCard> {
   Json? _inventory;
-  Json? _charges;
   bool _failed = false;
 
   @override
@@ -116,18 +114,7 @@ class _HandoverCardState extends State<HandoverCard> {
     if (mounted) setState(() => _failed = false);
     try {
       final inventory = await Api.get('/students/me/handover');
-      Json? charges;
-      try {
-        charges = await Api.get('/students/me/check-out');
-      } on ApiException {
-        charges = null;
-      }
-      if (mounted) {
-        setState(() {
-          _inventory = inventory;
-          _charges = charges;
-        });
-      }
+      if (mounted) setState(() => _inventory = inventory);
     } on ApiException {
       if (mounted) setState(() => _failed = true); // MOB-33: say so instead of hiding the prompt
     }
@@ -144,9 +131,6 @@ class _HandoverCardState extends State<HandoverCard> {
           : const SizedBox.shrink();
     }
     final status = h.str('status');
-    final c = _charges;
-    final claims = c?.objects('claims').where((x) => x.str('status') == 'Pending').length ?? 0;
-    final toAgree = c != null && c.flag('saved') && c.str('agreedAt') == null;
     final (String? title, String? body, Tone tone, String action) = switch (status) {
       'Ready' => (
         t('You can receive your Room', 'Bạn đã có thể nhận phòng'),
@@ -177,17 +161,6 @@ class _HandoverCardState extends State<HandoverCard> {
             : h.str('visitAt') != null
             ? t('Be in the Room at ${moment(h.str('visitAt'))}.', 'Hãy có mặt ở phòng lúc ${moment(h.str('visitAt'))}.')
             : t('Staff will tell you when they come.', 'Nhân viên sẽ báo khi nào họ đến.'),
-        Tone.warning,
-        t('Open', 'Mở'),
-      ),
-      _ when claims > 0 || toAgree => (
-        t('Furniture charges to answer', 'Khoản đền nội thất cần trả lời'),
-        claims > 0
-            ? t(
-                'Staff ask you to confirm damage to a shared item.',
-                'Nhân viên đề nghị bạn xác nhận hư hỏng một món đồ chung.',
-              )
-            : t('Read the charges of your check-out and agree.', 'Hãy xem khoản đền khi trả phòng và bấm đồng ý.'),
         Tone.warning,
         t('Open', 'Mở'),
       ),
@@ -1343,46 +1316,16 @@ class _SummaryState extends State<_Summary> {
   }
 }
 
-/// The furniture charges of a check-out (web `FurnitureCharges`): the damage Staff ask the student to confirm, the
-/// final meters, each item from check-in to check-out with its price and percent, the total, the Utility Deposit
-/// settlement, and agreeing at the desk.
+/// The furniture charges of a check-out (web `FurnitureCharges`): the final meters, each item from check-in to
+/// check-out with its price and percent, the total and the Utility Deposit settlement. Read-only.
 class _Charges extends StatelessWidget {
-  const _Charges({required this.data, required this.reload});
+  const _Charges({required this.data});
 
   final Json data;
-  final Future<void> Function() reload;
-
-  Future<void> _answer(BuildContext context, Json claim, bool acknowledge) async {
-    final id = claim.text('id');
-    if (acknowledge) {
-      final ok = await confirm(
-        context,
-        title: t('Confirm the damage?', 'Xác nhận hư hỏng?'),
-        body:
-            '${money(claim.number('amount'))} ${t('is charged at your check-out. This cannot be undone.', 'sẽ được tính khi bạn trả phòng. Không thể hoàn tác.')}',
-        yes: t('Confirm', 'Xác nhận'),
-        no: t('Back', 'Quay lại'),
-        danger: true,
-      );
-      if (!ok) return;
-    }
-    final done = await attempt(
-      () => Api.post('/students/me/damage-claims/${Uri.encodeComponent(id)}', {'acknowledge': acknowledge}),
-      success: acknowledge
-          ? t(
-              'Damage confirmed. It is charged at check-out.',
-              'Đã xác nhận hư hỏng. Khoản này được tính khi trả phòng.',
-            )
-          : t('Damage declined. You are not charged for it.', 'Đã từ chối hư hỏng. Bạn không bị tính khoản này.'),
-    );
-    if (done != null) await reload();
-  }
 
   @override
   Widget build(BuildContext context) {
-    final dispute = data.obj('dispute');
-    final pending = data.objects('claims').where((c) => c.str('status') == 'Pending').toList();
-    if (!data.flag('saved') && pending.isEmpty) return const SizedBox.shrink();
+    if (!data.flag('saved') && data.str('checkedOutAt') == null) return const SizedBox.shrink();
     final levels = data.objects('conditionLevels');
     final s = data.obj('settlement');
     final items = data.objects('items');
@@ -1485,36 +1428,7 @@ class _Charges extends StatelessWidget {
               'Chỉ tính phần xấu đi trong thời gian bạn ở; món hỏng từ trước và hao mòn tự nhiên không bị tính.',
             ),
           ),
-          for (final c in pending)
-            Alert(
-              tone: Tone.warning,
-              title: t(
-                'Did you damage ${furnitureName(c)} ${c.text('assetCode')}?',
-                'Bạn có làm hỏng ${furnitureName(c)} ${c.text('assetCode')} không?',
-              ),
-              body: t(
-                'Staff recorded it as ${_name(c.str('condition'), levels)}. If it was you, confirm by ${moment(c.str('dueAt'))}: ${money(c.number('amount'))} is charged at check-out. Otherwise decline: a Manager reviews it and decides.',
-                'Nhân viên ghi nhận món này là ${_name(c.str('condition'), levels)}. Nếu đúng do bạn, hãy xác nhận trước ${moment(c.str('dueAt'))}: ${money(c.number('amount'))} sẽ được tính khi trả phòng. Nếu không, hãy từ chối: ban quản lý xem xét và quyết định.',
-              ),
-              action: Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _answer(context, c, false),
-                      child: Text(t('Decline', 'Từ chối')),
-                    ),
-                  ),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => _answer(context, c, true),
-                      child: Text(t('Confirm', 'Xác nhận')),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          if (data.flag('saved')) ...[
+          ...[
             if (data['electricity'] != null || data['water'] != null) ...[
               Text(
                 t('1. Final meter reading', '1. Chỉ số công tơ cuối'),
@@ -1598,186 +1512,9 @@ class _Charges extends StatelessWidget {
                   ],
                 ),
               ),
-            if (dispute != null && dispute.str('status') == 'Open')
-              Alert(
-                tone: Tone.warning,
-                title: t('You do not agree: Staff are checking again', 'Bạn không đồng ý: nhân viên đang kiểm tra lại'),
-                body:
-                    '${t('Your reason', 'Lý do của bạn')}: ${dispute.text('reason')}\n${t('You get a notification when they answer; then you agree.', 'Bạn sẽ nhận thông báo khi nhân viên trả lời; sau đó bạn đồng ý.')}',
-              )
-            else if (dispute != null && data.str('agreedAt') == null)
-              Alert(
-                tone: Tone.info,
-                title: t('Staff checked the furniture again', 'Nhân viên đã kiểm tra lại nội thất'),
-                body: '${t('Answer', 'Trả lời')}: ${dispute.text('answer')}',
-              ),
-            if (data.str('checkedOutAt') == null && data.str('agreedAt') == null && dispute?.str('status') != 'Open')
-              Row(
-                spacing: 10,
-                children: [
-                  Expanded(
-                    child: BusyButton(
-                      label: t('Disagree', 'Không đồng ý'),
-                      icon: Icons.thumb_down_alt_outlined,
-                      outlined: true,
-                      onPressed: () async {
-                        if (await _disagree(context, data)) await reload();
-                      },
-                    ),
-                  ),
-                  Expanded(
-                    child: BusyButton(
-                      label: t('Agree with the charges', 'Đồng ý với khoản đền'),
-                      icon: Icons.check_circle_outline,
-                      onPressed: () async {
-                        final ok = await confirm(
-                          context,
-                          title: t('Agree with the charges?', 'Đồng ý với khoản đền?'),
-                          body:
-                              '${t('Total', 'Tổng')}: ${money(data.number('total'))}. ${t('Staff then complete your check-out with this amount.', 'Nhân viên sẽ hoàn tất trả phòng với số tiền này.')}',
-                          yes: t('Agree', 'Đồng ý'),
-                          no: t('Back', 'Quay lại'),
-                        );
-                        if (!ok) return;
-                        final done = await attempt(
-                          () => Api.post('/students/me/check-out/agree'),
-                          success: t(
-                            'Agreed. Staff can complete your check-out.',
-                            'Đã đồng ý. Nhân viên có thể hoàn tất trả phòng cho bạn.',
-                          ),
-                        );
-                        if (done != null) await reload();
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            if (data.str('agreedAt') != null)
-              Text(
-                t(
-                  'You agreed on ${moment(data.str('agreedAt'))}.',
-                  'Bạn đã đồng ý lúc ${moment(data.str('agreedAt'))}.',
-                ),
-                style: const TextStyle(fontSize: 13, color: Tokens.fgSecondary),
-              ),
           ],
         ],
       ),
     );
   }
-}
-
-/// The student does not agree with the charges: which items (those charged) and why. The Staff member who recorded them
-/// checks again and answers; resolves to true once sent (`POST /students/me/check-out/dispute`).
-Future<bool> _disagree(BuildContext context, Json data) async {
-  final charged = data.objects('items').where((i) => (i.number('amount') ?? 0) > 0).toList();
-  final picked = {for (final i in charged) i.text('itemId')};
-  final reason = TextEditingController();
-  var busy = false;
-  String? error;
-  final sent = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    backgroundColor: Tokens.surface,
-    constraints: const BoxConstraints(minWidth: double.infinity),
-    builder: (sheet) => StatefulBuilder(
-      builder: (context, setState) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 12,
-            children: [
-              Text(
-                t('Disagree with the charges', 'Không đồng ý khoản đền'),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-              ),
-              Text(
-                t(
-                  'The Staff member who checked your Room looks again and answers you. You agree after their answer.',
-                  'Nhân viên đã kiểm tra phòng sẽ xem lại và trả lời bạn. Bạn đồng ý sau khi có câu trả lời.',
-                ),
-                style: const TextStyle(color: Tokens.fgSecondary),
-              ),
-              if (charged.isNotEmpty) ...[
-                Text(
-                  t('Items you do not agree with', 'Món bạn không đồng ý'),
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Tokens.fgSecondary),
-                ),
-                for (final i in charged)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: picked.contains(i.text('itemId')),
-                    onChanged: (v) =>
-                        setState(() => v == true ? picked.add(i.text('itemId')) : picked.remove(i.text('itemId'))),
-                    title: Text('${furnitureName(i)} · ${i.text('assetCode')}'),
-                    subtitle: Text(money(i.number('amount'))),
-                  ),
-              ],
-              Input(
-                controller: reason,
-                label: '${t('Why do you not agree?', 'Vì sao bạn không đồng ý?')} *',
-                hint: t('e.g. The scratch was there at check-in.', 'Ví dụ: Vết xước đã có từ lúc nhận phòng.'),
-                lines: 3,
-                maxLength: 500,
-                error: error,
-              ),
-              Row(
-                spacing: 10,
-                children: [
-                  Expanded(
-                    child: BusyButton(
-                      label: t('Back', 'Quay lại'),
-                      outlined: true,
-                      onPressed: () => Navigator.pop(sheet),
-                    ),
-                  ),
-                  Expanded(
-                    child: BusyButton(
-                      label: t('Send to Staff', 'Gửi nhân viên'),
-                      icon: Icons.send_outlined,
-                      busy: busy,
-                      onPressed: () async {
-                        if (reason.text.trim().isEmpty) {
-                          setState(() => error = t('Write why you do not agree.', 'Hãy ghi lý do bạn không đồng ý.'));
-                          return;
-                        }
-                        setState(() {
-                          busy = true;
-                          error = null;
-                        });
-                        try {
-                          await Api.post('/students/me/check-out/dispute', {
-                            'itemIds': picked.toList(),
-                            'reason': reason.text.trim(),
-                          });
-                          toast(
-                            t(
-                              'Sent. Staff check again and answer you.',
-                              'Đã gửi. Nhân viên sẽ xem lại và trả lời bạn.',
-                            ),
-                          );
-                          if (sheet.mounted) Navigator.pop(sheet, true);
-                        } on ApiException catch (e) {
-                          setState(() {
-                            busy = false;
-                            error = e.fields['reason'];
-                          });
-                          if (e.fields.isEmpty) toast(e.message, error: true);
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-  return sent == true;
 }

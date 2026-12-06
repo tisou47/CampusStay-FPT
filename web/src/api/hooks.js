@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 /*
  * Small data hooks (no cache library):
  *   useQuery(key, fetcher)  → { data, error, loading, reload }
+ *     options: enabled, keepPrevious, refetchInterval (ms: fetch again quietly while the tab is visible, and when it
+ *     becomes visible again; no loading state, a failed refresh keeps the data shown)
  *   useMutation(fn)         → { run, pending, error }
  *   invalidate(name)        → refetches every mounted query whose key starts with `name`
  *   invalidateAll()         → refetches every mounted query
@@ -37,7 +39,7 @@ export function invalidateAll() {
   for (const listener of listeners) listener(null)
 }
 
-export function useQuery(key, fetcher, { enabled = true, keepPrevious = true } = {}) {
+export function useQuery(key, fetcher, { enabled = true, keepPrevious = true, refetchInterval = 0 } = {}) {
   const hash = JSON.stringify(key)
   const [state, setState] = useState(() => {
     const data = reusing && enabled ? shown.get(hash) : undefined
@@ -62,6 +64,32 @@ export function useQuery(key, fetcher, { enabled = true, keepPrevious = true } =
       )
     return () => controller.abort()
   }, [hash, enabled, version, keepPrevious])
+
+  // Live screens (a desk waiting for what students send from the app) refresh quietly on a timer.
+  useEffect(() => {
+    if (!enabled || !refetchInterval) return undefined
+    let controller = null
+    const tick = () => {
+      if (document.visibilityState !== 'visible') return
+      controller?.abort()
+      const current = new AbortController()
+      controller = current
+      Promise.resolve()
+        .then(() => fetcherRef.current({ signal: current.signal }))
+        .then(
+          (data) => !current.signal.aborted && setState((s) => (s.loading ? s : { data, error: null, loading: false })),
+          () => {},
+        )
+    }
+    const timer = setInterval(tick, refetchInterval)
+    const onVisible = () => document.visibilityState === 'visible' && tick()
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      controller?.abort()
+    }
+  }, [hash, enabled, refetchInterval])
 
   useEffect(() => {
     if (state.data === undefined) return undefined

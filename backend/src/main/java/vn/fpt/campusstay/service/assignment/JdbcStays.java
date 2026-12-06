@@ -279,6 +279,10 @@ class JdbcStays implements Stays {
     /** Allocation ids of the Stay of an Allocation (every Term and move), the Allocation alone without a Stay. */
     @Transactional(readOnly = true)
     List<Long> allocationsOfStay(long allocationId) {
+        return allocationsOfStay(jdbc, allocationId);
+    }
+
+    static List<Long> allocationsOfStay(JdbcClient jdbc, long allocationId) {
         return jdbc.sql("""
                 SELECT a.id FROM asg_allocation a
                 WHERE a.id = :id OR a.stay_id = (SELECT stay_id FROM asg_allocation WHERE id = :id)

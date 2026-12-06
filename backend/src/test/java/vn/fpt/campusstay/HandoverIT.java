@@ -10,7 +10,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static vn.fpt.campusstay.TestAuth.MANAGER_A;
 import static vn.fpt.campusstay.TestAuth.STAFF_A;
 import static vn.fpt.campusstay.TestAuth.bearer;
 
@@ -229,10 +228,10 @@ class HandoverIT {
         String before = setParameter("checkout.damage_due_days", "10");
         try {
             send(put("/check-outs/" + leaver + "/furniture"), staff,
-                    "{\"items\":[{\"itemId\":\"" + item + "\",\"condition\":\"Damaged\"}],\"studentPresent\":false}")
+                    "{\"items\":[{\"itemId\":\"" + item + "\",\"condition\":\"Damaged\"}]}")
                     .andExpect(status().isOk());
             send(post("/check-out/" + leaver), staff,
-                    "{\"electricity\":10,\"water\":1,\"conditionGood\":false,\"draft\":false}")
+                    "{\"electricity\":10,\"water\":1,\"conditionGood\":false}")
                     .andExpect(status().isOk());
             assertThat(jdbc.sql("""
                     SELECT due_at BETWEEN now() + interval '9 days 23 hours' AND now() + interval '10 days 1 hour'
@@ -626,7 +625,7 @@ class HandoverIT {
 
     /**
      * TC-ASG-058: at check-out a personal item Good at check-in and Damaged now costs its price × the share the
-     * Mostly damaged level loses (50 %); the check-out waits for the student's agreement on the app.
+     * Mostly damaged level loses (50 %); the student sees the charge but is not asked to agree to it.
      */
     @Test
     void personalItemIsChargedByCondition() throws Exception {
@@ -650,137 +649,12 @@ class HandoverIT {
                 .query(String.class).single();
 
         send(put("/check-outs/" + allocation + "/furniture"), staff,
-                "{\"items\":[{\"itemId\":\"" + itemId + "\",\"condition\":\"Damaged\"}],\"studentPresent\":true}")
+                "{\"items\":[{\"itemId\":\"" + itemId + "\",\"condition\":\"Damaged\"}]}")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(price / 2));
-        send(post("/check-out/" + allocation), staff,
-                "{\"electricity\":10,\"water\":1,\"conditionGood\":false,\"keyReturned\":true,\"draft\":false}")
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STUDENT_NOT_AGREED"));
-
-        String student = bearer(mvc, StayFlow.student(38));
-        send(post("/students/me/check-out/agree"), student, "").andExpect(status().isOk())
-                .andExpect(jsonPath("$.agreedAt").isNotEmpty()).andExpect(jsonPath("$.total").value(price / 2));
-    }
-
-    /**
-     * TC-ASG-077: a student who does not agree with the charges says which items and why; they cannot agree until the
-     * Staff member checks again and answers (a reason is required on both sides); then they agree.
-     */
-    @Test
-    void aStudentDisputesTheChargesAndStaffAnswer() throws Exception {
-        long allocation = newcomer(38, "A-209", "A");
-        jdbc.sql("""
-                UPDATE asg_allocation SET resident_at = now(), code_released_at = now(), checked_in_at = now()
-                WHERE id = :id
-                """).param("id", allocation).update();
-        jdbc.sql("""
-                INSERT INTO inv_furniture_item (asset_code, furniture_type_id, status, room_id, bed_id)
-                SELECT 'DESK-TEST-A209A', t.id, 'IN_USE', r.id, b.id
-                FROM inv_furniture_type t, inv_room r JOIN inv_bed b ON b.room_id = r.id AND b.label = 'A'
-                WHERE t.code = 'DESK' AND r.code = 'A-209'
-                """).update();
-        String itemId = jdbc.sql("SELECT 'furniture-' || id FROM inv_furniture_item WHERE asset_code = 'DESK-TEST-A209A'")
-                .query(String.class).single();
-        String staff = bearer(mvc, STAFF_A);
-        String student = bearer(mvc, StayFlow.student(38));
-        send(put("/check-outs/" + allocation + "/furniture"), staff,
-                "{\"items\":[{\"itemId\":\"" + itemId + "\",\"condition\":\"Damaged\"}],\"studentPresent\":true}")
-                .andExpect(status().isOk());
-
-        send(post("/students/me/check-out/dispute"), student, "{\"itemIds\":[\"" + itemId + "\"],\"reason\":\" \"}")
-                .andExpect(status().isBadRequest());
-        send(post("/students/me/check-out/dispute"), student,
-                "{\"itemIds\":[\"" + itemId + "\"],\"reason\":\"The desk was scratched at check-in.\"}")
-                .andExpect(status().isOk()).andExpect(jsonPath("$.dispute.status").value("Open"))
-                .andExpect(jsonPath("$.dispute.itemIds[0]").value(itemId));
-        send(post("/students/me/check-out/agree"), student, "").andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("DISPUTE_OPEN"));
-        mvc.perform(get("/check-outs/" + allocation + "/furniture").header(HttpHeaders.AUTHORIZATION, staff))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.dispute.reason").value("The desk was scratched at check-in."));
-
-        // Staff check again: the desk was only worn; they record it and answer.
-        send(put("/check-outs/" + allocation + "/furniture"), staff,
-                "{\"items\":[{\"itemId\":\"" + itemId + "\",\"condition\":\"Worn\"}],\"studentPresent\":true}")
-                .andExpect(status().isOk());
-        send(post("/check-outs/" + allocation + "/dispute/answer"), staff, "{\"answer\":\"\"}")
-                .andExpect(status().isBadRequest());
-        send(post("/check-outs/" + allocation + "/dispute/answer"), staff, "{\"answer\":\"Only worn: charged as Worn.\"}")
-                .andExpect(status().isOk()).andExpect(jsonPath("$.dispute.status").value("Answered"));
-        send(post("/check-outs/" + allocation + "/dispute/answer"), staff, "{\"answer\":\"Again\"}")
-                .andExpect(status().isConflict());
-        send(post("/students/me/check-out/agree"), student, "").andExpect(status().isOk())
-                .andExpect(jsonPath("$.agreedAt").isNotEmpty());
-    }
-
-    /**
-     * TC-ASG-059: damage to a shared item is charged only once the student acknowledges it; a declined one is not.
-     */
-    @Test
-    void sharedDamageNeedsTheStudentsAcknowledgement() throws Exception {
-        long allocation = newcomer(39, "A-207", "A");
-        jdbc.sql("UPDATE asg_allocation SET resident_at = now(), code_released_at = now() WHERE id = :id")
-                .param("id", allocation).update();
-        List<String> shared = jdbc.sql("""
-                SELECT 'furniture-' || i.id FROM inv_furniture_item i JOIN inv_room r ON r.id = i.room_id
-                WHERE r.code = 'A-207' AND i.bed_id IS NULL ORDER BY i.id
-                """).query(String.class).list();
-        assertThat(shared).isNotEmpty();
-        String staff = bearer(mvc, STAFF_A);
-        String claim = JsonPath.read(json(send(post("/check-outs/" + allocation + "/damage-claims"), staff,
-                "{\"itemId\":\"" + shared.getFirst() + "\",\"condition\":\"Damaged\"}").andExpect(status().isOk())),
-                "$.id");
-        String student = bearer(mvc, StayFlow.student(39));
-
-        String declined = json(send(post("/students/me/damage-claims/" + claim), student, "{\"acknowledge\":false}")
-                .andExpect(status().isOk()));
-        assertThat((Integer) JsonPath.read(declined, "$.total")).isZero();
-
-        String again = JsonPath.read(json(send(post("/check-outs/" + allocation + "/damage-claims"), staff,
-                "{\"itemId\":\"" + shared.getFirst() + "\",\"condition\":\"Damaged\"}")), "$.id");
-        send(post("/students/me/damage-claims/" + again), student, "{\"acknowledge\":true}").andExpect(status().isOk())
-                .andExpect(jsonPath("$.claims[?(@.id == '" + again + "')].status").value(hasItem("Acknowledged")));
-        mvc.perform(get("/check-outs/" + allocation + "/furniture").header(HttpHeaders.AUTHORIZATION, bearer(mvc,
-                MANAGER_A))).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(Matchers.greaterThan(0)));
-    }
-
-    /**
-     * TC-ASG-702 (owner decision 25/11/2026): shared damage the student declined waits for a Manager on the check-out
-     * charges; Staff cannot decide it; kept, it is charged as if acknowledged; dropped, nobody pays.
-     */
-    @Test
-    void declinedDamageIsDecidedByAManager() throws Exception {
-        long allocation = newcomer(39, "A-207", "A");
-        jdbc.sql("UPDATE asg_allocation SET resident_at = now(), code_released_at = now() WHERE id = :id")
-                .param("id", allocation).update();
-        List<String> shared = jdbc.sql("""
-                SELECT 'furniture-' || i.id FROM inv_furniture_item i JOIN inv_room r ON r.id = i.room_id
-                WHERE r.code = 'A-207' AND i.bed_id IS NULL ORDER BY i.id
-                """).query(String.class).list();
-        String staff = bearer(mvc, STAFF_A);
-        String manager = bearer(mvc, MANAGER_A);
-        String student = bearer(mvc, StayFlow.student(39));
-        String kept = JsonPath.read(json(send(post("/check-outs/" + allocation + "/damage-claims"), staff,
-                "{\"itemId\":\"" + shared.getFirst() + "\",\"condition\":\"Damaged\"}").andExpect(status().isOk())),
-                "$.id");
-        String dropped = JsonPath.read(json(send(post("/check-outs/" + allocation + "/damage-claims"), staff,
-                "{\"itemId\":\"" + shared.getLast() + "\",\"condition\":\"Missing\"}").andExpect(status().isOk())),
-                "$.id");
-        send(post("/students/me/damage-claims/" + kept), student, "{\"acknowledge\":false}").andExpect(status().isOk());
-        send(post("/students/me/damage-claims/" + dropped), student, "{\"acknowledge\":false}").andExpect(status().isOk());
-
-        mvc.perform(get("/check-out-reviews").header(HttpHeaders.AUTHORIZATION, manager)).andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].claimId").value(Matchers.hasItems(kept, dropped)));
-        send(post("/check-out-reviews/claims/" + kept), staff, "{\"keep\":true,\"note\":\"Seen in the Room\"}")
-                .andExpect(status().isForbidden());
-        send(post("/check-out-reviews/claims/" + kept), manager, "{\"keep\":true}").andExpect(status().isBadRequest());
-
-        send(post("/check-out-reviews/claims/" + dropped), manager, "{\"keep\":false,\"note\":\"Worn, not broken\"}")
-                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
-        send(post("/check-out-reviews/claims/" + kept), manager, "{\"keep\":true,\"note\":\"Seen in the Room\"}")
-                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(Matchers.greaterThan(0)));
-        send(post("/check-out-reviews/claims/" + kept), manager, "{\"keep\":false,\"note\":\"again\"}")
-                .andExpect(status().isConflict());
-        mvc.perform(get("/check-out-reviews").header(HttpHeaders.AUTHORIZATION, manager)).andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].claimId").value(Matchers.not(Matchers.hasItems(kept))));
+        send(post("/students/me/check-out/agree"), bearer(mvc, StayFlow.student(38)), "")
+                .andExpect(status().isNotFound()); // no agreement step any more
+        mvc.perform(get("/students/me/check-out").header(HttpHeaders.AUTHORIZATION, bearer(mvc, StayFlow.student(38))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(price / 2));
     }
 
     /**
@@ -814,7 +688,7 @@ class HandoverIT {
         String staff = bearer(mvc, STAFF_A);
 
         String view = json(send(put("/check-outs/" + leaver + "/furniture"), staff,
-                "{\"items\":[{\"itemId\":\"" + item.id() + "\",\"condition\":\"Damaged\"}],\"studentPresent\":false}")
+                "{\"items\":[{\"itemId\":\"" + item.id() + "\",\"condition\":\"Damaged\"}]}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[?(@.itemId == '" + item.id() + "')].sharedWith").value(hasItem(2))));
         List<Integer> percents = JsonPath.read(view, "$.items[?(@.itemId == '" + item.id() + "')].percent");
@@ -824,7 +698,7 @@ class HandoverIT {
         assertThat(fulls.getFirst().longValue()).isEqualTo(full);
         assertThat(((Number) JsonPath.read(view, "$.total")).longValue()).isEqualTo(full - full / 2);
         send(post("/check-out/" + leaver), staff,
-                "{\"electricity\":10,\"water\":1,\"conditionGood\":false,\"draft\":false}")
+                "{\"electricity\":10,\"water\":1,\"conditionGood\":false}")
                 .andExpect(status().isOk());
 
         String reference = "SHARED-" + leaver + "-" + item.id().substring("furniture-".length()) + "-" + roommate;

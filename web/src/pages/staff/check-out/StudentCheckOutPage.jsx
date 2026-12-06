@@ -7,7 +7,7 @@ import { t } from '@/i18n'
 import { CheckOutMetersSection } from './CheckOutMetersSection'
 import { CheckOutSettlementSection } from './CheckOutSettlementSection'
 import { FurnitureConditions } from './FurnitureConditions'
-import { DisputeCard, StudentDeclaration, StudentMeters } from './StudentDeclaration'
+import { StudentDeclaration, StudentMeters } from './StudentDeclaration'
 import {
   CheckOutHeaderCard,
   HandoverReportModal,
@@ -37,6 +37,7 @@ export default function StudentCheckOutPage() {
     s,
     done,
     furnitureQuery,
+    student,
     electricity,
     setElectricity,
     water,
@@ -66,7 +67,6 @@ export default function StudentCheckOutPage() {
       <div ref={overviewRef} className="flex flex-col gap-4">
         <CheckOutHeaderCard d={d} held={s.held} onOpenHandover={() => setShowHandover(true)} />
         <HandoverReportModal open={showHandover} onClose={() => setShowHandover(false)} d={d} />
-        <DisputeCard allocationId={d.allocationId} data={furnitureQuery.data} />
       </div>
 
       {/* Left: what Staff record (meters, then the Room). Right: the settlement, always in view, with the buttons. */}
@@ -81,14 +81,7 @@ export default function StudentCheckOutPage() {
             water={water}
             setWater={setWater}
           >
-            <StudentMeters
-              data={furnitureQuery.data}
-              disabled={done}
-              onUse={(e, w) => {
-                setElectricity(String(e))
-                setWater(String(w))
-              }}
-            />
+            <StudentMeters data={student} />
           </CheckOutMetersSection>
 
           <section ref={furnitureRef} className="flex scroll-mt-16 flex-col gap-4 rounded-lg border border-line bg-surface p-6">
@@ -100,7 +93,7 @@ export default function StudentCheckOutPage() {
               </div>
             </div>
 
-            <StudentDeclaration data={furnitureQuery.data} />
+            <StudentDeclaration data={student} />
 
             <FurnitureConditions
               allocationId={d.allocationId}
@@ -137,7 +130,6 @@ export default function StudentCheckOutPage() {
             usage={ws.usage}
             residents={furnitureQuery.data?.residents}
             onJumpFurniture={() => scrollTo(furnitureRef)}
-            onSaveDraft={() => submit.run(true)}
             onOpenSummary={() => setShowSummary(true)}
           />
         </div>
@@ -154,8 +146,8 @@ export default function StudentCheckOutPage() {
         refund={refund}
         submit={{
           ...submit,
-          run: async (draft) => {
-            await submit.run(draft)
+          run: async () => {
+            await submit.run()
             setShowSummary(false)
           },
         }}

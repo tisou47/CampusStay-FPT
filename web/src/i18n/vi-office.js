@@ -128,6 +128,7 @@ export default {
   "The refund is waiting for a manager’s approval.": "Khoản hoàn đang chờ Quản lý duyệt.",
   "The balance is invoiced to the student": "Phần chênh lệch được lập hóa đơn cho sinh viên",
   "Confirm check-out": "Xác nhận trả phòng",
+  "Check out on the student's behalf": "Trả phòng thay sinh viên",
   "{n} allocations in Pending check-out.": "{n} chỗ ở đang chờ trả phòng.",
   "Allocations in Pending check-out.": "Các chỗ ở đang chờ trả phòng.",
   "Search student code or room": "Tìm mã sinh viên hoặc phòng",
