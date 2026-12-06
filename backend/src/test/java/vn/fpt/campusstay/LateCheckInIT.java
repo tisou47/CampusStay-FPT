@@ -217,10 +217,22 @@ class LateCheckInIT {
         mvc.perform(get("/students/me/late-check-in").header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(jsonPath("$.request.requestedFor").value("2031-01-19"));
 
-        stay.postJson("/late-check-ins/" + id + "/decision", bearer(mvc, MANAGER_A),
-                "{\"decision\":\"Approved\",\"deadline\":\"2031-01-08\"}").andExpect(status().isNoContent());
+        // The Manager's list shows the day an approval sets now, also after Admin changed the allowed days.
+        String max = jdbc.sql("SELECT value FROM cfg_parameter WHERE key = 'late_check_in.max_days'").query(String.class)
+                .single();
+        jdbc.sql("UPDATE cfg_parameter SET value = CAST(CAST(value AS INT) + 1 AS TEXT) WHERE key = 'late_check_in.max_days'")
+                .update();
+        try {
+            mvc.perform(get("/late-check-ins").param("termId", String.valueOf(stay.termId()))
+                    .header(HttpHeaders.AUTHORIZATION, bearer(mvc, MANAGER_A)))
+                    .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].suggestedDeadline").value("2031-01-20"));
+            stay.postJson("/late-check-ins/" + id + "/decision", bearer(mvc, MANAGER_A),
+                    "{\"decision\":\"Approved\",\"deadline\":\"2031-01-08\"}").andExpect(status().isNoContent());
+        } finally {
+            jdbc.sql("UPDATE cfg_parameter SET value = :v WHERE key = 'late_check_in.max_days'").param("v", max).update();
+        }
         mvc.perform(get("/students/me/late-check-in").header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(jsonPath("$.request.status").value("Approved"))
-                .andExpect(jsonPath("$.request.deadline").value("2031-01-19"));
+                .andExpect(jsonPath("$.request.deadline").value("2031-01-20"));
     }
 }

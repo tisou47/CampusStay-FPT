@@ -160,7 +160,8 @@ public class LateCheckInService {
         TermSummary term = terms.findPublished(alloc.termId()).orElseThrow();
         // Nobody chooses the day any more: the check-in end plus late_check_in.max_days (spec 2026-12-06 R9).
         LocalDate latest = latestDay(term);
-        LocalDate requestedFor = latest == null || latest.isBefore(today) ? today : latest;
+        refuseIfOver(latest, today);
+        LocalDate requestedFor = latest == null ? today : latest;
         errors.throwIfAny();
         Instant windowClosed = term.checkInEnd() == null ? Instant.now(clock)
                 : term.checkInEnd().plusDays(1).atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant();
@@ -230,7 +231,8 @@ public class LateCheckInService {
         errors.check(reason.length() <= 500, "reason", "Keep the reason under 500 characters.");
         // Nobody chooses the day any more: the check-in end plus late_check_in.max_days (spec 2026-12-06 R9).
         LocalDate latest = latestDay(w.term());
-        LocalDate requestedFor = latest == null || latest.isBefore(today) ? today : latest;
+        refuseIfOver(latest, today);
+        LocalDate requestedFor = latest == null ? today : latest;
         errors.check(cmd.evidence() != null && cmd.evidence().length > 0, "evidence",
                 "Attach a document that explains the delay (JPEG, PNG or PDF).");
         errors.throwIfAny();
@@ -287,6 +289,14 @@ public class LateCheckInService {
         return !paid || w.term().checkInEnd() == null || !today.isAfter(w.term().checkInEnd());
     }
 
+    /** A request that could never be approved (its last day passed) is refused, so the one request per Term stays. */
+    private static void refuseIfOver(LocalDate latest, LocalDate today) {
+        if (latest != null && latest.isBefore(today)) {
+            throw ApiException.conflict("LATE_CHECK_IN_OVER", "The last day for a late check-in, "
+                    + DAY.format(latest) + ", has passed.");
+        }
+    }
+
     private LocalDate latestDay(TermSummary term) {
         return term.checkInEnd() == null ? null
                 : term.checkInEnd().plusDays(Math.max(0, parameters.intValue("late_check_in.max_days")));
@@ -335,7 +345,9 @@ public class LateCheckInService {
             items.add(new Item(String.valueOf(r.id()), s == null ? null : s.studentCode(), s == null ? null : s.name(),
                     "Room " + bed.roomCode() + " · Bed " + bed.bedLabel(), r.reason(), staff.get(r.receivedBy()),
                     due == null, due == null ? "Paid" : vnd.format(due.balance() + due.utilityDeposit()) + " VND unpaid",
-                    due == null ? null : due.dueAt(), r.requestedFor(), evidence, r.windowClosedAt(), r.suggestedDeadline(),
+                    due == null ? null : due.dueAt(), r.requestedFor(), evidence, r.windowClosedAt(),
+                    // A pending request shows the day an approval would set now (spec 2026-12-06 R9).
+                    r.status().equals("PENDING") && latestDay(term) != null ? latestDay(term) : r.suggestedDeadline(),
                     r.status().equals("PENDING") ? null
                             : new DecisionView(STATUSES.get(r.status()), r.deadline(), r.decisionReason()),
                     sourceLabel(r.source())));

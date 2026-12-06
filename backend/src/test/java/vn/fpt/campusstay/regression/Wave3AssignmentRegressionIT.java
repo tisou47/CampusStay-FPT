@@ -128,10 +128,29 @@ class Wave3AssignmentRegressionIT {
                 .query(String.class).single()).isEqualTo("NOT_PLACED");
     }
 
-    /** TC-ASG-403 (BE-ASG-13): the desk cannot record a late arrival past the last day the online request allows (the day is the rule's since R9). */
+    /** TC-ASG-403 (BE-ASG-13): the desk cannot record a late arrival past the last day the online request allows (the day is the rule's since R9; once that day passed: 409). */
     @Test
     void deskLateCheckInIsLimited() throws Exception {
         r.livesIn(8, "A-307", "A", false);
+        // Once the last day for a late check-in passed, the desk cannot record one (409).
+        Long term = jdbc.sql("""
+                SELECT a.term_id FROM asg_allocation a JOIN auth_student s ON s.user_id = a.student_id
+                WHERE s.student_code = 'SE190008' AND a.status = 'ACTIVE'
+                """).query(Long.class).single();
+        java.util.Map<String, Object> was = jdbc.sql("SELECT check_in_start, check_in_end FROM cfg_term WHERE id = :t")
+                .param("t", term).query().singleRow();
+        jdbc.sql("UPDATE cfg_term SET check_in_start = CURRENT_DATE - 61, check_in_end = CURRENT_DATE - 60 WHERE id = :t")
+                .param("t", term).update();
+        try {
+            var over = mvc.perform(multipart("/late-check-ins").param("studentCode", "SE190008")
+                    .param("reason", "Flight delayed").header(HttpHeaders.AUTHORIZATION, r.bearer(TestAuth.STAFF_A)))
+                    .andReturn().getResponse();
+            assertThat(over.getStatus()).as(over.getContentAsString()).isEqualTo(409);
+            assertThat(over.getContentAsString()).contains("LATE_CHECK_IN_OVER");
+        } finally {
+            jdbc.sql("UPDATE cfg_term SET check_in_start = :s, check_in_end = :e WHERE id = :t")
+                    .param("s", was.get("check_in_start")).param("e", was.get("check_in_end")).param("t", term).update();
+        }
         var res = mvc.perform(multipart("/late-check-ins").param("studentCode", "SE190008")
                 .param("reason", "Flight delayed").param("requestedFor", "2031-12-01")
                 .header(HttpHeaders.AUTHORIZATION, r.bearer(TestAuth.STAFF_A))).andReturn().getResponse();
@@ -168,7 +187,7 @@ class Wave3AssignmentRegressionIT {
      */
     @Test
     void lateCheckInAndCheckOutDraftFollowAMove() {
-        long arriving = r.livesIn(10, "A-309", "A", false);
+        long arriving = r.livesIn(14, "A-304", "A", false);
         jdbc.sql("""
                 INSERT INTO asg_late_check_in (allocation_id, reason, requested_for, window_closed_at, status, deadline)
                 VALUES (:a, 'Visa', DATE '2031-01-08', now(), 'APPROVED', DATE '2031-01-08')
