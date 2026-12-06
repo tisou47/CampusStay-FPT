@@ -103,6 +103,9 @@ export default function CheckOutOverviewPage() {
                 { key: 'pending', label: 'Pending', value: Math.max(0, pendingCount - overdueCount - declaredCount), className: 'bg-warning' },
               ]}
             />
+            <Button icon={AlertTriangle} onClick={() => navigate('/staff/check-out/turnover')}>
+              {t('Rooms to check')}
+            </Button>
             <Button
               variant="primary"
               icon={ClipboardCheck}
