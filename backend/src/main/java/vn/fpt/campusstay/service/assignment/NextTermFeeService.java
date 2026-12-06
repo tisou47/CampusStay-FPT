@@ -166,7 +166,14 @@ public class NextTermFeeService {
             throw ApiException.conflict("BEFORE_PAY_BY", "Wait until the pay-by date "
                     + DAY.format(payBy) + ".");
         }
-        stays.cancel(allocationId, "DEBT");
+        // A claim waiting for a Manager may be the payment of the debt (or of the next-Term fee): decide it first.
+        if (billing.hasClaimWaiting(d.studentId())) {
+            throw ApiException.conflict("CLAIM_WAITING",
+                    "A payment of this student waits for a Manager. Confirm or reject it first.");
+        }
+        if (!stays.cancel(allocationId, "DEBT")) {
+            throw ApiException.conflict("NOT_ENDED", "This next-Term Bed can no longer be ended.");
+        }
         audit.record("NEXT_TERM_ENDED_FOR_DEBT", AuditLog.Tone.WARNING, "Allocation", allocationId,
                 d.window().termName(), Map.of("payBy", WHEN.format(payBy)));
     }
@@ -180,7 +187,7 @@ public class NextTermFeeService {
         }
         Row r = jdbc.sql("""
                 SELECT student_id, term_id FROM asg_allocation
-                WHERE id = :a AND status = 'ACTIVE' AND renewal = 'CONTINUING'
+                WHERE id = :a AND status = 'ACTIVE' AND renewal = 'CONTINUING' AND resident_at IS NULL
                 """).param("a", allocationId).query((rs, i) -> new Row(rs.getLong(1), rs.getLong(2))).optional()
                 .orElseThrow(() -> ApiException.notFound("This next-Term Bed does not exist."));
         if (!billing.hasOverdueInvoice(r.studentId())) {
@@ -207,7 +214,7 @@ public class NextTermFeeService {
         List<Debtor> result = new ArrayList<>();
         for (Row r : jdbc.sql("""
                 SELECT id, student_id FROM asg_allocation
-                WHERE term_id = :t AND status = 'ACTIVE' AND renewal = 'CONTINUING' ORDER BY id
+                WHERE term_id = :t AND status = 'ACTIVE' AND renewal = 'CONTINUING' AND resident_at IS NULL ORDER BY id
                 """).param("t", w.termId()).query((rs, i) -> new Row(rs.getLong(1), rs.getLong(2))).list()) {
             if (billing.hasOverdueInvoice(r.studentId())) {
                 UserDirectory.StudentProfile p = users.studentProfile(r.studentId()).orElse(null);

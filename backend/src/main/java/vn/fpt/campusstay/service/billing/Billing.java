@@ -275,6 +275,9 @@ public interface Billing {
     /** Any Invoice of the student, from any Term, that is Overdue. */
     boolean hasOverdueInvoice(long studentId);
 
+    /** Any payment claim of the student waiting for a Manager's confirmation. */
+    boolean hasClaimWaiting(long studentId);
+
     /** Students with an overdue Invoice of any Term (Admin › Who may apply counts them). */
     long studentsWithOverdueInvoice();
 

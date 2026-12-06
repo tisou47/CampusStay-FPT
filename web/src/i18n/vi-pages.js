@@ -1248,6 +1248,7 @@ export default {
   "End of stay": "Kết thúc hợp đồng ở",
   "Not extended": "Không gia hạn",
   "Next-Term fee not paid": "Chưa thanh toán phí học kỳ sau",
+  "Overdue Invoice not paid": "Chưa thanh toán hóa đơn quá hạn",
   "Terminated": "Đã chấm dứt",
   "Info": "Thông tin",
   "Kind": "Loại",

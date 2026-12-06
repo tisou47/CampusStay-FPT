@@ -26,7 +26,7 @@ const kinds = [
 ]
 
 // Endings Staff still act on (remind the student to pay) are shown in the warning tone.
-const WARN_ENDINGS = ['Next-Term fee not paid', 'Next-term fee not paid']
+const WARN_ENDINGS = ['Next-Term fee not paid', 'Next-term fee not paid', 'Overdue Invoice not paid']
 
 /** "Requests window opens (M2)" → { name: "Requests window opens", code: "M2" } in the language in use. */
 function splitMilestone(label) {

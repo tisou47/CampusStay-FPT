@@ -147,4 +147,68 @@ class DebtIT {
                   AND status <> 'VOID'
                 """).param("a", allocation).query(Long.class).single()).isZero();
     }
+
+    /** A paid next-Term fee of the student's next-Term Allocation. */
+    private String paidFee(String allocation) {
+        return jdbc.sql("""
+                INSERT INTO bil_invoice (code, term_id, student_id, allocation_id, building_id, type, title, amount,
+                                         utility_deposit, status, transfer_content, due_at, paid_at, payment_method,
+                                         student_name, student_code, gender)
+                SELECT 'INV-TF-' || a.id, a.term_id, a.student_id, a.id, r.building_id, 'TERM_FEE', 'Next-Term fee',
+                       3000000, 0, 'PAID', 'CSTAYTF' || a.id, now() + interval '2 days', now(), 'MANUAL',
+                       u.display_name, s.student_code, s.gender
+                FROM asg_allocation a JOIN auth_user u ON u.id = a.student_id JOIN auth_student s ON s.user_id = u.id
+                JOIN inv_bed b ON b.id = a.bed_id JOIN inv_room r ON r.id = b.room_id
+                WHERE a.id = CAST(:a AS BIGINT) RETURNING id::text
+                """).param("a", allocation).query(String.class).single();
+    }
+
+    /** TC-ASG-791: ending a debtor's next-Term stay refunds a next-Term fee they already paid. */
+    @Test
+    void endingForDebtRefundsAPaidFee() throws Exception {
+        renewal.resident(8, "A-306", "A");
+        renewals.openDue();
+        renewal.overdueUtility(8, 100_000);
+        String manager = bearer(mvc, MANAGER_A);
+        String allocation = renewal.allocationOf(8, next);
+        String fee = paidFee(allocation);
+
+        debt(24, 400);
+        act(manager, allocation, "end").andExpect(status().isNoContent());
+        assertThat(jdbc.sql("SELECT count(*) FROM bil_refund WHERE invoice_id = CAST(:i AS BIGINT) AND amount > 0")
+                .param("i", fee).query(Long.class).single()).isOne();
+    }
+
+    /**
+     * TC-ASG-792: a payment claim waiting for a Manager stops the ending (409 CLAIM_WAITING); a next-Term Bed the
+     * student already lives in cannot be ended (404).
+     */
+    @Test
+    void endingWaitsForAClaimAndSkipsResidents() throws Exception {
+        renewal.resident(9, "A-308", "A");
+        renewals.openDue();
+        renewal.overdueUtility(9, 100_000);
+        String manager = bearer(mvc, MANAGER_A);
+        String allocation = renewal.allocationOf(9, next);
+        jdbc.sql("""
+                INSERT INTO bil_payment_claim (invoice_id, student_id, claimed_at, claimed_by, time_left_seconds)
+                SELECT i.id, i.student_id, now(), i.student_id, 0 FROM bil_invoice i
+                WHERE i.code = 'INV-TU-' || (SELECT a.id FROM asg_allocation a WHERE a.student_id = i.student_id
+                                              AND a.term_id = i.term_id AND a.status = 'ACTIVE')
+                  AND i.student_id = (SELECT student_id FROM asg_allocation WHERE id = CAST(:a AS BIGINT))
+                """).param("a", allocation).update();
+        jdbc.sql("""
+                UPDATE bil_invoice SET status = 'AWAITING_CONFIRMATION'
+                WHERE id = (SELECT invoice_id FROM bil_payment_claim WHERE status = 'CLAIMED'
+                            AND student_id = (SELECT student_id FROM asg_allocation WHERE id = CAST(:a AS BIGINT)))
+                """).param("a", allocation).update();
+
+        debt(24, 400);
+        act(manager, allocation, "end").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CLAIM_WAITING"));
+
+        jdbc.sql("UPDATE asg_allocation SET resident_at = now() WHERE id = CAST(:a AS BIGINT)").param("a", allocation)
+                .update();
+        act(manager, allocation, "end").andExpect(status().isNotFound());
+    }
 }

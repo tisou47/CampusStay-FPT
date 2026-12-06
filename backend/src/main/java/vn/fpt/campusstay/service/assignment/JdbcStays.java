@@ -201,7 +201,7 @@ class JdbcStays implements Stays {
 
     /** Refund rule of a paid next-Term fee whose Bed was released before the Term: nothing of it was used. */
     private static final Map<String, String> FEE_REFUND_RULES = Map.of("NOT_ENROLLED", "NOT_ENROLLED", "TERMINATED",
-            "TERMINATION", "END_OF_STAY", "CANCEL_BEFORE_RESULTS");
+            "TERMINATION", "END_OF_STAY", "CANCEL_BEFORE_RESULTS", "DEBT", "CANCEL_BEFORE_RESULTS");
 
     /**
      * The next-Term fee of a released Bed: void while unpaid (no claim waiting); a paid one is refunded once, by the

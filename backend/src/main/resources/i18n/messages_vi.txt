@@ -1306,3 +1306,5 @@ This student owes nothing overdue. ⟶ Sinh viên này không còn khoản nợ 
 Wait until the pay-by date {0}. ⟶ Hãy chờ đến hạn trả nợ {0}.
 an overdue Invoice was not paid by the pay-by date ⟶ hóa đơn quá hạn chưa được thanh toán trước hạn trả nợ
 This next-Term Bed does not exist. ⟶ Giường kỳ sau này không tồn tại.
+A payment of this student waits for a Manager. Confirm or reject it first. ⟶ Sinh viên này có một khoản thanh toán đang chờ ban quản lý. Hãy xác nhận hoặc từ chối trước.
+This next-Term Bed can no longer be ended. ⟶ Không thể kết thúc giường học kỳ sau này nữa.
