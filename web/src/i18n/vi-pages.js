@@ -1642,4 +1642,6 @@ export default {
   "Water meter": "Công tơ nước",
   "No photo yet": "Chưa có ảnh",
   "Declaration submitted": "Đã nộp kê khai trả phòng",
+  "A manager decides it in Decisions › Late check-in. If approved, {name} may check in until the check-in end plus the allowed days.": "Ban quản lý quyết định trong Quyết định › Nhận phòng trễ. Nếu được duyệt, {name} được nhận phòng đến hết hạn nhận phòng cộng số ngày cho phép.",
+  "If a manager approves, you may check in until {date}.": "Nếu ban quản lý duyệt, bạn được nhận phòng đến {date}.",
 }

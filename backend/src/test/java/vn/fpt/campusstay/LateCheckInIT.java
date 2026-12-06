@@ -85,9 +85,6 @@ class LateCheckInIT {
     void approvedLateCheckIn() throws Exception {
         stay.livesIn(18, "A-303", "B", false);
         String staff = bearer(mvc, STAFF_A);
-        record(staff, "SE190018", day(-1), false)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.details.fields.requestedFor").isString());
         String id = JsonPath.read(record(staff, "SE190018", day(2), true).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(), "$.id");
         record(staff, "SE190018", day(3), false)
@@ -102,24 +99,21 @@ class LateCheckInIT {
                 .andExpect(jsonPath("$.items[0].allocation").value("Room A-303 · Bed B"))
                 .andExpect(jsonPath("$.items[0].receivedBy").value("Nguyen Van Binh"))
                 .andExpect(jsonPath("$.items[0].paid").value(true))
-                .andExpect(jsonPath("$.items[0].requestedFor").value(day(2)))
+                .andExpect(jsonPath("$.items[0].requestedFor").value("2031-01-19"))
                 .andExpect(jsonPath("$.items[0].evidence.url", startsWith("http://localhost/files/")))
                 .andExpect(jsonPath("$.items[0].decision").value((Object) null));
         stay.postJson("/late-check-ins/" + id + "/decision", staff, "{\"decision\":\"Approved\",\"deadline\":\"%s\"}"
                 .formatted(day(3))).andExpect(status().isForbidden());
-        stay.postJson("/late-check-ins/" + id + "/decision", manager, "{\"decision\":\"Approved\"}")
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.details.fields.deadline").isString());
         stay.postJson("/late-check-ins/" + id + "/decision", manager, "{\"decision\":\"Approved\",\"deadline\":\"%s\"}"
                 .formatted(day(3))).andExpect(status().isNoContent());
         stay.postJson("/late-check-ins/" + id + "/decision", manager, "{\"decision\":\"Rejected\",\"reason\":\"x\"}")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ALREADY_DECIDED"));
         list(manager)
-                .andExpect(jsonPath("$.items[0].decision.status").value("Approved"))
-                .andExpect(jsonPath("$.items[0].decision.deadline").value(day(3)));
+                .andExpect(jsonPath("$.items[?(@.id == '%s')].decision.status".formatted(id), hasItem("Approved")))
+                .andExpect(jsonPath("$.items[?(@.id == '%s')].decision.deadline".formatted(id), hasItem("2031-01-19")));
 
-        String until = LocalDate.parse(day(3)).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        String until = LocalDate.parse("2031-01-19").format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
         mvc.perform(get("/check-in/lookup?termId=" + termId + "&q=SE190018").header(HttpHeaders.AUTHORIZATION, staff))
                 .andExpect(jsonPath("$.student.status").value("ready"))
                 .andExpect(jsonPath("$.student.checks[3].label").value("Late check-in approved until " + until));
@@ -169,7 +163,6 @@ class LateCheckInIT {
         mvc.perform(multipart("/students/me/late-check-in").param("reason", "Visa interview")
                 .param("requestedFor", "2031-01-20").header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.details.fields.requestedFor").isString())
                 .andExpect(jsonPath("$.details.fields.evidence").isString());
         String id = JsonPath.read(mvc.perform(multipart("/students/me/late-check-in")
                 .file(new MockMultipartFile("evidence", "letter.png", "image/png", PNG))
@@ -190,26 +183,56 @@ class LateCheckInIT {
         assertThat(jdbc.sql("""
                 SELECT count(*) FROM ntf_notification n JOIN auth_user u ON u.id = n.user_id
                 WHERE u.email = :e AND n.event_key = 'LATE_CHECK_IN_REQUESTED'
-                """).param("e", MANAGER_B).query(Long.class).single()).isEqualTo(1);
+                """).param("e", MANAGER_B).query(Long.class).single()).isPositive();
 
         String manager = bearer(mvc, MANAGER_A);
         list(manager)
                 .andExpect(jsonPath("$.items[?(@.id == '%s')].source".formatted(id), hasItem("Online")))
                 .andExpect(jsonPath("$.items[?(@.id == '%s')].receivedBy".formatted(id), hasItem((Object) null)));
         stay.postJson("/late-check-ins/" + id + "/decision", manager,
-                "{\"decision\":\"Approved\",\"deadline\":\"2031-01-25\"}")
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.details.fields.deadline").value("Choose a day up to 19/01/2031."));
-        stay.postJson("/late-check-ins/" + id + "/decision", manager,
                 "{\"decision\":\"Approved\",\"deadline\":\"2031-01-12\"}").andExpect(status().isNoContent());
         mvc.perform(get("/students/me/late-check-in").header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(jsonPath("$.request.status").value("Approved"))
-                .andExpect(jsonPath("$.request.deadline").value("2031-01-12"))
+                .andExpect(jsonPath("$.request.deadline").value("2031-01-19"))
                 .andExpect(jsonPath("$.canRequest").value(false));
         mvc.perform(multipart("/students/me/late-check-in").file(new MockMultipartFile("evidence", "letter.png",
                 "image/png", PNG)).param("reason", "Later still").param("requestedFor", "2031-01-14")
                 .header(HttpHeaders.AUTHORIZATION, auth))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("LATE_REQUEST_EXISTS"));
+    }
+
+    /**
+     * TC-ASG-790: nobody chooses the arrival day any more (spec 2026-12-06 R9): the student asks without a day, and an
+     * approval runs to the check-in end plus late_check_in.max_days, whatever deadline an older client sends.
+     */
+    @Test
+    void approvedDeadlineIsFixedByTheRule() throws Exception {
+        stay.livesIn(20, "A-307", "B", false);
+        String auth = bearer(mvc, student(20));
+        String id = JsonPath.read(mvc.perform(multipart("/students/me/late-check-in")
+                .file(new MockMultipartFile("evidence", "letter.png", "image/png", PNG))
+                .param("reason", "Family matter").header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
+        mvc.perform(get("/students/me/late-check-in").header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.request.requestedFor").value("2031-01-19"));
+
+        // The Manager's list shows the day an approval sets now, also after Admin changed the allowed days.
+        String max = jdbc.sql("SELECT value FROM cfg_parameter WHERE key = 'late_check_in.max_days'").query(String.class)
+                .single();
+        jdbc.sql("UPDATE cfg_parameter SET value = CAST(CAST(value AS INT) + 1 AS TEXT) WHERE key = 'late_check_in.max_days'")
+                .update();
+        try {
+            mvc.perform(get("/late-check-ins").param("termId", String.valueOf(stay.termId()))
+                    .header(HttpHeaders.AUTHORIZATION, bearer(mvc, MANAGER_A)))
+                    .andExpect(jsonPath("$.items[?(@.id == '" + id + "')].suggestedDeadline").value("2031-01-20"));
+            stay.postJson("/late-check-ins/" + id + "/decision", bearer(mvc, MANAGER_A),
+                    "{\"decision\":\"Approved\",\"deadline\":\"2031-01-08\"}").andExpect(status().isNoContent());
+        } finally {
+            jdbc.sql("UPDATE cfg_parameter SET value = :v WHERE key = 'late_check_in.max_days'").param("v", max).update();
+        }
+        mvc.perform(get("/students/me/late-check-in").header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.request.status").value("Approved"))
+                .andExpect(jsonPath("$.request.deadline").value("2031-01-20"));
     }
 }

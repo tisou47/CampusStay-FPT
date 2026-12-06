@@ -117,8 +117,7 @@ class AssignmentRulesIT {
     void lateCheckInFields() throws Exception {
         stay.livesIn(17, "A-302", "B", false);
         String auth = bearer(mvc, student(17));
-        for (String[] bad : new String[][] { { "", day(2), "reason" }, { "Visa", "soon", "requestedFor" },
-                { "Visa", day(-1), "requestedFor" } }) {
+        for (String[] bad : new String[][] { { "", day(2), "reason" } }) {
             refused(mvc.perform(multipart("/students/me/late-check-in").param("reason", bad[0]).param("requestedFor", bad[1])
                     .file(new MockMultipartFile("evidence", "a.png", "image/png", PNG))
                     .header(HttpHeaders.AUTHORIZATION, auth)), bad[2]);
@@ -141,9 +140,7 @@ class AssignmentRulesIT {
         }
         stay.postJson(path, manager, "{}").andExpect(status().isBadRequest());
         stay.postJson(path, manager, "{\"decision\":\"Maybe\"}").andExpect(status().isBadRequest());
-        for (String bad : new String[] { " ", "soon", day(-1) }) {
-            refused(stay.postJson(path, manager, "{\"decision\":\"Approved\",\"deadline\":\"" + bad + "\"}"), "deadline");
-        }
+        // A sent deadline is ignored since R9 (spec 2026-12-06): the rule sets the day.
         for (String bad : new String[] { "null", "\" \"" }) {
             refused(stay.postJson(path, manager, "{\"decision\":\"Rejected\",\"reason\":" + bad + "}"), "reason");
         }

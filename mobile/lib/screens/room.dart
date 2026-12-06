@@ -1391,7 +1391,6 @@ class _LateCheckInCardState extends State<_LateCheckInCard> {
   bool _failed = false;
   bool _open = false;
   final _reason = TextEditingController();
-  DateTime? _day;
   Picked? _file;
   bool _busy = false;
   Map<String, String> _errors = const {};
@@ -1419,9 +1418,6 @@ class _LateCheckInCardState extends State<_LateCheckInCard> {
     }
   }
 
-  static String _iso(DateTime d) =>
-      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
   Future<void> _send() async {
     setState(() {
       _busy = true;
@@ -1431,7 +1427,7 @@ class _LateCheckInCardState extends State<_LateCheckInCard> {
     try {
       await Api.multipart(
         '/students/me/late-check-in',
-        {'reason': _reason.text.trim(), 'requestedFor': _iso(_day!)},
+        {'reason': _reason.text.trim()},
         [if (_file != null) ('evidence', _file!.path)],
       );
       toast(
@@ -1471,7 +1467,6 @@ class _LateCheckInCardState extends State<_LateCheckInCard> {
       trailing: r == null ? null : StatusChip(r.str('status')),
       children: [
         if (r != null) ...[
-          Line(t('Arrival asked for', 'Ngày xin đến'), day(r.str('requestedFor'))),
           if (r.str('status') == 'Approved') ...[
             Line(t('Approved until', 'Được duyệt tới'), day(r.str('deadline'))),
             Note(
@@ -1495,31 +1490,14 @@ class _LateCheckInCardState extends State<_LateCheckInCard> {
               error: _errors['reason'],
               onChanged: (_) => setState(() {}),
             ),
-            InkWell(
-              onTap: () async {
-                final now = serverNow();
-                final first = DateTime(now.year, now.month, now.day);
-                final last = latest != null && latest.isAfter(first) ? latest : first.add(const Duration(days: 60));
-                final picked = await showDatePicker(
-                  context: context,
-                  firstDate: first,
-                  lastDate: last,
-                  initialDate: _day ?? first,
-                );
-                if (picked != null) setState(() => _day = picked);
-              },
-              child: InputDecorator(
-                decoration: InputDecoration(
-                  labelText: t('Day you will arrive', 'Ngày bạn sẽ đến'),
-                  helperText: latest != null
-                      ? t('Up to ${day(d.str('latestDay'))}', 'Muộn nhất ${day(d.str('latestDay'))}')
-                      : null,
-                  errorText: _errors['requestedFor'],
-                  suffixIcon: const Icon(Icons.calendar_today_outlined),
+            // Nobody chooses the day: the check-in end plus the allowed days (spec 2026-12-06 R9).
+            if (latest != null)
+              Note(
+                t(
+                  'If a Manager approves, you may check in until ${day(d.str('latestDay'))}.',
+                  'Nếu Quản lý duyệt, bạn được nhận phòng đến ${day(d.str('latestDay'))}.',
                 ),
-                child: Text(_day == null ? '' : day(_iso(_day!))),
               ),
-            ),
             OutlinedButton.icon(
               onPressed: () async {
                 final f = await pickDocument();
@@ -1546,7 +1524,7 @@ class _LateCheckInCardState extends State<_LateCheckInCard> {
                   child: BusyButton(
                     label: t('Send request', 'Gửi yêu cầu'),
                     busy: _busy,
-                    onPressed: _reason.text.trim().isEmpty || _day == null || _file == null ? null : _send,
+                    onPressed: _reason.text.trim().isEmpty || _file == null ? null : _send,
                   ),
                 ),
               ],

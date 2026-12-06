@@ -28,7 +28,6 @@ import { InfoTip } from '@/components/ui/Tooltip'
 import { cx } from '@/lib/cx'
 import { formatDate, formatDateTime, formatNumber, formatTime, formatVnd, toDateInput } from '@/lib/format'
 import { t, tr } from '@/i18n'
-import { DatePicker } from '@/components/ui/date-time'
 
 // SCR-REQ-11 Check-in Desk (Figma 60:3026)
 // GET /check-in/today?termId&block → { date, block, expected, checkedIn, waiting, blocked, recent: [{ name, bed, at }] }
@@ -74,8 +73,6 @@ function EligibilityCheckTile({ ok, label, hint }) {
 
 function LateCheckInModal({ person, termId, onClose }) {
   const { notify } = useToast()
-  const today = toDateInput(new Date())
-  const [requestedFor, setRequestedFor] = useState(today)
   const [reason, setReason] = useState('')
   const [file, setFile] = useState(null)
   const record = useMutation(
@@ -83,7 +80,6 @@ function LateCheckInModal({ person, termId, onClose }) {
       const data = new FormData()
       data.set('studentCode', person.studentCode)
       data.set('reason', reason.trim())
-      data.set('requestedFor', requestedFor)
       if (termId) data.set('termId', termId)
       if (file) data.set('evidence', file)
       return api.desk.recordLateCheckIn(data)
@@ -91,7 +87,7 @@ function LateCheckInModal({ person, termId, onClose }) {
     {
       invalidates: ['approvals', 'dashboard'],
       onSuccess: () => {
-        notify({ title: 'Late check-in recorded', message: t('{name} arrives on {date}. A manager decides it in Decisions › Late check-in.', { name: person.name, date: formatDate(requestedFor) }) })
+        notify({ title: 'Late check-in recorded', message: t('A manager decides it in Decisions › Late check-in. If approved, {name} may check in until the check-in end plus the allowed days.', { name: person.name }) })
         onClose()
       },
       onError: () => {},
@@ -107,16 +103,13 @@ function LateCheckInModal({ person, termId, onClose }) {
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" icon={Check} disabled={!reason.trim() || !requestedFor || record.pending} onClick={() => record.run()}>
+          <Button variant="primary" icon={Check} disabled={!reason.trim() || record.pending} onClick={() => record.run()}>
             {record.pending ? t('Recording…') : t('Record late check-in')}
           </Button>
         </>
       }
     >
       {record.error && <p className="rounded-md bg-error-bg px-3 py-2 text-base text-error-fg">{record.error.message}</p>}
-      <Field label="Arrives on" required>
-        {(id) => <DatePicker id={id} clearable minDate={today} value={requestedFor} onChange={setRequestedFor} />}
-      </Field>
       <Field label="Reason" required hint={`${reason.length}/500`}>
         {(id) => <Textarea id={id} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why the student arrives after the check-in window" />}
       </Field>
