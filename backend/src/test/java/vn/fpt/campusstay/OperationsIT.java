@@ -138,7 +138,11 @@ class OperationsIT {
         // The person in charge does the work (TC-MNT-009).
         String assignee = bearer(mvc, STAFF_A2);
         patchAs("/maintenance-requests/" + urgent, assignee, "{\"status\":\"In progress\"}").andExpect(status().isNoContent());
-        patchAs("/maintenance-requests/" + urgent, assignee, "{\"status\":\"Resolved\"}").andExpect(status().isNoContent());
+        // A repaired item needs its cause (spec 2026-12-06, Maintenance charges): wear by age is free.
+        patchAs("/maintenance-requests/" + urgent, assignee, "{\"status\":\"Resolved\"}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details.fields.cause").value("Choose the cause of the damage."));
+        patchAs("/maintenance-requests/" + urgent, assignee, "{\"status\":\"Resolved\",\"cause\":\"WEAR\"}")
+                .andExpect(status().isNoContent());
         getAs("/furniture/" + ac, staff).andExpect(status().isOk())
                 .andExpect(jsonPath("$.history[?(@.kind == 'Repair')].from", hasItem(urgent)))
                 .andExpect(jsonPath("$.history[?(@.kind == 'Repair')].to", hasItem("Resolved")))
@@ -207,5 +211,45 @@ class OperationsIT {
                 .andExpect(jsonPath("$.transition.feesIssued").value(0))
                 .andExpect(jsonPath("$.transition.released").value(0));
         jdbc.sql("DELETE FROM asg_renewal WHERE term_id = :next").param("next", next).update();
+    }
+
+    /**
+     * TC-MNT-502: a repair Staff resolve as student damage charges who lived with the item since its last record
+     * (Good) a DAMAGE Invoice; resolved as wear, nobody pays.
+     */
+    @Test
+    void repairOfStudentDamageIsCharged() throws Exception {
+        if (livesNowhere(35)) {
+            stay.livesIn(35, "A-506", "A", true);
+        }
+        long allocation = jdbc.sql("""
+                SELECT a.id FROM asg_allocation a JOIN auth_user u ON u.id = a.student_id
+                WHERE u.email = :e AND a.status = 'ACTIVE'
+                """).param("e", StayFlow.student(35)).query(Long.class).single();
+        jdbc.sql("UPDATE asg_allocation SET resident_at = now() - interval '10 days' WHERE id = :a").param("a", allocation)
+                .update();
+        String ac = furnitureOf("A-506", "AC");
+        long record = jdbc.sql("""
+                INSERT INTO asg_handover (allocation_id, room_id, status, source, opened_at, due_at, finalized_at)
+                SELECT :a, id, 'FINAL', 'STUDENT', now() - interval '9 days', now() - interval '8 days',
+                       now() - interval '8 days' FROM inv_room WHERE code = 'A-506' RETURNING id
+                """).param("a", allocation).query(Long.class).single();
+        jdbc.sql("INSERT INTO asg_handover_item (handover_id, furniture_item_id, condition) VALUES (:h, :i, 'GOOD')")
+                .param("h", record).param("i", Long.parseLong(ac)).update();
+        String student = bearer(mvc, StayFlow.student(35));
+        String request = report(student, "Normal", ac);
+        String assignee = bearer(mvc, STAFF_A2);
+        patchAs("/maintenance-requests/" + request, bearer(mvc, MANAGER_A),
+                "{\"assigneeId\":\"%d\"}".formatted(stay.userId(STAFF_A2))).andExpect(status().isNoContent());
+        patchAs("/maintenance-requests/" + request, assignee, "{\"status\":\"In progress\"}")
+                .andExpect(status().isNoContent());
+
+        patchAs("/maintenance-requests/" + request, assignee,
+                "{\"status\":\"Resolved\",\"cause\":\"STUDENT_DAMAGE\"}").andExpect(status().isNoContent());
+
+        org.assertj.core.api.Assertions.assertThat(jdbc.sql("""
+                SELECT count(*) FROM bil_invoice WHERE allocation_id = :a AND type = 'DAMAGE' AND amount > 0
+                  AND reference LIKE 'ITEM-MAINTENANCE-%'
+                """).param("a", allocation).query(Long.class).single()).isOne();
     }
 }

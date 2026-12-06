@@ -1299,3 +1299,4 @@ No Term is leaving now: the check-out window is not open. ⟶ Hiện không có 
 Staff already recorded this Room. ⟶ Nhân viên đã ghi nhận phòng này.
 Record the Room's furniture. ⟶ Hãy ghi nhận nội thất của phòng.
 Choose the condition of every item. ⟶ Hãy chọn tình trạng cho mọi món.
+Choose the cause of the damage. ⟶ Chọn nguyên nhân hư hỏng.
