@@ -550,6 +550,18 @@ class JdbcBilling implements Billing {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<MeterValue> readingBeforeCheckOut(long roomId, long allocationId) {
+        return settlements.meterBeforeCheckOut(roomId, allocationId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<MeterValue> checkOutShareStart(long roomId, long allocationId) {
+        return settlements.checkOutShareStart(roomId, allocationId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<Long, MeterValue> lastReadings(Collection<Long> roomIds) {
         return settlements.lastMeters(roomIds);
     }
@@ -587,7 +599,7 @@ class JdbcBilling implements Billing {
      * Utility Deposit carries over to the new Room.
      */
     private static Settlement moverSettlement(SettlementRequest r) {
-        return new Settlement(0, null, 0, 0, r.damageCharge(), -r.damageCharge(), null, null);
+        return new Settlement(0, null, 0, 0, r.damageCharge(), -r.damageCharge(), null, null, null);
     }
 
     @Override

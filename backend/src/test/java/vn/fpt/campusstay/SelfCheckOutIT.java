@@ -1,6 +1,7 @@
 package vn.fpt.campusstay;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -120,6 +121,23 @@ class SelfCheckOutIT {
                      + (SELECT count(*) FROM bil_invoice i JOIN auth_user u ON u.id = i.student_id
                         WHERE u.email = :e AND i.type = 'DAMAGE')
                 """).param("a", allocation).param("e", StayFlow.student(1)).query(Long.class).single()).isPositive();
+    }
+
+    /**
+     * TC-ASG-793: after the student checked out alone, Staff's page compares their reading with the reading before it
+     * (not with the check-out's own meter cut) and shows the reading the final share starts from.
+     */
+    @Test
+    void deskShowsTheReadingsBeforeTheCheckOut() throws Exception {
+        String auth = resident(12, "A-202");
+        submit(auth, 1100, 45).andExpect(status().isOk());
+
+        mvc.perform(get("/check-out/" + allocationOf(12)).header(HttpHeaders.AUTHORIZATION, bearer(mvc, TestAuth.STAFF_A)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.previousReading.electricity").value(1000))
+                .andExpect(jsonPath("$.previousReading.water").value(40))
+                .andExpect(jsonPath("$.settlement.shareFrom.electricity").value(1000))
+                .andExpect(jsonPath("$.settlement.shareFrom.water").value(40));
     }
 
     /** TC-ASG-751: a second submit (a double tap) settles nothing more. */
