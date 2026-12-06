@@ -56,6 +56,32 @@ class RoomScreen extends StatelessWidget {
       builder: (context, data, reload) {
         final a = data.obj('allocation');
         final term = data.obj('term');
+        final left = data.obj('checkedOut');
+        if (a == null && left != null) {
+          // Checked out of this Term's Bed: say so, with the settlement one tap away (as Home does).
+          return Cards(
+            children: [
+              EmptyState(
+                icon: Icons.logout_rounded,
+                title: t(
+                  'You checked out · ${roomBed(left.str('room'), left.str('bed'))}',
+                  'Bạn đã trả phòng · ${roomBed(left.str('room'), left.str('bed'))}',
+                ),
+                body: t(
+                  'You checked out on ${day(left.str('at'))}. Your settlement and the refund of your utility deposit are on the check-out page.',
+                  'Bạn đã trả phòng ngày ${day(left.str('at'))}. Kết quả quyết toán và khoản hoàn cọc điện nước có trong trang trả phòng.',
+                ),
+                action: FilledButton(
+                  onPressed: () async {
+                    await push(context, const CheckOutScreen());
+                    await reload();
+                  },
+                  child: Text(t('See the check-out', 'Xem kết quả trả phòng')),
+                ),
+              ),
+            ],
+          );
+        }
         if (a == null) {
           final app = data.obj('application');
           return Cards(
