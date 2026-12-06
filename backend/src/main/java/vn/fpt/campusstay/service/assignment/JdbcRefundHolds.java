@@ -35,10 +35,15 @@ class JdbcRefundHolds implements RefundHolds {
         }
         Optional<Stay> stay = jdbc.sql("""
                 SELECT a.term_id, a.bed_id,
-                       (SELECT (c.completed_at AT TIME ZONE :zone)::date FROM asg_check_out c
-                        WHERE c.allocation_id = a.id AND c.status = 'COMPLETED'
-                          AND EXISTS (SELECT 1 FROM asg_termination t
-                                      WHERE t.allocation_id = a.id AND t.status = 'CHECKED_OUT')) AS terminated_out
+                       coalesce((SELECT (c.completed_at AT TIME ZONE :zone)::date FROM asg_check_out c
+                                 WHERE c.allocation_id = a.id AND c.status = 'COMPLETED'
+                                   AND EXISTS (SELECT 1 FROM asg_termination t
+                                               WHERE t.allocation_id = a.id AND t.status = 'CHECKED_OUT')),
+                                -- A terminated student who never checked out (spec 2026-12-06 R2): from the day it ended.
+                                CASE WHEN a.end_reason = 'NO_CHECK_OUT'
+                                          AND EXISTS (SELECT 1 FROM asg_termination t WHERE t.allocation_id = a.id
+                                                      AND t.status IN ('NOTICE_SENT', 'OVERDUE'))
+                                     THEN (a.ended_at AT TIME ZONE :zone)::date END) AS terminated_out
                 FROM asg_allocation a WHERE a.id = :a
                 """).param("a", allocationId).param("zone", TimeConfig.CAMPUS_ZONE.getId())
                 .query((rs, i) -> new Stay(rs.getLong("term_id"), rs.getLong("bed_id"),

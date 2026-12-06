@@ -24,17 +24,20 @@ class ResidenceJobs implements CatchUpJob.Source {
     private final ForfeitService forfeits;
     private final DoorCodeRelease release;
     private final TerminationService terminations;
+    private final NoCheckOutService noCheckOut;
     private final HandoverJobService handovers;
 
     private final ScheduledJobs jobs;
 
     ResidenceJobs(ScheduledJobs jobs, ForfeitService forfeits, DoorCodeRelease release, TerminationService terminations,
+            NoCheckOutService noCheckOut,
             HandoverJobService handovers) {
         this.jobs = jobs;
         this.handovers = handovers;
         this.forfeits = forfeits;
         this.release = release;
         this.terminations = terminations;
+        this.noCheckOut = noCheckOut;
     }
 
     @Scheduled(fixedDelayString = "${campusstay.asg.forfeit-interval:5m}",
@@ -91,6 +94,14 @@ class ResidenceJobs implements CatchUpJob.Source {
                 log.info("{} terminations overdue", overdue);
             }
             return overdue;
+        });
+        // After the terminations: an overdue one has had its door code rotated already.
+        n += step("no check-out", () -> {
+            int ended = noCheckOut.endDue();
+            if (ended > 0) {
+                log.info("{} stays ended without a check-out", ended);
+            }
+            return ended;
         });
         return n;
     }

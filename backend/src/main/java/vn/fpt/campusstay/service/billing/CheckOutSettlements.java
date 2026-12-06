@@ -85,21 +85,41 @@ class CheckOutSettlements {
         return result;
     }
 
+    /**
+     * The settlement of a stay that ended without a check-out (spec 2026-12-06 R2): its Utility shares kept by the
+     * monthly closes ({@code share}) and the unpaid Invoices are taken from the Utility Deposit held.
+     */
+    Computed withoutReading(long termId, long studentId, List<Long> stay, long share, String periodLabel) {
+        List<Unpaid> unpaid = unpaid(studentId, termId, stay);
+        long unpaidTotal = unpaid.stream().mapToLong(Unpaid::amount).sum();
+        long held = held(stay);
+        return new Computed(new Billing.Settlement(held, periodLabel, share, unpaidTotal, 0, held - share - unpaidTotal,
+                BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2)), unpaid.stream().map(Unpaid::id).toList());
+    }
+
+    private long held(List<Long> stay) {
+        return jdbc.sql("""
+                SELECT coalesce(sum(utility_deposit), 0) FROM bil_invoice
+                WHERE allocation_id IN (:allocations) AND status = 'PAID'
+                """).param("allocations", stay).query(Long.class).single();
+    }
+
+    private List<Unpaid> unpaid(long studentId, long termId, List<Long> stay) {
+        return jdbc.sql("""
+                SELECT id, amount FROM bil_invoice
+                WHERE student_id = :student AND type IN (:types) AND status IN ('UNPAID', 'OVERDUE')
+                  AND (term_id = :term OR allocation_id IN (:allocations))
+                """).param("student", studentId).param("types", SETTLED_TYPES).param("term", termId)
+                .param("allocations", stay)
+                .query((rs, i) -> new Unpaid(rs.getLong("id"), rs.getLong("amount"))).list();
+    }
+
     Computed compute(Billing.SettlementRequest r) {
         // The Utility Deposit is held for the whole Stay and settles its Utility debt (spec §8).
         List<Long> stay = r.stayAllocationIds() == null || r.stayAllocationIds().isEmpty() ? List.of(r.allocationId())
                 : r.stayAllocationIds();
-        long held = jdbc.sql("""
-                SELECT coalesce(sum(utility_deposit), 0) FROM bil_invoice
-                WHERE allocation_id IN (:allocations) AND status = 'PAID'
-                """).param("allocations", stay).query(Long.class).single();
-        List<Unpaid> unpaid = jdbc.sql("""
-                SELECT id, amount FROM bil_invoice
-                WHERE student_id = :student AND type IN (:types) AND status IN ('UNPAID', 'OVERDUE')
-                  AND (term_id = :term OR allocation_id IN (:allocations))
-                """).param("student", r.studentId()).param("types", SETTLED_TYPES).param("term", r.termId())
-                .param("allocations", stay)
-                .query((rs, i) -> new Unpaid(rs.getLong("id"), rs.getLong("amount"))).list();
+        long held = held(stay);
+        List<Unpaid> unpaid = unpaid(r.studentId(), r.termId(), stay);
         long unpaidTotal = unpaid.stream().mapToLong(Unpaid::amount).sum();
 
         long share = 0;

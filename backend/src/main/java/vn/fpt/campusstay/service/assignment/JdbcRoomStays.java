@@ -33,6 +33,15 @@ class JdbcRoomStays implements RoomStays {
 
     @Override
     public List<Stay> stays(Collection<Long> roomIds, Instant from, Instant to) {
+        return query(roomIds, from, to, false);
+    }
+
+    @Override
+    public List<Stay> endedWithoutCheckOut(Collection<Long> roomIds, Instant from, Instant before) {
+        return query(roomIds, from, before, true);
+    }
+
+    private List<Stay> query(Collection<Long> roomIds, Instant from, Instant to, boolean endedWithoutCheckOut) {
         if (roomIds.isEmpty()) {
             return List.of();
         }
@@ -48,17 +57,26 @@ class JdbcRoomStays implements RoomStays {
                       FROM asg_allocation a WHERE a.bed_id IN (:beds)) a
                 -- A resident who files a check-in inventory pays Utility from its meter reading (utility_from).
                 WHERE counted IS NOT NULL
-                  AND greatest(counted, allocated_at) < :to AND (ended_at IS NULL OR ended_at > :from)
+                  AND (:ended AND end_reason = 'NO_CHECK_OUT' AND ended_at >= :from AND ended_at < :to
+                       OR NOT :ended AND greatest(counted, allocated_at) < :to
+                          AND (ended_at IS NULL OR ended_at > :from))
                 ORDER BY since, id
                 """)
+                .param("ended", endedWithoutCheckOut)
                 .param("beds", List.copyOf(roomOfBed.keySet())).param("from", Timestamp.from(from))
                 .param("to", Timestamp.from(to))
                 .query((rs, i) -> {
                     Timestamp ended = rs.getTimestamp("ended_at");
                     return new Stay(rs.getLong("id"), rs.getLong("student_id"), rs.getLong("term_id"),
                             roomOfBed.get(rs.getLong("bed_id")), rs.getTimestamp("since").toInstant(),
-                            ended == null ? null : ended.toInstant(), "CHECK_OUT".equals(rs.getString("end_reason")));
+                            ended == null ? null : ended.toInstant(), "CHECK_OUT".equals(rs.getString("end_reason")),
+                            "NO_CHECK_OUT".equals(rs.getString("end_reason")));
                 })
                 .list();
+    }
+
+    @Override
+    public List<Long> allocationsOfStay(long allocationId) {
+        return JdbcStays.allocationsOfStay(jdbc, allocationId);
     }
 }
