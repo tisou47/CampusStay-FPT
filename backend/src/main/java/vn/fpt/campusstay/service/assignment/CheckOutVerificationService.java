@@ -159,7 +159,7 @@ public class CheckOutVerificationService {
                 : furniture.writeLines(t, answers, electricity, water, me.userId());
         Billing.Correction c = billing.correctCheckOut(new Billing.SettlementRequest(t.termId(), t.studentId(),
                 t.allocationId(), JdbcStays.allocationsOfStay(jdbc, t.allocationId()), t.roomId(), t.roomCode(),
-                t.buildingId(), electricity, water, damage - row.damage()), me.userId());
+                t.buildingId(), electricity, water, damage - row.damage(), mover(t.allocationId())), me.userId());
         jdbc.sql("""
                 UPDATE asg_check_out SET verified_at = :now, verified_by = :by, utility_share = :share,
                        electricity = coalesce(:e, electricity), water = coalesce(:w, water), version = version + 1
@@ -306,7 +306,7 @@ public class CheckOutVerificationService {
             long damage = furniture.writeLines(t, merged, null, null, me.userId());
             billing.correctCheckOut(new Billing.SettlementRequest(t.termId(), t.studentId(), t.allocationId(),
                     JdbcStays.allocationsOfStay(jdbc, t.allocationId()), t.roomId(), t.roomCode(), t.buildingId(),
-                    null, null, damage - before), me.userId());
+                    null, null, damage - before, mover(t.allocationId())), me.userId());
             Instant now = Instant.now(clock);
             jdbc.sql("""
                     UPDATE asg_check_out SET flagged_at = coalesce(flagged_at, :now), flagged_by = coalesce(flagged_by, :by),
@@ -338,6 +338,12 @@ public class CheckOutVerificationService {
                     .plusDays(parameters.intValue("checkout.verify_limit_days")));
         }
         return holds.releaseDayUnflagged(allocationId).map(today::isBefore).orElse(true);
+    }
+
+    /** A mover's check-out settled damage only (spec R4): a correction is damage only too. */
+    private boolean mover(long allocationId) {
+        return jdbc.sql("SELECT moved_to IS NOT NULL FROM asg_allocation WHERE id = :a").param("a", allocationId)
+                .query(Boolean.class).single();
     }
 
     /** The Term's stays on these Beds that count at the turnover (residents who left, check out or continue). */

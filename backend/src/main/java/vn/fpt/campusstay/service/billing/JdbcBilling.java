@@ -571,7 +571,16 @@ class JdbcBilling implements Billing {
     @Override
     @Transactional(readOnly = true, noRollbackFor = ApiException.class) // callers estimate again without the reading
     public Settlement estimateCheckOut(SettlementRequest request) {
-        return settlements.compute(request).settlement();
+        Settlement s = settlements.compute(request).settlement();
+        return request.mover() ? moverSettlement(request) : s;
+    }
+
+    /**
+     * A mover's check-out (spec 2026-12-06 R4): damage only; the close bills both Rooms' Utility by time and the
+     * Utility Deposit carries over to the new Room.
+     */
+    private static Settlement moverSettlement(SettlementRequest r) {
+        return new Settlement(0, null, 0, 0, r.damageCharge(), -r.damageCharge(), null, null);
     }
 
     @Override
@@ -589,6 +598,16 @@ class JdbcBilling implements Billing {
                 .param("room", r.roomId()).param("day", LocalDate.ofInstant(now, TimeConfig.CAMPUS_ZONE))
                 .param("electricity", r.electricity()).param("water", r.water()).param("allocation", r.allocationId())
                 .param("by", recordedBy).update();
+        if (r.mover()) {
+            Settlement s = moverSettlement(r);
+            Optional<IssuedInvoice> invoice = r.damageCharge() <= 0 ? Optional.empty()
+                    : Optional.of(issueCharge(new ChargeRequest(r.termId(), r.studentId(), r.allocationId(),
+                            r.buildingId(), "DAMAGE", "Check-out damage", r.damageCharge(),
+                            List.of(new ChargeLine("Damage charge", r.damageCharge())),
+                            now.plus(Duration.ofDays(utility.prices().paymentDueDays())),
+                            "Check-out · Room " + r.room())));
+            return new SettledCheckOut(s, Optional.empty(), invoice);
+        }
         return settle(computed, r.termId(), r.studentId(), r.allocationId(), r.buildingId(), r.room(), "Check-out", now);
     }
 
@@ -608,8 +627,11 @@ class JdbcBilling implements Billing {
         if (cut != null) {
             BigDecimal electricity = r.electricity() == null ? cut.electricity() : r.electricity();
             BigDecimal water = r.water() == null ? cut.water() : r.water();
-            before = settlements.shareAt(r.roomId(), r.studentId(), cut.id(), cut.at(), cut.electricity(), cut.water());
-            after = settlements.shareAt(r.roomId(), r.studentId(), cut.id(), cut.at(), electricity, water);
+            // A mover's Utility is billed by the close from the corrected cut: only the damage is corrected here.
+            if (!r.mover()) {
+                before = settlements.shareAt(r.roomId(), r.studentId(), cut.id(), cut.at(), cut.electricity(), cut.water());
+                after = settlements.shareAt(r.roomId(), r.studentId(), cut.id(), cut.at(), electricity, water);
+            }
             jdbc.sql("UPDATE bil_meter_cut SET electricity = :e, water = :w WHERE id = :id").param("e", electricity)
                     .param("w", water).param("id", cut.id()).update();
         } else if (r.electricity() != null || r.water() != null) {

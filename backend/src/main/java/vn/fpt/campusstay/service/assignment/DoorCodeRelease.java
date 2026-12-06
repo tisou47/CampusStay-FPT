@@ -26,7 +26,6 @@ import vn.fpt.campusstay.event.CheckInAvailable;
 import vn.fpt.campusstay.event.DoorCodeActivated;
 import vn.fpt.campusstay.event.DoorCodeReleased;
 import vn.fpt.campusstay.event.PaymentConfirmed;
-import vn.fpt.campusstay.event.ResidentLeftRoom;
 import vn.fpt.campusstay.service.billing.Billing;
 import vn.fpt.campusstay.service.inventory.Inventory;
 import vn.fpt.campusstay.service.setting.Parameters;
@@ -236,25 +235,29 @@ public class DoorCodeRelease {
     }
 
     /**
-     * A continuing resident lives in the next Term from now (spec §5.1 M9): the Allocation of the Term before ends
-     * (Term end). A mover leaves the old Room, so its door code must change.
+     * A continuing resident lives in the next Term from now (spec §5.1 M9): the Allocation of the Term before in the
+     * same Room ends (Term end). A mover's Allocation in another Room ends at their check-out or at the check-out
+     * deadline (spec 2026-12-06 R4, R2), not here.
      */
     private void endPreviousTerm(Waiting w, Inventory.BedSlot bed, Instant now) {
-        record Previous(long id, long bedId, boolean resident) {
+        record Previous(long id, long bedId) {
         }
         List<Previous> previous = jdbc.sql("""
-                UPDATE asg_allocation SET status = 'ENDED', ended_at = :now, end_reason = 'TERM_END', version = version + 1
-                WHERE student_id = :s AND status = 'ACTIVE' AND term_id <> :t
-                RETURNING id, bed_id, resident_at IS NOT NULL AS resident
-                """).param("now", Timestamp.from(now)).param("s", w.studentId()).param("t", w.termId())
-                .query((rs, i) -> new Previous(rs.getLong("id"), rs.getLong("bed_id"), rs.getBoolean("resident")))
-                .list();
+                SELECT id, bed_id FROM asg_allocation
+                WHERE student_id = :s AND status = 'ACTIVE' AND term_id <> :t FOR UPDATE
+                """).param("s", w.studentId()).param("t", w.termId())
+                .query((rs, i) -> new Previous(rs.getLong("id"), rs.getLong("bed_id"))).list();
         Map<Long, Inventory.BedSlot> old = inventory.beds(previous.stream().map(Previous::bedId).toList());
         for (Previous p : previous) {
             Inventory.BedSlot from = old.get(p.bedId());
-            if (p.resident() && from != null && from.roomId() != bed.roomId()) {
-                events.publishEvent(new ResidentLeftRoom(from.roomId(), "MOVE_OUT"));
+            if (from == null || from.roomId() != bed.roomId()) {
+                continue;
             }
+            jdbc.sql("""
+                    UPDATE asg_allocation SET status = 'ENDED', ended_at = :now, end_reason = 'TERM_END',
+                           version = version + 1
+                    WHERE id = :id AND status = 'ACTIVE'
+                    """).param("now", Timestamp.from(now)).param("id", p.id()).update();
         }
     }
 }

@@ -61,7 +61,7 @@ public interface Billing {
      * @param electricity       final reading in kWh; null (with {@code water}) for an estimate before the reading
      */
     record SettlementRequest(long termId, long studentId, long allocationId, List<Long> stayAllocationIds, long roomId,
-            String room, long buildingId, BigDecimal electricity, BigDecimal water, long damageCharge) {
+            String room, long buildingId, BigDecimal electricity, BigDecimal water, long damageCharge, boolean mover) {
     }
 
     /**

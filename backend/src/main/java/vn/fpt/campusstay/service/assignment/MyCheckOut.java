@@ -124,11 +124,8 @@ public class MyCheckOut {
                 .single();
         notSubmitted(allocationId);
         Target t = store.targetOf(allocationId);
-        if (jdbc.sql("""
-                SELECT count(*) > 1 FROM asg_allocation WHERE student_id = :s AND status = 'ACTIVE'
-                """).param("s", me).query(Boolean.class).single()) {
-            // shortcut: movers and continuing residents check out with their move (spec R4, PR 3); until then refused,
-            // since completing would cancel their next-Term Bed.
+        if (desk.nextTermBed(allocationId).filter(NextTermBeds.Next::sameRoom).isPresent()) {
+            // A continuing resident keeps the Room: nothing to check out of. A mover checks out of the old Room.
             throw ApiException.conflict("NEXT_TERM_BED_HELD",
                     "You still hold a Bed for the next Term: you move or stay, you do not check out.");
         }
