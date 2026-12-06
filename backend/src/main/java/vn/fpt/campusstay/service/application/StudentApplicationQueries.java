@@ -59,8 +59,9 @@ public class StudentApplicationQueries {
     }
 
     /** {@code allocation} and {@code checkedIn} are filled from S3/S4; {@code openRequests} from S4. */
+    /** @param checkedOutAt when the student checked out of {@code allocation} (the Bed they left), else null */
     public record Home(String firstName, TermView term, HomeApplication application, HomeAllocation allocation,
-            boolean checkedIn, DueInvoice dueInvoice, InvoiceCount invoices, long openRequests) {
+            boolean checkedIn, DueInvoice dueInvoice, InvoiceCount invoices, long openRequests, Instant checkedOutAt) {
     }
 
     public record ProfileContact(String phone, String email, String emergencyName, String relationship,
@@ -193,16 +194,21 @@ public class StudentApplicationQueries {
             due = summary.next().map(i -> new DueInvoice(i.code(), i.type(), i.title(), i.amount(), i.dueAt()))
                     .orElse(null);
         }
-        Optional<StudentAllocations.Placement> placement = term == null ? Optional.empty()
+        Optional<StudentAllocations.Placement> active = term == null ? Optional.empty()
                 : allocations.ofStudent(me.userId(), term.id())
                         .or(() -> app.flatMap(a -> allocations.ofApplication(a.id())));
+        // Checked out of the Term: the Bed they left, so Home says so (not "under review" with no Room).
+        Optional<StudentAllocations.CheckedOut> left = active.isPresent() || term == null ? Optional.empty()
+                : allocations.checkedOutOf(me.userId(), term.id());
+        Optional<StudentAllocations.Placement> placement = active.or(() -> left.map(StudentAllocations.CheckedOut::placement));
         String[] words = me.name().trim().split("\\s+");
         return new Home(words[words.length - 1], TermView.of(term),
                 app.map(a -> new HomeApplication(a.code(), ApplicationStore.label(a.status()), names.type(a.roomTypeId()),
                         names.roomClass(a.roomClassId()))).orElse(null),
                 placement.map(p -> new HomeAllocation(p.room(), p.bed(), "Block " + p.block(), p.floor()))
                         .orElse(null),
-                placement.map(p -> p.residentAt() != null).orElse(false), due, count, 0);
+                placement.map(p -> p.residentAt() != null).orElse(false), due, count, 0,
+                left.map(StudentAllocations.CheckedOut::at).orElse(null));
     }
 
     /** The Term of a live Application that has not ended, else the one open for registration, else current. */

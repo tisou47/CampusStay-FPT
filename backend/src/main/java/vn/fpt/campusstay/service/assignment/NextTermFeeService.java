@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
@@ -211,18 +212,18 @@ public class NextTermFeeService {
         }
         record Row(long id, long studentId) {
         }
-        List<Debtor> result = new ArrayList<>();
-        for (Row r : jdbc.sql("""
+        List<Row> rows = jdbc.sql("""
                 SELECT id, student_id FROM asg_allocation
                 WHERE term_id = :t AND status = 'ACTIVE' AND renewal = 'CONTINUING' AND resident_at IS NULL ORDER BY id
-                """).param("t", w.termId()).query((rs, i) -> new Row(rs.getLong(1), rs.getLong(2))).list()) {
-            if (billing.hasOverdueInvoice(r.studentId())) {
-                UserDirectory.StudentProfile p = users.studentProfile(r.studentId()).orElse(null);
-                result.add(new Debtor(String.valueOf(r.id()), String.valueOf(r.studentId()),
-                        p == null ? "" : p.name(), p == null ? "" : p.studentCode(), now.isAfter(payBy)));
-            }
-        }
-        return result;
+                """).param("t", w.termId()).query((rs, i) -> new Row(rs.getLong(1), rs.getLong(2))).list();
+        // One read for the debts and one for the names: the list may hold every continuing resident.
+        Set<Long> owing = billing.withOverdueInvoice(rows.stream().map(Row::studentId).toList());
+        Map<Long, UserDirectory.StudentProfile> profiles = users.studentProfiles(owing);
+        return rows.stream().filter(r -> owing.contains(r.studentId())).map(r -> {
+            UserDirectory.StudentProfile p = profiles.get(r.studentId());
+            return new Debtor(String.valueOf(r.id()), String.valueOf(r.studentId()),
+                    p == null ? "" : p.name(), p == null ? "" : p.studentCode(), now.isAfter(payBy));
+        }).toList();
     }
 
     @Transactional

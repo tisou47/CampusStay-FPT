@@ -299,6 +299,21 @@ class HomeScreen extends StatelessWidget {
             : joinDot([app.str('id'), label(app.str('roomTypeName')), label(app.str('roomClassName'))]),
       );
     }
+    // Checked out of this Term's Bed: say so, with the settlement one tap away (web Home).
+    if (home.str('checkedOutAt') != null) {
+      return NextAction(
+        icon: Icons.logout_rounded,
+        title: t(
+          'You checked out · ${roomBed(allocation.str('room'), allocation.str('bed'))}',
+          'Bạn đã trả phòng · ${roomBed(allocation.str('room'), allocation.str('bed'))}',
+        ),
+        deadline: moment(home.str('checkedOutAt')),
+        action: FilledButton(
+          onPressed: () => open(const CheckOutScreen()),
+          child: Text(t('See the check-out', 'Xem kết quả trả phòng')),
+        ),
+      );
+    }
     // A resident who leaves at the end of the Term (no Bed next Term, or terminated): check-out is the next step (web Home).
     if (leaveBy != null) {
       return NextAction(
@@ -306,10 +321,10 @@ class HomeScreen extends StatelessWidget {
         title: t('Check-out period', 'Kỳ trả phòng'),
         deadline: leaveBy.isEmpty
             ? null
-            : t('Check out at the desk by ${day(leaveBy)}', 'Trả phòng tại quầy trước ${day(leaveBy)}'),
+            : t('Check out by ${day(leaveBy)}', 'Trả phòng trước ${day(leaveBy)}'),
         body: t(
-          'You do not continue next Term. Photograph every item and the meters, declare what is not Good, and submit before you check out at the desk.',
-          'Bạn không ở tiếp kỳ sau. Hãy chụp ảnh mọi món và công tơ, kê khai món không còn nguyên vẹn rồi nộp trước khi trả phòng tại quầy.',
+          'You do not continue next Term. Photograph every item and the meters, declare what is not Good, and submit: submitting checks you out.',
+          'Bạn không ở tiếp kỳ sau. Hãy chụp ảnh mọi món và công tơ, kê khai món không còn nguyên vẹn rồi nộp: nộp là hoàn tất trả phòng.',
         ),
         action: FilledButton(
           onPressed: () => open(const CheckOutScreen()),

@@ -213,7 +213,7 @@ class _Period extends StatelessWidget {
           if (by != null && !checkedOut)
             InfoRow(
               icon: Icons.event_outlined,
-              name: t('Check out at the desk by', 'Trả phòng tại quầy trước'),
+              name: t('Check out by', 'Trả phòng trước'),
               value: left == null
                   ? day(by)
                   : '${day(by)} · ${left < 0

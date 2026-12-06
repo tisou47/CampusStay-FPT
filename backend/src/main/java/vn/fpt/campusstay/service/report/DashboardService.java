@@ -257,7 +257,7 @@ public class DashboardService {
         long lateCheckOuts = count(LATE_CHECK_OUTS, p);
         if (lateCheckOuts > 0) {
             attention.add(new Attention("check-out", "check-out", "error", plural(lateCheckOuts, "leaver")
-                    + " past the check-out date", "They have not checked out at the desk.", "/staff/check-out", "Open",
+                    + " past the check-out date", "They have not checked out yet.", "/staff/check-out", "Open",
                     Map.of("count", lateCheckOuts)));
         }
         attention.addAll(lateMeterPeriods(blocks, "/staff/meter-readings"));

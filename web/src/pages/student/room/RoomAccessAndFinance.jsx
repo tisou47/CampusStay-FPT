@@ -263,7 +263,9 @@ export function CheckInHeaderWidget({ checkIn }) {
   )
 }
 
-export function RoomQuickLinksCard({ rulesUrl }) {
+// A student who leaves (terminated, or no bed next term) has no next-term bed to change or swap.
+export function RoomQuickLinksCard({ rulesUrl, leaving = false }) {
+  if (leaving && !rulesUrl) return null
   return (
     <Card padding="sm" className="flex shrink-0 flex-col divide-y divide-line px-4">
       {rulesUrl && (
@@ -271,12 +273,16 @@ export function RoomQuickLinksCard({ rulesUrl }) {
           Dormitory rules
         </MoreLink>
       )}
-      <MoreLink icon={Repeat} to="/student/requests/room-change/new">
-        Request a room change for next term
-      </MoreLink>
-      <MoreLink icon={Users} to="/student/requests/swap/new">
-        Swap next-term beds with another student
-      </MoreLink>
+      {!leaving && (
+        <>
+          <MoreLink icon={Repeat} to="/student/requests/room-change/new">
+            Request a room change for next term
+          </MoreLink>
+          <MoreLink icon={Users} to="/student/requests/swap/new">
+            Swap next-term beds with another student
+          </MoreLink>
+        </>
+      )}
     </Card>
   )
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Writes mobile/lib/labels_vi.g.dart: the Vietnamese of the texts the API sends to students, taken from the web's
 // translations (one wording for both apps). Run from anywhere after changing web/src/i18n or an API text:
-//   node tools/mobile-labels.mjs && dart format mobile/lib/labels_vi.g.dart
+//   node tools/mobile-labels.mjs && dart format -l 120 mobile/lib/labels_vi.g.dart
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
