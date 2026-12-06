@@ -28,6 +28,9 @@ public interface RoomStays {
     /** Stays in the Rooms that overlap the period from {@code from} (included) to {@code to} (excluded). */
     List<Stay> stays(Collection<Long> roomIds, Instant from, Instant to);
 
+    /** Stays in the Rooms that ended without a check-out from {@code from} (included) to {@code before} (excluded). */
+    List<Stay> endedWithoutCheckOut(Collection<Long> roomIds, Instant from, Instant before);
+
     /** The Allocations of the student's Stay that {@code allocationId} belongs to (its Utility Deposit is held for it). */
     List<Long> allocationsOfStay(long allocationId);
 }

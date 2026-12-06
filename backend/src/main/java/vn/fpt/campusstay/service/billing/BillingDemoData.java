@@ -30,6 +30,7 @@ class BillingDemoData implements DemoData {
         jdbc.execute("DELETE FROM bil_refund");
         jdbc.execute("DELETE FROM bil_utility_warning");
         jdbc.execute("DELETE FROM bil_deferred_utility");
+        jdbc.execute("DELETE FROM bil_no_check_out_settlement");
         jdbc.execute("DELETE FROM bil_meter_cut");
         jdbc.execute("DELETE FROM bil_meter_reading");
         jdbc.execute("DELETE FROM bil_meter_period");

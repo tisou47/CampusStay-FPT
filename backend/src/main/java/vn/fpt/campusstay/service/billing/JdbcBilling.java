@@ -599,12 +599,8 @@ class JdbcBilling implements Billing {
      */
     void settleNoCheckOut(RoomStays.Stay stay, List<Long> stayAllocations, long buildingId, String room) {
         List<Long> ids = stayAllocations.isEmpty() ? List.of(stay.allocationId()) : stayAllocations;
-        boolean settled = jdbc.sql("""
-                SELECT EXISTS (SELECT 1 FROM bil_refund WHERE source_type = 'CHECK_OUT' AND source_id IN (:ids))
-                    OR EXISTS (SELECT 1 FROM bil_invoice WHERE type = 'DAMAGE' AND title = 'Check-out balance'
-                                                           AND allocation_id IN (:ids))
-                """).param("ids", ids).query(Boolean.class).single();
-        if (settled) {
+        if (jdbc.sql("INSERT INTO bil_no_check_out_settlement (allocation_id) VALUES (:a) ON CONFLICT DO NOTHING")
+                .param("a", stay.allocationId()).update() == 0) {
             return;
         }
         Instant now = Instant.now(clock);

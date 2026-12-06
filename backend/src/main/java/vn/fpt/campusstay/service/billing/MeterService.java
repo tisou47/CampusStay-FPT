@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.text.NumberFormat;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -425,6 +426,12 @@ public class MeterService {
                     billing.settleNoCheckOut(s, stays.allocationsOfStay(s.allocationId()), p.buildingId(), room.code());
                 }
             }
+        }
+        // A stay the job ended inside a month closed before it ran: this close settles it (once).
+        for (RoomStays.Stay s : stays.endedWithoutCheckOut(rooms.keySet(), p.from().minus(Duration.ofDays(92)),
+                p.from())) {
+            billing.settleNoCheckOut(s, stays.allocationsOfStay(s.allocationId()), p.buildingId(),
+                    rooms.get(s.roomId()).code());
         }
         jdbc.sql("UPDATE bil_meter_period SET closed_at = :now, closed_by = :by WHERE id = :id")
                 .param("now", Timestamp.from(Instant.now(clock))).param("by", user.userId()).param("id", p.id()).update();
