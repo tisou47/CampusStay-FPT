@@ -1653,6 +1653,7 @@ export default {
   "Debts are paid by {date}. Remind them; after that date you may end their next-term stay.": "Hạn trả nợ là {date}. Hãy nhắc nhở; sau ngày này bạn có thể kết thúc chỗ ở kỳ sau của họ.",
   "Could not send the reminder": "Không gửi được nhắc nhở",
   "End next-term stay": "Kết thúc chỗ ở kỳ sau",
+  "Could not end the next-term stay": "Không kết thúc được chỗ ở kỳ sau",
   "End the next-term stay of {name}?": "Kết thúc chỗ ở kỳ sau của {name}?",
   "Their bed for the next term is released and they are told why. They check out at the end of this term.": "Giường kỳ sau của sinh viên được trả lại và sinh viên được báo lý do. Sinh viên trả phòng vào cuối kỳ này.",
 }

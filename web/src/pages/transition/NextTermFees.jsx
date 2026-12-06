@@ -179,7 +179,7 @@ function Debtors({ payBy, debtors }) {
           </>
         }
       >
-        {end.error && <Alert type="error" title="Could not end the stay">{end.error.message}</Alert>}
+        {end.error && <Alert type="error" title="Could not end the next-term stay">{end.error.message}</Alert>}
         <p className="text-base text-fg-secondary">
           {t('Their bed for the next term is released and they are told why. They check out at the end of this term.')}
         </p>
