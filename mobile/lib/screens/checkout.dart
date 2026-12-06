@@ -269,10 +269,10 @@ class _Steps extends StatelessWidget {
               current: submittedAt == null && !checkedOut,
             ),
             (
-              title: t('Staff check the Room', 'Nhân viên kiểm tra phòng'),
+              title: t('You are checked out', 'Bạn hoàn tất trả phòng'),
               text: t(
-                'Staff read the meters from your photos and check each item against your check-in record and declaration.',
-                'Nhân viên đọc chỉ số từ ảnh bạn gửi và đối chiếu từng món với biên bản nhận phòng và kê khai của bạn.',
+                'Submitting with your meter readings checks you out at once; Staff verify the Room afterwards.',
+                'Nộp kê khai kèm chỉ số đồng hồ là hoàn tất trả phòng ngay; nhân viên kiểm tra phòng sau.',
               ),
               time: null,
               done: checkedOut,
@@ -281,8 +281,8 @@ class _Steps extends StatelessWidget {
             (
               title: t('Settlement sent to you', 'Gửi kết quả quyết toán'),
               text: t(
-                'When Staff confirm the check-out you get a notification: furniture damage, final utilities and the deposit refund or an Invoice.',
-                'Khi nhân viên xác nhận trả phòng, bạn nhận thông báo: khoản hư hỏng, tiền điện nước cuối và khoản hoàn cọc hoặc hóa đơn.',
+                'You get the settlement right away: furniture damage, final utilities and the deposit refund (paid after the next Term\'s check-in ends) or an Invoice.',
+                'Bạn nhận kết quả quyết toán ngay: khoản hư hỏng, tiền điện nước cuối và khoản hoàn cọc (trả sau khi hết hạn nhận phòng của học kỳ sau) hoặc hóa đơn.',
               ),
               time: null,
               done: checkedOut,
@@ -733,10 +733,10 @@ class _StaffCheck extends StatelessWidget {
     }
     return Alert(
       tone: Tone.info,
-      title: t('Next: Staff check the Room', 'Bước sau: nhân viên kiểm tra phòng'),
+      title: t('Next: submit to check out', 'Bước sau: nộp kê khai để trả phòng'),
       body: t(
-        'Submit your declaration with the meter photos before the deadline. Staff then check each item against your check-in record${declared > 0 ? ' and your $declared declared items' : ''} and confirm your check-out; you get a notification with the settlement.',
-        'Hãy nộp kê khai kèm ảnh đồng hồ trước hạn. Sau đó nhân viên đối chiếu từng món với biên bản nhận phòng${declared > 0 ? ' và $declared món bạn đã kê khai' : ''} rồi xác nhận trả phòng; bạn sẽ nhận thông báo kết quả quyết toán.',
+        'Submit your declaration${declared > 0 ? ' ($declared declared items)' : ''} with the meter photos and readings before the deadline. Submitting checks you out at once and gives you the settlement; a refund is paid after the next Term\'s check-in ends, and damage Staff find until then is taken from it.',
+        'Hãy nộp kê khai${declared > 0 ? ' ($declared món đã kê khai)' : ''} kèm ảnh và chỉ số đồng hồ trước hạn. Nộp là hoàn tất trả phòng và có kết quả quyết toán ngay; khoản hoàn được trả sau khi hết hạn nhận phòng của học kỳ sau, hư hỏng nhân viên phát hiện trước đó sẽ được trừ vào.',
       ),
     );
   }
@@ -772,9 +772,8 @@ class _Done extends StatelessWidget {
   }
 }
 
-/// The two photos the student takes before checking out: the electricity meter and the water meter. The student does
-/// not type the readings: Staff read them from these photos when they confirm the check-out. A photo taken again
-/// replaces the earlier one. `POST /students/me/check-out/meters/photos` (`meter`: `ELECTRICITY` | `WATER`).
+/// The two photos the student takes before checking out: the electricity meter and the water meter; the student types
+/// the readings in [_Submit]. A photo taken again replaces the earlier one. `POST /students/me/check-out/meters/photos` (`meter`: `ELECTRICITY` | `WATER`).
 class _Meters extends StatefulWidget {
   const _Meters({super.key, required this.data, required this.locked, required this.status});
 
@@ -883,10 +882,10 @@ class _MetersState extends State<_Meters> {
       title: t('Meter photos', 'Ảnh đồng hồ điện nước'),
       trailing: locked ? Tag(t('Submitted', 'Đã nộp'), tone: Tone.success) : null,
       subtitle: locked
-          ? t('Staff read the final readings from these photos.', 'Nhân viên đọc chỉ số cuối từ các ảnh này.')
+          ? t('Staff check your readings against these photos.', 'Nhân viên đối chiếu chỉ số bạn nhập với các ảnh này.')
           : t(
-              "Take one photo of the Room's electricity meter and one of the water meter, with the numbers readable. You do not type the readings: Staff read them from the photos.",
-              'Chụp 1 ảnh đồng hồ điện và 1 ảnh công tơ nước của phòng, thấy rõ chỉ số. Bạn không cần nhập số: nhân viên sẽ đọc chỉ số từ ảnh.',
+              "Take one photo of the Room's electricity meter and one of the water meter, with the numbers readable, then type the readings when you submit.",
+              'Chụp 1 ảnh đồng hồ điện và 1 ảnh công tơ nước của phòng, thấy rõ chỉ số, rồi nhập chỉ số khi nộp.',
             ),
       children: [
         const SizedBox(height: 12),
@@ -913,7 +912,7 @@ typedef _DeclStatus = ({int photographed, int total, int unsaved});
 typedef _MeterStatus = ({bool electricity, bool water});
 
 /// Submitting the check-out declaration: what is still missing, then the button (`POST /students/me/check-out/submit`).
-/// It is final: Staff check the Room against it.
+/// It is final and checks the student out with the readings they type; Staff verify the Room afterwards.
 class _Submit extends StatefulWidget {
   const _Submit({required this.declaration, required this.meters, required this.reload});
 
@@ -927,14 +926,25 @@ class _Submit extends StatefulWidget {
 
 class _SubmitState extends State<_Submit> {
   bool _busy = false;
+  final _electricity = TextEditingController();
+  final _water = TextEditingController();
+
+  @override
+  void dispose() {
+    _electricity.dispose();
+    _water.dispose();
+    super.dispose();
+  }
+
+  num? _reading(TextEditingController c) => num.tryParse(c.text.trim().replaceAll(',', '.'));
 
   Future<void> _submit() async {
     final ok = await confirm(
       context,
       title: t('Submit your check-out declaration?', 'Nộp kê khai trả phòng?'),
       body: t(
-        'After this you cannot change the items or the photos. Staff check the Room and confirm your check-out.',
-        'Sau khi nộp, bạn không thể sửa tình trạng hay ảnh nữa. Nhân viên sẽ xuống kiểm tra phòng và xác nhận trả phòng.',
+        'This checks you out now: you cannot change the items, photos or readings afterwards, and you get the settlement right away.',
+        'Thao tác này hoàn tất trả phòng ngay: bạn không thể sửa tình trạng, ảnh hay chỉ số nữa và sẽ nhận kết quả quyết toán ngay.',
       ),
       yes: t('Submit', 'Nộp'),
       no: t('Back', 'Quay lại'),
@@ -942,8 +952,11 @@ class _SubmitState extends State<_Submit> {
     if (!ok) return;
     setState(() => _busy = true);
     final done = await attempt(
-      () => Api.post('/students/me/check-out/submit', const {}),
-      success: t('Check-out declaration submitted.', 'Đã nộp kê khai trả phòng.'),
+      () => Api.post('/students/me/check-out/submit', {
+        'electricity': _reading(_electricity),
+        'water': _reading(_water),
+      }),
+      success: t('You are checked out.', 'Bạn đã hoàn tất trả phòng.'),
     );
     if (mounted) setState(() => _busy = false);
     if (done != null) await widget.reload();
@@ -956,7 +969,8 @@ class _SubmitState extends State<_Submit> {
     final photosDone = d != null && d.photographed == d.total;
     final saved = d != null && d.unsaved == 0;
     final metersDone = m != null && m.electricity && m.water;
-    final ready = photosDone && saved && metersDone;
+    final readings = _reading(_electricity) != null && _reading(_water) != null;
+    final ready = photosDone && saved && metersDone && readings;
 
     Widget row(bool ok, String text) => Row(
       spacing: 8,
@@ -972,7 +986,7 @@ class _SubmitState extends State<_Submit> {
 
     return Section(
       title: t('Submit the declaration', 'Nộp kê khai trả phòng'),
-      subtitle: t('Staff check the Room against what you submit.', 'Nhân viên đối chiếu phòng với kê khai bạn nộp.'),
+      subtitle: t('Submitting checks you out.', 'Nộp là hoàn tất trả phòng.'),
       children: [
         const SizedBox(height: 12),
         Column(
@@ -988,9 +1002,21 @@ class _SubmitState extends State<_Submit> {
             ),
             row(saved, t('Declaration saved', 'Đã lưu kê khai')),
             row(metersDone, t('A photo of the electricity and the water meter', 'Ảnh đồng hồ điện và công tơ nước')),
+            TextField(
+              controller: _electricity,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: t('Electricity reading (kWh)', 'Chỉ số điện (kWh)')),
+              onChanged: (_) => setState(() {}),
+            ),
+            TextField(
+              controller: _water,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: t('Water reading (m³)', 'Chỉ số nước (m³)')),
+              onChanged: (_) => setState(() {}),
+            ),
             const SizedBox(height: 4),
             BusyButton(
-              label: t('Submit check-out declaration', 'Nộp kê khai trả phòng'),
+              label: t('Submit and check out', 'Nộp và trả phòng'),
               icon: Icons.send_outlined,
               busy: _busy,
               onPressed: ready ? _submit : null,

@@ -677,7 +677,7 @@ export function CheckOutPanel({ d, embedded = false }) {
                     loading={review.pending}
                     onClick={() => review.run()}
                   >
-                    Confirm check-out
+                    Check out on the student&apos;s behalf
                   </Button>
                 </div>
               </div>

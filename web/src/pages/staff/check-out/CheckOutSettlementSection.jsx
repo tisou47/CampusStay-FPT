@@ -136,7 +136,7 @@ export const CheckOutSettlementSection = forwardRef(function CheckOutSettlementS
       {!done && (
         <div className="flex flex-col gap-2 border-t border-line pt-4">
           <Button variant="primary" block disabled={submitPending || !condition} onClick={onOpenSummary}>
-            {t('Confirm check-out')}
+            {t("Check out on the student's behalf")}
           </Button>
           <p className="text-xs text-fg-tertiary">
             {t('Confirming settles the check-out and sends the student the settlement: the refund or the Invoice.')}

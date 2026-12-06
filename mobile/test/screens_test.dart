@@ -35,6 +35,9 @@ final _past = DateTime.now().toUtc().subtract(const Duration(days: 5)).toIso8601
 
 /// Answers by path; the requests are recorded in [calls].
 final calls = <String>[];
+
+/// The last body sent to each request (`POST /path`).
+final bodies = <String, String>{};
 Map<String, Object?> routes = {};
 
 void useApi(Map<String, Object?> answers) {
@@ -43,6 +46,7 @@ void useApi(Map<String, Object?> answers) {
   Api.client = MockClient((request) async {
     final path = request.url.path.replaceFirst(RegExp(r'^/api'), '');
     calls.add('${request.method} $path');
+    bodies['${request.method} $path'] = request.body;
     final answer = routes['${request.method} $path'] ?? routes[path];
     if (answer == null) return http.Response(jsonEncode({'message': 'Not found'}), 404);
     return http.Response.bytes(utf8.encode(jsonEncode(answer)), 200, headers: {'content-type': 'application/json'});
@@ -1150,7 +1154,7 @@ void main() {
     expect(find.text('Your Bed'), findsOneWidget);
     expect(find.text('Shared items'), findsOneWidget);
     expect(find.textContaining('Take the photos still missing'), findsOneWidget);
-    expect(find.text('Next: Staff check the Room'), findsOneWidget);
+    expect(find.text('Next: submit to check out'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Damaged').last);
     await tester.pumpAndSettle();
@@ -1206,7 +1210,7 @@ void main() {
     expect(calls, contains('PUT /students/me/furniture/report'));
   });
 
-  testWidgets('Check-out: the student takes a photo of each meter and types no reading', (tester) async {
+  testWidgets('Check-out: the student takes a photo of each meter', (tester) async {
     useApi({
       '/students/me/allocation': {
         'term': {'name': 'Fall 2026', 'stayEnd': '2026-12-31'},
@@ -1227,11 +1231,10 @@ void main() {
     expect(find.text('Electricity meter'), findsOneWidget);
     expect(find.text('Take it again'), findsOneWidget);
     expect(find.text('Take a photo of the meter'), findsOneWidget);
-    expect(find.byType(TextField), findsNothing);
     expect(find.text('Save readings'), findsNothing);
   });
 
-  testWidgets('Check-out: the declaration is submitted once every item and both meters have a photo', (tester) async {
+  testWidgets('Check-out: submitting with every photo and both readings checks the student out', (tester) async {
     final photo = [
       {'id': 'p1', 'url': 'http://localhost/files/p1'},
     ];
@@ -1256,18 +1259,21 @@ void main() {
       'POST /students/me/check-out/submit': {'saved': false},
     });
     await show(tester, const CheckOutScreen());
-    await tester.scrollUntilVisible(
-      find.text('Submit check-out declaration'),
-      400,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await tester.scrollUntilVisible(find.text('Submit and check out'), 400, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     expect(find.text('A photo of every item (1/1)'), findsOneWidget);
-    await tester.tap(find.text('Submit check-out declaration'));
+    await tester.tap(find.text('Submit and check out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Submit your check-out declaration?'), findsNothing); // the readings are still missing
+    await tester.enterText(find.widgetWithText(TextField, 'Electricity reading (kWh)'), '1100');
+    await tester.enterText(find.widgetWithText(TextField, 'Water reading (m³)'), '45.5');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Submit and check out'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Submit').last);
     await tester.pumpAndSettle();
     expect(calls, contains('POST /students/me/check-out/submit'));
+    expect(jsonDecode(bodies['POST /students/me/check-out/submit']!), {'electricity': 1100, 'water': 45.5});
   });
 
   testWidgets('Check-out: after the check-out the charges are read-only, with nothing to agree to', (tester) async {

@@ -952,10 +952,10 @@ export default {
   "Your partner must accept before the request deadline, when the invitation expires": "Người được mời phải chấp nhận trước hạn gửi yêu cầu, khi lời mời hết hạn",
   "One invitation per term: you can cancel it before the request deadline, but not send another": "Mỗi học kỳ một lời mời: bạn có thể hủy trước hạn gửi yêu cầu, nhưng không thể gửi lời mời khác",
   "A swap or a room change, not both": "Hoán đổi hoặc đổi phòng, không được cả hai",
-  "Staff check the Room": "Nhân viên kiểm tra phòng",
   "Take a photo of the electricity meter and one of the water meter": "Chụp 1 ảnh đồng hồ điện và 1 ảnh công tơ nước",
   "{amount} of your Utility Deposit is refunded to your refund account once a Manager approves.": "{amount} tiền cọc điện nước sẽ được hoàn vào tài khoản nhận hoàn tiền của bạn sau khi Quản lý duyệt.",
   "Submitted {date}. Staff check your Room against it and confirm your check-out; you get a notification with the settlement: the refund or the Invoice.": "Đã nộp lúc {date}. Nhân viên sẽ kiểm tra phòng theo kê khai và xác nhận trả phòng; bạn sẽ nhận thông báo kết quả quyết toán: khoản hoàn cọc hoặc hóa đơn.",
   "Meter photos": "Ảnh đồng hồ",
-  "Staff read the final readings from these photos.": "Nhân viên đọc chỉ số cuối từ các ảnh này.",
+  "Staff check your readings against these photos.": "Nhân viên đối chiếu chỉ số bạn nhập với các ảnh này.",
+  "Type the two readings and submit: this checks you out": "Nhập hai chỉ số rồi nộp: thao tác này hoàn tất trả phòng",
 }

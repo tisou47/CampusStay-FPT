@@ -649,8 +649,8 @@ export const api = {
     /** { items: [{ itemId, condition, note, amount, overrideReason }], electricity, water }: settled at the confirmation. */
     record: (allocationId, body) => http.put(`/check-outs/${allocationId}/furniture`, body),
     mine: g('/students/me/check-out'),
-    /** Submits the check-out declaration: every item and a photo of each meter; final after this. */
-    submit: () => http.post('/students/me/check-out/submit'),
+    /** { electricity, water }: submits the declaration (every item and both meter photos) and checks the student out. */
+    submit: (body) => http.post('/students/me/check-out/submit', body),
   },
 
   exports: {

@@ -20,7 +20,7 @@ import { StudentPage } from './shared'
 
 // Student › My room › Check-out: the check-out period, the declaration of every item of the Bed and every shared item
 // (Good, or worn, damaged or missing with a note), a photo of the electricity meter and one of the water meter,
-// submitting it, then Staff check the Room and confirm the check-out, and the settlement (no agreement asked).
+// the readings, submitting it, which checks the student out with the settlement at once (spec 2026-12-06 R1).
 // Photos are taken in the CampusStay app only (as for the check-in inventory): the web shows them.
 // GET /students/me/allocation · GET /students/me/furniture → { items: [{ itemId, …, reportedCondition, reportedNote,
 //   reportedPhotos }] } · PUT /students/me/furniture/report { itemId, condition, note }
@@ -71,12 +71,11 @@ function Period({ allocation: a }) {
   )
 }
 
-/** Declare (with the meter photos) → Staff check the Room → checked out, with the settlement sent to the student. */
+/** Declare (with the meter photos and readings) → checked out at once, with the settlement. */
 function Steps({ charges: c, checkedOut }) {
   const submitted = !!c?.declarationSubmittedAt
   const steps = [
     { title: t('Your check-out declaration'), at: c?.declarationSubmittedAt, done: submitted || checkedOut },
-    { title: t('Staff check the Room'), done: checkedOut },
     { title: t('Charges and deposit settlement'), at: c?.checkedOutAt, done: checkedOut },
     { title: t('Checked out'), done: checkedOut },
   ]
@@ -225,7 +224,7 @@ function Declaration({ items, levels, locked }) {
   )
 }
 
-/** The photos of the electricity and water meters the student sent from the app (Staff read the readings from them). */
+/** The photos of the electricity and water meters the student sent from the app with their readings. */
 function Meters({ data }) {
   const meters = [
     { key: 'electricity', icon: Zap, tone: 'text-warning-fg', label: t('Electricity meter'), photo: data?.electricity },
@@ -233,7 +232,7 @@ function Meters({ data }) {
   ]
   return (
     <Card className="flex flex-col gap-3">
-      <CardHeader title="Meter photos" description="Staff read the final readings from these photos." />
+      <CardHeader title="Meter photos" description="Staff check your readings against these photos." />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {meters.map((m) => (
           <div key={m.key} className="flex flex-col gap-1.5">
@@ -255,7 +254,7 @@ function DeclareInTheApp() {
     t('Photograph every item of your Bed and the shared items'),
     t('Choose the condition of anything not Good and add a note'),
     t('Take a photo of the electricity meter and one of the water meter'),
-    t('Submit the check-out declaration'),
+    t('Type the two readings and submit: this checks you out')
   ]
   return (
     <Card className="flex flex-col gap-4 border-primary/40">
