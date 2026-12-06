@@ -59,7 +59,12 @@ public class CheckOutFurnitureService {
     public record Charges(String allocationId, String room, String bed, List<Line> items, long total, boolean saved,
             Map<String, Integer> conditionRates, List<Inventory.ConditionLevel> conditionLevels,
             BigDecimal electricity, BigDecimal water, SettlementPreview settlement, CheckInReport checkInReport,
-            int residents, StudentMeters studentMeters, Instant declarationSubmittedAt, Instant checkedOutAt) {
+            int residents, StudentMeters studentMeters, Instant declarationSubmittedAt, Instant checkedOutAt,
+            Flag flag) {
+    }
+
+    /** Staff flagged the report for verification (spec 2026-12-06 R6); {@code verifiedAt} once Staff recorded it. */
+    public record Flag(Instant flaggedAt, String note, Instant verifiedAt) {
     }
 
     /**
@@ -136,6 +141,15 @@ public class CheckOutFurnitureService {
                 throw FieldErrors.single("electricity", msg);
             });
         }
+        writeLines(t, answers, electricity, water, actorId);
+        return store.charges(t);
+    }
+
+    /**
+     * Writes the check-out's furniture lines (the student's own ones) and readings; also after the check-out, when
+     * Staff's verification replaces the student's report (spec 2026-12-06 R6). @return the damage charged now
+     */
+    long writeLines(Target t, List<Answer> answers, BigDecimal electricity, BigDecimal water, long actorId) {
         Map<Long, Answer> byItem = new HashMap<>();
         for (Answer a : answers == null ? List.<Answer>of() : answers) {
             if (a != null) {
@@ -214,7 +228,7 @@ public class CheckOutFurnitureService {
                 .param("now", Timestamp.from(Instant.now(clock))).param("id", checkOutId).update();
         audit.record("CHECK_OUT_FURNITURE_RECORDED", AuditLog.Tone.INFO, "Allocation", t.allocationId(),
                 "Room " + t.roomCode() + " · Bed " + t.bedLabel(), Map.of("charge", total));
-        return store.charges(t);
+        return total;
     }
 
     /**

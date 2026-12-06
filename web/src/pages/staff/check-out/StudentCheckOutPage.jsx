@@ -8,6 +8,7 @@ import { CheckOutMetersSection } from './CheckOutMetersSection'
 import { CheckOutSettlementSection } from './CheckOutSettlementSection'
 import { FurnitureConditions } from './FurnitureConditions'
 import { StudentDeclaration, StudentMeters } from './StudentDeclaration'
+import { VerificationSection } from './VerificationSection'
 import {
   CheckOutHeaderCard,
   HandoverReportModal,
@@ -113,6 +114,8 @@ export default function StudentCheckOutPage() {
               onLiveSummaryChange={setFurnitureSummary}
             />
           </section>
+
+          {done && furnitureQuery.data?.declarationSubmittedAt && <VerificationSection allocationId={d.allocationId} data={furnitureQuery.data} />}
         </div>
 
         <div className="lg:sticky lg:top-4">

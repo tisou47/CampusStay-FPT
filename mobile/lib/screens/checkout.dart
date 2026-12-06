@@ -752,7 +752,8 @@ class _Done extends StatelessWidget {
   Widget build(BuildContext context) {
     final refund = charges?.obj('settlement')?.number('refund');
     final at = charges?.str('checkedOutAt');
-    return Alert(
+    final flag = charges?.obj('flag');
+    final done = Alert(
       tone: Tone.success,
       title: at == null
           ? t('Check-out completed', 'Trả phòng thành công')
@@ -768,6 +769,29 @@ class _Done extends StatelessWidget {
               'Bạn còn thiếu ${money(-refund)}: đã lập hóa đơn, xem ở mục Thanh toán.',
             )
           : t('Thank you for staying with us.', 'Cảm ơn bạn đã ở tại ký túc xá.'),
+    );
+    if (flag == null) return done;
+    // Staff flagged the report (spec 2026-12-06 R6): the refund waits until they verify it.
+    final verified = flag.str('verifiedAt') != null;
+    final note = flag.str('note') ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        done,
+        const SizedBox(height: 12),
+        Alert(
+          tone: verified ? Tone.info : Tone.warning,
+          title: verified
+              ? t('Staff verified your report', 'Nhân viên đã xác minh báo cáo của bạn')
+              : t('Staff are checking your report', 'Nhân viên đang kiểm tra lại báo cáo của bạn'),
+          body: verified
+              ? t('Your settlement was corrected by the difference.', 'Quyết toán của bạn đã được điều chỉnh theo phần chênh lệch.')
+              : t(
+                  'Your refund waits until they verify it. Their note: $note',
+                  'Khoản hoàn tiền chờ đến khi xác minh xong. Ghi chú: $note',
+                ),
+        ),
+      ],
     );
   }
 }

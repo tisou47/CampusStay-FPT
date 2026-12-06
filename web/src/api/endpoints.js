@@ -651,6 +651,14 @@ export const api = {
     mine: g('/students/me/check-out'),
     /** { electricity, water }: submits the declaration (every item and both meter photos) and checks the student out. */
     submit: (body) => http.post('/students/me/check-out/submit', body),
+    /** { note }: Staff flag a self check-out for verification (spec 2026-12-06 R6). */
+    flag: (allocationId, body) => http.post(`/check-outs/${allocationId}/flag`, body),
+    /** { electricity, water, items }: Staff's record of a flagged report; the settlement is corrected by difference. */
+    verify: (allocationId, body) => http.post(`/check-outs/${allocationId}/verification`, body),
+    /** Rooms to check at the turnover (R5): { term, items: [{ room, reasons, reports }] }. */
+    turnover: (scope) => http.get('/check-outs/turnover', { block: scope?.block }),
+    /** { items: [{ itemId, condition }] }: Staff's record of a Room; corrects the reports it contradicts. */
+    recordRoom: (room, block, body) => http.put(`/check-outs/turnover/${encodeURIComponent(room)}`, body, { query: { block } }),
   },
 
   exports: {

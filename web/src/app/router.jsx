@@ -73,6 +73,7 @@ const TermTransition = () => import('@/pages/transition/TermTransition')
 const CheckInDesk = () => import('@/pages/staff/CheckInDesk')
 const CheckOutOverview = () => import('@/pages/staff/check-out/OverviewPage')
 const CheckOutStudent = () => import('@/pages/staff/check-out/StudentCheckOutPage')
+const CheckOutTurnover = () => import('@/pages/staff/check-out/TurnoverPage')
 const CheckinOverview = () => import('@/pages/staff/checkin-reports/OverviewPage')
 const CheckinStudentReports = () => import('@/pages/staff/checkin-reports/StudentReportsPage')
 const CheckinReportDetail = () => import('@/pages/staff/checkin-reports/ReportDetailPage')
@@ -267,6 +268,7 @@ export const router = createBrowserRouter([
         ...checkinReportRoutes,
         { path: 'final-reports', ...page(FinalReports) },
         { path: 'check-out', ...page(CheckOutOverview) },
+        { path: 'check-out/turnover', ...page(CheckOutTurnover) },
         { path: 'check-out/:id', ...page(CheckOutStudent) },
         { path: 'students', ...page(Students) },
         { path: 'students/:id', ...page(StudentHub) },
