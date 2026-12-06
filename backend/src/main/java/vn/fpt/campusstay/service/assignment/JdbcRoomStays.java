@@ -57,8 +57,14 @@ class JdbcRoomStays implements RoomStays {
                     Timestamp ended = rs.getTimestamp("ended_at");
                     return new Stay(rs.getLong("id"), rs.getLong("student_id"), rs.getLong("term_id"),
                             roomOfBed.get(rs.getLong("bed_id")), rs.getTimestamp("since").toInstant(),
-                            ended == null ? null : ended.toInstant(), "CHECK_OUT".equals(rs.getString("end_reason")));
+                            ended == null ? null : ended.toInstant(), "CHECK_OUT".equals(rs.getString("end_reason")),
+                            "NO_CHECK_OUT".equals(rs.getString("end_reason")));
                 })
                 .list();
+    }
+
+    @Override
+    public List<Long> allocationsOfStay(long allocationId) {
+        return JdbcStays.allocationsOfStay(jdbc, allocationId);
     }
 }

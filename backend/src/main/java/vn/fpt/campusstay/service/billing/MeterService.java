@@ -393,10 +393,24 @@ public class MeterService {
         for (Reading r : rows) {
             Room room = rooms.get(r.roomId());
             List<CutRow> roomCuts = cuts.getOrDefault(r.roomId(), List.of());
-            UtilitySplit.Result split = UtilitySplit.split(points(p, r, roomCuts),
-                    residentsOf(all.stream().filter(s -> s.roomId() == r.roomId()).toList()), prices, p.from(), p.to());
+            List<RoomStays.Stay> roomStays = all.stream().filter(s -> s.roomId() == r.roomId()).toList();
+            UtilitySplit.Result split = UtilitySplit.split(points(p, r, roomCuts), residentsOf(roomStays), prices,
+                    p.from(), p.to());
+            // Each student's latest stay in the Room decides, as for a check-out (UtilitySplit).
+            Map<Long, RoomStays.Stay> latest = roomStays.stream().collect(Collectors.toMap(RoomStays.Stay::studentId,
+                    s -> s, (a, b) -> a.from().isAfter(b.from()) ? a : b));
             for (UtilitySplit.Share share : split.shares()) {
-                if (share.settled() || share.amount() <= 0) {
+                RoomStays.Stay last = latest.get(share.studentId());
+                if (!share.settled() && last != null && last.noCheckOut() && share.amount() > 0) {
+                    // Spec 2026-12-06 R2: no Utility Invoice; the share waits for the settlement below.
+                    jdbc.sql("""
+                            INSERT INTO bil_deferred_utility (allocation_id, student_id, period_id, room_id, amount)
+                            VALUES (:a, :s, :p, :r, :amount) ON CONFLICT (allocation_id, period_id) DO NOTHING
+                            """).param("a", last.allocationId()).param("s", share.studentId()).param("p", p.id())
+                            .param("r", r.roomId()).param("amount", share.amount()).update();
+                    continue;
+                }
+                if (share.settled() || (last != null && last.noCheckOut()) || share.amount() <= 0) {
                     continue;
                 }
                 billing.issueUtility(share.termId(), share.studentId(), share.allocationId(),
@@ -405,6 +419,11 @@ public class MeterService {
                         breakdown(split, share, room.code(), prices), p.dueAt(),
                         "Room " + room.code() + " · " + p.label());
                 issued++;
+            }
+            for (RoomStays.Stay s : latest.values()) {
+                if (s.noCheckOut() && s.to() != null && !s.to().isAfter(p.to())) {
+                    billing.settleNoCheckOut(s, stays.allocationsOfStay(s.allocationId()), p.buildingId(), room.code());
+                }
             }
         }
         jdbc.sql("UPDATE bil_meter_period SET closed_at = :now, closed_by = :by WHERE id = :id")
