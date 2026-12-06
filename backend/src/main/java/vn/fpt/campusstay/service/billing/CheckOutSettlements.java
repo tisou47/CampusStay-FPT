@@ -157,7 +157,6 @@ class CheckOutSettlements {
                 unpaid.stream().map(Unpaid::id).toList());
     }
 
-
     /** Meter dials have at most this many digits; also what the readings' columns hold. */
     private static final BigDecimal DIAL_MAX = new BigDecimal("99999999");
 

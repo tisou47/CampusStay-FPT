@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -133,8 +134,10 @@ final class UtilitySplit {
                 BigDecimal due = prices.freeKwh() == 0 && prices.freeM3() == 0 ? total
                         : electricity.add(water).subtract(discount);
                 long amount = prices.round(due.max(BigDecimal.ZERO).setScale(0, RoundingMode.CEILING).longValueExact());
+                // The check-out settles all their time in the Room since the last close, earlier stays (a renewal on
+                // the same Bed, a Bed change) included: their latest stay decides.
                 boolean settled = residents.stream().filter(x -> x.studentId() == r.studentId())
-                        .allMatch(Resident::settled);
+                        .max(Comparator.comparing(Resident::from)).map(Resident::settled).orElse(false);
                 result.add(0, new Share(r.studentId(), r.allocationId(), r.termId(), amount, settled, kwh, m3, freeKwh,
                         freeM3, discount));
             }
@@ -150,7 +153,7 @@ final class UtilitySplit {
 
     /**
      * The free part of a utility's cost: all of it when the usage is within the allowance, else cost × allowance ÷
-     * usage. Shared with the check-out settlement.
+     * usage.
      */
     static BigDecimal discount(BigDecimal cost, BigDecimal usage, BigDecimal free) {
         if (usage.signum() <= 0 || free.signum() <= 0) {

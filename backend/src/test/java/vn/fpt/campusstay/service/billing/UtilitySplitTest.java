@@ -219,4 +219,47 @@ class UtilitySplitTest {
         // 100 kWh × 3,500 VND = 350,000 VND, half each.
         assertThat(result.shares()).extracting(UtilitySplit.Share::amount).containsExactly(175_000L, 175_000L);
     }
+
+    /**
+     * TC-BIL-634: a leaver who lived in the Room on two Allocations in one month (a renewal on the same Bed, a Bed
+     * change) is settled by their check-out for all of it: the close of that month does not bill them again.
+     */
+    @Test
+    void aCheckOutSettlesEveryStayInTheRoom() {
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0), point(11, 1, 100, 10)),
+                List.of(new UtilitySplit.Resident(1, 10, 7, at(9, 1), at(10, 10), false),
+                        new UtilitySplit.Resident(1, 11, 8, at(10, 10), at(10, 20), true),
+                        resident(2, at(9, 1), null, false)),
+                PRICES);
+
+        assertThat(result.shares()).filteredOn(s -> s.studentId() == 1).singleElement()
+                .satisfies(s -> assertThat(s.settled()).isTrue());
+    }
+
+    /** TC-BIL-635: two readings at the same instant share their usage equally among the residents then. */
+    @Test
+    void twoReadingsAtOneInstantShareEqually() {
+        Instant cut = at(10, 16);
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0),
+                new UtilitySplit.Point(LocalDate.of(2026, 10, 16), cut, BigDecimal.valueOf(50), BigDecimal.ZERO),
+                new UtilitySplit.Point(LocalDate.of(2026, 10, 16), cut, BigDecimal.valueOf(100), BigDecimal.ZERO)),
+                List.of(resident(1, at(9, 1), null, false), resident(2, at(9, 1), null, false)), PRICES);
+
+        assertThat(result.shares()).extracting(UtilitySplit.Share::amount).containsExactly(175_000L, 175_000L);
+    }
+
+    /**
+     * TC-BIL-636: a reading recorded after the next point (a check-in cut finalised days after its reading day) shares
+     * the usage after it equally among the residents present, instead of dropping it.
+     */
+    @Test
+    void aReadingRecordedLateStillSharesTheUsageAfterIt() {
+        UtilitySplit.Result result = split(List.of(point(10, 1, 0, 0),
+                new UtilitySplit.Point(LocalDate.of(2026, 10, 28), at(11, 3), BigDecimal.valueOf(60), BigDecimal.ZERO),
+                point(11, 1, 100, 0)),
+                List.of(resident(1, at(9, 1), null, false), resident(2, at(9, 1), null, false)), PRICES);
+
+        // 60 kWh by time + 40 kWh equally: 350,000 VND, half each.
+        assertThat(result.shares()).extracting(UtilitySplit.Share::amount).containsExactly(175_000L, 175_000L);
+    }
 }
