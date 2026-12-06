@@ -9,7 +9,6 @@ import { Alert, Card, Note } from '@/components/ui/Display'
 import { Field, FilePicker, Textarea } from '@/components/ui/Field'
 import { StatusTag } from '@/components/ui/Tag'
 import { Tooltip } from '@/components/ui/Tooltip'
-import { DatePicker } from '@/components/ui/date-time'
 import { formatDate, formatDateRange, formatDateTime, formatVnd } from '@/lib/format'
 import { t, tr, tx } from '@/i18n'
 
@@ -133,13 +132,11 @@ export function LateCheckInCard() {
   const query = useQuery(['late-check-in'], ({ signal }) => api.me.lateCheckIn(undefined, { signal }))
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
-  const [day, setDay] = useState('')
   const [file, setFile] = useState(null)
   const send = useMutation(
     () => {
       const data = new FormData()
       data.set('reason', reason.trim())
-      data.set('requestedFor', day)
       if (file) data.set('evidence', file)
       return api.me.requestLateCheckIn(data)
     },
@@ -165,7 +162,6 @@ export function LateCheckInCard() {
       </div>
       {r && (
         <>
-          <InfoRow icon={Calendar} label="Arrival asked for" value={formatDate(r.requestedFor)} />
           {r.status === 'Approved' && <InfoRow icon={Clock} label="Approved until" value={formatDate(r.deadline)} />}
           {r.status === 'Rejected' && r.decisionReason && <Alert type="warning" title="Not approved">{r.decisionReason}</Alert>}
           {r.status === 'Approved' && <Note>{t('Your balance deadline and your arrival move to the end of that day.')}</Note>}
@@ -178,15 +174,13 @@ export function LateCheckInCard() {
             <Field label="Why do you arrive late?" required error={fields.reason}>
               {(id) => <Textarea id={id} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}
             </Field>
-            <Field label="Day you will arrive" required error={fields.requestedFor} helper={d.latestDay ? t('Up to {date}', { date: formatDate(d.latestDay) }) : undefined}>
-              {(id) => <DatePicker id={id} clearable value={day} maxDate={d.latestDay ?? undefined} onChange={setDay} />}
-            </Field>
+            {d.latestDay && <Note>{t('If a manager approves, you may check in until {date}.', { date: formatDate(d.latestDay) })}</Note>}
             <Field label="Document (ticket, letter …)" required error={fields.evidence}>
               {(id) => <FilePicker id={id} size="lg" file={file} onChange={setFile} accept="image/*,application/pdf" placeholder="Choose a photo or PDF" />}
             </Field>
             <div className="flex gap-2">
               <Button onClick={() => setOpen(false)}>Cancel</Button>
-              <Button variant="primary" disabled={send.pending || !reason.trim() || !day || !file} onClick={() => send.run()}>
+              <Button variant="primary" disabled={send.pending || !reason.trim() || !file} onClick={() => send.run()}>
                 {send.pending ? t('Sending…') : t('Send request')}
               </Button>
             </div>

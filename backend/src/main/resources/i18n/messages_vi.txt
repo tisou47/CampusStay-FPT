@@ -1300,3 +1300,5 @@ Staff already recorded this Room. ⟶ Nhân viên đã ghi nhận phòng này.
 Record the Room's furniture. ⟶ Hãy ghi nhận nội thất của phòng.
 Choose the condition of every item. ⟶ Hãy chọn tình trạng cho mọi món.
 Choose the cause of the damage. ⟶ Chọn nguyên nhân hư hỏng.
+This Term has no check-in end yet. ⟶ Kỳ này chưa có ngày kết thúc nhận phòng.
+The last day for a late check-in, {0}, has passed. ⟶ Ngày cuối để nhận phòng trễ, {0}, đã qua.

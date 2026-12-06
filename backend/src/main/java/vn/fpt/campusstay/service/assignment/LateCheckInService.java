@@ -157,20 +157,10 @@ public class LateCheckInService {
         String reason = cmd.reason() == null ? "" : cmd.reason().trim();
         errors.check(!reason.isEmpty(), "reason", "Write why the student arrives late.");
         errors.check(reason.length() <= 500, "reason", "Keep the reason under 500 characters.");
-        LocalDate requestedFor = null;
-        try {
-            requestedFor = cmd.requestedFor() == null ? null : LocalDate.parse(cmd.requestedFor().trim());
-        } catch (DateTimeParseException e) {
-            // reported below
-        }
-        errors.check(requestedFor != null, "requestedFor", "Choose the day the student will arrive.");
-        errors.check(requestedFor == null || !requestedFor.isBefore(today), "requestedFor",
-                "Choose today or a later day.");
         TermSummary term = terms.findPublished(alloc.termId()).orElseThrow();
-        // The same last day as an online request (BE-ASG-13).
+        // Nobody chooses the day any more: the check-in end plus late_check_in.max_days (spec 2026-12-06 R9).
         LocalDate latest = latestDay(term);
-        errors.check(requestedFor == null || latest == null || !requestedFor.isAfter(latest), "requestedFor",
-                "Choose a day up to " + (latest == null ? "" : DAY.format(latest)) + ".");
+        LocalDate requestedFor = latest == null || latest.isBefore(today) ? today : latest;
         errors.throwIfAny();
         Instant windowClosed = term.checkInEnd() == null ? Instant.now(clock)
                 : term.checkInEnd().plusDays(1).atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant();
@@ -238,13 +228,9 @@ public class LateCheckInService {
         String reason = cmd.reason() == null ? "" : cmd.reason().trim();
         errors.check(!reason.isEmpty(), "reason", "Write why you arrive late.");
         errors.check(reason.length() <= 500, "reason", "Keep the reason under 500 characters.");
-        LocalDate requestedFor = parseDay(cmd.requestedFor()).orElse(null);
-        errors.check(requestedFor != null, "requestedFor", "Choose the day you will arrive.");
-        errors.check(requestedFor == null || !requestedFor.isBefore(today), "requestedFor",
-                "Choose today or a later day.");
+        // Nobody chooses the day any more: the check-in end plus late_check_in.max_days (spec 2026-12-06 R9).
         LocalDate latest = latestDay(w.term());
-        errors.check(requestedFor == null || latest == null || !requestedFor.isAfter(latest), "requestedFor",
-                "Choose a day up to " + (latest == null ? "" : DAY.format(latest)) + ".");
+        LocalDate requestedFor = latest == null || latest.isBefore(today) ? today : latest;
         errors.check(cmd.evidence() != null && cmd.evidence().length > 0, "evidence",
                 "Attach a document that explains the delay (JPEG, PNG or PDF).");
         errors.throwIfAny();
@@ -387,14 +373,12 @@ public class LateCheckInService {
         String d = decision == null ? "" : decision.trim();
         String sentence;
         if (d.equalsIgnoreCase("approved")) {
-            LocalDate day = parseDay(deadline).orElseThrow(() -> FieldErrors.single("deadline",
-                    "Choose the last day the student may check in."));
+            // The rule sets the day (spec 2026-12-06 R9): a deadline an older client sends is ignored.
+            LocalDate day = terms.findPublished(t.termId()).map(this::latestDay).orElseThrow(
+                    () -> ApiException.conflict("NO_CHECK_IN_END", "This Term has no check-in end yet."));
             if (day.isBefore(LocalDate.now(clock.withZone(TimeConfig.CAMPUS_ZONE)))) {
-                throw FieldErrors.single("deadline", "Choose today or a later day.");
-            }
-            LocalDate latest = terms.findPublished(t.termId()).map(this::latestDay).orElse(null);
-            if (latest != null && day.isAfter(latest)) {
-                throw FieldErrors.single("deadline", "Choose a day up to " + DAY.format(latest) + ".");
+                throw ApiException.conflict("LATE_CHECK_IN_OVER", "The last day for a late check-in, "
+                        + DAY.format(day) + ", has passed.");
             }
             if (!t.allocationStatus().equals("ACTIVE")) {
                 throw ApiException.conflict("ALLOCATION_ENDED", "This student no longer holds the Bed.");

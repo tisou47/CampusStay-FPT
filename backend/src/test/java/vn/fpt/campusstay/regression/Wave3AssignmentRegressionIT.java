@@ -128,15 +128,19 @@ class Wave3AssignmentRegressionIT {
                 .query(String.class).single()).isEqualTo("NOT_PLACED");
     }
 
-    /** TC-ASG-403 (BE-ASG-13): the desk cannot record a late arrival past the last day the online request allows. */
+    /** TC-ASG-403 (BE-ASG-13): the desk cannot record a late arrival past the last day the online request allows (the day is the rule's since R9). */
     @Test
     void deskLateCheckInIsLimited() throws Exception {
         r.livesIn(8, "A-307", "A", false);
         var res = mvc.perform(multipart("/late-check-ins").param("studentCode", "SE190008")
                 .param("reason", "Flight delayed").param("requestedFor", "2031-12-01")
                 .header(HttpHeaders.AUTHORIZATION, r.bearer(TestAuth.STAFF_A))).andReturn().getResponse();
-        assertThat(res.getStatus()).as(res.getContentAsString()).isEqualTo(400);
-        assertThat(res.getContentAsString()).contains("requestedFor");
+        // Since spec 2026-12-06 R9 nobody chooses the day: the sent one is ignored, the rule's last day is kept.
+        assertThat(res.getStatus()).as(res.getContentAsString()).isEqualTo(200);
+        assertThat(jdbc.sql("""
+                SELECT requested_for < DATE '2031-12-01' FROM asg_late_check_in l JOIN asg_allocation a ON a.id = l.allocation_id
+                JOIN auth_student s ON s.user_id = a.student_id WHERE s.student_code = 'SE190008'
+                """).query(Boolean.class).single()).isTrue();
     }
 
     /** TC-ASG-404 (BE-ASG-14): a second online late check-in is refused before its evidence file is stored. */

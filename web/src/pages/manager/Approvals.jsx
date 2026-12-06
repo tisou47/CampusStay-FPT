@@ -14,7 +14,7 @@ import { Table, TBody, THead, Td, Th, Tr, TwoLine } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
 import { StatusTag, Tag } from '@/components/ui/Tag'
 import { cx } from '@/lib/cx'
-import { campusToday, formatDate, formatDateTime, formatVnd, toDateInput } from '@/lib/format'
+import { formatDate, formatDateTime, formatVnd, toDateInput } from '@/lib/format'
 import { t, tr } from '@/i18n'
 import { DatePicker } from '@/components/ui/date-time'
 
@@ -85,7 +85,6 @@ function LateDecision({ req }) {
         {req.windowClosedAt && <p className="text-sm text-fg-secondary">{t('Check-in window closed {date}', { date: formatDateTime(req.windowClosedAt) })}</p>}
       </div>
       <dl className="flex flex-col gap-3">
-        <Row label="Requested date">{formatDate(req.requestedFor)}</Row>
         <Row label="Balance + utility deposit">
           <span className={cx(!req.paid && 'text-error-fg')}>{tr(req.payment)}</span>
         </Row>
@@ -106,7 +105,8 @@ function LateDecision({ req }) {
         </Alert>
       ) : (
         <>
-          <Field label="New check-in deadline">{(id) => <DatePicker id={id} clearable value={deadline} minDate={campusToday()} onChange={setDeadline} />}</Field>
+          {/* Nobody chooses the day: the check-in end plus the allowed days (spec 2026-12-06 R9). */}
+          <Row label="Check-in until">{formatDate(deadline)}</Row>
           {!req.paid && (
             <Field
               label="Balance deadline"
