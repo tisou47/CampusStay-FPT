@@ -44,7 +44,12 @@ final class SelfCheckOutFlow {
 
     /** A resident of {@code room} (Bed A) with both meter photos sent; their bearer. */
     String resident(int n, String room) throws Exception {
-        stay.livesIn(n, room, "A", true);
+        return resident(n, room, "A");
+    }
+
+    /** A resident of {@code room}, Bed {@code bed}, with both meter photos sent; their bearer. */
+    String resident(int n, String room, String bed) throws Exception {
+        stay.livesIn(n, room, bed, true);
         LocalDate start = LocalDate.now(TimeConfig.CAMPUS_ZONE).withDayOfMonth(1).minusMonths(1);
         jdbc.sql("""
                 INSERT INTO bil_meter_period (building_id, label, period_start, period_end, due_at, closed_at)

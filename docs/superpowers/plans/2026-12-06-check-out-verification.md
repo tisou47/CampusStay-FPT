@@ -37,7 +37,7 @@
 
 ### Task 3: The turnover list and the Room record (R5)
 **Files:** `CheckOutVerificationService` (`turnover(block)`, `recordRoom(roomCode, items)`), controller. Test: `CheckOutVerificationIT`.
-- [ ] Failing tests: TC-ASG-765 `GET /check-outs/turnover?block=A` lists a Room whose residents all checked out (reason "Everyone left") and a Room whose two reports differ on a shared item (reason "Reports differ"), each with its reports side by side; a Room with a continuing resident and agreeing reports is not listed. TC-ASG-766 `PUT /check-outs/rooms/{room}/record` {items} → the report that differs from it is corrected (as Task 2, furniture only), the agreeing one is untouched.
+- [ ] Failing tests: TC-ASG-766 `GET /check-outs/turnover?block=A` lists a Room whose residents all checked out (reason "Everyone left") and a Room whose two reports differ on a shared item (reason "Reports differ"), each with its reports side by side; a Room with a continuing resident and agreeing reports is not listed. TC-ASG-767 `PUT /check-outs/turnover/{room}?block=` {items} → the report that differs from it is corrected (as Task 2, furniture only), the agreeing one is untouched.
 - [ ] Implement; commit `feat(asg): turnover list and Staff's record of a Room`.
 
 ### Task 4: Screens

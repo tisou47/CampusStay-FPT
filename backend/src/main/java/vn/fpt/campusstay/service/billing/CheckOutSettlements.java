@@ -146,28 +146,8 @@ class CheckOutSettlements {
                             + DAY.format(from.date()) + ").");
             checkFar(errors, latest, r.electricity(), r.water(), "electricity", "water");
             errors.throwIfAny();
-            Instant start = from.date().plusDays(1).atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant();
-            Instant now = Instant.now(clock);
-            List<UtilitySplit.Point> points = new ArrayList<>();
-            points.add(new UtilitySplit.Point(from.date(), start, from.electricity(), from.water()));
-            jdbc.sql("""
-                    SELECT cut_date, created_at, electricity, water FROM bil_meter_cut
-                    WHERE room_id = :room AND cut_date > :day ORDER BY cut_date, created_at
-                    """).param("room", r.roomId()).param("day", from.date())
-                    .query((rs, i) -> new UtilitySplit.Point(rs.getObject("cut_date", LocalDate.class),
-                            rs.getTimestamp("created_at").toInstant(), rs.getBigDecimal("electricity"),
-                            rs.getBigDecimal("water")))
-                    .list().forEach(points::add);
-            // A cut stamped by the database clock may be a moment after this one: the reading closes the last segment.
-            now = points.getLast().at().isAfter(now) ? points.getLast().at().plusSeconds(1) : now;
-            points.add(new UtilitySplit.Point(LocalDate.ofInstant(now, TimeConfig.CAMPUS_ZONE), now, r.electricity(),
-                    r.water()));
-            List<UtilitySplit.Resident> residents = roomStays.stays(List.of(r.roomId()), start, now).stream()
-                    .map(s -> new UtilitySplit.Resident(s.studentId(), s.allocationId(), s.termId(), s.from(), s.to(),
-                            s.checkedOut()))
-                    .toList();
-            Optional<UtilitySplit.Share> mine = UtilitySplit.split(points, residents, utility.prices(), start, now)
-                    .shares().stream().filter(s -> s.studentId() == r.studentId()).findFirst();
+            Optional<UtilitySplit.Share> mine = shareOf(r.roomId(), r.studentId(), from, r.electricity(), r.water(),
+                    Instant.now(clock), null);
             share = mine.map(UtilitySplit.Share::amount).orElse(0L);
             freeKwh = mine.map(UtilitySplit.Share::freeKwh).orElse(BigDecimal.ZERO);
             freeM3 = mine.map(UtilitySplit.Share::freeM3).orElse(BigDecimal.ZERO);
@@ -293,14 +273,63 @@ class CheckOutSettlements {
     }
 
     /** The Room's reading at the end of its latest closed month. */
+    /**
+     * The student's share from the closed reading {@code from} to their reading at {@code end}, split as the close does
+     * (by time lived, every resident of the Room, segments cut by the readings taken in between). {@code cut}: the
+     * student's own check-out cut, at {@code end}, when the share is computed again after the check-out (only the cuts
+     * before it count); null at the check-out itself.
+     */
+    private Optional<UtilitySplit.Share> shareOf(long roomId, long studentId, Reading from, BigDecimal electricity,
+            BigDecimal water, Instant end, Long cut) {
+        Instant start = from.date().plusDays(1).atStartOfDay(TimeConfig.CAMPUS_ZONE).toInstant();
+        List<UtilitySplit.Point> points = new ArrayList<>();
+        points.add(new UtilitySplit.Point(from.date(), start, from.electricity(), from.water()));
+        jdbc.sql("""
+                SELECT cut_date, created_at, electricity, water FROM bil_meter_cut
+                WHERE room_id = :room AND cut_date > :day
+                  AND (CAST(:cut AS BIGINT) IS NULL OR id <> :cut AND created_at < :end)
+                ORDER BY cut_date, created_at
+                """).param("room", roomId).param("day", from.date()).param("cut", cut)
+                .param("end", java.sql.Timestamp.from(end))
+                .query((rs, i) -> new UtilitySplit.Point(rs.getObject("cut_date", LocalDate.class),
+                        rs.getTimestamp("created_at").toInstant(), rs.getBigDecimal("electricity"),
+                        rs.getBigDecimal("water")))
+                .list().forEach(points::add);
+        // A cut stamped by the database clock may be a moment after this one: the reading closes the last segment.
+        Instant now = points.getLast().at().isAfter(end) ? points.getLast().at().plusSeconds(1) : end;
+        points.add(new UtilitySplit.Point(LocalDate.ofInstant(now, TimeConfig.CAMPUS_ZONE), now, electricity, water));
+        List<UtilitySplit.Resident> residents = roomStays.stays(List.of(roomId), start, now).stream()
+                .map(s -> new UtilitySplit.Resident(s.studentId(), s.allocationId(), s.termId(), s.from(), s.to(),
+                        s.checkedOut()))
+                .toList();
+        return UtilitySplit.split(points, residents, utility.prices(), start, now).shares().stream()
+                .filter(s -> s.studentId() == studentId).findFirst();
+    }
+
+    /**
+     * The student's share at their check-out ({@code cut} recorded at {@code at}) with the reading {@code electricity},
+     * {@code water}: from the last month closed before the check-out (spec R6, a correction by difference compares two
+     * readings with every other input the same).
+     */
+    long shareAt(long roomId, long studentId, long cut, Instant at, BigDecimal electricity, BigDecimal water) {
+        return lastClosedReading(roomId, at)
+                .flatMap(from -> shareOf(roomId, studentId, from, electricity, water, at, cut))
+                .map(UtilitySplit.Share::amount).orElse(0L);
+    }
+
     private Optional<Reading> lastClosedReading(long roomId) {
+        return lastClosedReading(roomId, null);
+    }
+
+    private Optional<Reading> lastClosedReading(long roomId, Instant before) {
         return jdbc.sql("""
                 SELECT p.period_end AS day, r.electricity_curr AS electricity, r.water_curr AS water
                 FROM bil_meter_reading r JOIN bil_meter_period p ON p.id = r.period_id
                 WHERE r.room_id = :room AND p.closed_at IS NOT NULL AND r.electricity_curr IS NOT NULL
                   AND r.water_curr IS NOT NULL
+                  AND (CAST(:before AS timestamptz) IS NULL OR p.closed_at < :before)
                 ORDER BY p.period_end DESC LIMIT 1
-                """).param("room", roomId)
+                """).param("room", roomId).param("before", before == null ? null : java.sql.Timestamp.from(before))
                 .query((rs, i) -> new Reading(rs.getObject("day", LocalDate.class), rs.getBigDecimal("electricity"),
                         rs.getBigDecimal("water")))
                 .optional();

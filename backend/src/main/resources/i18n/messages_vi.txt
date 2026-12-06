@@ -1291,3 +1291,9 @@ This student has not checked out yet. ⟶ Sinh viên này chưa trả phòng.
 This report is already flagged. ⟶ Báo cáo này đã được gắn cờ cần xác minh.
 This report could be flagged until {0}. ⟶ Chỉ được gắn cờ báo cáo này đến ngày {0}.
 Write what Staff should check. ⟶ Hãy ghi điều Nhân viên cần kiểm tra.
+Flag the report before verifying it. ⟶ Hãy gắn cờ báo cáo trước khi xác minh.
+This report is already verified. ⟶ Báo cáo này đã được xác minh.
+The verification limit passed on {0}: the student's report stands. ⟶ Đã quá hạn xác minh ngày {0}: báo cáo của sinh viên được giữ nguyên.
+No Term is leaving now: the check-out window is not open. ⟶ Hiện không có học kỳ nào kết thúc: chưa mở đợt trả phòng.
+Staff already recorded this Room. ⟶ Nhân viên đã ghi nhận phòng này.
+Record the Room's furniture. ⟶ Hãy ghi nhận nội thất của phòng.

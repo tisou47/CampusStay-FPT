@@ -592,6 +592,67 @@ class JdbcBilling implements Billing {
         return settle(computed, r.termId(), r.studentId(), r.allocationId(), r.buildingId(), r.room(), "Check-out", now);
     }
 
+    @Override
+    public Correction correctCheckOut(SettlementRequest r, long recordedBy) {
+        record Cut(long id, Instant at, BigDecimal electricity, BigDecimal water) {
+        }
+        Cut cut = jdbc.sql("""
+                SELECT id, created_at, electricity, water FROM bil_meter_cut
+                WHERE allocation_id = :a AND reason = 'CHECK_OUT' ORDER BY id DESC LIMIT 1 FOR UPDATE
+                """).param("a", r.allocationId())
+                .query((rs, i) -> new Cut(rs.getLong("id"), rs.getTimestamp("created_at").toInstant(),
+                        rs.getBigDecimal("electricity"), rs.getBigDecimal("water")))
+                .optional().orElseThrow(() -> new IllegalStateException("No check-out reading for " + r.allocationId()));
+        BigDecimal electricity = r.electricity() == null ? cut.electricity() : r.electricity();
+        BigDecimal water = r.water() == null ? cut.water() : r.water();
+        long before = settlements.shareAt(r.roomId(), r.studentId(), cut.id(), cut.at(), cut.electricity(), cut.water());
+        long after = settlements.shareAt(r.roomId(), r.studentId(), cut.id(), cut.at(), electricity, water);
+        jdbc.sql("UPDATE bil_meter_cut SET electricity = :e, water = :w WHERE id = :id").param("e", electricity)
+                .param("w", water).param("id", cut.id()).update();
+        long difference = after - before + r.damageCharge();
+        Instant now = Instant.now(clock);
+        record Pending(long id, long amount, long paid) {
+        }
+        Optional<Pending> pending = jdbc.sql("""
+                SELECT id, amount, paid_amount FROM bil_refund
+                WHERE source_type = 'CHECK_OUT' AND source_id = :a AND status = 'PENDING' FOR UPDATE
+                """).param("a", r.allocationId())
+                .query((rs, i) -> new Pending(rs.getLong("id"), rs.getLong("amount"), rs.getLong("paid_amount")))
+                .optional();
+        long rest = difference;
+        if (pending.isPresent()) {
+            Pending p = pending.get();
+            // More owed comes off the refund; less owed goes back on it, up to what was held.
+            long amount = Math.max(0, Math.min(p.paid(), p.amount() - difference));
+            rest = difference - (p.amount() - amount);
+            jdbc.sql("UPDATE bil_refund SET amount = :amount, version = version + 1 WHERE id = :id")
+                    .param("amount", amount).param("id", p.id()).update();
+        }
+        String room = "Room " + r.room();
+        if (rest > 0) {
+            List<ChargeLine> lines = new ArrayList<>();
+            if (after != before) {
+                lines.add(new ChargeLine("Utility share after Staff's reading", after - before));
+            }
+            if (r.damageCharge() != 0) {
+                lines.add(new ChargeLine("Damage after Staff's record", r.damageCharge()));
+            }
+            if (rest != difference) {
+                lines.add(new ChargeLine("Taken from the pending refund", rest - difference));
+            }
+            issueCharge(new ChargeRequest(r.termId(), r.studentId(), r.allocationId(), r.buildingId(), "DAMAGE",
+                    "Check-out correction", rest, lines,
+                    now.plus(Duration.ofDays(utility.prices().paymentDueDays())), "Check-out correction · " + room));
+        } else if (rest < 0) {
+            insertRefund(new RefundDraft(r.termId(), r.studentId(), r.buildingId(), null, "OTHER", r.allocationId(),
+                    "Check-out correction · " + room, null, -rest, -rest, false));
+        }
+        audit.record("CHECK_OUT_CORRECTED", AuditLog.Tone.INFO, "Allocation", r.allocationId(), room,
+                Map.of("shareBefore", before, "shareAfter", after, "damage", r.damageCharge(), "difference",
+                        difference));
+        return new Correction(before, after, difference);
+    }
+
     /**
      * Settles a stay that ended without a check-out once the month covering its end is closed (spec 2026-12-06 R2,
      * called by {@link MeterService#close}): the shares the closes kept and the unpaid Invoices are taken from the

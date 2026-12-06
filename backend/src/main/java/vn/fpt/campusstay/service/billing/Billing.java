@@ -191,6 +191,22 @@ public interface Billing {
      */
     SettledCheckOut settleCheckOut(SettlementRequest request, long recordedBy);
 
+    /**
+     * A check-out corrected by Staff's verification (spec 2026-12-06 R6): the share with {@code shareBefore} the
+     * student's reading and {@code shareAfter} Staff's, {@code difference} = their gap + the damage difference.
+     */
+    record Correction(long shareBefore, long shareAfter, long difference) {
+    }
+
+    /**
+     * Corrects a settled check-out by difference (spec R6): the check-out's meter cut takes Staff's reading
+     * ({@code request.electricity/water}, null keeps it), the share is computed again at the check-out instant and
+     * {@code request.damageCharge} is the damage difference. More owed: taken from the pending CHECK_OUT refund, the rest
+     * a DAMAGE Invoice "Check-out correction". Less owed: added to the pending refund, else an OTHER refund. Issued
+     * Invoices are never edited.
+     */
+    Correction correctCheckOut(SettlementRequest request, long recordedBy);
+
     /** Status label of the check-out refund of an Allocation ({@code Pending}, {@code Approved} …). */
     Optional<String> checkOutRefundStatus(long allocationId);
 

@@ -15,3 +15,13 @@ INSERT INTO cfg_parameter (key, section, label, value_type, value, helper, sort_
      'Days Staff have to verify a flagged check-out report (after them the report stands)',
      'INT', '30', NULL, 323, 'Check-out refunds')
 ON CONFLICT (key) DO NOTHING;
+
+-- Staff's record of a Room at the turnover (R5): it verifies the check-out reports of that Room it contradicts.
+CREATE TABLE asg_room_record (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    room_id     BIGINT      NOT NULL,
+    term_id     BIGINT      NOT NULL REFERENCES cfg_term (id),
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    recorded_by BIGINT      NOT NULL REFERENCES auth_user (id),
+    UNIQUE (room_id, term_id)
+);
