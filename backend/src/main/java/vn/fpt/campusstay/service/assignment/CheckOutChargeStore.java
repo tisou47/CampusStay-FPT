@@ -142,7 +142,7 @@ class CheckOutChargeStore {
                 : estimateSettlement(t, meta.electricity(), meta.water(), total);
         return new Charges(String.valueOf(t.allocationId()), t.roomCode(), t.bedLabel(), items, total, recorded,
                 conditionRates, inventory.conditionLevels(), meta.electricity(), meta.water(), settlement,
-                checkInReport(t.allocationId()), charges.roommates(t.allocationId(), t.termId(), t.roomId()).size() + 1,
+                checkInReport(t.allocationId()), charges.termOccupants(t.allocationId(), t.termId(), t.roomId()).size() + 1,
                 studentMeters(t.allocationId()), declarationSubmitted(t.allocationId()), meta.completed(),
                 flag(t.allocationId()));
     }

@@ -267,7 +267,7 @@ public class CheckOutFurnitureService {
                 ORDER BY completed_at DESC LIMIT 1
                 """).param("a", allocationId).query(java.sql.Timestamp.class).optional().map(java.sql.Timestamp::toInstant)
                 .orElse(Instant.now(clock));
-        List<Long> roommateIds = charges.roommatesAt(allocationId, t.termId(), t.roomId(), checkedOutAt);
+        List<Long> roommateIds = charges.termOccupants(allocationId, t.termId(), t.roomId(), checkedOutAt);
         List<Roommate> roommates = roommateIds.isEmpty() ? List.of() : jdbc.sql("""
                 SELECT id, student_id FROM asg_allocation WHERE id IN (:ids) ORDER BY id
                 """).param("ids", roommateIds)
