@@ -187,4 +187,19 @@ class UtilitySplitTest {
                 .isEqualByComparingTo("0");
         assertThat(UtilitySplit.discount(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.TEN)).isEqualByComparingTo("0");
     }
+
+    /**
+     * TC-BIL-631: a span longer than a month (a check-out settled from an older closed reading) gives the free allowance
+     * of the days lived, not one month's worth.
+     */
+    @Test
+    void allowanceFollowsDaysLivedOverMoreThanAMonth() {
+        UtilitySplit.Result result = UtilitySplit.split(List.of(point(10, 1, 0, 0), point(11, 3, 200, 20)),
+                List.of(resident(1, at(9, 1), null, false)), FREE, at(10, 1), at(11, 3));
+
+        assertThat(result.shares().getFirst().freeKwh()).isEqualByComparingTo(
+                new BigDecimal(30 * 33).divide(new BigDecimal(31), 4, java.math.RoundingMode.HALF_UP));
+        assertThat(result.shares().getFirst().freeM3()).isEqualByComparingTo(
+                new BigDecimal(3 * 33).divide(new BigDecimal(31), 4, java.math.RoundingMode.HALF_UP));
+    }
 }

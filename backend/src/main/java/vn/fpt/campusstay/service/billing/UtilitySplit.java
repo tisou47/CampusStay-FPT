@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import vn.fpt.campusstay.config.TimeConfig;
 import vn.fpt.campusstay.service.setting.UtilityPolicy;
 
 /**
@@ -111,8 +113,8 @@ final class UtilitySplit {
                         .mapToLong(x -> overlap(x, periodFrom, periodTo)).sum();
                 BigDecimal kwh = kwhs.get(r.studentId());
                 BigDecimal m3 = m3s.get(r.studentId());
-                BigDecimal freeKwh = prorate(prices.freeKwh(), lived, periodFrom, periodTo);
-                BigDecimal freeM3 = prorate(prices.freeM3(), lived, periodFrom, periodTo);
+                BigDecimal freeKwh = prorate(prices.freeKwh(), lived, periodFrom);
+                BigDecimal freeM3 = prorate(prices.freeM3(), lived, periodFrom);
                 // Electricity and water are netted apart: one under its allowance never lowers the other.
                 BigDecimal electricity = electricityShares.get(r.studentId());
                 BigDecimal water = waterShares.get(r.studentId());
@@ -148,8 +150,12 @@ final class UtilitySplit {
         return usage.compareTo(free) <= 0 ? cost : cost.multiply(free).divide(usage, 4, RoundingMode.HALF_UP);
     }
 
-    private static BigDecimal prorate(long free, long lived, Instant from, Instant to) {
-        long period = Duration.between(from, to).getSeconds();
+    /** The allowance is per month: lived time over the month of {@code from} (the monthly close: that month). */
+    private static BigDecimal prorate(long free, long lived, Instant from) {
+        // shortcut: a span over two months uses the first month's length; split per month if their lengths matter.
+        ZonedDateTime start = from.atZone(TimeConfig.CAMPUS_ZONE).toLocalDate().withDayOfMonth(1)
+                .atStartOfDay(TimeConfig.CAMPUS_ZONE);
+        long period = Duration.between(start, start.plusMonths(1)).getSeconds();
         return period <= 0 ? BigDecimal.ZERO
                 : BigDecimal.valueOf(free).multiply(BigDecimal.valueOf(lived)).divide(BigDecimal.valueOf(period), 4,
                         RoundingMode.HALF_UP);
