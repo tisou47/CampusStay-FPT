@@ -351,4 +351,36 @@ class ApplicationsIT {
                 .andExpect(jsonPath("$.checks[*].title", hasItem("Not a continuing resident of the Term")));
         flow.submit(resident, base).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("NOT_ELIGIBLE"));
     }
+
+    /**
+     * TC-APP-050: debt always blocks an Application (spec 2026-12-06 R10): a Term published without the
+     * "No overdue Invoice" rule still refuses a student who owes an overdue Invoice.
+     */
+    @Test
+    void debtAlwaysBlocksAnApplication() throws Exception {
+        long term = flow.openTerm();
+        String keys = jdbc.sql("SELECT eligibility_keys::text FROM cfg_term WHERE id = :t").param("t", term)
+                .query(String.class).optional().orElse(null);
+        jdbc.sql("UPDATE cfg_term SET eligibility_keys = CAST('[\"ENROLLED\"]' AS jsonb) WHERE id = :t")
+                .param("t", term).update();
+        try {
+        jdbc.sql("""
+                INSERT INTO bil_invoice (code, term_id, student_id, building_id, type, title, amount, utility_deposit,
+                                         status, transfer_content, due_at, student_name, student_code, gender)
+                SELECT 'INV-DEBT-' || u.id, :t, u.id, (SELECT min(id) FROM inv_building), 'DAMAGE', 'Check-out balance',
+                       50000, 0, 'OVERDUE', 'CSTAYDEBT' || u.id, now() - interval '2 days', u.display_name,
+                       s.student_code, s.gender
+                FROM auth_user u JOIN auth_student s ON s.user_id = u.id WHERE u.email = :e
+                """).param("t", term).param("e", student(45)).update();
+        String auth = bearer(mvc, student(45));
+        mvc.perform(get("/applications/eligibility").header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.eligible").value(false))
+                .andExpect(jsonPath("$.checks[*].title", hasItem("No overdue Invoice")));
+        flow.submit(auth, flow.body("4-bed", "Basic", null)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NOT_ELIGIBLE"));
+        } finally {
+            jdbc.sql("UPDATE cfg_term SET eligibility_keys = CAST(:k AS jsonb) WHERE id = :t").param("k", keys)
+                    .param("t", term).update();
+        }
+    }
 }

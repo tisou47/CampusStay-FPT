@@ -63,7 +63,6 @@ export default {
   "Estimated monthly utility per student": "Điện nước ước tính mỗi tháng của một sinh viên",
   "Months held (minimum 2)": "Số tháng giữ (tối thiểu 2)",
   "Utility deposit per student": "Cọc điện nước mỗi sinh viên",
-  "Block room changes and swaps while a utility invoice is overdue": "Chặn đổi phòng và hoán đổi khi còn hóa đơn điện nước quá hạn",
   "Eligibility rules saved": "Đã lưu điều kiện đăng ký",
   "They apply from {term}.": "Áp dụng từ {term}.",
   "the next term that opens": "học kỳ tiếp theo được mở",

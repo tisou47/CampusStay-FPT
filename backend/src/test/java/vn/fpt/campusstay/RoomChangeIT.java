@@ -285,4 +285,28 @@ class RoomChangeIT {
                 .header(HttpHeaders.AUTHORIZATION, auth).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
                 .content(body));
     }
+
+    /**
+     * TC-REQ-528: debt always blocks (spec 2026-12-06 R10): with Admin's old switch off, a student with an overdue
+     * Invoice can neither ask for a room change nor invite a swap.
+     */
+    @Test
+    void debtAlwaysBlocksChangesAndSwaps() throws Exception {
+        renewal.resident(3, "A-301", "A");
+        renewal.resident(4, "A-304", "A");
+        renewals.openDue();
+        renewal.overdueUtility(3, 100_000);
+        jdbc.sql("UPDATE cfg_utility_policy SET block_changes_when_overdue = FALSE WHERE id = 1").update();
+        try {
+            String auth = bearer(mvc, student(3));
+            stay.postJson("/room-changes", auth,
+                    "{\"kind\":\"type\",\"roomTypeId\":\"%s\",\"roomClassId\":\"%s\",\"reason\":\"Health\"}"
+                            .formatted(flow.roomTypeId("4-bed"), flow.roomClassId("Standard")))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OVERDUE_INVOICE"));
+            stay.postJson("/swaps", auth, "{\"studentCode\":\"SE190004\"}")
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OVERDUE_INVOICE"));
+        } finally {
+            jdbc.sql("UPDATE cfg_utility_policy SET block_changes_when_overdue = TRUE WHERE id = 1").update();
+        }
+    }
 }

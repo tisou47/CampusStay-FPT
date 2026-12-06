@@ -218,7 +218,6 @@ export default function SystemParameters() {
       fields: [
         { key: 'estimateMonthly', kind: 'money', min: 1, label: 'Estimated monthly utility per student', helper: 'A guarantee held until check-out. It never pays monthly invoices.' },
         { key: 'monthsHeld', kind: 'int', min: 2, label: 'Months held (minimum 2)' },
-        { key: 'blockChangesWhenOverdue', kind: 'bool', label: 'Block room changes and swaps while a utility invoice is overdue' },
       ],
       footer: (d) => {
         const ok = digitsOf(d.estimateMonthly) >= 1 && Number(d.monthsHeld) >= 2
