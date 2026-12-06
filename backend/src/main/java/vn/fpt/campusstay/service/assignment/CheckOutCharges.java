@@ -129,6 +129,12 @@ class CheckOutCharges {
                         recorded.merge(rs.getLong(1), rs.getString(2), (x, y) -> percent(x) >= percent(y) ? x : y);
                         return null;
                     }).list();
+            jdbc.sql("""
+                    SELECT furniture_item_id, condition FROM asg_item_charge WHERE created_at >= :since
+                    """).param("since", java.sql.Timestamp.from(residentAt)).query((rs, i) -> {
+                        recorded.merge(rs.getLong(1), rs.getString(2), (x, y) -> percent(x) >= percent(y) ? x : y);
+                        return null;
+                    }).list();
         }
         Map<Long, Long> prices = inventory.furniturePrices();
         int residents = termOccupants(allocationId, termId, roomId, Instant.now(clock)).size() + 1;
@@ -147,6 +153,10 @@ class CheckOutCharges {
                     found = during;
                 }
                 boolean before = pre.getOrDefault(f.id(), false);
+                String charged = "GOOD".equals(f.condition()) ? null : recorded.get(f.id());
+                if (charged != null && percent(charged) > percent(at == null ? "GOOD" : at)) {
+                    at = charged;
+                }
                 int pct = before ? 0 : Math.max(0, percent(found) - percent(at == null ? "GOOD" : at));
                 lines.add(new Line(f.id(), f.assetCode(), f.type(), f.typeVi(), f.bedLabel(), true, at, found, before,
                         price, pct, price * pct / 100, "PERSONAL", null, 1, price * pct / 100));

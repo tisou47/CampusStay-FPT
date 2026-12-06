@@ -173,7 +173,13 @@ class HandoverCore {
                                     rs.getTimestamp("completed_at").toInstant())))
                     .list().forEach(e -> keep(result, e.getKey(), e.getValue()));
         }
+        inventory.repairedAt(roomId).forEach((item, at) -> keep(result, item, new Baseline("GOOD", "REPAIR", at)));
         return result;
+    }
+
+    /** The record a charge measures from: the one stored at open, or a newer one recorded since (review C1, C2). */
+    static Baseline chargeFrom(Baseline current, String stored, Instant storedAt) {
+        return current != null && current.at().isAfter(storedAt) ? current : new Baseline(stored, "OPEN", storedAt);
     }
 
     private static void keep(Map<Long, Baseline> result, long item, Baseline candidate) {
@@ -412,9 +418,11 @@ class HandoverCore {
                         return null;
                     }).list();
             Instant movedIn = a.residentAt() != null ? a.residentAt() : h.openedAt();
+            Map<Long, Baseline> current = baselines(h.roomId(), h.id());
             for (ItemRow i : items) {
                 if (i.finalCondition() != null && since.containsKey(i.itemId())) {
-                    itemCharges.charge(h.roomId(), i.itemId(), i.baseline(), since.get(i.itemId()), i.finalCondition(),
+                    Baseline from = chargeFrom(current.get(i.itemId()), i.baseline(), since.get(i.itemId()));
+                    itemCharges.charge(h.roomId(), i.itemId(), from.condition(), from.at(), i.finalCondition(),
                             movedIn, a.studentId(), "CHECK_IN", h.id(), "Damage found at check-in");
                 }
             }

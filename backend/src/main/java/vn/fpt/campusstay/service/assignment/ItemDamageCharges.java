@@ -66,6 +66,8 @@ class ItemDamageCharges {
         if (occupants.isEmpty()) { // a shared item, or a personal one whose Bed was empty: the Room's (spec, my call)
             occupants = occupants(beds, since, until, exceptStudent);
         }
+        java.util.Set<Long> reported = reportedAsBad(itemId, since, loss.getOrDefault(to, 0), loss);
+        occupants = occupants.stream().filter(o -> !reported.contains(o.studentId())).toList();
         if (occupants.isEmpty() || jdbc.sql("""
                 INSERT INTO asg_item_charge (furniture_item_id, baseline_at, condition, source, source_id, amount)
                 VALUES (:item, :since, :to, :source, :sid, :amount) ON CONFLICT DO NOTHING
@@ -91,6 +93,27 @@ class ItemDamageCharges {
         audit.record("ITEM_DAMAGE_CHARGED", AuditLog.Tone.INFO, "Furniture item", itemId, item.assetCode(),
                 Map.of("source", source, "amount", full, "occupants", occupants.size()));
         return full;
+    }
+
+    /**
+     * Students whose own check-in report since the record found the item at least as bad: they found the damage,
+     * they did not make it (review C1).
+     */
+    private java.util.Set<Long> reportedAsBad(long itemId, Instant since, int lossTo, Map<String, Integer> loss) {
+        java.util.Set<Long> students = new java.util.HashSet<>();
+        jdbc.sql("""
+                SELECT a.student_id, coalesce(i.verified_condition, i.condition) AS c
+                FROM asg_handover_item i JOIN asg_handover h ON h.id = i.handover_id
+                JOIN asg_allocation a ON a.id = h.allocation_id
+                WHERE i.furniture_item_id = :item AND h.status IN ('SUBMITTED', 'VERIFYING', 'FINAL')
+                  AND h.opened_at >= :since AND coalesce(i.verified_condition, i.condition) IS NOT NULL
+                """).param("item", itemId).param("since", Timestamp.from(since)).query((rs, i) -> {
+                    if (loss.getOrDefault(rs.getString("c"), 0) >= lossTo) {
+                        students.add(rs.getLong("student_id"));
+                    }
+                    return null;
+                }).list();
+        return students;
     }
 
     private record Occupant(long allocationId, long studentId, long termId, long bedId) {

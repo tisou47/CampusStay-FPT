@@ -11,5 +11,5 @@ public interface FurnitureCharges {
      *
      * @return the whole amount charged (0: already damaged in the record, no record, or nobody lived there)
      */
-    long chargeRepair(long itemId, long roomId, String requestCode, long requestId);
+    long chargeRepair(long itemId, long roomId, String requestCode, long requestId, java.time.Instant reportedAt);
 }

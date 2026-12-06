@@ -491,7 +491,7 @@ public class MaintenanceDeskService {
                 changes.put("status", RequestStore.statusLabel(status));
                 studentVisible = true;
                 if (resolvesItem && "STUDENT_DAMAGE".equals(cause)) {
-                    long charged = furnitureCharges.chargeRepair(furnitureItem, r.roomId(), r.code(), r.id());
+                    long charged = furnitureCharges.chargeRepair(furnitureItem, r.roomId(), r.code(), r.id(), r.reportedAt());
                     changes.put("cause", "Damaged by students" + (charged > 0 ? " · charged " + charged : ""));
                 } else if (resolvesItem) {
                     changes.put("cause", "Wear by age");

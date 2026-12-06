@@ -23,13 +23,14 @@ class JdbcFurnitureCharges implements FurnitureCharges {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public long chargeRepair(long itemId, long roomId, String requestCode, long requestId) {
+    public long chargeRepair(long itemId, long roomId, String requestCode, long requestId, Instant reportedAt) {
         HandoverCore.Baseline record = core.baselines(roomId, -1).get(itemId);
         if (record == null) {
             return 0;
         }
         // shortcut: a repair is priced as Damaged (the request carries no condition); add one if Missing is repaired.
-        return charges.charge(roomId, itemId, record.condition(), record.at(), "DAMAGED", Instant.now(clock), 0,
+        return charges.charge(roomId, itemId, record.condition(), record.at(), "DAMAGED",
+                reportedAt == null ? Instant.now(clock) : reportedAt, 0,
                 "MAINTENANCE", requestId, "Repair " + requestCode);
     }
 }
