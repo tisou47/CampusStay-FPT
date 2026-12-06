@@ -86,7 +86,8 @@ class HomeScreen extends StatelessWidget {
         // submitted it waits for Staff, who confirm the check-out and send the settlement.
         final checkOut = data[6];
         final stay = data.length > 7 ? data[7] : null;
-        final leaving = stay?.obj('termination') != null || stay?.obj('nextTerm')?.str('state') == 'Not continuing';
+        final next = stay?.obj('nextTerm');
+        final leaving = stay?.obj('termination') != null || next?.str('state') == 'Not continuing' || (next?.flag('moving') ?? false);
         // Check-in and Check-out are two tiles of their own: Check-out shows for a student with a Room, at check-out,
         // and after it (the page then says the check-out is done).
         final checkedOut = checkOut?.str('checkedOutAt') != null;
