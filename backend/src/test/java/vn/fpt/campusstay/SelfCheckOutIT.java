@@ -191,4 +191,60 @@ class SelfCheckOutIT {
         assertThat(jdbc.sql("SELECT damage_charge FROM asg_check_out WHERE allocation_id = :a")
                 .param("a", allocation).query(Long.class).single()).isPositive();
     }
+
+    private ResultActions approve(long refund) throws Exception {
+        return mvc.perform(post("/refunds/" + refund + "/decision")
+                .header(HttpHeaders.AUTHORIZATION, bearer(mvc, TestAuth.MANAGER_A))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"decision\":\"Approved\"}"));
+    }
+
+    /** TC-BIL-637: a check-out refund is paid from the end of the next Term's check-in, not before. */
+    @Test
+    void checkOutRefundWaitsForTheCheckInEnd() throws Exception {
+        String auth = resident(7, "A-107");
+        jdbc.sql("""
+                INSERT INTO bil_invoice (code, term_id, student_id, allocation_id, building_id, type, title, amount,
+                                         utility_deposit, status, transfer_content, due_at, paid_at, payment_method,
+                                         student_name, student_code, gender)
+                SELECT 'INV-SCO-637', a.term_id, a.student_id, a.id, r.building_id, 'BALANCE', 'Balance', 8000000,
+                       600000, 'PAID', 'CSTAYSCO637', now(), now(), 'TRANSFER', u.display_name, s.student_code,
+                       s.gender
+                FROM asg_allocation a JOIN auth_user u ON u.id = a.student_id JOIN auth_student s ON s.user_id = u.id
+                JOIN inv_bed b ON b.id = a.bed_id JOIN inv_room r ON r.id = b.room_id WHERE a.id = :a
+                """).param("a", allocationOf(7)).update();
+        submit(auth, 1000, 40).andExpect(status().isOk()); // nothing used: the Utility Deposit paid comes back
+        long allocation = allocationOf(7);
+        long refund = jdbc.sql("SELECT id FROM bil_refund WHERE source_type = 'CHECK_OUT' AND source_id = :a")
+                .param("a", allocation).query(Long.class).single();
+
+        approve(refund).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REFUND_ON_HOLD"));
+        try {
+            jdbc.sql("""
+                    UPDATE cfg_term SET check_in_start = CURRENT_DATE - 2, check_in_end = CURRENT_DATE - 1
+                    WHERE code = :c
+                    """).param("c", RenewalFlow.NEXT_CODE).update();
+            approve(refund).andExpect(status().is2xxSuccessful());
+        } finally {
+            jdbc.sql("UPDATE cfg_term SET check_in_end = DATE '2031-05-10' WHERE code = :c")
+                    .param("c", RenewalFlow.NEXT_CODE).update();
+        }
+    }
+
+    /** TC-BIL-638: refunds of other sources are not held. */
+    @Test
+    void otherRefundsAreNotHeld() throws Exception {
+        stay.livesIn(8, "A-108", "A", true);
+        long refund = jdbc.sql("""
+                INSERT INTO bil_refund (term_id, student_id, building_id, source_type, source_id, reason, paid_amount,
+                                        amount, status, student_name, student_code, gender)
+                SELECT a.term_id, u.id, b.id, 'OTHER', a.id, 'Test refund', 100000, 100000, 'PENDING',
+                       u.display_name, s.student_code, s.gender
+                FROM asg_allocation a JOIN auth_user u ON u.id = a.student_id JOIN auth_student s ON s.user_id = u.id,
+                     inv_building b
+                WHERE a.id = :a AND b.code = 'A'
+                RETURNING id
+                """).param("a", allocationOf(8)).query(Long.class).single();
+
+        approve(refund).andExpect(status().is2xxSuccessful());
+    }
 }

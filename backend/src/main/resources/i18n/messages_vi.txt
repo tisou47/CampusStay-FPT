@@ -1285,3 +1285,4 @@ Take a photo of the electricity meter. ⟶ Hãy chụp ảnh đồng hồ điệ
 Take a photo of the water meter. ⟶ Hãy chụp ảnh công tơ nước.
 You still hold a Bed for the next Term: you move or stay, you do not check out. ⟶ Bạn vẫn giữ giường cho học kỳ sau: bạn chuyển phòng hoặc ở tiếp, không check-out.
 Check-out opens on {0}. ⟶ Check-out mở từ ngày {0}.
+This refund is paid from {0}: damage found until then is taken from it. ⟶ Khoản hoàn này được trả từ ngày {0}: hư hỏng phát hiện trước ngày đó sẽ được trừ vào.
