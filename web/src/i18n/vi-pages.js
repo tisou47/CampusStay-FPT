@@ -1654,6 +1654,5 @@ export default {
   "Could not send the reminder": "Không gửi được nhắc nhở",
   "End next-term stay": "Kết thúc chỗ ở kỳ sau",
   "End the next-term stay of {name}?": "Kết thúc chỗ ở kỳ sau của {name}?",
-  "Could not end the stay": "Không kết thúc được chỗ ở",
   "Their bed for the next term is released and they are told why. They check out at the end of this term.": "Giường kỳ sau của sinh viên được trả lại và sinh viên được báo lý do. Sinh viên trả phòng vào cuối kỳ này.",
 }
